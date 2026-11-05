@@ -1,15 +1,40 @@
 modules:
   jira:issuePanel:
-    - key: lessonlock-for-jira-hello-world-issue-panel
+    - key: lessonlock-issue-panel
       resource: main
       resolver:
         function: resolver
       render: native
-      title: Lessonlock for Jira
+      title: Lessonlock
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:workflowValidator:
+    - key: lessonlock-gate
+      name: Lessonlock gate
+      description: Blocks the transition until the Lessonlock checks on the work item are attested.
+      function: gate
+  sql:
+    - key: main
+      engine: mysql
+  trigger:
+    - key: lessonlock-lifecycle
+      function: enqueue-migration
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+  consumer:
+    - key: lessonlock-migration-consumer
+      queue: lessonlock-migrations
+      function: run-migration
   function:
     - key: resolver
       handler: index.handler
+    - key: gate
+      handler: index.gate
+    - key: enqueue-migration
+      handler: index.enqueueMigration
+    - key: run-migration
+      handler: index.runMigration
+      timeoutSeconds: 900
 resources:
   - key: main
     path: src/frontend/index.jsx
