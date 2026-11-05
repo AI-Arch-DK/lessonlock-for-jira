@@ -1,0 +1,21 @@
+permissions:
+  scopes:
+    - read:pullrequest:bitbucket
+modules:
+  bitbucket:mergeCheck:
+    - key: lessonlock-clearance
+      function: main
+      name: Lessonlock clearance
+      description: Reports whether the linked Jira work items have a Lessonlock clearance.
+      triggers:
+        - on-code-pushed
+        - on-merge
+  function:
+    - key: main
+      handler: index.run
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/847fcc4d-4fce-4ad5-89c2-9905daa8b004
