@@ -42,9 +42,11 @@ site beforehand: the account and the site were created minutes before the instal
 - The spike-only UI that judges would now see — "Attest again (duplicate test)", the "Last action" JSON, the
   "Rovo: …" and "Migrations applied" lines — goes before submission.
 - Keep the same sharing link for the submission: **Generate new link** invalidates the old one.
+- Editing the vendor details keeps the link. Checked 2026-11-06: the support contact was changed from a URL to an
+  email address and saved ("Distribution controls updated"); the link stayed byte for byte the same, and the install
+  page now shows "Support service desk" as a `mailto:` link.
 
 ## Not covered yet
 
-- Whether editing the vendor details keeps the link unchanged (expected, not tested).
 - Uninstall from the judge's site (docs: the validator then evaluates to false).
 - A judge's site with Rovo enabled, and a site on the plain Jira Free plan instead of the Cloud Developer bundle.

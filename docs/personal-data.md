@@ -59,7 +59,7 @@ declaration and the privacy policy true, and it does not depend on how the quest
 | # | Item | Why | When |
 |---|---|---|---|
 | 1 | `PRIVACY.md` at a public URL, set as the privacy policy in Distribution. | Developer Terms §9.5; Sharing requires the field. | Text now; the URL when the public repository exists. |
-| 2 | A real support contact in Distribution. | Sharing requires the field. | With item 1. |
+| 2 | A real support contact in Distribution. | Sharing requires the field. | Done 2026-11-06: an email address; the installation link did not change. |
 | 4 | Personal data reporting (design below), then update the "Account closure" section of `PRIVACY.md`. | Declared Yes; the guide says every app that stores personal data must report. | With the real schema, before the scope freeze. |
 | 5 | Keep account IDs, names and emails out of logs. | Logging guidelines. | Already true; a rule for new code. |
 
