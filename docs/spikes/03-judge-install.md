@@ -34,7 +34,8 @@ site beforehand: the account and the site were created minutes before the instal
 - README testing steps: say that installation can take **several minutes**; use a **company-managed** space; give the
   validator path from step 7 word for word; say where the panel is (step 6); Rovo is optional.
 - Before submission: replace the placeholder support contact and privacy policy with real pages (for example a
-  `PRIVACY.md` in the public repository), and choose the developer display name shown as the vendor.
+  `PRIVACY.md` in the public repository). The developer display name shown as the vendor now matches the Devpost
+  profile name (changed 2026-11-06; the install page picked it up within minutes).
 - "Stores personal data: Yes" is declared. Check what Forge expects from apps that store account IDs (personal data
   reporting for closed accounts) before the judged build.
 - The spike-only UI that judges would now see — "Attest again (duplicate test)", the "Last action" JSON, the
