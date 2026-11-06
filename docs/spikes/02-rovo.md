@@ -2,6 +2,7 @@
 
 Date: 2026-11-06. App version 3.3.0 in the development environment, installed with `forge install --demo-site` on a
 demo site created by `forge site provision` (Rovo enabled). Company-managed Kanban space, one work item.
+Questions 7–8 (the access check): version 4.0.0, the same site after `forge install --upgrade`.
 Code: `jira-app/src/rovo.js`, the `rovo:agent` and `action` modules in `jira-app/manifest.yml`, and the
 "Ask Lessonlock in Rovo" button in `jira-app/src/frontend/index.jsx`.
 
@@ -14,10 +15,18 @@ Code: `jira-app/src/rovo.js`, the `rovo:agent` and `action` modules in `jira-app
 | 3 | What does the action handler receive? | `payload` keys: `issueKey` (the input, filled by the agent from the page), `context`, `orgId`, `contextToken`. `payload.context` keys: `jira`, `agentId`, `accountId`, `cloudId`, `moduleKey`, `userAccess`. `payload.context.jira` keys: `url`, `resourceType`, `issueKey`, `issueId`, `issueType`, `issueTypeId`, `projectName`, `projectKey`, `projectId`. Only the keys were logged, not the values. |
 | 4 | How long does the action take? | 601 ms and 620 ms, one Forge SQL read included. Well below the 55 s action limit. |
 | 5 | Do `rovo.isEnabled()` and `rovo.open()` work from a UI Kit `jira:issuePanel`? | **Yes**, with `@forge/bridge` 7.2.1. `isEnabled()` returned `true` on the demo site. `rovo.open({ type: 'forge', agentKey: 'lessonlock-agent', agentName: 'Lessonlock', prompt })` opened the Rovo side panel on our agent with the prompt already sent, and the work item as context. `agentKey` is the manifest module key, not an ARI. |
+| 7 | Does the action refuse work items the calling user cannot see? | **Yes, as far as it could be tested.** Since 4.0.0 the action asks Jira as the user (`asUser()`, `GET /rest/api/3/issue/{key}?fields=none`, scope `read:jira-work`) and answers only on 200. In one chat on PAYM-1: "Which Lessonlock checks are still open here?" → status 200, ATTESTED, "transition to Done is allowed"; "… open on PAYM-999?" → 404, refusal; "And on PAY-1?" (a key from another site) → 404, refusal. The logs show all three calls, so the refusals came from the action, not from the model. The key the user typed won over the PAYM-1 page context. The access call took 214–746 ms; the whole PAYM-1 call 1242 ms. |
+| 8 | What is `payload.context.userAccess`? | `{ enabled: false, hasAccess: true }` on all three calls. It belongs to user-based billing (EAP): `enabled` says whether the installation uses user-based billing, `hasAccess` whether the user has access to the app ("User-based billing (EAP)", developer.atlassian.com, read 2026-11-06). It says nothing about a single work item, so it cannot replace the Jira call. |
 
 ## Side findings
 
-- No new scopes were needed: the action reads only the app's own Forge SQL data.
+- 3.3.0 needed no scopes: the action read only the app's own Forge SQL data. The access check added `read:jira-work`;
+  a new scope made 4.0.0 a major version (`--approve MAJOR_VERSION_RULE` on deploy, `forge install --upgrade` per site).
+- Jira answers 404 both for a missing work item and for one the user may not see ("Returned if the issue is not found
+  or the user does not have permission to view it", Jira Cloud OpenAPI v3, read 2026-11-06). The action does not
+  tell the two apart, which is what we want: it must not reveal that a hidden work item exists.
+- The agent rephrased the refusal as "not be visible **to me**" although the action says "to you". Harmless here, but
+  the product prompt should say that visibility is the user's.
 - The new issue view hides app panels behind the app icon under the work item title (menu: "Lessonlock", "Add apps").
   The judges' instructions must say this.
 - Rovo also offers its own follow-up questions under each answer ("What closed the Lessonlock check?", "Is PAYM-1 ready
@@ -31,9 +40,10 @@ Code: `jira-app/src/rovo.js`, the `rovo:agent` and `action` modules in `jira-app
 ## Consequences for the build
 
 - Keep the agent read-only. Attestation stays a human action in the panel (decision C: AI proposes, a human confirms).
-- **Before the judged build:** the action must check that the calling user can see the work item. It currently answers
-  for any key the agent passes. Candidates: `payload.context.userAccess` (contents not inspected yet) or a Jira REST
-  call `asUser()` — the latter needs a scope, so decide before scopes are frozen.
+- Every action that returns data about a work item checks visibility with a Jira call `asUser()` first and fails
+  closed (done for `get-lessonlock-checks` in 4.0.0). Keep `read:jira-work` in the scope set when scopes are frozen.
+- `userAccess` is not an access check for work items. Drop its logging (`shapeOf`) from the product code; it matters
+  only if the app ever adopts user-based billing.
 - Prefer `payload.context.jira.issueKey` when it is present and treat the `issueKey` input as a fallback for chats
   outside a work item.
 - The panel keeps working without Rovo; the button appears only when `rovo.isEnabled()` is true. The panel's
@@ -41,6 +51,7 @@ Code: `jira-app/src/rovo.js`, the `rovo:agent` and `action` modules in `jira-app
 
 ## Not covered yet
 
-- What `userAccess` contains, and the action called for a work item the user cannot see.
+- A work item that exists but the user may not see (a project without Browse permission for the user, or a second
+  account). Jira returns the same 404 there, so the action takes the same path, but it was not observed live.
 - The panel on a site without Rovo (expect "not enabled" and no button) — part of the judge's-view install test.
 - Actions that write (`actionVerb: CREATE/UPDATE`), e.g. drafting a lesson for human confirmation.
