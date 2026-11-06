@@ -140,6 +140,57 @@ modules:
     - key: lessonlock-personal-data
       function: report-personal-data
       interval: day
+  webtrigger:
+    - key: lessonlock-companion
+      function: companion
+      urlFormat: v2
+      response:
+        type: static
+        outputs:
+          - key: no-lessons
+            statusCode: 200
+            contentType: application/json
+            body: '{"code":"NO_LESSONS","pass":true}'
+          - key: cleared
+            statusCode: 200
+            contentType: application/json
+            body: '{"code":"CLEARED","pass":true}'
+          - key: knowledge-changed
+            statusCode: 200
+            contentType: application/json
+            body: '{"code":"KNOWLEDGE_CHANGED","pass":false}'
+          - key: scope-changed
+            statusCode: 200
+            contentType: application/json
+            body: '{"code":"SCOPE_CHANGED","pass":false}'
+          - key: checks-open
+            statusCode: 200
+            contentType: application/json
+            body: '{"code":"CHECKS_OPEN","pass":false}'
+          - key: approval-missing
+            statusCode: 200
+            contentType: application/json
+            body: '{"code":"APPROVAL_MISSING","pass":false}'
+          - key: evidence-changed
+            statusCode: 200
+            contentType: application/json
+            body: '{"code":"EVIDENCE_CHANGED","pass":false}'
+          - key: unverifiable
+            statusCode: 200
+            contentType: application/json
+            body: '{"code":"CHECKS_UNVERIFIABLE","pass":false}'
+          - key: not-found
+            statusCode: 404
+            contentType: application/json
+            body: '{"code":"NOT_FOUND","pass":false}'
+          - key: bad-request
+            statusCode: 400
+            contentType: application/json
+            body: '{"error":"BAD_REQUEST"}'
+          - key: unauthorized
+            statusCode: 401
+            contentType: application/json
+            body: '{"error":"UNAUTHORIZED"}'
   consumer:
     - key: lessonlock-migration-consumer
       queue: lessonlock-migrations
@@ -173,6 +224,8 @@ modules:
     - key: report-personal-data
       handler: index.reportPersonalData
       timeoutSeconds: 900
+    - key: companion
+      handler: index.companion
 permissions:
   scopes:
     - read:jira-work

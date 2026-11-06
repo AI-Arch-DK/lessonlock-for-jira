@@ -5,3 +5,4 @@ export { enqueueMigration, runMigration } from './lifecycle';
 export { draftLessons, getChecks, getPostmortem, getStatusForMcp } from './rovo';
 export { runExpiryNotices } from './expiry';
 export { reportPersonalData } from './personal';
+export { companion } from './companion';

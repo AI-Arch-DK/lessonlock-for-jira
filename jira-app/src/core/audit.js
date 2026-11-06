@@ -8,6 +8,9 @@
 // was closed and erased by the personal data job.
 const APP_ACTIONS = new Set(['CLEARANCE_EXPIRED']);
 const UNNAMED_ACTIONS = new Set(['AI_ACCESS']);
+// Requests of the Bitbucket companion app come over a web trigger, which
+// carries no user at all.
+const COMPANION_ACTIONS = new Set(['COMPANION_REQUEST']);
 
 const CLIENTS = Object.freeze({ rovo: 'Rovo agent', mcp: 'External AI client (MCP)' });
 const DECISION_WORDS = Object.freeze({ SENT: 'full status sent', MINIMIZED: 'status code and counts only', DENIED: 'denied' });
@@ -26,6 +29,7 @@ const LABELS = Object.freeze({
   SETTING_CHANGED: 'Setting changed',
   SAMPLE_DATA_LOADED: 'Sample data loaded',
   AI_ACCESS: 'AI client request',
+  COMPANION_REQUEST: 'Bitbucket companion request',
 });
 
 const EXTRACTORS = Object.freeze({ 'rules-v1': 'from the description, by rules', manual: 'written by hand', rovo: 'drafted by the Rovo agent' });
@@ -74,9 +78,16 @@ const detailOf = (action, detail) => {
     case 'SETTING_CHANGED':
       if (value.setting === 'allowSelfApproval') return `Self-approval ${value.value ? 'allowed' : 'not allowed'}`;
       if (value.setting === 'privacyLevel') return `Privacy level of project ${value.projectKey ?? value.projectId} set to ${value.value}`;
+      if (value.setting === 'companionSecret') return value.value ? 'Bitbucket pairing code generated; earlier codes no longer work' : 'Bitbucket pairing revoked';
       return String(value.setting ?? '');
     case 'SAMPLE_DATA_LOADED':
       return (value.keys ?? []).join(', ');
+    case 'COMPANION_REQUEST':
+      return [
+        [value.workspace, value.repository].filter(Boolean).join('/'),
+        value.pullRequest ? `pull request #${value.pullRequest}` : '',
+        value.code === 'NOT_FOUND' ? 'work item not found: reason code withheld' : `reason code ${value.code} sent`,
+      ].filter(Boolean).join('; ');
     case 'AI_ACCESS':
       return [
         CLIENTS[value.client] ?? value.client,
@@ -97,5 +108,7 @@ const detailOf = (action, detail) => {
 export const describeAudit = (entry) => ({
   label: LABELS[entry.action] ?? entry.action,
   detail: detailOf(entry.action, entry.detail),
-  by: entry.actor ? 'user' : APP_ACTIONS.has(entry.action) ? 'app' : UNNAMED_ACTIONS.has(entry.action) ? 'unnamed' : 'former-user',
+  by: entry.actor
+    ? 'user'
+    : APP_ACTIONS.has(entry.action) ? 'app' : COMPANION_ACTIONS.has(entry.action) ? 'companion' : UNNAMED_ACTIONS.has(entry.action) ? 'unnamed' : 'former-user',
 });

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box,
   Button,
+  CodeBlock,
   DynamicTable,
   Heading,
   Inline,
@@ -257,8 +258,109 @@ const Settings = ({ admin, act, busy }) => {
   );
 };
 
+// Installation link of the companion app. Set when the companion has a
+// production sharing link; until then the README section says where it is.
+const COMPANION_INSTALL_URL = null;
+
+// The Bitbucket tab: pairing with the companion app. The pairing code is shown
+// once, right after it is generated; afterwards only its fingerprint.
+const Companion = ({ busy, setBusy, setNotice }) => {
+  const [state, setState] = useState(null);
+  const [code, setCode] = useState(null);
+
+  const load = useCallback(async () => {
+    setState(await invoke('getCompanion'));
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const run = async (name, success) => {
+    setBusy(name);
+    setNotice(null);
+    try {
+      const result = await invoke(name);
+      if (!result?.ok) setNotice({ appearance: 'error', text: result?.message ?? 'Something went wrong.' });
+      else {
+        setNotice({ appearance: 'success', text: success });
+        setCode(result.code ?? null);
+        setState(result);
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (!state) return <Spinner label="Loading the Bitbucket pairing" />;
+  if (!state.ok) return <Notice notice={{ appearance: 'error', text: state.message }} />;
+  const { companion } = state;
+  const pairing = companion.pairing;
+  return (
+    <Stack space="space.300">
+      <Text>
+        Lessonlock for Bitbucket is a companion app for Bitbucket Cloud. Its merge check reports the Lessonlock reason code
+        of every Jira work item a pull request names, and on a workspace where only the companion may merge it merges for
+        you once every item is cleared. It learns only the reason code of a work item, never lesson, check or component
+        names, at every privacy level; every request is in the audit log.
+      </Text>
+      <List type="ordered">
+        <ListItem>
+          <Text>
+            <Strong>Install the companion</Strong> on your Bitbucket workspace
+            {COMPANION_INSTALL_URL ? <> with its <Link href={COMPANION_INSTALL_URL}>installation link</Link></> : ' (the installation link is in the README section "With Bitbucket")'}.
+          </Text>
+        </ListItem>
+        <ListItem>
+          <Text><Strong>Generate a pairing code</Strong> below and copy it together with the address.</Text>
+        </ListItem>
+        <ListItem>
+          <Text><Strong>In Bitbucket:</Strong> Workspace settings → Forge apps → Lessonlock → paste both → Test connection.</Text>
+        </ListItem>
+      </List>
+      <Stack space="space.100">
+        <Inline space="space.100" alignBlock="center">
+          <Heading as="h3">Pairing</Heading>
+          {companion.paired ? <Lozenge appearance="success">Code issued</Lozenge> : <Lozenge>Not paired</Lozenge>}
+          {pairing && <Lozenge appearance="inprogress">Connected</Lozenge>}
+        </Inline>
+        {companion.paired && <Text>Fingerprint of the current code: {companion.fingerprint}. The companion shows the same fingerprint when it holds this code.</Text>}
+        {pairing && (
+          <Text>
+            Last request from {[pairing.workspace, pairing.repository].filter(Boolean).join('/') || 'the companion'} at {formatTime(pairing.lastSeenAt)}; {pairing.requests} request{pairing.requests === 1 ? '' : 's'} since {formatTime(pairing.firstSeenAt)}.
+          </Text>
+        )}
+        <Text><Strong>Address of this Jira site for the companion</Strong></Text>
+        {companion.url ? <CodeBlock text={companion.url} /> : <Text>The address could not be read right now. Reload the page.</Text>}
+        {code && (
+          <SectionMessage appearance="warning" title="Copy the pairing code now">
+            <Text>It is shown only once. Generating another code replaces it.</Text>
+            <CodeBlock text={code} />
+          </SectionMessage>
+        )}
+        <Inline space="space.100">
+          <LoadingButton
+            appearance="primary"
+            isDisabled={Boolean(busy)}
+            isLoading={busy === 'generatePairingCode'}
+            onClick={() => run('generatePairingCode', companion.paired ? 'A new pairing code replaced the old one. Paste it into the companion.' : 'Pairing code generated. Paste it into the companion.')}
+          >
+            {companion.paired ? 'Generate a new pairing code' : 'Generate pairing code'}
+          </LoadingButton>
+          {companion.paired && (
+            <LoadingButton isDisabled={Boolean(busy)} isLoading={busy === 'revokePairingCode'} onClick={() => run('revokePairingCode', 'Pairing revoked. The companion is refused until a new code is pasted.')}>
+              Revoke
+            </LoadingButton>
+          )}
+          <Button onClick={load} isDisabled={Boolean(busy)}>Refresh</Button>
+        </Inline>
+      </Stack>
+    </Stack>
+  );
+};
+
 const Who = ({ entry }) => {
   if (entry.by === 'app') return <Text>Lessonlock</Text>;
+  if (entry.by === 'companion') return <Text>Lessonlock for Bitbucket</Text>;
   if (entry.by === 'former-user') return <Text>a former user</Text>;
   if (entry.by === 'unnamed') return <Text>not named by the client</Text>;
   return <User accountId={entry.actor} />;
@@ -279,7 +381,7 @@ const AuditLog = ({ token }) => {
   return (
     <Stack space="space.200">
       <Inline spread="space-between" alignBlock="center">
-        <Text>The latest 50 entries. Lesson decisions, attestations, approvals, expiries, setting changes and AI client requests are recorded; nothing is ever removed.</Text>
+        <Text>The latest 50 entries. Lesson decisions, attestations, approvals, expiries, setting changes, AI client requests and Bitbucket companion requests are recorded; nothing is ever removed.</Text>
         <Button onClick={load}>Refresh</Button>
       </Inline>
       <DynamicTable
@@ -364,6 +466,7 @@ const App = () => {
           <TabList>
             <Tab>Get started</Tab>
             <Tab>Settings</Tab>
+            <Tab>Bitbucket</Tab>
             <Tab>Audit log</Tab>
           </TabList>
           <TabPanel>
@@ -374,6 +477,11 @@ const App = () => {
           <TabPanel>
             <Box paddingBlock="space.200">
               <Settings admin={admin} act={act} busy={busy} />
+            </Box>
+          </TabPanel>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <Companion busy={busy} setBusy={setBusy} setNotice={setNotice} />
             </Box>
           </TabPanel>
           <TabPanel>

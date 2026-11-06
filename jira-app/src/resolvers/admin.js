@@ -1,12 +1,14 @@
+import { webTrigger } from '@forge/api';
 import Resolver from '@forge/resolver';
 import { describeAudit } from '../core/audit.js';
+import { fingerprintOf, newPairingCode } from '../core/companion.js';
 import { DEFAULT_PRIVACY_LEVEL, isPrivacyLevel, levelOf } from '../core/privacy.js';
 import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
 import { createIssue, creatableIssueTypes, getProject, keysOf, listProjects, projectComponents, searchKeys, userIsJiraAdmin } from '../jira';
 import { ensureSchema } from '../lifecycle';
-import { logEvent } from '../log';
+import { logError, logEvent } from '../log';
 import { audit, recentAudit } from '../store/audit';
-import { getSettings, privacyLevels, setPrivacyLevel, setSetting } from '../store/settings';
+import { companionPairing, companionSecret, getSettings, privacyLevels, setCompanionSecret, setPrivacyLevel, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
 
@@ -120,6 +122,48 @@ define('loadSampleData', async ({ payload, accountId }) => {
   await audit({ actor: accountId, action: 'SAMPLE_DATA_LOADED', detail: { projectKey: project.key, keys: created.map((item) => item.key) } });
   logEvent('sample-data-loaded', { project: project.key, created: created.length });
   return { created, existing: [] };
+});
+
+// --- Bitbucket companion (core/companion.js) -------------------------------
+
+const COMPANION_TRIGGER = 'lessonlock-companion';
+
+// The URL the companion calls. It is fixed per installation and environment;
+// the platform gives it to the app itself, so nobody has to run the CLI.
+const companionUrl = async () => {
+  try {
+    return await webTrigger.getUrl(COMPANION_TRIGGER);
+  } catch (error) {
+    logError('companion-url', error);
+    return null;
+  }
+};
+
+const companionStatus = async () => {
+  const [secret, pairing, url] = await Promise.all([companionSecret(), companionPairing(), companionUrl()]);
+  return { paired: Boolean(secret), fingerprint: fingerprintOf(secret), pairing, url };
+};
+
+define('getCompanion', async () => {
+  await requireAdmin();
+  return { companion: await companionStatus() };
+});
+
+// Generates a pairing code and returns it once; the admin pastes it into the
+// companion. Earlier codes stop working at that moment.
+define('generatePairingCode', async ({ accountId }) => {
+  await requireAdmin();
+  const code = newPairingCode();
+  await setCompanionSecret(code, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'companionSecret', value: true } });
+  return { code, companion: await companionStatus() };
+});
+
+define('revokePairingCode', async ({ accountId }) => {
+  await requireAdmin();
+  await setCompanionSecret(null, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'companionSecret', value: false } });
+  return { companion: await companionStatus() };
 });
 
 export const adminHandler = resolver.getDefinitions();

@@ -1,0 +1,86 @@
+# Lessonlock for Bitbucket — the companion app and its channel to Jira
+
+
+## Why two apps
+
+One Forge app cannot serve Jira and Bitbucket: multiple-app compatibility covers Jira and Confluence only (App
+compatibility page, updated 2026-10-30). Global Apps (EAP) would link Bitbucket as an optional connection, but a deployed
+app cannot change its compatibility model, so that would be a new app with a new installation link; a candidate for after
+the judging, not before. Hence a Jira app and a Bitbucket companion, each with its own installation link, paired by the
+admin after installation.
+
+## What the companion does
+
+| Tier | Feature | Module |
+|---|---|---|
+| 1 | **Merge check.** Collects the Jira work item keys a pull request names (source branch, title, description, commit messages), asks the Jira app for the reason code of each, passes only when every item is `CLEARED` or `NO_LESSONS`. The message names each item and its code. On Free the check warns; on Premium an admin makes it *Required*. | `bitbucket:mergeCheck`, triggers `on-code-pushed`, `on-merge` |
+| 2 | **Pairing.** Workspace settings page: paste the address and the pairing code from the Jira admin page, *Test connection*, options (what to do when a pull request names no work item; merge strategy). | `bitbucket:workspaceSettingsMenuPage` |
+| 3 | **Pull request card.** The linked work items with their reason codes and a link into Jira. | `bitbucket:repoPullRequestCard` |
+| 4 | **Merge with Lessonlock.** On Free, branch restrictions can give merge access to the companion alone (spike 04). The menu item re-evaluates and, when every item is cleared, merges as the app. | `bitbucket:repoPullRequestAction` |
+| 5 | Later: re-evaluate open pull requests on a schedule after a knowledge change and post a build status on the head commit. | `scheduledTrigger` |
+
+Out of scope (SCOPE cut list): diff or code analysis, pipelines, anything from Bitbucket back into Jira.
+
+## The channel: a static web trigger
+
+The companion talks to the Jira app through the Jira app's **static** web trigger `lessonlock-companion`
+(`manifest.yml`, `urlFormat: v2`). A static web trigger can answer only with outputs declared in the manifest, so the
+companion receives exactly one of these bodies and nothing else:
+
+| Output | Status | Body |
+|---|---|---|
+| one per reason code | 200 | `{"code":"<CODE>","pass":true|false}` — `NO_LESSONS`, `CLEARED` pass; the rest do not |
+| `not-found` | 404 | `{"code":"NOT_FOUND","pass":false}` — the work item does not exist or the app cannot read it |
+| `bad-request` | 400 | `{"error":"BAD_REQUEST"}` — signed, but not a valid request body |
+| `unauthorized` | 401 | `{"error":"UNAUTHORIZED"}` — unsigned, stale, wrong code, not paired, oversized or not POST |
+
+Consequences, all intended:
+
+- **Only the reason code leaves Jira.** No lesson, check or component names, no evidence, no account IDs. The code is what
+  anyone who tries the transition in Jira sees anyway. This holds at every privacy level, so the privacy levels
+  (`core/privacy.js`) do not apply to the companion; the admin page and the README say so.
+- **Runs on Atlassian stays** for the Jira app: a static web trigger is a minor version and no egress. The companion
+  itself declares egress to `*.webtrigger.atlassian.app` and is therefore not eligible; that is acceptable for a companion.
+- **One work item per request.** A pull request with several keys costs several calls (the companion caps them at 20).
+
+### Request
+
+```
+POST <web trigger URL>
+x-lessonlock-timestamp: <unix seconds>
+x-lessonlock-signature: hex HMAC-SHA256(pairing code, "<timestamp>.<body>")
+
+{"issueKey":"PAY-48","workspace":"acme","repository":"payments","pullRequest":12}
+```
+
+The Jira side (`core/companion.js`) checks the signature before it looks at the body, refuses requests more than five
+minutes old or over 2 KiB, compares signatures in constant time, and reads the work item as the app (web triggers carry
+no user). `workspace`, `repository` and `pullRequest` are the companion's own words for the audit log, shortened to 64
+characters; they are never used for anything else.
+
+### Pairing
+
+1. Jira admin page → **Bitbucket** → *Generate pairing code*. The code (32 random bytes, base64url) is shown once;
+   afterwards the page shows an eight-character fingerprint. Generating a new code or *Revoke* invalidates the old one at
+   once; both are in the audit log as setting changes.
+2. The admin pastes the code and the address (the page reads it with `webTrigger.getUrl`, no CLI needed) into the
+   companion's workspace settings and presses *Test connection*.
+3. From the first accepted request the Jira page shows the workspace and repository the companion named, the time of the
+   last request and the count.
+
+The code lives in the Jira app's `settings` table (`companion.secret`), not in Forge KVS: KVS needs the `storage:app`
+scope, and the Jira app's scopes are frozen until the submission. `getSettings()` never returns it.
+
+### Audit
+
+Every accepted request is one `COMPANION_REQUEST` entry: work item, workspace/repository/pull request as named by the
+companion, and the code that was sent (`NOT_FOUND` when the item could not be read). Refused requests are only in the
+function log, with the reason (`unsigned`, `stale`, `signature`, …) and never with the body.
+
+## Open questions, to settle in spikes
+
+- Does `webTrigger.getUrl` work inside an admin-page resolver (docs are silent)? Fallback: the admin runs
+  `forge webtrigger create`, which judges cannot; so this must work.
+- Can the companion, acting as the app with `write:pullrequest:bitbucket`, merge a pull request into a branch whose merge
+  access lists only the app (spike 04 left this open)? Decides tier 4.
+- Rate limits of web triggers against a pull request naming many work items (platform invocation limits apply).
