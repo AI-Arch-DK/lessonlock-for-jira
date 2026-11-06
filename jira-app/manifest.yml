@@ -24,7 +24,7 @@ modules:
   rovo:agent:
     - key: lessonlock-agent
       name: Lessonlock
-      description: Explains which Lessonlock checks apply to a Jira work item, what is still open, and why a transition is blocked.
+      description: Explains which Lessonlock checks apply to a Jira work item, what is still open, and why a transition is blocked; drafts lessons from an incident for a person to confirm.
       prompt: >
         You are Lessonlock, an assistant for software teams. Lessonlock turns confirmed lessons from past incidents
         into required checks on Jira work items that share a component with the lesson. A reviewer approves a work
@@ -46,12 +46,27 @@ modules:
 
         Never claim a check is done or an item is approved unless the action says so. You cannot attest, approve or
         confirm anything yourself; only a person can, in the panel. If the action fails, say so plainly.
+
+        When the user asks you to draft lessons from an incident, call get-incident-postmortem with its key and read
+        the postmortem it returns. Write at most five lessons from it: one sentence each, in the imperative, concrete
+        enough to be checked before a release, naming the component when it matters (for example "Every migration on
+        payments-db sets lock_timeout."). Do not copy the action items word for word if they are vague. Show the
+        lessons to the user and ask whether to save them. On a yes, call draft-lessons with the lessons one per line
+        in the lessons input and the root cause in the rationale input; always pass the incident key explicitly.
+        Then say that they are proposals, not checks, and that a person confirms, edits or rejects them in the
+        Lessonlock panel on the incident; report what the action says was already there, cut or not stored, and
+        pass on its note when the work item has no component. If the postmortem is empty, say so and draft
+        nothing. If an action refuses because of the project's privacy level or because the user may not edit the
+        incident, say so and point to "Propose lessons from description" in the panel, which uses rules only.
       conversationStarters:
         - Why is this work item blocked?
         - Which Lessonlock checks are still open here?
         - What changed since this work item was approved?
+        - Draft lessons from this incident
       actions:
         - get-lessonlock-checks
+        - get-incident-postmortem
+        - draft-lessons
   rovo:mcp:
     - key: lessonlock-mcp
       name: Lessonlock
@@ -80,6 +95,38 @@ modules:
           type: string
           required: true
           description: Key of the Jira work item, for example PAY-48.
+    - key: get-incident-postmortem
+      name: Get incident postmortem
+      function: rovo-get-postmortem
+      actionVerb: GET
+      description: Returns the postmortem text of an incident work item (summary, root cause, what the team will do differently, action items) so the agent can draft lessons from it. Refused when the project's privacy level is SEALED.
+      inputs:
+        issueKey:
+          title: Incident key
+          type: string
+          required: true
+          description: Key of the incident work item, for example OPS-12.
+    - key: draft-lessons
+      name: Draft lessons on an incident
+      function: rovo-draft-lessons
+      actionVerb: CREATE
+      description: Stores lessons the agent drafted from an incident as proposed Lessonlock lessons on that work item. They become checks only after a person confirms them in the Lessonlock panel. Refused when the project's privacy level is SEALED.
+      inputs:
+        issueKey:
+          title: Incident key
+          type: string
+          required: true
+          description: Key of the incident work item the lessons were drafted from, for example OPS-12.
+        lessons:
+          title: Lessons
+          type: string
+          required: true
+          description: The drafted lessons, one per line. Each is one sentence the team will follow next time, concrete enough to be checked before a release.
+        rationale:
+          title: Rationale
+          type: string
+          required: false
+          description: Why these lessons, in one or two sentences - usually the root cause of the incident.
   sql:
     - key: main
       engine: mysql
@@ -116,6 +163,10 @@ modules:
       handler: index.getChecks
     - key: mcp-get-status
       handler: index.getStatusForMcp
+    - key: rovo-get-postmortem
+      handler: index.getPostmortem
+    - key: rovo-draft-lessons
+      handler: index.draftLessons
     - key: run-expiry-notices
       handler: index.runExpiryNotices
       timeoutSeconds: 900

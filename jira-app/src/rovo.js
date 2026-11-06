@@ -1,27 +1,38 @@
-import { answerFor, CALLERS, disclosureFor } from './core/disclosure.js';
-import { responseLevel } from './core/privacy.js';
-import { readItem } from './jira';
+import { adfToBlocks } from './core/adf.js';
+import { answerFor, CALLERS, DECISIONS, disclosureFor } from './core/disclosure.js';
+import { draftingAllowed, EXTRACTOR as ROVO_EXTRACTOR, parseDraft, parseRationale, postmortemText } from './core/draft.js';
+import { levelOf, responseLevel } from './core/privacy.js';
+import { readItem, userCanEdit } from './jira';
 import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
 import { audit } from './store/audit';
-import { setSourceProject } from './store/lessons';
+import { createProposal, setSourceProject } from './store/lessons';
 import { privacyLevels } from './store/settings';
 
-// Actions behind AI clients. Read-only: they return the same evaluation that
-// the workflow validator enforces, so an assistant can explain a blocked
-// transition instead of guessing. Two actions, one per caller:
+// Actions behind AI clients. The status actions are read-only: they return
+// the same evaluation that the workflow validator enforces, so an assistant
+// can explain a blocked transition instead of guessing. One per caller:
 //   get-lessonlock-checks  → only the Rovo agent (rovo:agent actions);
 //   get-lessonlock-status  → only MCP clients (rovo:mcp tools).
-// The work item is read as the calling user, so nothing is said about an item
-// the user cannot see (spike 02, 05). How much is said depends on the privacy
-// level (core/disclosure.js), and every answer is in the audit log. No
-// account IDs or evidence text ever go to a client.
+// Two more actions, for the Rovo agent only, let it draft lessons from an
+// incident (core/draft.js): get-incident-postmortem returns the text, and
+// draft-lessons stores what the agent wrote as PROPOSED lessons. A person
+// confirms them in the panel; the agent can confirm nothing.
+// Every work item is read as the calling user, so nothing is said about an
+// item the user cannot see (spike 02, 05). How much is said depends on the
+// privacy level (core/disclosure.js, core/draft.js), and every answer is in
+// the audit log. No account IDs or evidence text ever go to a client.
 const ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,63}-[1-9][0-9]{0,9}$/;
 
+const NO_KEY = 'No valid Jira work item key was given. Ask the user for the key, for example PAY-48.';
+const notVisible = (issueKey) => `Work item ${issueKey} was not found or is not visible to you, so Lessonlock cannot report on it.`;
+
 // The agent passes the key as an input; on a work item page Rovo also sends
-// the item in the context.
-const issueKeyOf = (payload) => {
-  const candidate = payload?.issueKey ?? payload?.context?.jira?.issueKey;
+// the item in the context, which the read-only actions accept as a fallback.
+// An action that writes takes only the explicit input, so lessons never land
+// on whatever page the user happens to be on.
+const issueKeyOf = (payload, { fromContext = true } = {}) => {
+  const candidate = payload?.issueKey ?? (fromContext ? payload?.context?.jira?.issueKey : undefined);
   const key = typeof candidate === 'string' ? candidate.trim().toUpperCase() : '';
   return ISSUE_KEY.test(key) ? key : null;
 };
@@ -51,14 +62,12 @@ const sourceProjectIds = async (lessons) => {
 const answer = async (payload, caller) => {
   const started = Date.now();
   const issueKey = issueKeyOf(payload);
-  if (!issueKey) {
-    return 'No valid Jira work item key was given. Ask the user for the key, for example PAY-48.';
-  }
+  if (!issueKey) return NO_KEY;
   try {
     const result = await evaluateItem(issueKey, { as: 'user' });
     if (!result) {
       logEvent('ai-action', { caller, issue: issueKey, visible: false, ms: Date.now() - started });
-      return `Work item ${issueKey} was not found or is not visible to you, so Lessonlock cannot report on it.`;
+      return notVisible(issueKey);
     }
     const { item, evaluation } = result;
     const applying = new Set(evaluation.lessons.map((lesson) => lesson.id));
@@ -99,3 +108,150 @@ const answer = async (payload, caller) => {
 export const getChecks = (payload) => answer(payload, CALLERS.ROVO);
 
 export const getStatusForMcp = (payload) => answer(payload, CALLERS.MCP);
+
+// --- Drafting lessons with the Rovo agent ---------------------------------
+
+const sealedText = (issueKey, level) =>
+  `The privacy level of ${issueKey}'s project is ${level}: Lessonlock neither gives AI assistants the text of its ` +
+  'work items nor lets them draft lessons there. The person can still press "Propose lessons from description" in the ' +
+  `Lessonlock panel on ${issueKey}; that uses rules only.`;
+
+// A refusal or a draft call that is in the audit log.
+const auditDraft = (payload, item, detail) =>
+  audit({
+    actor: payload?.context?.accountId ?? null,
+    action: 'AI_ACCESS',
+    issueId: item.id,
+    detail: { key: item.key, client: CALLERS.ROVO, ...detail },
+  });
+
+// The incident the agent is drafting from, read as the calling user without
+// its text, and the privacy level of its project (no project counts as
+// SEALED, as for the status actions). A SEALED project is refused before any
+// text is read and the refusal is in the audit log; a work item the user
+// cannot see gets the same answer as the status actions.
+const incidentFor = async ({ payload, purpose, fromContext }) => {
+  const issueKey = issueKeyOf(payload, { fromContext });
+  if (!issueKey) return { refusal: NO_KEY };
+  const item = await readItem(issueKey, { as: 'user' });
+  if (!item) {
+    logEvent('ai-draft', { purpose, issue: issueKey, visible: false });
+    return { refusal: notVisible(issueKey) };
+  }
+  const level = item.projectId ? levelOf(await privacyLevels(), item.projectId) : 'SEALED';
+  if (!draftingAllowed(level)) {
+    const refusal = sealedText(item.key, level);
+    await auditDraft(payload, item, { purpose, level, decision: DECISIONS.DENIED, bytes: refusal.length });
+    logEvent('ai-draft', { purpose, issue: item.key, level, decision: DECISIONS.DENIED });
+    return { refusal };
+  }
+  return { item, level };
+};
+
+const COMPONENTS_MISSING = 'The work item has no component, and a lesson without a component cannot be confirmed: ' +
+  'tell the user to add a component to the work item (Jira field "Components") and to set it on the lesson in the panel.';
+
+// get-incident-postmortem: the incident's description as text, so the agent
+// can write lessons from it.
+export const getPostmortem = async (payload) => {
+  const started = Date.now();
+  try {
+    const { refusal, item, level } = await incidentFor({ payload, purpose: 'postmortem', fromContext: true });
+    if (refusal) return refusal;
+    // The text is read only once the level allows it.
+    const withText = await readItem(item.id, { as: 'user', extraFields: ['description'] });
+    const { text, truncated } = postmortemText(adfToBlocks(withText?.fields?.description));
+    const answer = JSON.stringify({
+      issueKey: item.key,
+      summary: item.summary,
+      components: item.components,
+      componentsMissing: item.components.length === 0,
+      postmortem: text,
+      truncated,
+      ...(text
+        ? {
+          next: 'Write at most five lessons from this postmortem, one sentence each, show them to the user, and on their ' +
+            'go-ahead call draft-lessons with the lessons one per line and the root cause as the rationale.',
+        }
+        : { note: 'The description is empty, so there is nothing to draft lessons from. Ask the user to write the postmortem first; do not invent lessons.' }),
+      ...(item.components.length === 0 ? { componentsNote: COMPONENTS_MISSING } : {}),
+    });
+    await auditDraft(payload, item, { purpose: 'postmortem', level, decision: DECISIONS.SENT, bytes: answer.length });
+    logEvent('ai-draft', { purpose: 'postmortem', issue: item.key, level, decision: DECISIONS.SENT, bytes: answer.length, empty: !text, truncated, ms: Date.now() - started });
+    return answer;
+  } catch (error) {
+    logError('ai-draft-error', error, { purpose: 'postmortem' });
+    return 'Lessonlock could not read the incident right now. Tell the user to open the Lessonlock panel on the work item.';
+  }
+};
+
+// draft-lessons: stores the lessons the agent wrote as PROPOSED lessons of
+// the incident, one per line, with the same provenance fields as the rules.
+export const draftLessons = async (payload) => {
+  const started = Date.now();
+  try {
+    const { refusal, item, level } = await incidentFor({ payload, purpose: 'draft', fromContext: false });
+    if (refusal) return refusal;
+    if (!(await userCanEdit(item.id))) {
+      await auditDraft(payload, item, { purpose: 'draft', level, decision: DECISIONS.DENIED, reason: 'NOT_ALLOWED' });
+      logEvent('ai-draft', { purpose: 'draft', issue: item.key, level, decision: DECISIONS.DENIED, reason: 'NOT_ALLOWED' });
+      return `You need permission to edit ${item.key} to draft lessons on it. Nothing was stored.`;
+    }
+    const { proposals, truncated, shortened } = parseDraft(payload?.lessons);
+    if (!proposals.length) {
+      return 'No lessons were given. Pass them in the "lessons" input, one lesson per line, each a short statement the team ' +
+        'will follow next time. Nothing was stored.';
+    }
+    const rationale = parseRationale(payload?.rationale);
+    const actor = payload?.context?.accountId ?? null;
+    const created = [];
+    let duplicates = 0;
+    let failure = null;
+    for (const proposal of proposals) {
+      try {
+        const outcome = await createProposal({
+          proposal,
+          source: { issueId: item.id, issueKey: item.key, projectId: item.projectId, field: 'rovo' },
+          rationale,
+          extractor: ROVO_EXTRACTOR,
+          components: item.components,
+          accountId: actor,
+        });
+        if (outcome.created) {
+          created.push(proposal.title);
+          await audit({ actor, action: 'LESSON_PROPOSED', issueId: item.id, lessonId: outcome.id, detail: { extractor: ROVO_EXTRACTOR } });
+        } else {
+          duplicates += 1;
+        }
+      } catch (error) {
+        // What was stored before the failure stays stored and audited.
+        logError('ai-draft-error', error, { purpose: 'draft', issue: item.key, stored: created.length });
+        failure = error;
+        break;
+      }
+    }
+    const answer = JSON.stringify({
+      issueKey: item.key,
+      proposed: created,
+      alreadyThere: duplicates,
+      notStored: failure ? proposals.length - created.length - duplicates : 0,
+      truncated,
+      shortened,
+      components: item.components,
+      componentsMissing: item.components.length === 0,
+      note: [
+        `These are proposals, not checks. A person reviews, edits and confirms them in the Lessonlock panel on ${item.key}; ` +
+          'nothing was confirmed and the agent cannot confirm anything.',
+        failure ? 'Lessonlock could not store the rest; tell the user to write the remaining lessons in the panel.' : '',
+        shortened ? `${shortened} lesson(s) were longer than 2000 characters and were cut; say so.` : '',
+        item.components.length === 0 ? COMPONENTS_MISSING : '',
+      ].filter(Boolean).join(' '),
+    });
+    await auditDraft(payload, item, { purpose: 'draft', level, decision: DECISIONS.SENT, created: created.length, duplicates, failed: Boolean(failure) });
+    logEvent('ai-draft', { purpose: 'draft', issue: item.key, level, given: proposals.length, created: created.length, duplicates, shortened, truncated, failed: Boolean(failure), ms: Date.now() - started });
+    return answer;
+  } catch (error) {
+    logError('ai-draft-error', error, { purpose: 'draft' });
+    return 'Lessonlock could not store the lessons right now. Tell the user to write them in the Lessonlock panel on the work item.';
+  }
+};

@@ -224,7 +224,8 @@ const Settings = ({ admin, act, busy }) => {
         <SectionMessage appearance="information">
           <Text>
             Every request from an AI client is in the audit log with what was sent. Lessonlock itself calls no AI
-            provider in this version: it proposes lessons with rules.
+            provider in this version: it proposes lessons with rules, and the Lessonlock agent in Rovo can draft them on
+            a person&apos;s request (never on SEALED projects); a person confirms either kind.
           </Text>
         </SectionMessage>
         <DynamicTable

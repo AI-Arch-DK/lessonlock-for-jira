@@ -27,7 +27,14 @@ const LABELS = Object.freeze({
   AI_ACCESS: 'AI client request',
 });
 
-const EXTRACTORS = Object.freeze({ 'rules-v1': 'from the description, by rules', manual: 'written by hand', rovo: 'by Rovo' });
+const EXTRACTORS = Object.freeze({ 'rules-v1': 'from the description, by rules', manual: 'written by hand', rovo: 'drafted by the Rovo agent' });
+const PURPOSES = Object.freeze({ postmortem: 'incident text for drafting lessons', draft: 'lessons drafted by the agent' });
+// For the drafting purposes the decision words differ from the status ones.
+const DRAFT_WORDS = Object.freeze({
+  postmortem: { SENT: 'text sent', DENIED: 'refused' },
+  draft: { SENT: 'proposals stored', DENIED: 'refused' },
+});
+const REASONS = Object.freeze({ NOT_ALLOWED: 'no permission to edit the work item' });
 
 const versionList = (versions) =>
   Object.entries(versions ?? {})
@@ -65,8 +72,12 @@ const detailOf = (action, detail) => {
     case 'AI_ACCESS':
       return [
         CLIENTS[value.client] ?? value.client,
+        PURPOSES[value.purpose] ?? '',
         value.level,
-        DECISION_WORDS[value.decision] ?? value.decision,
+        DRAFT_WORDS[value.purpose]?.[value.decision] ?? DECISION_WORDS[value.decision] ?? value.decision,
+        REASONS[value.reason] ?? '',
+        Number.isInteger(value.created) ? `${value.created} proposed, ${value.duplicates ?? 0} already there` : '',
+        value.failed ? 'the rest failed' : '',
         Number.isInteger(value.bytes) ? `${value.bytes} characters` : '',
       ].filter(Boolean).join('; ');
     default:

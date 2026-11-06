@@ -44,6 +44,9 @@ const formatTime = (iso) => (iso ? new Date(iso).toLocaleString() : '');
 // the panel shows the code as a lozenge instead.
 const plainMessage = (message) => String(message ?? '').replace(/^Lessonlock: [A-Z_]+\. /, '');
 
+// How the panel names where a lesson came from.
+const SOURCE_WORDS = Object.freeze({ manual: '(written by hand)', rovo: '(drafted by the Rovo agent)' });
+
 const GATE_TITLES = {
   CLEARED: 'Ready: every check passes and the approval is current',
   NO_LESSONS: 'No lessons apply to this work item',
@@ -234,7 +237,7 @@ const LessonCard = ({ lesson, busy, act, onEdit }) => {
       {lesson.rationale && <Em>Why: {lesson.rationale}</Em>}
       <Inline space="space.050" alignBlock="center" shouldWrap>
         <Text>
-          Source: {lesson.source?.issueKey ?? 'unknown'} {lesson.source?.field === 'manual' ? '(written by hand)' : `${lesson.source?.field ?? ''} via ${lesson.extractor}`},
+          Source: {lesson.source?.issueKey ?? 'unknown'} {SOURCE_WORDS[lesson.source?.field] ?? `${lesson.source?.field ?? ''} via ${lesson.extractor}`},
           proposed {formatTime(lesson.proposedAt)} by
         </Text>
         {lesson.proposedBy ? <User accountId={lesson.proposedBy} /> : <Text>a former user</Text>}
