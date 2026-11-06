@@ -62,23 +62,28 @@ export const mergePullRequest = async ({ workspace, repository, id, strategy, me
   return { ok: true, status: response.status, state: merged.state, mergeCommit: merged.merge_commit?.hash ?? null };
 };
 
-// What the current user may do in a repository, and the repository's
-// workspace and slugs: one call, as the user.
-export const userRepositoryAccess = async (repoUuid) => {
-  const response = await api.asUser().requestBitbucket(route`/2.0/user/permissions/repositories?q=repository.uuid="${repoUuid}"`);
-  if (!response.ok) {
-    logEvent('repository-access', { status: response.status, body: (await response.text()).slice(0, 200) });
-    return null;
+// What the current user may do in a repository, as the user. The old
+// /2.0/user/permissions/repositories endpoint is gone (404 "no API hosted",
+// seen live 2026-11-06), and the per-workspace permissions endpoint needs the
+// account scope; the repository listing with a role filter needs only the
+// repository scope. contributor = write access, admin = administrator access.
+export const userRepositoryAccess = async (workspace, repoUuid) => {
+  for (const role of ['contributor', 'admin']) {
+    const response = await api.asUser().requestBitbucket(route`/2.0/repositories/${workspace}?role=${role}&q=uuid="${repoUuid}"&fields=values.full_name,values.workspace.uuid`);
+    if (!response.ok) {
+      logEvent('repository-access', { role, status: response.status, body: (await response.text()).slice(0, 200) });
+      return null;
+    }
+    const page = await response.json();
+    const entry = page.values?.[0];
+    if (entry) {
+      return {
+        permission: role === 'contributor' ? 'write' : 'admin',
+        fullName: entry.full_name ?? null,
+        workspaceUuid: entry.workspace?.uuid ?? null,
+      };
+    }
   }
-  const page = await response.json();
-  const entry = page.values?.[0];
-  if (!entry) {
-    logEvent('repository-access', { status: response.status, values: page.values?.length ?? 0 });
-    return null;
-  }
-  return {
-    permission: entry.permission,
-    fullName: entry.repository?.full_name ?? null,
-    workspaceUuid: entry.repository?.workspace?.uuid ?? null,
-  };
+  logEvent('repository-access', { status: 200, values: 0 });
+  return null;
 };

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import ForgeReconciler, { Inline, LoadingButton, Lozenge, SectionMessage, Spinner, Stack, Strong, Text } from '@forge/react';
+import ForgeReconciler, { useProductContext, Inline, LoadingButton, Lozenge, SectionMessage, Spinner, Stack, Strong, Text } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
 // "Merge with Lessonlock" in the pull request's ⋯ menu. Shows the same status
@@ -7,22 +7,25 @@ import { invoke } from '@forge/bridge';
 // merge into a branch whose merge access lists only this app.
 
 const App = () => {
+  const context = useProductContext();
+  const location = context?.extension?.location ?? null;
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState(null);
 
   const load = useCallback(async () => {
-    setStatus(await invoke('getStatus'));
-  }, []);
+    setStatus(await invoke('getStatus', { location }));
+  }, [location]);
+  // The product context arrives a moment after the first render.
   useEffect(() => {
-    load();
-  }, [load]);
+    if (context) load();
+  }, [context, load]);
 
   const merge = async () => {
     setBusy(true);
     setOutcome(null);
     try {
-      setOutcome(await invoke('mergeWithLessonlock', {}));
+      setOutcome(await invoke('mergeWithLessonlock', { location }));
     } finally {
       setBusy(false);
     }

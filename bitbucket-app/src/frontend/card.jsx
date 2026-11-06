@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import ForgeReconciler, { Button, Inline, Lozenge, SectionMessage, Spinner, Stack, Strong, Text } from '@forge/react';
+import ForgeReconciler, { useProductContext, Button, Inline, Lozenge, SectionMessage, Spinner, Stack, Strong, Text } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
 // The card in the pull request's right column: one line per Jira work item
@@ -8,14 +8,17 @@ import { invoke } from '@forge/bridge';
 const appearanceOf = (item) => (item.pass ? 'success' : 'removed');
 
 const App = () => {
+  const context = useProductContext();
+  const location = context?.extension?.location ?? null;
   const [status, setStatus] = useState(null);
   const load = useCallback(async () => {
     setStatus(null);
-    setStatus(await invoke('getStatus'));
-  }, []);
+    setStatus(await invoke('getStatus', { location }));
+  }, [location]);
+  // The product context arrives a moment after the first render.
   useEffect(() => {
-    load();
-  }, [load]);
+    if (context) load();
+  }, [context, load]);
 
   if (!status) return <Spinner label="Asking Lessonlock" />;
   if (!status.ok) return <SectionMessage appearance="warning"><Text>{status.message}</Text></SectionMessage>;
