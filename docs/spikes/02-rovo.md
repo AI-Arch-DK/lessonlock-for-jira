@@ -40,6 +40,8 @@ Code: `jira-app/src/rovo.js`, the `rovo:agent` and `action` modules in `jira-app
 ## Consequences for the build
 
 - Keep the agent read-only. Attestation stays a human action in the panel (decision C: AI proposes, a human confirms).
+  Narrowed later on 2026-11-06: the agent may *draft* lessons through `draft-lessons`, stored as proposals only;
+  confirming, attesting and approving stay human (see "Not covered yet").
 - Every action that returns data about a work item checks visibility with a Jira call `asUser()` first and fails
   closed (done for `get-lessonlock-checks` in 4.0.0). Keep `read:jira-work` in the scope set when scopes are frozen.
 - `userAccess` is not an access check for work items. Drop its logging (`shapeOf`) from the product code; it matters
@@ -54,4 +56,8 @@ Code: `jira-app/src/rovo.js`, the `rovo:agent` and `action` modules in `jira-app
 - A second account without access (the hidden-item test used one admin account and a permission scheme instead), and
   issue security levels inside an otherwise visible space. Both should end in the same 404.
 - The panel on a site without Rovo (expect "not enabled" and no button) — part of the judge's-view install test.
-- Actions that write (`actionVerb: CREATE/UPDATE`), e.g. drafting a lesson for human confirmation.
+- Actions that write (`actionVerb: CREATE/UPDATE`). `draft-lessons` (CREATE) was implemented on 2026-11-06
+  (`jira-app/src/rovo.js`, `jira-app/src/core/draft.js`; rules in `docs/design/core-loop.md`, "Drafting lessons with
+  the agent"): the agent stores what it drafted as PROPOSED lessons on the incident, a person confirms. Its live run on
+  the demo site is pending — including whether Rovo asks the user to confirm a CREATE action before it runs, and what
+  `payload` a CREATE action receives.

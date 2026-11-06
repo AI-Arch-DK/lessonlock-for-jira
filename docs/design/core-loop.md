@@ -1,7 +1,8 @@
 # Core loop — data model and rules
 
 Status: draft, 2026-11-06. Implements SCOPE items 1–7 (incident intake, lesson review, checks, knowledge version,
-clearance, enforcement, expiry notice). The admin page builds on the same tables.
+clearance, enforcement, expiry notice). The admin page and the Rovo agent's actions (SCOPE item 8) build on the same
+tables.
 
 ## Words
 
@@ -101,12 +102,15 @@ exist in the project, it returns them instead of creating more.
 ## AI clients and privacy levels
 
 Two actions run the same evaluation for AI assistants, so the caller is known from the manifest, not guessed from the
-request (spike 05 could tell them apart only by a missing `context.agentId`, which is not documented):
+request (spike 05 could tell them apart only by a missing `context.agentId`, which is not documented). Two more let
+the Rovo agent draft lessons from an incident (below); MCP clients do not have them:
 
-| Action | Reached by | Caller |
-|---|---|---|
-| `get-lessonlock-checks` | the `rovo:agent` only | `rovo` — AI on Atlassian |
-| `get-lessonlock-status` | the `rovo:mcp` tools only | `mcp` — ChatGPT, Claude and other clients outside Atlassian |
+| Action | Reached by | Caller | Returns |
+|---|---|---|---|
+| `get-lessonlock-checks` | the `rovo:agent` only | `rovo` — AI on Atlassian | the evaluation of a work item |
+| `get-lessonlock-status` | the `rovo:mcp` tools only | `mcp` — ChatGPT, Claude and other clients outside Atlassian | the evaluation of a work item |
+| `get-incident-postmortem` | the `rovo:agent` only | `rovo` | the incident's description as text, for drafting |
+| `draft-lessons` | the `rovo:agent` only | `rovo` | the titles stored as `PROPOSED` lessons, and how many were already there |
 
 The level of an answer is the most restrictive of the work item's project and the source projects of the lessons that
 apply (`lessons.source_project_id`, v012; lessons stored earlier get it from their source work item, read as the app,
@@ -127,6 +131,50 @@ work item the user cannot see get the same "not found or not visible" answer as 
 The gate path reads `source_project_id` too, so between an upgrade and migration v012 the validator fails closed
 (`CHECKS_UNVERIFIABLE`) for the seconds the migration takes.
 
+### Drafting lessons with the agent
+
+Added 2026-11-06 (`core/draft.js`, `rovo.js`); unit-tested, not yet run live. The agent reads the incident through
+`get-incident-postmortem`, writes the lessons itself and hands them to `draft-lessons`. From there they are ordinary
+proposals, and rule 1 applies as to any other.
+
+- **Level gate.** Only the incident's own project counts (no lessons apply yet, so there are no source projects to
+  weigh); a work item without a project counts as `SEALED`, as for the status actions. `OPEN` and `FILTERED` allow
+  both actions, `SEALED` (or an unknown level) refuses both, and the description is read from Jira only after the
+  level allowed it. The refusal names the level and points to **Propose lessons from description** in the panel,
+  which uses rules only; it is an `AI_ACCESS` entry with purpose `postmortem` or `draft` and decision `DENIED`. This
+  follows the disclosure matrix, where `rovo` gets the full status at `OPEN` and `FILTERED`.
+- **Visibility and permission.** The incident is read as the calling user; a work item the user cannot see gets the
+  same "not found or not visible" answer as the status actions and is only logged. `draft-lessons` also requires
+  `EDIT_ISSUES` on the incident, as every write from the panel does; without it nothing is stored, the answer says
+  so, and the attempt is an `AI_ACCESS` entry with decision `DENIED` and the reason. `draft-lessons` takes the
+  incident key from its input only, never from the page the user is on, so a draft cannot land on another work item.
+- **What the agent receives.** `get-incident-postmortem` returns the key, summary, components (with a
+  `componentsMissing` flag and what to tell the user) and the description as plain text — headings as `## …`, list
+  items as `- …`, other blocks as paragraphs — cut at 6000 characters with a `truncated` flag, plus the next step (at
+  most five lessons, show them, ask, then `draft-lessons`). An empty description returns a note to draft nothing and
+  no next step. The audit entry is `AI_ACCESS`, purpose `postmortem`, decision `SENT`, with the size.
+- **What it may store.** The `lessons` input is one lesson per line; a leading `-`, `*`, `•`, `–`, `—`, `1.`, `1)`
+  or a `[ ]` checkbox is stripped, inner whitespace is collapsed as `adf.js` does, blank lines and repeats
+  (case-insensitive) are dropped; anything that is not a string is an empty draft. At most `MAX_PROPOSALS` (10)
+  lessons of at most `MAX_TEXT` (2000) characters each (a longer line is cut and counted in `shortened`), the title
+  cut at 120; the agent prompt asks for five. Each gets the checks the rules would suggest: an `ATTESTATION` with the
+  statement, plus a `FIELD_RULE` when the statement names a label. The optional `rationale` input (the root cause) is
+  trimmed, cut at 2000 characters and stored on every lesson. If storing fails halfway, what was stored stays stored
+  and audited, the answer counts it as `notStored`, and the audit entry says the rest failed.
+- **Provenance.** Source = the incident (ID, key, project), field `rovo`, excerpt = the statement, extractor `rovo`,
+  components = the incident's components, `proposed_by` = the asking user (Rovo passes the account ID). The same
+  UNIQUE key as the rules, `sha256(source item + excerpt)`: the same wording drafted twice on the same incident is
+  counted as already there and not stored again, and a line equal to a list item the rules already proposed is a
+  duplicate too.
+- **Audit.** Every stored lesson is a `LESSON_PROPOSED` entry with the user as actor, shown as "drafted by the Rovo
+  agent"; the call is one `AI_ACCESS` entry, purpose `draft`, shown as "proposals stored" with the counts stored and
+  already there (the postmortem call shows "text sent", a refusal "refused"). The panel shows such a lesson as
+  **Proposed · not verified**, *Source: <key> (drafted by the Rovo agent)*.
+- **What the agent cannot do.** No action confirms, edits, rejects, attests or approves; the answer to
+  `draft-lessons` says so, and the agent prompt repeats it to the user. `draft-lessons` has `actionVerb: CREATE`,
+  which Rovo asks the user to confirm before the action runs (to be checked in the live run). The MCP module exposes
+  `get-lessonlock-status` only, so clients outside Atlassian get neither the incident text nor a way to propose.
+
 ## Incident intake (rule-based)
 
 The panel reads the incident's description (Atlassian Document Format) as the calling user and looks for sections:
@@ -141,9 +189,10 @@ A heading is a real heading or a paragraph whose whole text is a section name. E
 ``label `rollback-plan` ``), it also gets a `FIELD_RULE` check for that label. The incident's components become the
 proposed scope. The reviewer edits all of this before confirming.
 
-Provenance stored with every lesson: source work item, field, the excerpt as found, extractor (`rules-v1`, `manual`,
-`rovo`), who ran it and when. Running the extraction again does not duplicate a lesson: a UNIQUE key on
-`sha256(source item + excerpt)`.
+Provenance stored with every lesson: source work item, field (`description` for the rules, `manual` for a lesson
+written by hand in the panel, `rovo` for the agent's draft), the excerpt as found (for `manual` and `rovo` the
+statement itself), extractor (`rules-v1`, `manual`, `rovo`), who proposed it and when. Running the extraction again
+does not duplicate a lesson: a UNIQUE key on `sha256(source item + excerpt)`, shared by all three extractors.
 
 ## Tables (Forge SQL)
 
@@ -181,5 +230,6 @@ the submission.
 ## Code layout
 
 - `jira-app/src/core/` — pure functions, no Forge imports, unit-tested with `node --test` (`npm test`):
-  `components.js`, `adf.js`, `extract.js`, `evaluate.js`, `input.js`, `notice.js`, `privacy.js`, `audit.js`, `sample.js`.
-- Store, resolvers, validator and Rovo action call `core/` and only add I/O.
+  `components.js`, `adf.js`, `extract.js`, `draft.js`, `evaluate.js`, `input.js`, `notice.js`, `privacy.js`,
+  `disclosure.js`, `audit.js`, `sample.js`.
+- Store, resolvers, validator and Rovo actions call `core/` and only add I/O.

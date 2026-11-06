@@ -10,8 +10,9 @@ no AI provider; Rovo and MCP clients are optional extras.
 ## What it does
 
 1. **An incident gets a postmortem.** On the incident, Lessonlock reads the postmortem sections of the description
-   (*Root cause*, *What we will do differently*, *Action items*, …) and proposes lessons, each with its source excerpt.
-   A person edits and **confirms** them; nothing becomes a check while a lesson is only proposed.
+   (*Root cause*, *What we will do differently*, *Action items*, …) and proposes lessons, each with its source
+   excerpt; on a site with Rovo, the Lessonlock agent can draft them from the postmortem too. A person edits and
+   **confirms** them; nothing becomes a check while a lesson is only proposed.
 2. **A confirmed lesson becomes checks** on every work item that shares a Jira component with it: *attest with
    evidence* ("Migration sets lock_timeout"), or a *field rule* read live from Jira ("label `rollback-plan` present").
 3. **A reviewer approves** a change once every check passes. The approval is stamped with the *knowledge version* of
@@ -27,8 +28,9 @@ What makes it different from decision logs and release gates:
   invalidates it, not a timer.
 - **Lessons come from incidents**, with provenance, and turn into concrete checks — not into a document nobody reads
   before the next change.
-- **AI proposes, a person confirms.** Every lesson has a source and a verification state; the Rovo agent and MCP tools
-  are read-only.
+- **AI proposes, a person confirms.** Rules or the Rovo agent propose lessons; every lesson carries its source and a
+  verification state, and nothing becomes a check until a person confirms it. The agent and the MCP tools cannot
+  attest, approve or confirm anything.
 - **Privacy levels decide what an AI assistant may be told**, per project, and every AI request is in the audit log.
 
 ## Try it in ten minutes
@@ -87,9 +89,17 @@ workflow first — a validator whose app is gone evaluates to false and blocks t
 
 If your site has Rovo: **Ask Rovo** → the agent selector at the top of the chat → **Lessonlock** → ask *"Why is
 PAY-5 blocked, and what is left to do?"* (use your change's key). On a work item with lessons the panel also shows
-**Analyze in Rovo**. The agent calls the same evaluation the gate enforces, so it explains instead of guessing; it is
-read-only and cannot attest, approve or confirm anything. How much it is told depends on the project's privacy level
-(below).
+**Analyze in Rovo**. The agent calls the same evaluation the gate enforces, so it explains instead of guessing. How
+much it is told depends on the project's privacy level (below).
+
+The agent can also draft lessons from an incident. Open the sample incident from step 6 and ask the Lessonlock agent
+*"Draft lessons from this incident"* (one of its conversation starters; in a chat outside the work item, give its
+key). The agent reads the postmortem through the app, writes up to five one-sentence lessons, shows them and asks
+whether to save them. On your yes it calls `draft-lessons`, a *create* action, so Rovo asks you to confirm it before
+it runs. The lessons then appear in the incident's Lessonlock panel as **Proposed · not verified**, with the incident
+as their source *(drafted by the Rovo agent)*, and you **Edit**, **Confirm** or **Reject** them like any rule-based
+proposal. Drafting is where the agent's power ends: it can propose, never attest, approve or confirm, and nothing it
+drafts is a check until you confirm it. The same lesson drafted twice on the same incident is stored once.
 
 ## From ChatGPT, Claude or another MCP client (optional)
 
@@ -132,8 +142,15 @@ came from.
 | `FILTERED` | full status | only whether the transition is allowed, the reason code and counts |
 | `SEALED` | only the reason code and counts | nothing |
 
-Every request from an AI client is an audit log entry with the client, the level, what was sent and its size. The app
-itself calls no AI model in this version: lessons are proposed by rules from the postmortem text.
+Drafting follows the same line. At `OPEN` and `FILTERED` the Rovo agent may read an incident's description and draft
+lessons on it; at `SEALED` both drafting actions are refused, the refusal is in the audit log, and the panel's
+**Propose lessons from description** (rules only) is the way to propose. External MCP clients never receive the
+incident text and have no drafting action: the two actions are wired to the Rovo agent only.
+
+Every request from an AI client is an audit log entry with the client, the level, what was sent and its size — for a
+draft, how many lessons were stored and how many were already there. The app itself calls no AI model in this
+version: lessons are proposed by rules from the postmortem text or, on a site with Rovo, drafted by the Lessonlock
+agent at the user's request. Nothing leaves Atlassian.
 
 ## What the app stores, and where
 
@@ -147,12 +164,12 @@ and erases the IDs of closed accounts. It makes no calls outside Atlassian. Deta
 
 ```
 jira-app/               the Forge app (manifest, source, tests)
-  src/core/             pure logic, no Forge imports: extraction, evaluation, notices, privacy, personal data
+  src/core/             pure logic, no Forge imports: extraction, drafting, evaluation, notices, privacy, personal data
   src/store/            Forge SQL: migrations and queries
   src/resolvers/        issue panel and admin page resolvers
   src/frontend/         UI Kit: the issue panel and the admin page
   src/gate.js           the workflow validator
-  src/rovo.js           the Rovo action and the MCP tool
+  src/rovo.js           the Rovo agent's actions (checks, incident postmortem, draft lessons) and the MCP tool
   src/expiry.js         the expiry notice job
   src/personal.js       personal data reporting
   test/                 unit tests (node --test)
@@ -174,5 +191,5 @@ License: [Apache License 2.0](LICENSE).
 - Lessons are scoped by Jira component *names*; renaming a component in Jira detaches it from its lessons.
 - Two kinds of check: attestation with evidence, and a field rule (label present, field not empty).
 - The validator must be added to the workflow by hand; Jira offers no API for it.
-- Lessons are proposed by rules from postmortem headings; an AI provider for proposals is designed (privacy levels,
-  audit) but not shipped.
+- Lessons are proposed by rules from postmortem headings or drafted by the Rovo agent on a site with Rovo; an in-app
+  AI provider for proposals is designed (privacy levels, audit) but not shipped.

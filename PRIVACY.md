@@ -48,8 +48,9 @@ the excerpts and statements of lessons, and the evidence people type.
 ## What the app reads without storing it
 
 - The work item on which the Lessonlock panel is open: summary, type, project, components, labels and assignee, to
-  decide which lessons apply; its description only when a person presses **Propose lessons from description**; and
-  any field that a check of a confirmed lesson names.
+  decide which lessons apply; its description only when a person presses **Propose lessons from description** or asks
+  the Lessonlock agent in Rovo to draft lessons from it (see "AI assistants and privacy levels"); and any field that
+  a check of a confirmed lesson names.
 - Whether the person using the panel may edit the work item: changes in the panel require that permission.
 - When the Lessonlock gate runs on a workflow transition: the same fields of the work item, read by the app itself,
   to allow or block the transition.
@@ -111,7 +112,7 @@ only as far as the project's privacy level allows.
 
 ## AI assistants and privacy levels
 
-The app answers two kinds of AI assistant, through two separate actions, about one work item at a time. It reads the
+The app answers two kinds of AI assistant, through separate actions, about one work item at a time. It reads the
 work item as the person who asked, so it says nothing about work items that person cannot see, and it never sends
 account IDs or evidence text.
 
@@ -130,6 +131,14 @@ lessons were learned from.
 | OPEN | the full status: lessons, checks, components, the approval | the full status |
 | FILTERED | the full status | only whether the transition is allowed, the reason code and counts |
 | SEALED | only whether the transition is allowed, the reason code and counts | nothing |
+
+When a person asks the Lessonlock agent in Rovo to draft lessons from an incident, the app additionally gives the
+agent that incident's summary, components and description text, and stores the lessons the agent drafted as
+*proposed* lessons of that incident, with the person who asked recorded as the proposer (as for a lesson typed in the
+panel). This happens only for projects at OPEN or FILTERED, only for a person who may edit the incident, and only on
+that person's request in the chat; for a project at SEALED, or without those permissions, the request is refused.
+External AI clients never receive the incident text and cannot draft. Every such request, including a refusal, is an
+audit log entry.
 
 The app itself calls no AI model in this version.
 
