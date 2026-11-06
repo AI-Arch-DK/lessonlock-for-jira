@@ -17,28 +17,43 @@ opens).
 
 ## What the app stores
 
-When a person presses **Attest** on a check in the Lessonlock panel of a Jira work item, the app stores one record:
+The app stores what its users enter or confirm in the Lessonlock panel of a Jira work item:
 
-- the work item key (for example `PAY-1`),
-- the identifier of the check,
-- the Atlassian account ID of the person who attested,
-- the date and time of the attestation.
+- **Lessons**: title, statement, the reason ("root cause") if one was found, the components the lesson applies to and
+  its checks; where it came from (the work item ID and key, the field, and the excerpt of the description it was
+  proposed from, when a person asked the app to read the description); its state; and the Atlassian account IDs of the
+  people who proposed, confirmed, rejected or retired it, with the times. When the app reads a description, a
+  mention of a person is stored as "@someone", not as the person's name.
+- **Attestations**: the work item ID, the check, the evidence text the person typed, the account ID of the person and
+  the time; if the attestation is withdrawn, the account ID of the person who withdrew it and the time.
+- **Approvals**: the work item ID, the account ID of the reviewer, the time, whether the reviewer was the assignee, and
+  a stamp of what the approval covered (component names with their knowledge versions, and the identifiers of the
+  lessons and attestations); when the approval ends, the reason, the account ID of the person who ended it and the
+  time.
+- **Audit log**: one entry per action above — the account ID of the person, the action, the time, the work item ID
+  and lesson identifier, and technical details such as the stamp. It holds no free text.
+- **Settings** chosen by an admin, with the account ID of the person who last changed each one.
 
-Nothing else is stored. The app does not store names, email addresses, avatars or the content of work items.
+The app does not store names, email addresses or avatars. It stores text from work items only as described above:
+the excerpts and statements of lessons, and the evidence people type.
 
 ## What the app reads without storing it
 
-- The key of the work item on which the Lessonlock panel is open.
-- When the Lessonlock gate runs on a workflow transition: the work item key and the transition, to allow or block it.
-- When a Rovo agent calls the Lessonlock action: the app asks Jira, as the person who is chatting, whether that person
-  can see the work item. It reports nothing about work items the person cannot see.
+- The work item on which the Lessonlock panel is open: summary, type, project, components, labels and assignee, to
+  decide which lessons apply; its description only when a person presses **Propose lessons from description**; and
+  any field that a check of a confirmed lesson names.
+- Whether the person using the panel may edit the work item: changes in the panel require that permission.
+- When the Lessonlock gate runs on a workflow transition: the same fields of the work item, read by the app itself,
+  to allow or block the transition.
+- When a Rovo agent calls the Lessonlock action: the work item, read as the person who is chatting. The app reports
+  nothing about work items that person cannot see, and sends the agent no account IDs and no evidence text.
 
 The app's only Jira permission is to read work item data (`read:jira-work`).
 
 ## Logs
 
-The app writes operational logs to diagnose problems: event names, work item keys, workflow status IDs, timings and
-error details. It does not write account IDs, names, email addresses or work item content to its logs. The Forge
+The app writes operational logs to diagnose problems: event names, work item keys, workflow status IDs, reason codes,
+counts, timings and error details. It does not write account IDs, names, email addresses or work item content to its logs. The Forge
 platform adds the site address, the app version and technical request IDs to each entry.
 
 App logs are available to us for 30 days, and only for sites that share log access with the developer. A site admin
@@ -68,27 +83,29 @@ No one outside Atlassian's platform.
 
 ## Why the data is used
 
-Only to run the app: to record who attested each check and when, to show which checks on a work item are attested, and
-to let the workflow gate allow or block the transition.
+Only to run the app: to turn confirmed lessons into checks, to record who proposed, confirmed, attested and approved
+what and when, to show this in the panel and to the Lessonlock agent, and to let the workflow gate allow or block the
+transition. The audit log exists so that a team can see who decided what.
 
 ## How long the data is kept, and how to delete it
 
-- A record stays until the attestation is withdrawn or the app is uninstalled.
-- **Withdraw** in the Lessonlock panel on the work item deletes the record, including the account ID.
+- Records stay until the app is uninstalled. Withdrawing an attestation, revoking an approval, rejecting or retiring a
+  lesson does not delete the record: it marks it as no longer in force, so that the history and the audit log stay
+  complete.
 - **Uninstall**: when a site admin uninstalls the app, Atlassian deletes the app's data. It is first soft-deleted and
   then destroyed at the end of Atlassian's retention period, as described in
   [Data lifecycle for Forge-hosted storage](https://developer.atlassian.com/platform/forge/storage-reference/hosted-storage-data-lifecycle/).
   A new installation starts with no data; Atlassian can relink the old data only on request within 21 days of the
   uninstallation.
-- Data that the app deletes (for example on Withdraw) is gone for the app at once. Atlassian keeps a soft-deleted copy,
-  only to recover from accidental deletion, until the end of the same retention period.
+- Data that the app deletes is gone for the app at once. Atlassian keeps a soft-deleted copy, only to recover from
+  accidental deletion, until the end of the same retention period.
 - **Account closure**: Atlassian lets apps learn that an account was closed (the personal data reporting API). The
-  current version of the app does not use it yet, so the account ID in an attestation stays until the attestation is
-  withdrawn or the app is uninstalled. We will update this section when that changes.
+  current version of the app does not use it yet, so account IDs stay in the records until the app is uninstalled. We
+  will update this section when that changes.
 
 ## Your choices and rights
 
-The data lives on your Jira site, and your site admins control it: they can withdraw attestations, remove the
+The data lives on your Jira site, and your site admins control it: they can retire lessons, revoke approvals, remove the
 Lessonlock gate from a workflow, turn off log sharing, or uninstall the app. For any question or request about your
 data — access, correction or erasure — write to the support contact shown on the app's installation page. As we keep
 no copy outside your site, we will tell you how to do it on the site, or change the app if that is needed.
@@ -96,8 +113,8 @@ no copy outside your site, we will tell you how to do it on the site, or change 
 ## Security
 
 The data does not leave Atlassian's cloud and is protected by the security measures of the Forge platform described
-in the Forge Data Processing Addendum. The app takes the work item key from Jira's server-side context, never from the
-browser. If we learn of a security incident that affects the app's data, we will inform Atlassian and the affected
+in the Forge Data Processing Addendum. The app takes the work item and the account ID from Jira's server-side context, never from the
+browser, and every change made in the panel requires permission to edit the work item. If we learn of a security incident that affects the app's data, we will inform Atlassian and the affected
 customers as the law and Atlassian's developer terms require.
 
 ## Changes to this policy

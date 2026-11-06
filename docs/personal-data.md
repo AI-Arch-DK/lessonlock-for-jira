@@ -3,7 +3,9 @@
 Checked 2026-11-06 at the source: developer.atlassian.com (each page's "Last updated" date is given), the Developer
 Console of the app, and the Codegeist 2026 rules (read through Devpost). Re-check before relying on it.
 
-## What the app stores and logs today (code at `b70cd6c`)
+## What the app stored and logged at the time of this check (code at `b70cd6c`)
+
+The core loop replaced this schema; what it stores now is in `PRIVACY.md` and `docs/design/core-loop.md`.
 
 - **Forge SQL**, table `spike_attestations`: work item key, check key, `attested_by` = the Atlassian account ID of the
   person who pressed **Attest** (taken from the resolver context, never from the browser), `attested_at`. One row per
@@ -66,7 +68,8 @@ declaration and the privacy policy true, and it does not depend on how the quest
 Design for item 4:
 
 - Manifest: scope `report:personal-data`, a `scheduledTrigger` with `interval: week`, and a function for it.
-- The job collects the distinct `attested_by` values with their oldest timestamp and calls
+- The job collects the distinct account IDs from every `*_by`, `actor` and `reviewer` column with their oldest
+  timestamp and calls
   `privacy.reportPersonalData` (batches of 90 are handled by the helper; on 429 wait for `Retry-After`).
 - `closed`: erase the account ID from every row but keep the attestation, shown as "former user", as Jira does.
   Deleting the attestation would silently reopen the gate. So `attested_by` must be nullable in the real schema.

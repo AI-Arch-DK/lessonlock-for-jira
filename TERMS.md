@@ -22,8 +22,8 @@ responsible for the content of your Jira site and for deciding who on your site 
 
 ## The workflow gate
 
-The Lessonlock gate blocks a workflow transition until the Lessonlock checks on the work item are attested. When the
-checks cannot be read, it blocks the transition rather than letting it through. If you uninstall the app while its
+The Lessonlock gate blocks a workflow transition until every Lessonlock check on the work item passes and a current
+approval exists. When the checks cannot be read, it blocks the transition rather than letting it through. If you uninstall the app while its
 gate is still in a workflow, Jira treats the gate as failed and blocks that transition: remove the gate from the
 workflow first.
 
