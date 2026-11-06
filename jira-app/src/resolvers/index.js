@@ -1,5 +1,6 @@
 import Resolver from '@forge/resolver';
 import { adfToBlocks } from '../core/adf.js';
+import { intersects } from '../core/components.js';
 import { approvalDecision, buildStamp } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { parseEvidence, parseLessonEdit, parseStatement } from '../core/input.js';
@@ -58,11 +59,15 @@ define('getPanel', async ({ context, accountId }) => {
   const result = await evaluateItem(issue.id ?? issue.key, { as: 'user' });
   if (!result) throw new UserError('NOT_VISIBLE');
   const [sourced, settings] = await Promise.all([lessonsFromSource(result.item.id), getSettings()]);
+  // Lessons learned from this very item never apply to it (core-loop rule 4).
+  // The panel explains that instead of saying that no lesson names its components.
+  const ownLessons = sourced.filter((lesson) => lesson.state === 'CONFIRMED' && intersects(lesson.components, result.item.components)).length;
   return {
     item: {
       id: result.item.id,
       key: result.item.key,
       components: result.item.components,
+      ownLessons,
       looksLikeIncident: result.item.looksLikeIncident,
       hasAssignee: Boolean(result.item.assignee),
       viewerIsAssignee: Boolean(result.item.assignee) && result.item.assignee === accountId,
@@ -171,11 +176,12 @@ define('decideLesson', async ({ payload, context, accountId }) => {
   return { id: lesson.id, versions, noticeQueued };
 });
 
-// Finds an attestation check that applies to the work item right now.
+// Finds an attestation check that applies to the work item right now, with
+// the lesson it belongs to: the audit log names both.
 const applicableCheck = (evaluation, checkId) => {
   for (const lesson of evaluation.lessons) {
     const check = lesson.checks.find((candidate) => candidate.id === checkId && candidate.kind === 'ATTESTATION');
-    if (check) return check;
+    if (check) return { lesson, check };
   }
   throw new UserError('CHECK_NOT_APPLICABLE');
 };
@@ -190,19 +196,31 @@ const evaluated = async (context) => {
 
 define('attest', async ({ payload, context, accountId }) => {
   const { item, evaluation } = await evaluated(context);
-  const check = applicableCheck(evaluation, payload.checkId);
+  const { lesson, check } = applicableCheck(evaluation, payload.checkId);
   const evidence = parseEvidence(payload.evidence);
   const outcome = await attest({ issueId: item.id, checkId: check.id, evidence, accountId });
   if (!outcome.ok) throw new UserError(outcome.code);
-  await audit({ actor: accountId, action: 'CHECK_ATTESTED', issueId: item.id, detail: { checkId: check.id } });
+  await audit({
+    actor: accountId,
+    action: 'CHECK_ATTESTED',
+    issueId: item.id,
+    lessonId: lesson.id,
+    detail: { checkId: check.id, check: check.title, lesson: lesson.title, evidence },
+  });
   return { id: outcome.id };
 });
 
 define('withdraw', async ({ payload, context, accountId }) => {
   const { item, evaluation } = await evaluated(context);
-  const check = applicableCheck(evaluation, payload.checkId);
+  const { lesson, check } = applicableCheck(evaluation, payload.checkId);
   if (!(await withdrawAttestation({ issueId: item.id, checkId: check.id, accountId }))) throw new UserError('NOT_ATTESTED');
-  await audit({ actor: accountId, action: 'ATTESTATION_WITHDRAWN', issueId: item.id, detail: { checkId: check.id } });
+  await audit({
+    actor: accountId,
+    action: 'ATTESTATION_WITHDRAWN',
+    issueId: item.id,
+    lessonId: lesson.id,
+    detail: { checkId: check.id, check: check.title, lesson: lesson.title },
+  });
   return {};
 });
 

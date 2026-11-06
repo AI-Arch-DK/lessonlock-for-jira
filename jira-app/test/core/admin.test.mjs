@@ -40,6 +40,21 @@ test('audit lines: app actions, former users and details', () => {
   assert.equal(describeAudit({ action: 'SOMETHING_NEW', actor: 'a', detail: null }).label, 'SOMETHING_NEW');
 });
 
+test('audit lines: attestations name the check, the lesson and the evidence', () => {
+  const detail = { checkId: 'C1', check: 'Migration sets lock_timeout', lesson: 'Every migration on payments-db sets lock_timeout.', evidence: 'PR 12' };
+  assert.deepEqual(describeAudit({ action: 'CHECK_ATTESTED', actor: 'a', detail }), {
+    label: 'Check attested',
+    detail: '"Migration sets lock_timeout" from the lesson "Every migration on payments-db sets lock_timeout."; evidence: PR 12',
+    by: 'user',
+  });
+  assert.equal(
+    describeAudit({ action: 'ATTESTATION_WITHDRAWN', actor: 'a', detail }).detail,
+    '"Migration sets lock_timeout" from the lesson "Every migration on payments-db sets lock_timeout."',
+  );
+  // Entries written by earlier versions carry only the check ID.
+  assert.equal(describeAudit({ action: 'CHECK_ATTESTED', actor: 'a', detail: { checkId: 'C1' } }).detail, '');
+});
+
 const TYPES = [
   { id: '1', name: 'Sub-task', subtask: true },
   { id: '2', name: 'Story', subtask: false },

@@ -1,5 +1,6 @@
-// How the admin page shows an audit log entry. The log stores codes and
-// identifiers only; this turns them into a short line for people.
+// How the admin page shows an audit log entry. The log stores codes,
+// identifiers and the names of what was decided (components, checks, lessons);
+// this turns them into a short line for people.
 
 // Actions that Lessonlock itself performs. Their actor is always empty. An AI
 // client request has an empty actor when the platform does not name the user
@@ -52,6 +53,13 @@ const detailOf = (action, detail) => {
     case 'LESSON_REJECTED':
     case 'LESSON_RETIRED':
       return (value.components ?? []).join(', ');
+    case 'CHECK_ATTESTED':
+    case 'ATTESTATION_WITHDRAWN': {
+      // Entries written before the names were recorded carry only the check ID.
+      const what = [value.check ? `"${value.check}"` : '', value.lesson ? `from the lesson "${value.lesson}"` : ''].filter(Boolean).join(' ');
+      const evidence = action === 'CHECK_ATTESTED' && value.evidence ? `evidence: ${value.evidence}` : '';
+      return [what, evidence].filter(Boolean).join('; ');
+    }
     case 'CLEARANCE_APPROVED':
       return [
         versionList(value.stamp?.components) && `Approved at ${versionList(value.stamp.components)}`,

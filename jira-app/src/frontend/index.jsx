@@ -70,16 +70,23 @@ const LESSON_STATES = {
   RETIRED: { appearance: 'default', text: 'Retired' },
 };
 
+// Why nothing applies. An incident whose own lessons are confirmed would
+// otherwise read "no confirmed lesson names payments-db", which is not what
+// happened: its lessons apply to other work items, never to their source.
+const noLessonsNote = (item) => {
+  const components = item.components.join(', ');
+  if (!item.components.length) return 'Lessons apply through components, and this work item has none.';
+  if (!item.ownLessons) return `No confirmed lesson names ${components}.`;
+  const lessons = item.ownLessons === 1 ? 'The lesson learned from this work item applies' : `The ${item.ownLessons} lessons learned from this work item apply`;
+  return `No other confirmed lesson names ${components}. ${lessons} to other work items on ${components}, not to the incident ${item.ownLessons === 1 ? 'it' : 'they'} came from.`;
+};
+
 const GateBanner = ({ item, evaluation }) => {
   const { gate } = evaluation;
   if (gate.code === 'NO_LESSONS') {
     return (
       <SectionMessage appearance="information" title={GATE_TITLES.NO_LESSONS}>
-        <Text>
-          {item.components.length
-            ? `No confirmed lesson names ${item.components.join(', ')}.`
-            : 'Lessons apply through components, and this work item has none.'}
-        </Text>
+        <Text>{noLessonsNote(item)}</Text>
       </SectionMessage>
     );
   }
@@ -186,13 +193,13 @@ const ApprovalSection = ({ item, evaluation, reviewer, settings, busy, act }) =>
       {clearance.status === 'NONE' && <Text>Not approved yet.</Text>}
       {clearance.status !== 'NONE' && (
         <Inline space="space.100" alignBlock="center" shouldWrap>
-          <Lozenge appearance={clearance.status === 'VALID' ? 'success' : 'removed'}>
-            {clearance.status === 'VALID' ? 'Approved' : 'Expired'}
-          </Lozenge>
-          <Text>by</Text>
+          <Text>Approved by</Text>
           {reviewer ? <User accountId={reviewer} /> : <Text>a former user</Text>}
           <Text>on {formatTime(clearance.approvedAt)}</Text>
           {clearance.selfApproved && <Tag text="self-approved" />}
+          <Lozenge appearance={clearance.status === 'VALID' ? 'success' : 'removed'}>
+            {clearance.status === 'VALID' ? 'Current' : 'Expired'}
+          </Lozenge>
         </Inline>
       )}
       {clearance.status === 'EXPIRED' && <Text>It expired because {EXPIRY_REASONS[clearance.reason] ?? clearance.reason}.</Text>}
