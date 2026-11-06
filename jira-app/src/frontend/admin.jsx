@@ -126,7 +126,7 @@ const SampleData = ({ admin, act, busy }) => {
   );
 };
 
-const GetStarted = ({ admin, act, busy }) => {
+const GetStarted = ({ admin, act, busy, reload }) => {
   const { stats, settings, samples } = admin;
   return (
     <Stack space="space.300">
@@ -148,8 +148,9 @@ const GetStarted = ({ admin, act, busy }) => {
               <Lozenge appearance="moved">Manual step</Lozenge>
             </Inline>
             <Text>
-              Project settings → Workflows → edit the workflow → select the transition to Done → Validators → Add
-              validator → Lessonlock gate → Add, then publish the workflow. Jira does not let an app do this for you.
+              Project settings → Workflows → edit the workflow → Text view → the transition to Done → Rules →
+              Validate details → + → Lessonlock gate → Select → Add → Update workflow. Jira does not let an app do
+              this for you.
             </Text>
           </Stack>
         </ListItem>
@@ -187,6 +188,9 @@ const GetStarted = ({ admin, act, busy }) => {
           </Inline>
         </ListItem>
       </List>
+      <Inline>
+        <Button onClick={reload} isDisabled={Boolean(busy)}>Refresh the checklist</Button>
+      </Inline>
     </Stack>
   );
 };
@@ -259,7 +263,7 @@ const Who = ({ entry }) => {
   return <User accountId={entry.actor} />;
 };
 
-const AuditLog = () => {
+const AuditLog = ({ token }) => {
   const [audit, setAudit] = useState(null);
   const load = useCallback(async () => {
     setAudit(null);
@@ -267,7 +271,7 @@ const AuditLog = () => {
   }, []);
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, token]);
 
   if (!audit) return <Spinner label="Loading the audit log" />;
   if (!audit.ok) return <Notice notice={{ appearance: 'error', text: audit.message }} />;
@@ -307,6 +311,8 @@ const App = () => {
   const [admin, setAdmin] = useState(null);
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [tab, setTab] = useState(0);
+  const [auditToken, setAuditToken] = useState(0);
 
   const load = useCallback(async () => {
     setAdmin(await invoke('getAdmin'));
@@ -344,7 +350,16 @@ const App = () => {
     <Box padding="space.200">
       <Stack space="space.300">
         <Notice notice={notice} />
-        <Tabs id="lessonlock-admin">
+        <Tabs
+          id="lessonlock-admin"
+          selected={tab}
+          onChange={(index) => {
+            // The panels change what the checklist and the audit log show, so a tab switch reloads both.
+            setTab(index);
+            setAuditToken((count) => count + 1);
+            load();
+          }}
+        >
           <TabList>
             <Tab>Get started</Tab>
             <Tab>Settings</Tab>
@@ -352,7 +367,7 @@ const App = () => {
           </TabList>
           <TabPanel>
             <Box paddingBlock="space.200">
-              <GetStarted admin={admin} act={act} busy={busy} />
+              <GetStarted admin={admin} act={act} busy={busy} reload={load} />
             </Box>
           </TabPanel>
           <TabPanel>
@@ -362,7 +377,7 @@ const App = () => {
           </TabPanel>
           <TabPanel>
             <Box paddingBlock="space.200">
-              <AuditLog />
+              <AuditLog token={auditToken} />
             </Box>
           </TabPanel>
         </Tabs>

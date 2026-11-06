@@ -36,13 +36,17 @@ What makes it different from decision logs and release gates:
 You need a Jira Cloud site where you are a **Jira administrator** and a **company-managed** software project (the
 workflow validator is a Forge preview feature; team-managed projects are not supported). Rovo is not needed.
 
-1. **Install.** Open the installation link from the Devpost submission → **Get app** → pick your site → **Install**.
-   The app asks to read and write work items (comments and sample work items) and to report stored account IDs to
-   Atlassian's personal data API. Installation takes a few minutes; after "Installation successful" wait one more
-   minute while the app sets up its database.
-2. **Open the Lessonlock admin page:** Jira **Settings** (⚙) → **Apps** → **Manage apps** → *Lessonlock for Jira* →
-   **Get started** (also reachable as **Configure**). The page is not listed in the admin sidebar. It is a checklist
-   with live status; keep it open.
+1. **Install.** Open the [installation link][install] (the same link is in the Devpost submission) → **Get app** →
+   pick your site → **Install**. The app asks to read and write work items (comments and sample work items) and to
+   report stored account IDs to Atlassian's personal data API. Installation takes about a minute; after "Installation
+   successful" wait one more minute while the app sets up its database (until then the admin page says *Lessonlock
+   could not load*).
+2. **Open the Lessonlock admin page.** App management lives in Atlassian Administration, not in Jira itself: Jira
+   **Settings** (⚙) → **Marketplace apps** (on older sites **Apps** → **Manage apps**) → the banner *App management
+   has moved* → **Take me there** → **Connected apps** → the row *Lessonlock for Jira* → **⋯** → **Get Started**
+   (also offered as **Configure**). Shortcut: open
+   `https://<your-site>.atlassian.net/jira/settings/apps/get-started/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6/5025cf97-9360-4619-ab60-69f08ff25165`.
+   The page is a checklist; it refreshes when you return to its **Get started** tab. Keep it open.
 3. **A project with a component.** If the project has none: **Project settings** → **Components** → create one, for
    example `payments-db`. (No company-managed project yet? **Spaces +** → *Software development* → *Kanban* → *How your
    space is managed:* **Company-managed**.)
@@ -56,9 +60,9 @@ workflow validator is a Forge preview feature; team-managed projects are not sup
    Lessonlock creates an incident with a postmortem and a change, both with your component, labelled
    `lessonlock-sample`. No lessons are written: that is your part.
 7. **Propose and confirm lessons.** Open the sample incident. Under its title, the apps icon → **Lessonlock**. Press
-   **Propose lessons from description**: two proposed lessons appear, with the root cause as their rationale and the
-   excerpt they came from. **Edit** one if you like, then **Confirm** both. The panel reports the knowledge version:
-   `payments-db v2`.
+   **Propose lessons from description**: two proposed lessons appear, each with the root cause as its rationale and
+   the description as its source. **Edit** one if you like, then **Confirm** both. The panel reports the knowledge
+   version: `payments-db v2`.
 8. **See the gate block, then clear it.** Open the sample change. Its Lessonlock panel shows three open checks. Try to
    move it to **Done**: Jira refuses with *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. In the
    panel, **Attest…** the two attestation checks with a short note of evidence; add the label `rollback-plan` to the
@@ -69,11 +73,15 @@ workflow validator is a Forge preview feature; team-managed projects are not sup
    the change; its panel now shows the approval as **Expired** and the new lesson as **New since approval**, and
    moving it to Done is refused with *"Lessonlock: KNOWLEDGE_CHANGED … (payments-db v2 → v3)"*. Attest the new check,
    **Approve** again, move to Done: allowed.
-10. **Audit log.** Admin page → **Audit log**: every proposal, confirmation, attestation, approval, expiry, setting
-    change and AI request, with who and when. Nothing is ever removed.
+10. **Audit log.** Admin page → **Audit log** (press **Refresh** if the tab was already open): every proposal,
+    confirmation, attestation, approval, expiry, setting change and AI request, with who and when. Nothing is ever
+    removed.
 
-Cleaning up: delete the two sample work items in Jira like any others. If you uninstall the app, remove the
-*Lessonlock gate* from the workflow first — a validator whose app is gone evaluates to false and blocks the transition.
+Cleaning up: delete the two sample work items in Jira like any others. If you uninstall the app (Atlassian
+Administration → **Connected apps** → *Lessonlock for Jira* → **Uninstall**), remove the *Lessonlock gate* from the
+workflow first — a validator whose app is gone evaluates to false and blocks the transition.
+
+[install]: https://developer.atlassian.com/console/install/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6?signature=AYABeE6CJPwVFcysVUeQJit78qgAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBYHEt8yEwPiRE3n6fWU%2BwGwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDLO54PmSIvbIJDR4bQIBEIA7A6lnklJ37U1EQ35VEvEGlBNdTUUJa6clha92oo0ThZwbIvGdzjki7HbT%2BK5at7dMRrchqienkxxD1DcAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEkc2qrf0KUd9ORteu7A8UOAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMsVpXgNF5TwxGeXCYAgEQgDt0ZYw00eilpspjsZh3P%2BqEdAu9g0oVlFtc3Rs%2Fakc%2F1i7g3Hy3UL9j2LfpflJKKbSxjBhR6WAY6xLbdwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAXwxj1MHR1L3k8oWij4l%2BS0AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwwd7Hr%2BKjBufP6wQUCARCAO%2FQIZlq3ZlOLR7r6BJ6MH3ysxPN7A1D%2FPCLELcwWT1HNNrolFwvyHtPkUUVOMFO9USIQurY1mfKt6mo3AgAAAAAMAAAQAAAAAAAAAAAAAAAAALhjoZmU0yii%2BcROPg7tpxL%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLOcy6P6jU5UhoNBQEEsE2h3rt%2BsqsB%2BXaEAGVNwde4smZalRU3m4F0GeQhgeRIt3C9d231YS1Bwgp5Laq3h80L6O4%3D&product=jira
 
 ## With Rovo (optional)
 
