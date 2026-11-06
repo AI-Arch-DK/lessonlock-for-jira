@@ -5,7 +5,7 @@ moment the team learns something new.**
 
 A Forge app for Jira Cloud, built for Atlassian Codegeist 2026 (category *Apps for Software Teams*, bonus category
 *Best Agents*). It runs entirely on Atlassian: Forge functions, Forge SQL and UI Kit. It needs no external service and
-no AI provider; Rovo and MCP clients are optional extras.
+no AI provider; Rovo, MCP clients and the Bitbucket companion app are optional extras.
 
 ## What it does
 
@@ -85,6 +85,7 @@ Administration → **Connected apps** → *Lessonlock for Jira* → **Uninstall*
 workflow first — a validator whose app is gone evaluates to false and blocks the transition.
 
 [install]: https://developer.atlassian.com/console/install/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6?signature=AYABeE6CJPwVFcysVUeQJit78qgAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBYHEt8yEwPiRE3n6fWU%2BwGwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDLO54PmSIvbIJDR4bQIBEIA7A6lnklJ37U1EQ35VEvEGlBNdTUUJa6clha92oo0ThZwbIvGdzjki7HbT%2BK5at7dMRrchqienkxxD1DcAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEkc2qrf0KUd9ORteu7A8UOAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMsVpXgNF5TwxGeXCYAgEQgDt0ZYw00eilpspjsZh3P%2BqEdAu9g0oVlFtc3Rs%2Fakc%2F1i7g3Hy3UL9j2LfpflJKKbSxjBhR6WAY6xLbdwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAXwxj1MHR1L3k8oWij4l%2BS0AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwwd7Hr%2BKjBufP6wQUCARCAO%2FQIZlq3ZlOLR7r6BJ6MH3ysxPN7A1D%2FPCLELcwWT1HNNrolFwvyHtPkUUVOMFO9USIQurY1mfKt6mo3AgAAAAAMAAAQAAAAAAAAAAAAAAAAALhjoZmU0yii%2BcROPg7tpxL%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLOcy6P6jU5UhoNBQEEsE2h3rt%2BsqsB%2BXaEAGVNwde4smZalRU3m4F0GeQhgeRIt3C9d231YS1Bwgp5Laq3h80L6O4%3D&product=jira
+[install-bitbucket]: bitbucket-app/README.md
 
 ## With Rovo (optional)
 
@@ -112,6 +113,29 @@ The same evaluation is available as an MCP tool, `get-lessonlock-status`.
   sign in with your Atlassian account. The consent screen asks for **Read, Write and Search**: that scope set is fixed
   by Atlassian's MCP server for every Forge app; the Lessonlock tool only reads. The tool answers only about work
   items you can see in Jira.
+
+## With Bitbucket (optional)
+
+**Lessonlock for Bitbucket** is a companion Forge app for Bitbucket Cloud with its own [installation link][install-bitbucket].
+It brings the same gate to pull requests and learns from Jira only the **reason code** of a work item, never lesson,
+check or component names, at every privacy level; every request is in the Jira audit log.
+
+1. **Pair it.** Lessonlock admin page in Jira → **Bitbucket** tab → **Generate pairing code**; copy the code and the
+   address. In Bitbucket: **Workspace settings** → **Forge apps** → **Lessonlock** → paste both → **Test connection**.
+   The Jira tab then shows the workspace as connected.
+2. **Add the merge check.** **Workspace settings** → **Custom merge checks** → enable; in a repository → **Settings** →
+   **Custom merge checks** → add **Lessonlock clearance**. The check runs on every push to a pull request and at merge
+   time. It passes only when every Jira work item the pull request names (`PAY-48` in the source branch, title,
+   description or a commit message) is `CLEARED` or has no lessons; otherwise its message names each blocked item with
+   its reason code. On Bitbucket Premium you can tick *Required*; on Free and Standard custom checks only warn.
+3. **A real gate on any plan.** **Repository settings** → **Branch restrictions** → the protected branch → *Merge
+   access via pull requests* → only **Lessonlock for Bitbucket**. The Merge button disappears for everyone; people
+   merge through **Merge with Lessonlock** in the pull request's ⋯ menu, and the app merges only when every work item is
+   cleared. Keep an admin in the list if you want a bypass.
+4. **See it.** The **Lessonlock** card on the pull request lists the work items with their codes and points to the
+   Lessonlock panel in Jira for the details.
+
+How the two apps talk, and why only a code crosses: [docs/design/bitbucket-companion.md](docs/design/bitbucket-companion.md).
 
 ## Reason codes
 
@@ -148,6 +172,10 @@ lessons on it; at `SEALED` both drafting actions are refused, the refusal is in 
 **Propose lessons from description** (rules only) is the way to propose. External MCP clients never receive the
 incident text and have no drafting action: the two actions are wired to the Rovo agent only.
 
+The Bitbucket companion is not an AI client and is outside this table: it receives only the reason code of a work item
+(or that the item was not found), at every level, and each of its requests is an audit log entry with the workspace,
+repository and pull request it named.
+
 Every request from an AI client is an audit log entry with the client, the level, what was sent and its size — for a
 draft, how many lessons were stored and how many were already there. The app itself calls no AI model in this
 version: lessons are proposed by rules from the postmortem text or, on a site with Rovo, drafted by the Lessonlock
@@ -156,10 +184,11 @@ agent at the user's request. Nothing leaves Atlassian.
 ## What the app stores, and where
 
 Everything lives in Forge SQL, one database per site, under your site's data residency. The app stores lessons, checks,
-attestations, approvals, settings and the audit log, with the Atlassian account IDs of the people who acted. It stores
-no names or emails, keeps account IDs out of its logs, reports stored IDs to Atlassian's personal data API once a day
-and erases the IDs of closed accounts. It makes no calls outside Atlassian. Details: [PRIVACY.md](PRIVACY.md) and
-[TERMS.md](TERMS.md).
+attestations, approvals, settings (including the Bitbucket pairing code an admin generated) and the audit log, with the
+Atlassian account IDs of the people who acted. It stores no names or emails, keeps account IDs out of its logs, reports
+stored IDs to Atlassian's personal data API once a day and erases the IDs of closed accounts. It makes no calls outside
+Atlassian. The Bitbucket companion keeps its pairing and options in Forge storage on the Bitbucket side. Details:
+[PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
 
 ## Repository
 
@@ -178,11 +207,12 @@ docs/SCOPE.md           what the judged build contains and what was cut
 docs/design/core-loop.md  data model, gate rules, what was verified live
 docs/spikes/            platform experiments with their results
 docs/personal-data.md   what Atlassian requires from an app that stores account IDs
-bitbucket-app/          an experiment with a Bitbucket merge check (not part of the submission)
+docs/design/bitbucket-companion.md  the companion app and its channel to the Jira app
+bitbucket-app/          Lessonlock for Bitbucket: merge check, pull request card, "Merge with Lessonlock", pairing page
 ```
 
-Development: Node 24 and the Forge CLI; `cd jira-app && npm ci && npm test && npm run lint && forge lint`. See
-[jira-app/README.md](jira-app/README.md).
+Development: Node 24 and the Forge CLI; `cd jira-app && npm ci && npm test && npm run lint && forge lint`, the same in
+`bitbucket-app`. See [jira-app/README.md](jira-app/README.md) and [bitbucket-app/README.md](bitbucket-app/README.md).
 
 License: [Apache License 2.0](LICENSE).
 
@@ -194,3 +224,6 @@ License: [Apache License 2.0](LICENSE).
 - The validator must be added to the workflow by hand; Jira offers no API for it.
 - Lessons are proposed by rules from postmortem headings or drafted by the Rovo agent on a site with Rovo; an in-app
   AI provider for proposals is designed (privacy levels, audit) but not shipped.
+- The Bitbucket companion finds work items by their keys in the pull request's text, as Bitbucket does; on Free and
+  Standard workspaces its merge check can only warn, and the gate comes from branch restrictions plus *Merge with
+  Lessonlock*. A knowledge change in Jira reaches an open pull request at the next push or merge attempt.

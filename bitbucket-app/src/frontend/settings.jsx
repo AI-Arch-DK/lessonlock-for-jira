@@ -1,0 +1,166 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import ForgeReconciler, {
+  Box,
+  Button,
+  Heading,
+  Inline,
+  Label,
+  Link,
+  List,
+  ListItem,
+  LoadingButton,
+  Lozenge,
+  SectionMessage,
+  Select,
+  Spinner,
+  Stack,
+  Strong,
+  Text,
+  Textfield,
+  useProductContext,
+} from '@forge/react';
+import { invoke } from '@forge/bridge';
+
+// Workspace settings → Lessonlock: pairing with Lessonlock for Jira and the
+// two options of the merge check and the merge action.
+
+const formatTime = (iso) => (iso ? new Date(iso).toLocaleString() : '');
+
+const NO_KEYS = [
+  { value: 'pass', label: 'Pass: nothing to check' },
+  { value: 'fail', label: 'Fail: every pull request must name a Jira work item' },
+];
+const STRATEGY_WORDS = { merge_commit: 'Merge commit', squash: 'Squash', fast_forward: 'Fast-forward' };
+
+const App = () => {
+  const context = useProductContext();
+  const [state, setState] = useState(null);
+  const [url, setUrl] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  const load = useCallback(async () => {
+    setState(await invoke('getSettings'));
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const act = async (name, payload, success) => {
+    setBusy(name);
+    setNotice(null);
+    try {
+      const result = await invoke(name, payload);
+      if (!result?.ok) setNotice({ appearance: 'error', text: result.message ?? 'Something went wrong.' });
+      else {
+        setNotice({ appearance: 'success', text: typeof success === 'function' ? success(result) : success });
+        setState((current) => ({ ...current, pairing: result.pairing ?? current.pairing }));
+      }
+      return result;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (!state) return <Spinner label="Loading Lessonlock" />;
+  if (!state.ok) return <SectionMessage appearance="error"><Text>{state.message}</Text></SectionMessage>;
+  const { pairing, strategies } = state;
+  const paired = Boolean(pairing.url);
+  const workspaceSlug = String(context?.extension?.location ?? '').match(/^https:\/\/bitbucket\.org\/([^/]+)\//)?.[1] ?? null;
+
+  return (
+    <Box padding="space.200">
+      <Stack space="space.400">
+        <Stack space="space.100">
+          <Text>
+            Lessonlock for Bitbucket brings the Lessonlock gate from Jira to pull requests. The merge check <Strong>Lessonlock clearance</Strong> passes
+            only when every Jira work item a pull request names is cleared by Lessonlock, or no lesson applies to it. Jira tells this
+            app only the reason code of a work item, never lesson, check or component names, and logs every request.
+          </Text>
+          <List type="ordered">
+            <ListItem><Text>In Jira: Atlassian Administration → Connected apps → Lessonlock for Jira → Configure → <Strong>Bitbucket</Strong> → Generate pairing code.</Text></ListItem>
+            <ListItem><Text>Paste the address and the code here, then press <Strong>Test connection</Strong>.</Text></ListItem>
+            <ListItem><Text>Workspace settings → Custom merge checks: enable them, then add <Strong>Lessonlock clearance</Strong> to a repository (Required needs Bitbucket Premium).</Text></ListItem>
+            <ListItem><Text>Optional, for a real gate on any plan: Repository settings → Branch restrictions → the protected branch → merge access only for <Strong>Lessonlock for Bitbucket</Strong>; then people merge with <Strong>Merge with Lessonlock</Strong> in the pull request&apos;s ⋯ menu.</Text></ListItem>
+          </List>
+        </Stack>
+        {notice && <SectionMessage appearance={notice.appearance}><Text>{notice.text}</Text></SectionMessage>}
+        <Stack space="space.100">
+          <Inline space="space.100" alignBlock="center">
+            <Heading as="h3">Pairing with Lessonlock for Jira</Heading>
+            {paired ? <Lozenge appearance="success">Paired</Lozenge> : <Lozenge>Not paired</Lozenge>}
+            {pairing.lastTest && (pairing.lastTest.connected ? <Lozenge appearance="inprogress">Connected</Lozenge> : <Lozenge appearance="removed">Test failed</Lozenge>)}
+          </Inline>
+          {paired && (
+            <Text>
+              Address {pairing.url}. Code fingerprint <Strong>{pairing.fingerprint}</Strong> (the Jira admin page shows the same one), pasted {formatTime(pairing.pairedAt)}.
+              {pairing.lastTest ? ` Last test ${formatTime(pairing.lastTest.at)}: ${pairing.lastTest.words}.` : ' Not tested yet.'}
+            </Text>
+          )}
+          <Label labelFor="pairing-url">Address from the Jira admin page</Label>
+          <Textfield id="pairing-url" value={url} placeholder="https://….webtrigger.atlassian.app/public/…" onChange={(event) => setUrl(event.target.value)} />
+          <Label labelFor="pairing-code">Pairing code</Label>
+          <Textfield id="pairing-code" value={code} placeholder="Shown once on the Jira admin page" onChange={(event) => setCode(event.target.value)} />
+          <Inline space="space.100">
+            <LoadingButton
+              appearance="primary"
+              isDisabled={Boolean(busy) || !url || !code}
+              isLoading={busy === 'savePairing'}
+              onClick={async () => {
+                const result = await act('savePairing', { url, code }, 'Saved. Now test the connection.');
+                if (result?.ok) {
+                  setUrl('');
+                  setCode('');
+                }
+              }}
+            >
+              {paired ? 'Replace pairing' : 'Save pairing'}
+            </LoadingButton>
+            <LoadingButton
+              isDisabled={Boolean(busy) || !paired}
+              isLoading={busy === 'testConnection'}
+              onClick={() => act('testConnection', { workspace: workspaceSlug }, (result) => (result.lastTest.connected ? 'Connected: Jira accepted the pairing code.' : `Not connected: ${result.lastTest.words}.`))}
+            >
+              Test connection
+            </LoadingButton>
+            {paired && (
+              <LoadingButton isDisabled={Boolean(busy)} isLoading={busy === 'clearPairing'} onClick={() => act('clearPairing', {}, 'Pairing removed. The merge check now reports "not paired".')}>
+                Remove pairing
+              </LoadingButton>
+            )}
+            <Button onClick={load} isDisabled={Boolean(busy)}>Refresh</Button>
+          </Inline>
+        </Stack>
+        <Stack space="space.100">
+          <Heading as="h3">Options</Heading>
+          <Label labelFor="no-keys">When a pull request names no Jira work item</Label>
+          <Select
+            inputId="no-keys"
+            options={NO_KEYS}
+            value={NO_KEYS.find((option) => option.value === pairing.options.noKeys)}
+            isDisabled={Boolean(busy)}
+            onChange={(option) => act('setOptions', { noKeys: option.value }, 'Option saved.')}
+          />
+          <Label labelFor="strategy">How &quot;Merge with Lessonlock&quot; merges</Label>
+          <Select
+            inputId="strategy"
+            options={strategies.map((strategy) => ({ value: strategy, label: STRATEGY_WORDS[strategy] ?? strategy }))}
+            value={{ value: pairing.options.mergeStrategy, label: STRATEGY_WORDS[pairing.options.mergeStrategy] ?? pairing.options.mergeStrategy }}
+            isDisabled={Boolean(busy)}
+            onChange={(option) => act('setOptions', { mergeStrategy: option.value }, 'Option saved.')}
+          />
+        </Stack>
+        <Text>
+          Source and documentation: <Link href="https://github.com/AI-Arch-DK/lessonlock-for-jira">Lessonlock for Jira</Link>.
+        </Text>
+      </Stack>
+    </Box>
+  );
+};
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);

@@ -2,6 +2,22 @@
   "name": "lessonlock-for-bitbucket",
   "version": "0.1.0",
   "main": "index.js",
-  "license": "MIT",
-  "private": true
+  "license": "Apache-2.0",
+  "private": true,
+  "scripts": {
+    "lint": "eslint src/**/*",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test 'test/**/*.test.mjs'"
+  },
+  "devDependencies": {
+    "eslint": "^8.56.0",
+    "eslint-plugin-react-hooks": "^4.6.0"
+  },
+  "dependencies": {
+    "@forge/api": "8.4.0",
+    "@forge/bridge": "7.2.1",
+    "@forge/kvs": "2.1.1",
+    "@forge/react": "12.4.0",
+    "@forge/resolver": "2.0.2",
+    "react": "^18.2.0"
+  }
 }

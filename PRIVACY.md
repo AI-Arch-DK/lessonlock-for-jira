@@ -1,9 +1,9 @@
 # Lessonlock for Jira — Privacy Policy
 
-Last updated: 2026-11-06
+Last updated: 2026-11-06 (companion app added the same day)
 
-This policy covers **Lessonlock for Jira** ("the app"), an app for Jira Cloud built on Atlassian Forge. The app runs
-entirely on Atlassian's cloud.
+This policy covers **Lessonlock for Jira** ("the app"), an app for Jira Cloud built on Atlassian Forge, and its
+companion app **Lessonlock for Bitbucket** ("the companion") for Bitbucket Cloud. Both run entirely on Atlassian's cloud.
 
 ## Who is responsible
 
@@ -39,6 +39,13 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   free text.
 - **Settings** chosen by an admin — whether self-approval is allowed, and the privacy level of each Jira project (by
   project ID) — with the account ID of the person who last changed each one.
+- **Bitbucket pairing**, if an admin pairs the companion: the random pairing code the admin generated, the account ID
+  of that admin, and what the companion said about itself on its requests (workspace and repository names, times and
+  a count). Each accepted request of the companion is an audit log entry: the work item key, the workspace, repository
+  and pull request number the companion named, and the reason code that was sent. The companion, on the Bitbucket
+  side, stores the pairing code and address, the options a workspace admin chose, the result of the last connection
+  test and which workspace each repository belongs to; it reads pull request titles, descriptions, branch names and
+  commit messages to find work item keys and stores none of that text, and no account IDs.
 - **Personal data reports**: for each account ID above, when the app last reported it to Atlassian and when Atlassian
   last said the account was updated (see "Account closure" below).
 
@@ -109,6 +116,10 @@ only as far as the project's privacy level allows.
   (see "Account closure").
 - AI assistants receive only what the privacy level of the project allows (see "AI assistants and privacy levels").
   The app does not send anything to them on its own: they receive an answer when a person asks them.
+- The companion, if an admin pairs it, asks the app about one work item at a time over Atlassian's platform and
+  receives only the reason code of that work item (or that it was not found): never lesson, check or component
+  names, evidence or account IDs, whatever the project's privacy level. The companion shows that code on the pull
+  request to people who can see the pull request in Bitbucket.
 
 ## AI assistants and privacy levels
 

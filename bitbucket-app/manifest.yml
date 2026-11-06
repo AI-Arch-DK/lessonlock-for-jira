@@ -1,18 +1,58 @@
 permissions:
   scopes:
     - read:pullrequest:bitbucket
+    - write:pullrequest:bitbucket
+    - storage:app
+  external:
+    fetch:
+      backend:
+        # The static web trigger of Lessonlock for Jira (urlFormat v2). The
+        # request carries a Jira work item key and the pull request's
+        # workspace, repository and number; the answer is a reason code.
+        - address: '*.webtrigger.atlassian.app'
+          inScopeEUD: true
 modules:
   bitbucket:mergeCheck:
     - key: lessonlock-clearance
-      function: main
+      function: check
       name: Lessonlock clearance
-      description: Reports whether the linked Jira work items have a Lessonlock clearance.
+      description: Passes when every Jira work item the pull request names is cleared by Lessonlock, or no Lessonlock lesson applies to it.
       triggers:
         - on-code-pushed
         - on-merge
+  bitbucket:workspaceSettingsMenuPage:
+    - key: lessonlock-settings
+      resource: settings
+      resolver:
+        function: resolver
+      render: native
+      title: Lessonlock
+  bitbucket:repoPullRequestCard:
+    - key: lessonlock-card
+      resource: card
+      resolver:
+        function: resolver
+      render: native
+      title: Lessonlock
+  bitbucket:repoPullRequestAction:
+    - key: lessonlock-merge
+      resource: merge
+      resolver:
+        function: resolver
+      render: native
+      title: Merge with Lessonlock
   function:
-    - key: main
-      handler: index.run
+    - key: check
+      handler: index.check
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: settings
+    path: src/frontend/settings.jsx
+  - key: card
+    path: src/frontend/card.jsx
+  - key: merge
+    path: src/frontend/merge.jsx
 app:
   runtime:
     name: nodejs24.x

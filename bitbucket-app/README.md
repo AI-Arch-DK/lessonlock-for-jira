@@ -1,37 +1,50 @@
-# Forge Hello World
+# Lessonlock for Bitbucket
 
-This project contains a Forge app written in Javascript that triggers a Bitbucket merge check when code is pushed to a pull request.
+The companion app of [Lessonlock for Jira](../README.md) for Bitbucket Cloud. It brings the Lessonlock gate to pull
+requests: a merge check passes only when every Jira work item a pull request names is cleared by Lessonlock (or no
+lesson applies to it), a card on the pull request shows the reason code of each item, and *Merge with Lessonlock*
+merges as the app on branches where only the app may merge. How it talks to the Jira app, and why only a reason code
+ever crosses: [docs/design/bitbucket-companion.md](../docs/design/bitbucket-companion.md).
 
-See [developer.atlassian.com/platform/forge/](https://developer.atlassian.com/platform/forge) for documentation and tutorials explaining Forge.
+## Layout
 
-## Requirements
-
-See [Set up Forge](https://developer.atlassian.com/platform/forge/set-up-forge/) for instructions to get set up.
-
-## Quick start
-
-- Modify your app by editing the `src/index.js` file.
-
-- Build and deploy your app by running:
 ```
-forge deploy
-```
-
-- Install your app in a Bitbucket workspace by running:
-```
-forge install
-```
-
-- Develop your app by running `forge tunnel` to proxy invocations locally:
-```
-forge tunnel
+manifest.yml          merge check, workspace settings page, pull request card, pull request action
+src/core/             pure logic: work item keys in a pull request, the signed request, the verdict
+src/settings.js       Forge KVS: the pairing (code as a secret), options, repository → workspace
+src/bitbucket.js      Bitbucket REST as the app or the user
+src/jira.js           one signed question to the Jira app's static web trigger
+src/evaluate.js       read the pull request, collect keys, ask Jira, decide
+src/check.js          the merge check handler
+src/resolvers.js      behind the three UI modules
+src/frontend/         UI Kit: settings page, card, merge dialog
+test/                 unit tests (node --test); protocol.test.mjs checks the channel against the Jira app's code
 ```
 
-### Notes
-- Use the `forge deploy` command when you want to persist code changes.
-- Use the `forge install` command when you want to install the app on a new site.
-- Once the app is installed on a site, the site picks up the new app changes you deploy without needing to rerun the install command.
+## Development
 
-## Support
+Node 24 and the Forge CLI, as for the Jira app:
 
-See [Get help](https://developer.atlassian.com/platform/forge/get-help/) for how to get help and provide feedback.
+```
+npm ci && npm test && npm run lint && forge lint
+```
+
+Deploying to a workspace: `forge deploy -e development`, then `forge install --product bitbucket -e development --site https://bitbucket.org/<workspace>`
+(or `forge install --upgrade` after a scope change). The app needs `read:pullrequest:bitbucket`, `write:pullrequest:bitbucket`
+(for *Merge with Lessonlock*), `storage:app` (the pairing) and egress to `*.webtrigger.atlassian.app` (the Jira app's web
+trigger), so it is not eligible for Runs on Atlassian; the Jira app is.
+
+## Setting it up on a workspace
+
+1. In Jira, on the Lessonlock admin page, tab **Bitbucket**: *Generate pairing code*, copy it and the address.
+2. In Bitbucket: **Workspace settings** → **Forge apps** → **Lessonlock**: paste both, **Test connection**.
+3. **Workspace settings** → **Custom merge checks**: enable, then in a repository add **Lessonlock clearance** (on
+   Bitbucket Premium tick *Required*; on Free and Standard the check warns).
+4. For a gate on any plan: **Repository settings** → **Branch restrictions** → the protected branch → *Merge access via
+   pull requests* → only **Lessonlock for Bitbucket** (keep an admin there if you want a bypass). People then merge with
+   **Merge with Lessonlock** in the pull request's ⋯ menu; the app merges only when every work item is cleared.
+
+Work items are found the way Bitbucket links them: keys like `PAY-48` in the source branch name, the title, the
+description and the commit messages, up to 20 per pull request.
+
+License: [Apache License 2.0](../LICENSE).
