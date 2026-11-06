@@ -1,0 +1,203 @@
+// The gate decision. One pure function serves the workflow validator, the
+// issue panel and the Rovo action, so all three always say the same thing.
+// The rules and their order are documented in docs/design/core-loop.md.
+import { adfToBlocks } from './adf.js';
+import { intersects } from './components.js';
+import { truncate } from './extract.js';
+
+export const CODES = Object.freeze({
+  NO_LESSONS: 'NO_LESSONS',
+  CLEARED: 'CLEARED',
+  KNOWLEDGE_CHANGED: 'KNOWLEDGE_CHANGED',
+  SCOPE_CHANGED: 'SCOPE_CHANGED',
+  CHECKS_OPEN: 'CHECKS_OPEN',
+  APPROVAL_MISSING: 'APPROVAL_MISSING',
+  EVIDENCE_CHANGED: 'EVIDENCE_CHANGED',
+  CHECKS_UNVERIFIABLE: 'CHECKS_UNVERIFIABLE',
+});
+
+// A field counts as empty when Jira has no value, an empty string or list, or
+// a rich text document without any text.
+export const isEmptyValue = (value) => {
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'string') return value.trim() === '';
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'object' && value.type === 'doc') return adfToBlocks(value).length === 0;
+  return false;
+};
+
+// Field rules read the work item as it is now. An unknown rule fails, so a
+// rule this version does not understand blocks instead of passing silently.
+const evaluateRule = (rule, item) => {
+  if (rule?.type === 'label' && typeof rule.label === 'string') {
+    const wanted = rule.label.toLowerCase();
+    const passed = (item.labels ?? []).some((label) => String(label).toLowerCase() === wanted);
+    return { passed, reason: passed ? null : 'LABEL_MISSING' };
+  }
+  if (rule?.type === 'field' && typeof rule.fieldId === 'string') {
+    const passed = !isEmptyValue(item.fields?.[rule.fieldId]);
+    return { passed, reason: passed ? null : 'FIELD_EMPTY' };
+  }
+  return { passed: false, reason: 'UNKNOWN_RULE' };
+};
+
+const evaluateCheck = (check, item, attestationByCheck) => {
+  if (check.kind === 'ATTESTATION') {
+    const attestation = attestationByCheck.get(check.id) ?? null;
+    return { ...check, passed: Boolean(attestation), reason: attestation ? null : 'NOT_ATTESTED', attestation };
+  }
+  if (check.kind === 'FIELD_RULE') {
+    return { ...check, ...evaluateRule(check.rule, item), attestation: null };
+  }
+  return { ...check, passed: false, reason: 'UNKNOWN_KIND', attestation: null };
+};
+
+// Lessons that apply to a work item: confirmed, sharing a component with it.
+export const applicableLessons = (lessons, components) =>
+  (lessons ?? []).filter((lesson) => lesson.state === 'CONFIRMED' && intersects(lesson.components ?? [], components));
+
+const short = (text) => truncate(String(text ?? ''), 80);
+
+const versionChange = (component, stamp, versions) => {
+  const before = stamp?.components?.[component];
+  const now = versions?.[component];
+  return Number.isInteger(before) && Number.isInteger(now) ? ` (${component} v${before} → v${now})` : '';
+};
+
+// Builds the message Jira shows when the validator blocks, and the panel shows
+// as the item's status. It starts with the reason code so that people can
+// search for it and the Rovo agent can explain it.
+const messageFor = (code, { key, lesson, check, component, stamp, versions, extra }) => {
+  const more = extra > 0 ? ` (and ${extra} more)` : '';
+  switch (code) {
+    case CODES.NO_LESSONS:
+      return `No Lessonlock lessons apply to ${key}.`;
+    case CODES.CLEARED:
+      return `${key} is cleared: every check passes and the approval is current.`;
+    case CODES.KNOWLEDGE_CHANGED:
+      return `Lessonlock: KNOWLEDGE_CHANGED. The approval of ${key} expired: the lesson "${short(lesson.title)}" was confirmed for ${component} after it${versionChange(component, stamp, versions)}. Complete its checks in the Lessonlock panel and ask for a new review.`;
+    case CODES.SCOPE_CHANGED:
+      return `Lessonlock: SCOPE_CHANGED. The approval of ${key} expired: component ${component} was added after it, and the lesson "${short(lesson.title)}" applies to it. Ask for a new review in the Lessonlock panel.`;
+    case CODES.CHECKS_OPEN:
+      return `Lessonlock: CHECKS_OPEN. "${short(check.title)}" from the lesson "${short(lesson.title)}" is not done on ${key}${more}. Complete it in the Lessonlock panel, then try again.`;
+    case CODES.APPROVAL_MISSING:
+      return `Lessonlock: APPROVAL_MISSING. Every check on ${key} passes, but nobody has approved it yet. A reviewer approves it in the Lessonlock panel.`;
+    case CODES.EVIDENCE_CHANGED:
+      return `Lessonlock: EVIDENCE_CHANGED. "${short(check.title)}" was attested again on ${key} after the approval. Ask for a new review in the Lessonlock panel.`;
+    default:
+      return `Lessonlock: ${code}.`;
+  }
+};
+
+// Message for the fail-closed path, when the data cannot be read at all.
+export const unverifiableMessage = (key) =>
+  `Lessonlock: CHECKS_UNVERIFIABLE. The checks on ${key} could not be read, so the transition is blocked. Try again in a minute.`;
+
+// Input:
+//   item:         { key, components: [normalised names], labels: [...], fields: { id: value } }
+//   lessons:      confirmed lessons that may apply: [{ id, title, state, components, checks: [{ id, kind, title, rule }] }]
+//   attestations: active attestations on the item: [{ id, checkId, attestedAt }]
+//   clearance:    the active clearance or null: { id, approvedAt, selfApproved, stamp }
+//   versions:     current knowledge version per component of the item (for messages)
+// Output: per-lesson check results, the clearance status and the gate decision.
+export const evaluate = ({ item, lessons, attestations = [], clearance = null, versions = {} }) => {
+  const components = item.components ?? [];
+  const key = item.key ?? 'this work item';
+  const attestationByCheck = new Map(attestations.map((attestation) => [attestation.checkId, attestation]));
+  const stamp = clearance?.stamp ?? null;
+  const stampedLessons = new Set(stamp?.lessons ?? []);
+  const stampedComponents = new Set(Object.keys(stamp?.components ?? {}));
+  const stampedAttestations = new Set(stamp?.attestations ?? []);
+
+  const applicable = applicableLessons(lessons, components).map((lesson) => {
+    const via = (lesson.components ?? []).filter((component) => components.includes(component));
+    // A lesson the approval did not cover is "new". It is new knowledge when it
+    // applies through a component the reviewer already saw, and a scope change
+    // when it applies only through components added after the approval.
+    let novelty = null;
+    if (clearance && !stampedLessons.has(lesson.id)) {
+      const known = via.filter((component) => stampedComponents.has(component));
+      novelty = known.length
+        ? { code: CODES.KNOWLEDGE_CHANGED, component: known[0] }
+        : { code: CODES.SCOPE_CHANGED, component: via[0] };
+    }
+    const checks = (lesson.checks ?? []).map((check) => evaluateCheck(check, item, attestationByCheck));
+    return { id: lesson.id, title: lesson.title, components: lesson.components, via, novelty, checks };
+  });
+
+  const failing = applicable.flatMap((lesson) =>
+    lesson.checks.filter((check) => !check.passed).map((check) => ({ lesson, check })));
+  const reattested = applicable.flatMap((lesson) =>
+    lesson.checks
+      .filter((check) => check.attestation && !stampedAttestations.has(check.attestation.id))
+      .map((check) => ({ lesson, check })));
+  const knowledge = applicable.find((lesson) => lesson.novelty?.code === CODES.KNOWLEDGE_CHANGED);
+  const scope = applicable.find((lesson) => lesson.novelty?.code === CODES.SCOPE_CHANGED);
+
+  // Clearance status, independent of the checks: is the approval still about
+  // what is known and attested now?
+  let clearanceStatus = { status: 'NONE', reason: null };
+  if (clearance) {
+    if (knowledge) clearanceStatus = { status: 'EXPIRED', reason: CODES.KNOWLEDGE_CHANGED };
+    else if (scope) clearanceStatus = { status: 'EXPIRED', reason: CODES.SCOPE_CHANGED };
+    else if (reattested.length) clearanceStatus = { status: 'EXPIRED', reason: CODES.EVIDENCE_CHANGED };
+    else clearanceStatus = { status: 'VALID', reason: null };
+  }
+
+  const decide = (code, details = {}) => ({
+    pass: code === CODES.NO_LESSONS || code === CODES.CLEARED,
+    code,
+    lesson: details.lesson ? { id: details.lesson.id, title: details.lesson.title } : null,
+    message: messageFor(code, { key, stamp, versions, ...details }),
+  });
+
+  let gate;
+  if (!applicable.length) {
+    gate = decide(CODES.NO_LESSONS);
+  } else if (knowledge) {
+    gate = decide(CODES.KNOWLEDGE_CHANGED, { lesson: knowledge, component: knowledge.novelty.component });
+  } else if (scope) {
+    gate = decide(CODES.SCOPE_CHANGED, { lesson: scope, component: scope.novelty.component });
+  } else if (failing.length) {
+    gate = decide(CODES.CHECKS_OPEN, { ...failing[0], extra: failing.length - 1 });
+  } else if (!clearance) {
+    gate = decide(CODES.APPROVAL_MISSING);
+  } else if (reattested.length) {
+    gate = decide(CODES.EVIDENCE_CHANGED, reattested[0]);
+  } else {
+    gate = decide(CODES.CLEARED);
+  }
+
+  return {
+    key,
+    components,
+    versions,
+    lessons: applicable,
+    openChecks: failing.length,
+    clearance: clearance
+      ? { id: clearance.id, approvedAt: clearance.approvedAt, selfApproved: Boolean(clearance.selfApproved), ...clearanceStatus }
+      : clearanceStatus,
+    gate,
+  };
+};
+
+// Whether a reviewer may approve now. The reviewer must not be the assignee
+// unless an admin allows self-approval; an unassigned item can be approved by
+// anyone with access.
+export const approvalDecision = ({ evaluation, reviewer, assignee, allowSelfApproval }) => {
+  if (!evaluation.lessons.length) return { ok: false, code: 'NOTHING_TO_APPROVE' };
+  if (evaluation.clearance.status === 'VALID') return { ok: false, code: 'ALREADY_CLEARED' };
+  if (evaluation.openChecks > 0) return { ok: false, code: CODES.CHECKS_OPEN };
+  const selfApproved = Boolean(assignee) && reviewer === assignee;
+  if (selfApproved && !allowSelfApproval) return { ok: false, code: 'SELF_APPROVAL_NOT_ALLOWED' };
+  return { ok: true, code: null, selfApproved };
+};
+
+// What the approval covers: every component of the item with its knowledge
+// version, the lessons that applied and the attestations that satisfied them.
+export const buildStamp = (evaluation) => ({
+  components: Object.fromEntries(evaluation.components.map((component) => [component, evaluation.versions?.[component] ?? 0])),
+  lessons: evaluation.lessons.map((lesson) => lesson.id),
+  attestations: evaluation.lessons.flatMap((lesson) =>
+    lesson.checks.filter((check) => check.attestation).map((check) => check.attestation.id)),
+});
