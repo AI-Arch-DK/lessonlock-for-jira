@@ -4,12 +4,12 @@ import { approvalDecision, buildStamp } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { InputError, parseEvidence, parseLessonEdit, parseStatement } from '../core/input.js';
 import { readItem, userCanEdit } from '../jira';
+import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
 import { audit } from '../store/audit';
 import { approve, attest, endClearance, withdrawAttestation } from '../store/items';
 import { createProposal, getLesson, knowledgeVersions, lessonsFromSource, transitionLesson, updateProposal } from '../store/lessons';
-import { listMigrations } from '../store/schema';
 import { getSettings } from '../store/settings';
 
 // Resolvers behind the issue panel. The work item comes from the server-side
@@ -38,6 +38,7 @@ const MESSAGES = {
   SELF_APPROVAL_NOT_ALLOWED: 'You are the assignee. Another person has to approve, unless an admin allows self-approval.',
   CONCURRENT_APPROVAL: 'Someone else approved at the same moment. Reload the panel.',
   NO_APPROVAL: 'There is no current approval to revoke.',
+  SCHEMA_PENDING: 'Lessonlock is setting up or updating its database. Reload the work item in a minute.',
 };
 
 class UserError extends Error {
@@ -96,13 +97,10 @@ const lessonView = (lesson) => ({
 
 define('getPanel', async ({ context, accountId }) => {
   const issue = issueOf(context);
+  if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
   const result = await evaluateItem(issue.id ?? issue.key, { as: 'user' });
   if (!result) throw new UserError('NOT_VISIBLE');
-  const [sourced, settings, migrations] = await Promise.all([
-    lessonsFromSource(result.item.id),
-    getSettings(),
-    listMigrations(),
-  ]);
+  const [sourced, settings] = await Promise.all([lessonsFromSource(result.item.id), getSettings()]);
   return {
     item: {
       id: result.item.id,
@@ -116,7 +114,6 @@ define('getPanel', async ({ context, accountId }) => {
     reviewer: result.clearance?.reviewer ?? null,
     sourced: sourced.map(lessonView),
     settings,
-    schema: migrations.length,
   };
 });
 

@@ -1,5 +1,5 @@
 import { Queue } from '@forge/events';
-import { migrations } from './store/schema';
+import { listMigrations, migrations, MIGRATION_NAMES } from './store/schema';
 
 const queue = new Queue({ key: 'lessonlock-migrations' });
 
@@ -7,6 +7,17 @@ const queue = new Queue({ key: 'lessonlock-migrations' });
 // timeout that schema changes may need.
 export const enqueueMigration = async (event) => {
   await queue.push({ body: { reason: event?.eventType ?? 'unknown' } });
+};
+
+// A deploy that is not a major version may not send the upgrade event, so the
+// panel also checks: when this installation has applied fewer migrations than
+// the code declares, it enqueues the job and reports false. Running the job
+// twice is harmless: the runner applies only what is missing.
+export const ensureSchema = async () => {
+  const applied = new Set((await listMigrations()).map((migration) => migration.name));
+  if (MIGRATION_NAMES.every((name) => applied.has(name))) return true;
+  await queue.push({ body: { reason: 'schema-behind' } });
+  return false;
 };
 
 const RETRY_WINDOW_MS = 60000;

@@ -114,6 +114,20 @@ const V008_SETTINGS = `CREATE TABLE IF NOT EXISTS settings (
 // The spike table held account IDs; the core loop does not use it.
 const V009_DROP_SPIKE_ATTESTATIONS = 'DROP TABLE IF EXISTS spike_attestations';
 
+// Names of every migration above, in order; used to tell whether an
+// installation has caught up with the code it runs.
+export const MIGRATION_NAMES = Object.freeze([
+  'v001_spike_attestations',
+  'v002_lessons',
+  'v003_lesson_components',
+  'v004_checks',
+  'v005_attestations',
+  'v006_clearances',
+  'v007_audit_log',
+  'v008_settings',
+  'v009_drop_spike_attestations',
+]);
+
 export const migrations = migrationRunner
   .enqueue('v001_spike_attestations', V001_SPIKE_ATTESTATIONS)
   .enqueue('v002_lessons', V002_LESSONS)
