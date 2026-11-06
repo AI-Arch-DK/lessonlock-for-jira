@@ -39,6 +39,11 @@ modules:
         - What changed since this work item was approved?
       actions:
         - get-lessonlock-checks
+  rovo:mcp:
+    - key: lessonlock-mcp
+      name: Lessonlock
+      tools:
+        - get-lessonlock-checks
   action:
     - key: get-lessonlock-checks
       name: Get Lessonlock checks

@@ -59,7 +59,16 @@ export const getChecks = async (payload) => {
       return `Work item ${issueKey} was not found or is not visible to you, so Lessonlock cannot report on it.`;
     }
     const { evaluation } = result;
-    logEvent('rovo-action', { issue: issueKey, visible: true, code: evaluation.gate.code, ms: Date.now() - started });
+    // Spike 05: the same action answers Rovo and external MCP clients. Log the
+    // key names (never values) to see whether the caller can be told apart.
+    logEvent('rovo-action', {
+      issue: issueKey,
+      visible: true,
+      code: evaluation.gate.code,
+      payloadKeys: Object.keys(payload ?? {}),
+      contextKeys: Object.keys(payload?.context ?? {}),
+      ms: Date.now() - started,
+    });
     if (evaluation.gate.code === CODES.NO_LESSONS) {
       return JSON.stringify({ ...summarize(evaluation), note: 'No confirmed Lessonlock lessons apply to the components of this work item.' });
     }
