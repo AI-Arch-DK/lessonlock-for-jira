@@ -166,6 +166,8 @@ bitbucket-app/          an experiment with a Bitbucket merge check (not part of 
 Development: Node 24 and the Forge CLI; `cd jira-app && npm ci && npm test && npm run lint && forge lint`. See
 [jira-app/README.md](jira-app/README.md).
 
+License: [Apache License 2.0](LICENSE).
+
 ## Limitations of this version
 
 - Company-managed projects only (the Forge workflow validator is in preview for team-managed projects).
