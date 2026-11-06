@@ -6,7 +6,9 @@ import { fingerprintOf } from './core/protocol.js';
 // next to it without the code.
 const PAIRING = 'pairing';
 const CODE = 'pairing-code';
-const REPO_WORKSPACE = (repoUuid) => `repo-workspace:${repoUuid}`;
+// KVS keys allow letters, digits and a few signs; Bitbucket UUIDs come in
+// braces, which are stripped from the key (seen live 2026-11-06).
+const REPO_WORKSPACE = (repoUuid) => `repo-workspace:${String(repoUuid).replace(/[{}]/g, '')}`;
 
 export const DEFAULT_OPTIONS = Object.freeze({
   // What the merge check reports when a pull request names no work item.

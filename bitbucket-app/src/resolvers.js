@@ -101,6 +101,8 @@ const locate = async (context) => {
   const repoUuid = extension.repository?.uuid ?? null;
   const id = Number(extension.pullRequest?.id);
   const fromUrl = String(extension.location ?? '').match(/^https:\/\/bitbucket\.org\/([^/]+)\/([^/]+)\/pull-requests\/(\d+)/);
+  // Key names only: which fields the module context carries (spike 06).
+  logEvent('locate', { contextKeys: Object.keys(extension), fromUrl: Boolean(fromUrl), pullRequest: id });
   if (fromUrl) return { workspace: fromUrl[1], repository: fromUrl[2], id: Number(fromUrl[3]), repoUuid };
   if (!repoUuid || !Number.isInteger(id)) throw new UserError('Lessonlock could not tell which pull request this is. Reload the page.', 'NO_CONTEXT');
   const workspace = await workspaceOfRepository(repoUuid);
