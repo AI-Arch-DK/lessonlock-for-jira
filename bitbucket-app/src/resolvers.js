@@ -5,7 +5,7 @@ import { mergePullRequest, userRepositoryAccess } from './bitbucket';
 import { evaluatePullRequest } from './evaluate';
 import { askJira, PROBE_KEY } from './jira';
 import { logError, logEvent } from './log';
-import { clearPairing, getPairing, getPairingCode, MERGE_STRATEGIES, setLastTest, setOptions, setPairing, workspaceOfRepository } from './settings';
+import { clearPairing, getPairing, getPairingCode, MERGE_STRATEGIES, rememberRepositoryWorkspace, setLastTest, setOptions, setPairing, workspaceOfRepository } from './settings';
 
 // Resolvers behind the three UI modules. Bitbucket shows the workspace
 // settings page to workspace admins; the pull request card and the merge
@@ -93,21 +93,26 @@ define('testConnection', async ({ payload }) => {
 
 // --- Pull request card and merge action ---------------------------------
 
-// Where the pull request lives, from the UI context: the repository UUID is
-// in the context, its workspace is remembered by the merge check or parsed
-// from the page address (https://bitbucket.org/<workspace>/<repo>/pull-requests/<id>).
+// Where the pull request lives. The card and the action get only the
+// repository UUID and the pull request number (seen live 2026-11-06: no
+// workspace, no page address). The workspace comes from what the merge check
+// remembered, or from the user's own repository permissions, which name the
+// repository in full; that answer is remembered for next time.
 const locate = async (context) => {
   const extension = context?.extension ?? {};
   const repoUuid = extension.repository?.uuid ?? null;
   const id = Number(extension.pullRequest?.id);
-  const fromUrl = String(extension.location ?? '').match(/^https:\/\/bitbucket\.org\/([^/]+)\/([^/]+)\/pull-requests\/(\d+)/);
-  // Key names only: which fields the module context carries (spike 06).
-  logEvent('locate', { contextKeys: Object.keys(extension), fromUrl: Boolean(fromUrl), pullRequest: id });
-  if (fromUrl) return { workspace: fromUrl[1], repository: fromUrl[2], id: Number(fromUrl[3]), repoUuid };
   if (!repoUuid || !Number.isInteger(id)) throw new UserError('Lessonlock could not tell which pull request this is. Reload the page.', 'NO_CONTEXT');
-  const workspace = await workspaceOfRepository(repoUuid);
-  if (!workspace) throw new UserError('Lessonlock has not seen this repository yet. Push to the pull request once so the merge check runs, then reload.', 'NO_WORKSPACE');
-  return { workspace, repository: repoUuid, id, repoUuid };
+  let workspace = await workspaceOfRepository(repoUuid);
+  let access = null;
+  if (!workspace) {
+    access = await userRepositoryAccess(repoUuid);
+    workspace = access?.workspaceUuid ?? null;
+    if (workspace) await rememberRepositoryWorkspace(repoUuid, workspace).catch((error) => logError('remember-workspace', error));
+  }
+  logEvent('locate', { contextKeys: Object.keys(extension), pullRequest: id, viaAccess: Boolean(access) });
+  if (!workspace) throw new UserError('Lessonlock could not find the workspace of this repository. Reload the page.', 'NO_WORKSPACE');
+  return { workspace, repository: repoUuid, id, repoUuid, access };
 };
 
 const statusOf = async (context) => {
@@ -129,7 +134,7 @@ define('getStatus', async ({ context }) => statusOf(context));
 // user with write or admin permission on the repository may trigger it.
 define('mergeWithLessonlock', async ({ payload, context }) => {
   const status = await statusOf(context);
-  const access = status.where.repoUuid ? await userRepositoryAccess(status.where.repoUuid) : null;
+  const access = status.where.access ?? (status.where.repoUuid ? await userRepositoryAccess(status.where.repoUuid) : null);
   if (!access || !['write', 'admin'].includes(access.permission)) {
     throw new UserError('You need write access to this repository to merge with Lessonlock.', 'NOT_ALLOWED');
   }
