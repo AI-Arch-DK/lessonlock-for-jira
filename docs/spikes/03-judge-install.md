@@ -37,7 +37,8 @@ site beforehand: the account and the site were created minutes before the instal
   `PRIVACY.md` in the public repository). The developer display name shown as the vendor now matches the Devpost
   profile name (changed 2026-11-06; the install page picked it up within minutes).
 - "Stores personal data: Yes" is declared. Check what Forge expects from apps that store account IDs (personal data
-  reporting for closed accounts) before the judged build.
+  reporting for closed accounts) before the judged build. Done 2026-11-06: `docs/personal-data.md`; drafts of the
+  policy and terms are `PRIVACY.md` and `TERMS.md`.
 - The spike-only UI that judges would now see — "Attest again (duplicate test)", the "Last action" JSON, the
   "Rovo: …" and "Migrations applied" lines — goes before submission.
 - Keep the same sharing link for the submission: **Generate new link** invalidates the old one.
