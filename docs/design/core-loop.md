@@ -20,7 +20,8 @@ clearance, enforcement). Item 7 (expiry notice) and the admin page build on the 
 2. A confirmed lesson is immutable: title, statement, components and checks are frozen at confirmation. To change it,
    retire it and propose a new one. This is what makes a stamp meaningful.
 3. Confirmation needs at least one component and at least one check.
-4. Checks that apply to a work item = checks of `CONFIRMED` lessons that share a component with the item.
+4. Checks that apply to a work item = checks of `CONFIRMED` lessons that share a component with the item, except
+   lessons learned from that very item (the incident is not a change to be checked against its own lessons).
    No applicable checks → the gate passes (`NO_LESSONS`): unrelated work is never blocked.
 5. A clearance needs every applicable check to pass. The reviewer must not be the assignee, unless an admin allows
    self-approval; an unassigned item can be approved by anyone. Every self-approval is marked in the clearance and

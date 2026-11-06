@@ -1,6 +1,6 @@
 # Spike 05 — Lessonlock actions as MCP tools (`rovo:mcp`)
 
-Status: planned, 2026-11-06 (decision G). Code: the `rovo:mcp` module `lessonlock-mcp` in `jira-app/manifest.yml`
+Status: in progress, 2026-11-06 (decision G). Code: the `rovo:mcp` module `lessonlock-mcp` in `jira-app/manifest.yml`
 exposes the existing action `get-lessonlock-checks`; `jira-app/src/rovo.js` logs the payload and context key names
 (never values) of every call.
 
@@ -20,7 +20,7 @@ exposes the existing action `get-lessonlock-checks`; `jira-app/src/rovo.js` logs
 
 | # | Question | Result |
 |---|---|---|
-| 1 | Does the deploy with the module need a major version or `forge install --upgrade`? | |
+| 1 | Does the deploy with the module need a major version or `forge install --upgrade`? | **No.** Deployed to development as 4.1.0 (minor) on 2026-11-06, still eligible for Runs on Atlassian. |
 | 2 | Can the admin enable the tools on the demo site with Rovo? On a free site without Rovo? | |
 | 3 | Does an MCP client (Claude Code, ChatGPT) connect to a **development** installation? | |
 | 4 | Does the tool return the same evaluation as the panel? Does it refuse a work item the user cannot see (project with the hidden-item permission scheme)? | |

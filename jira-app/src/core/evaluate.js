@@ -52,9 +52,14 @@ const evaluateCheck = (check, item, attestationByCheck) => {
   return { ...check, passed: false, reason: 'UNKNOWN_KIND', attestation: null };
 };
 
-// Lessons that apply to a work item: confirmed, sharing a component with it.
-export const applicableLessons = (lessons, components) =>
-  (lessons ?? []).filter((lesson) => lesson.state === 'CONFIRMED' && intersects(lesson.components ?? [], components));
+// Lessons that apply to a work item: confirmed, sharing a component with it,
+// and not learned from this very item — the incident a lesson came from is not
+// a change to be checked against it.
+export const applicableLessons = (lessons, components, itemId = null) =>
+  (lessons ?? []).filter((lesson) =>
+    lesson.state === 'CONFIRMED' &&
+    intersects(lesson.components ?? [], components) &&
+    !(itemId && lesson.source?.issueId === itemId));
 
 const short = (text) => truncate(String(text ?? ''), 80);
 
@@ -94,7 +99,7 @@ export const unverifiableMessage = (key) =>
   `Lessonlock: CHECKS_UNVERIFIABLE. The checks on ${key} could not be read, so the transition is blocked. Try again in a minute.`;
 
 // Input:
-//   item:         { key, components: [normalised names], labels: [...], fields: { id: value } }
+//   item:         { id, key, components: [normalised names], labels: [...], fields: { id: value } }
 //   lessons:      confirmed lessons that may apply: [{ id, title, state, components, checks: [{ id, kind, title, rule }] }]
 //   attestations: active attestations on the item: [{ id, checkId, attestedAt }]
 //   clearance:    the active clearance or null: { id, approvedAt, selfApproved, stamp }
@@ -109,7 +114,7 @@ export const evaluate = ({ item, lessons, attestations = [], clearance = null, v
   const stampedComponents = new Set(Object.keys(stamp?.components ?? {}));
   const stampedAttestations = new Set(stamp?.attestations ?? []);
 
-  const applicable = applicableLessons(lessons, components).map((lesson) => {
+  const applicable = applicableLessons(lessons, components, item.id ?? null).map((lesson) => {
     const via = (lesson.components ?? []).filter((component) => components.includes(component));
     // A lesson the approval did not cover is "new". It is new knowledge when it
     // applies through a component the reviewer already saw, and a scope change

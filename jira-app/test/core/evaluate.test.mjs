@@ -21,6 +21,14 @@ test('proposed, rejected and retired lessons never apply', () => {
   assert.equal(result.gate.code, CODES.NO_LESSONS);
 });
 
+test('a lesson does not apply to the incident it was learned from', () => {
+  const fromIncident = { ...lockTimeout, source: { issueId: '10002', issueKey: 'PAY-2' } };
+  const incident = evaluate({ item: pay48({ id: '10002', key: 'PAY-2' }), lessons: [fromIncident] });
+  assert.equal(incident.gate.code, CODES.NO_LESSONS);
+  const change = evaluate({ item: pay48({ id: '10003' }), lessons: [fromIncident] });
+  assert.equal(change.gate.code, CODES.CHECKS_OPEN);
+});
+
 test('open checks block and name the lesson', () => {
   const result = evaluate({ item: pay48({ labels: [] }), lessons: [lockTimeout, rollbackPlan] });
   assert.equal(result.gate.pass, false);

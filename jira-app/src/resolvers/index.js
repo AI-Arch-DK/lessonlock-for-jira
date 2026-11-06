@@ -54,6 +54,7 @@ const define = (name, work) => {
     const started = Date.now();
     try {
       const result = await work({ payload: payload ?? {}, context, accountId: context.accountId });
+      logEvent('resolver-done', { resolver: name, ms: Date.now() - started });
       return { ok: true, ...result, ms: Date.now() - started };
     } catch (error) {
       if (error instanceof UserError || error instanceof InputError) {
