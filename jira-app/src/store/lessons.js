@@ -9,8 +9,8 @@ import { affected, isDuplicateEntry, isoTime, parseJson, placeholders, run } fro
 // - confirming is a single UPDATE that also requires at least one component
 //   and one check, so a half-edited lesson cannot be confirmed empty.
 
-const LESSON_COLUMNS = `id, state, title, statement, rationale, source_issue_id, source_issue_key, source_field,
-  source_excerpt, extractor, proposed_by, proposed_at, confirmed_by, confirmed_at, rejected_by, rejected_at,
+const LESSON_COLUMNS = `id, state, title, statement, rationale, source_issue_id, source_issue_key, source_project_id,
+  source_field, source_excerpt, extractor, proposed_by, proposed_at, confirmed_by, confirmed_at, rejected_by, rejected_at,
   retired_by, retired_at`;
 
 const toLesson = (row) => ({
@@ -20,7 +20,13 @@ const toLesson = (row) => ({
   statement: row.statement,
   rationale: row.rationale ?? null,
   source: row.source_issue_id
-    ? { issueId: row.source_issue_id, issueKey: row.source_issue_key, field: row.source_field, excerpt: row.source_excerpt }
+    ? {
+      issueId: row.source_issue_id,
+      issueKey: row.source_issue_key,
+      projectId: row.source_project_id ?? null,
+      field: row.source_field,
+      excerpt: row.source_excerpt,
+    }
     : null,
   extractor: row.extractor,
   proposedBy: row.proposed_by ?? null,
@@ -84,11 +90,11 @@ export const createProposal = async ({ proposal, source, rationale, extractor, c
   const dedupeKey = source?.issueId ? dedupeKeyOf(source.issueId, proposal.excerpt ?? proposal.statement) : null;
   try {
     await run(
-      `INSERT INTO lessons (id, state, title, statement, rationale, source_issue_id, source_issue_key, source_field,
-         source_excerpt, extractor, dedupe_key, proposed_by)
-       VALUES (?, 'PROPOSED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO lessons (id, state, title, statement, rationale, source_issue_id, source_issue_key, source_project_id,
+         source_field, source_excerpt, extractor, dedupe_key, proposed_by)
+       VALUES (?, 'PROPOSED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id, proposal.title, proposal.statement, rationale ?? null, source?.issueId ?? null, source?.issueKey ?? null,
-      source?.field ?? null, proposal.excerpt ?? null, extractor, dedupeKey, accountId ?? null,
+      source?.projectId ?? null, source?.field ?? null, proposal.excerpt ?? null, extractor, dedupeKey, accountId ?? null,
     );
   } catch (error) {
     if (isDuplicateEntry(error)) return { created: false, duplicate: true };
@@ -188,4 +194,13 @@ export const knowledgeVersions = async (components) => {
   );
   for (const row of rows) versions[row.component] = Number(row.version);
   return versions;
+};
+
+// Fills in the source project of a lesson stored before v012. Only ever sets
+// a missing value.
+export const setSourceProject = async (lessonId, projectId) => {
+  await run(
+    `UPDATE lessons SET source_project_id = ? WHERE id = ? AND source_project_id IS NULL`,
+    projectId, lessonId,
+  );
 };

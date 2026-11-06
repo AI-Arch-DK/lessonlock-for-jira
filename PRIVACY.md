@@ -20,7 +20,7 @@ opens).
 The app stores what its users enter or confirm in the Lessonlock panel of a Jira work item:
 
 - **Lessons**: title, statement, the reason ("root cause") if one was found, the components the lesson applies to and
-  its checks; where it came from (the work item ID and key, the field, and the excerpt of the description it was
+  its checks; where it came from (the work item ID, key and project ID, the field, and the excerpt of the description it was
   proposed from, when a person asked the app to read the description); its state; and the Atlassian account IDs of the
   people who proposed, confirmed, rejected or retired it, with the times. When the app reads a description, a
   mention of a person is stored as "@someone", not as the person's name.
@@ -34,7 +34,9 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   of the approval, the work item, the lesson and the comment, with the times. No account IDs.
 - **Audit log**: one entry per action above — the account ID of the person, the action, the time, the work item ID
   and lesson identifier, and technical details such as the stamp. Entries for expired approvals are made by the app
-  and hold no account ID. The audit log holds no free text.
+  and hold no account ID. Each request from an AI client (below) is an entry too: which client, the privacy level,
+  what was sent and its size, and the account ID of the person when the platform names one. The audit log holds no
+  free text.
 - **Settings** chosen by an admin — whether self-approval is allowed, and the privacy level of each Jira project (by
   project ID) — with the account ID of the person who last changed each one.
 - **Personal data reports**: for each account ID above, when the app last reported it to Atlassian and when Atlassian
@@ -51,8 +53,8 @@ the excerpts and statements of lessons, and the evidence people type.
 - Whether the person using the panel may edit the work item: changes in the panel require that permission.
 - When the Lessonlock gate runs on a workflow transition: the same fields of the work item, read by the app itself,
   to allow or block the transition.
-- When a Rovo agent calls the Lessonlock action: the work item, read as the person who is chatting. The app reports
-  nothing about work items that person cannot see, and sends the agent no account IDs and no evidence text.
+- When an AI assistant asks about a work item (below): the work item, read as the person who asked, and, if needed,
+  the project of the work item a lesson was learned from, read by the app itself.
 - When a person confirms a lesson: the work items with a current approval for the lesson's components, read by the
   app itself (the same fields as above, plus the status), to find the approvals that the new lesson expired.
 - On the Lessonlock admin page, shown only to Jira administrators and read as that administrator: whether the person
@@ -93,7 +95,8 @@ stores is in scope for data residency.
 
 ## Who receives the data
 
-No one outside Atlassian's platform.
+No one outside Atlassian's platform, except an external AI client that a person on your site connects and asks, and
+only as far as the project's privacy level allows.
 
 - The app has no permission to reach any service outside Atlassian. It does not call AI models, analytics or any other
   third-party service. If a future version adds optional AI analysis, it will be off by default, and this policy will
@@ -103,8 +106,32 @@ No one outside Atlassian's platform.
   and size of each site's database, not its contents.
 - Once a day the app sends the account IDs it stores, and nothing else, to Atlassian's personal data reporting API
   (see "Account closure").
-- If your site uses Atlassian Rovo, the Lessonlock agent answers in Rovo chat with the status of the checks. Rovo is
-  Atlassian's service; your conversation with it is handled by Atlassian under your agreement with Atlassian.
+- AI assistants receive only what the privacy level of the project allows (see "AI assistants and privacy levels").
+  The app does not send anything to them on its own: they receive an answer when a person asks them.
+
+## AI assistants and privacy levels
+
+The app answers two kinds of AI assistant, through two separate actions, about one work item at a time. It reads the
+work item as the person who asked, so it says nothing about work items that person cannot see, and it never sends
+account IDs or evidence text.
+
+- **The Lessonlock agent in Rovo**, if your site uses Atlassian Rovo. Rovo is Atlassian's service; your conversation
+  with it is handled by Atlassian under your agreement with Atlassian.
+- **External AI clients** — ChatGPT, Claude or another client that a person connects to your site through Atlassian's
+  MCP endpoint, after a site admin enabled Lessonlock's tools for MCP-compatible apps. What the app returns goes to that
+  client and its AI provider, under the person's own agreement with them, outside Atlassian and outside our control.
+
+A Jira administrator sets a privacy level for each project on the Lessonlock admin page; projects start at FILTERED.
+The level of an answer is the most restrictive of the work item's project and the projects of the incidents its
+lessons were learned from.
+
+| Level | Rovo agent | External AI client |
+|---|---|---|
+| OPEN | the full status: lessons, checks, components, the approval | the full status |
+| FILTERED | the full status | only whether the transition is allowed, the reason code and counts |
+| SEALED | only whether the transition is allowed, the reason code and counts | nothing |
+
+The app itself calls no AI model in this version.
 
 ## Why the data is used
 
@@ -140,8 +167,8 @@ no copy outside your site, we will tell you how to do it on the site, or change 
 
 ## Security
 
-The data does not leave Atlassian's cloud and is protected by the security measures of the Forge platform described
-in the Forge Data Processing Addendum. The app takes the work item and the account ID from Jira's server-side context, never from the
+The data is stored only in Atlassian's cloud and is protected by the security measures of the Forge platform described
+in the Forge Data Processing Addendum; what an external AI client receives is limited by the privacy levels above. The app takes the work item and the account ID from Jira's server-side context, never from the
 browser, and every change made in the panel requires permission to edit the work item. If we learn of a security incident that affects the app's data, we will inform Atlassian and the affected
 customers as the law and Atlassian's developer terms require.
 

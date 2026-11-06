@@ -29,3 +29,12 @@ export const levelOf = (stored, projectId) => {
   if (value === undefined || value === null) return DEFAULT_PRIVACY_LEVEL;
   return isPrivacyLevel(value) ? value : 'SEALED';
 };
+
+// The level that governs an answer about a work item: its own project's, and
+// that of every project a disclosed lesson was learned in. sourceProjectIds
+// holds one entry per lesson: a project ID, or null when the source work item
+// could not be read (then SEALED, since nobody can tell where it came from).
+export const responseLevel = ({ itemProjectId, sourceProjectIds = [], levels }) => {
+  const own = itemProjectId ? levelOf(levels, itemProjectId) : 'SEALED';
+  return mostRestrictive([own, ...sourceProjectIds.map((projectId) => (projectId ? levelOf(levels, projectId) : 'SEALED'))]);
+};

@@ -87,7 +87,7 @@ define('proposeLessons', async ({ context, accountId }) => {
   for (const proposal of extraction.proposals) {
     const outcome = await createProposal({
       proposal,
-      source: { issueId: item.id, issueKey: item.key, field: 'description' },
+      source: { issueId: item.id, issueKey: item.key, projectId: item.projectId, field: 'description' },
       rationale: extraction.rationale,
       extractor: extraction.extractor,
       components: item.components,
@@ -121,7 +121,7 @@ define('addLesson', async ({ payload, context, accountId }) => {
   const proposal = { title: truncate(statement, 120), statement, excerpt: statement, checks: suggestChecks(statement) };
   const outcome = await createProposal({
     proposal,
-    source: { issueId: item.id, issueKey: item.key, field: 'manual' },
+    source: { issueId: item.id, issueKey: item.key, projectId: item.projectId, field: 'manual' },
     extractor: 'manual',
     components: item.components,
     accountId,

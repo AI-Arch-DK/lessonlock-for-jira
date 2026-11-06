@@ -1,10 +1,15 @@
 // How the admin page shows an audit log entry. The log stores codes and
 // identifiers only; this turns them into a short line for people.
 
-// Actions that Lessonlock itself performs. Their actor is always empty; any
-// other entry with an empty actor belongs to an account that was closed and
-// erased by the personal data job.
+// Actions that Lessonlock itself performs. Their actor is always empty. An AI
+// client request has an empty actor when the platform does not name the user
+// (MCP calls). Any other entry with an empty actor belongs to an account that
+// was closed and erased by the personal data job.
 const APP_ACTIONS = new Set(['CLEARANCE_EXPIRED']);
+const UNNAMED_ACTIONS = new Set(['AI_ACCESS']);
+
+const CLIENTS = Object.freeze({ rovo: 'Rovo agent', mcp: 'External AI client (MCP)' });
+const DECISION_WORDS = Object.freeze({ SENT: 'full status sent', MINIMIZED: 'status code and counts only', DENIED: 'denied' });
 
 const LABELS = Object.freeze({
   LESSON_PROPOSED: 'Lesson proposed',
@@ -19,6 +24,7 @@ const LABELS = Object.freeze({
   CLEARANCE_EXPIRED: 'Approval expired',
   SETTING_CHANGED: 'Setting changed',
   SAMPLE_DATA_LOADED: 'Sample data loaded',
+  AI_ACCESS: 'AI client request',
 });
 
 const EXTRACTORS = Object.freeze({ 'rules-v1': 'from the description, by rules', manual: 'written by hand', rovo: 'by Rovo' });
@@ -56,6 +62,13 @@ const detailOf = (action, detail) => {
       return String(value.setting ?? '');
     case 'SAMPLE_DATA_LOADED':
       return (value.keys ?? []).join(', ');
+    case 'AI_ACCESS':
+      return [
+        CLIENTS[value.client] ?? value.client,
+        value.level,
+        DECISION_WORDS[value.decision] ?? value.decision,
+        Number.isInteger(value.bytes) ? `${value.bytes} characters` : '',
+      ].filter(Boolean).join('; ');
     default:
       return '';
   }
@@ -65,5 +78,5 @@ const detailOf = (action, detail) => {
 export const describeAudit = (entry) => ({
   label: LABELS[entry.action] ?? entry.action,
   detail: detailOf(entry.action, entry.detail),
-  by: entry.actor ? 'user' : APP_ACTIONS.has(entry.action) ? 'app' : 'former-user',
+  by: entry.actor ? 'user' : APP_ACTIONS.has(entry.action) ? 'app' : UNNAMED_ACTIONS.has(entry.action) ? 'unnamed' : 'former-user',
 });

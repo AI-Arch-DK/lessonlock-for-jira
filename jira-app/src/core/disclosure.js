@@ -1,0 +1,93 @@
+// What the Lessonlock action tells an AI client about a work item. Two
+// clients call the same evaluation through two actions in the manifest, so
+// the caller is known from the action, not guessed from the request:
+//   rovo — the Lessonlock agent in Rovo chat: AI that stays on Atlassian;
+//   mcp  — ChatGPT, Claude or another client connected through Atlassian's
+//          MCP endpoint: AI outside Atlassian, chosen by the user.
+// The privacy level of the answer (core/privacy.js) then decides how much:
+//   SENT      — lessons, checks, components and the approval;
+//   MINIMIZED — only whether the transition is allowed, the reason code and
+//               counts; no lesson, check or component names;
+//   DENIED    — nothing about the work item.
+import { CODES } from './evaluate.js';
+
+export const CALLERS = Object.freeze({ ROVO: 'rovo', MCP: 'mcp' });
+export const DECISIONS = Object.freeze({ SENT: 'SENT', MINIMIZED: 'MINIMIZED', DENIED: 'DENIED' });
+
+const MATRIX = Object.freeze({
+  rovo: { OPEN: DECISIONS.SENT, FILTERED: DECISIONS.SENT, SEALED: DECISIONS.MINIMIZED },
+  mcp: { OPEN: DECISIONS.SENT, FILTERED: DECISIONS.MINIMIZED, SEALED: DECISIONS.DENIED },
+});
+
+// An unknown caller or level gets nothing.
+export const disclosureFor = (caller, level) => MATRIX[caller]?.[level] ?? DECISIONS.DENIED;
+
+// The full answer.
+export const summarize = (evaluation) => ({
+  issueKey: evaluation.key,
+  components: evaluation.components,
+  knowledgeVersions: evaluation.versions,
+  transition: {
+    allowed: evaluation.gate.pass,
+    code: evaluation.gate.code,
+    message: evaluation.gate.message,
+  },
+  approval: {
+    status: evaluation.clearance.status,
+    reason: evaluation.clearance.reason,
+    approvedAt: evaluation.clearance.approvedAt ?? null,
+    selfApproved: evaluation.clearance.selfApproved ?? false,
+  },
+  lessons: evaluation.lessons.map((lesson) => ({
+    title: lesson.title,
+    components: lesson.via,
+    newSinceApproval: Boolean(lesson.novelty),
+    checks: lesson.checks.map((check) => ({
+      title: check.title,
+      kind: check.kind,
+      status: check.passed ? 'DONE' : 'OPEN',
+      reason: check.reason,
+    })),
+  })),
+  ...(evaluation.gate.code === CODES.NO_LESSONS
+    ? { note: 'No confirmed Lessonlock lessons apply to the components of this work item.' }
+    : {}),
+});
+
+// The gate messages name lessons and components; these do not.
+const plainStatus = (evaluation) => {
+  switch (evaluation.gate.code) {
+    case CODES.NO_LESSONS: return 'No Lessonlock lessons apply to this work item.';
+    case CODES.CLEARED: return 'Cleared: every check passes and the approval is current.';
+    case CODES.KNOWLEDGE_CHANGED: return 'Blocked: the approval expired because the team confirmed a new lesson for a component of this work item.';
+    case CODES.SCOPE_CHANGED: return 'Blocked: the approval expired because a component with lessons was added to this work item.';
+    case CODES.CHECKS_OPEN: return `Blocked: ${evaluation.openChecks} ${evaluation.openChecks === 1 ? 'check is' : 'checks are'} open.`;
+    case CODES.APPROVAL_MISSING: return 'Blocked: every check passes, but nobody has approved the work item yet.';
+    case CODES.EVIDENCE_CHANGED: return 'Blocked: a check was attested again after the approval.';
+    default: return `Status: ${evaluation.gate.code}.`;
+  }
+};
+
+export const minimalSummary = (evaluation, level) => ({
+  issueKey: evaluation.key,
+  transition: { allowed: evaluation.gate.pass, code: evaluation.gate.code, message: plainStatus(evaluation) },
+  approval: { status: evaluation.clearance.status, reason: evaluation.clearance.reason },
+  counts: {
+    lessons: evaluation.lessons.length,
+    openChecks: evaluation.openChecks,
+    newSinceApproval: evaluation.lessons.filter((lesson) => lesson.novelty).length,
+  },
+  withheld: `Lesson, check and component names are withheld: the privacy level of this work item's data is ${level}. ` +
+    'The Lessonlock panel on the work item in Jira shows the details.',
+});
+
+export const deniedText = (issueKey, level) =>
+  `Lessonlock does not share anything about ${issueKey} with AI clients outside Atlassian: the privacy level of its ` +
+  `data is ${level}. Open the Lessonlock panel on the work item in Jira.`;
+
+// The text the action returns for a decision.
+export const answerFor = ({ decision, evaluation, level }) => {
+  if (decision === DECISIONS.SENT) return JSON.stringify(summarize(evaluation));
+  if (decision === DECISIONS.MINIMIZED) return JSON.stringify(minimalSummary(evaluation, level));
+  return deniedText(evaluation.key, level);
+};

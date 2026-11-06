@@ -40,6 +40,10 @@ modules:
         expiry, the lessons marked new since the approval. Tell the user what to do next in the Lessonlock panel on
         the work item: attest a check with evidence, add a required label, or ask another person to approve.
 
+        If the answer says that names are withheld because of the privacy level, give the status, the reason code and
+        the counts it contains, say that the details are withheld by the project's privacy level, and send the user to
+        the Lessonlock panel. Never guess what was withheld.
+
         Never claim a check is done or an item is approved unless the action says so. You cannot attest, approve or
         confirm anything yourself; only a person can, in the panel. If the action fails, say so plainly.
       conversationStarters:
@@ -52,13 +56,24 @@ modules:
     - key: lessonlock-mcp
       name: Lessonlock
       tools:
-        - get-lessonlock-checks
+        - get-lessonlock-status
   action:
     - key: get-lessonlock-checks
       name: Get Lessonlock checks
       function: rovo-get-checks
       actionVerb: GET
       description: Returns the Lessonlock evaluation of a Jira work item - applicable lessons, their checks, the approval status and whether the transition is allowed, with a reason code.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: true
+          description: Key of the Jira work item, for example PAY-48.
+    - key: get-lessonlock-status
+      name: Get Lessonlock status
+      function: mcp-get-status
+      actionVerb: GET
+      description: Read-only. Whether a Jira work item may move to release under Lessonlock, and why - reason code, open checks, lessons, approval. The project's privacy level decides how much detail; SEALED projects return nothing.
       inputs:
         issueKey:
           title: Work item key
@@ -99,6 +114,8 @@ modules:
       timeoutSeconds: 900
     - key: rovo-get-checks
       handler: index.getChecks
+    - key: mcp-get-status
+      handler: index.getStatusForMcp
     - key: run-expiry-notices
       handler: index.runExpiryNotices
       timeoutSeconds: 900

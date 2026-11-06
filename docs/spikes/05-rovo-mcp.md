@@ -34,7 +34,8 @@ exposes the existing action `get-lessonlock-checks`; `jira-app/src/rovo.js` logs
   Agents story: "the same Lessonlock actions in Rovo chat, ChatGPT and Claude".
 - The judges' instructions must say that the MCP consent screen asks for read and write access, set by Atlassian's MCP
   server, while the Lessonlock tools only read. Keep every exposed action read-only or proposal-only.
-- An MCP call carries no `agentId` and no `accountId` in the context. If SEALED projects must be hidden from external
-  AI clients, decide it on that observation and re-check it before the production deploy.
+  observation; the Rovo agent and the MCP tools get separate actions, and the privacy level decides how much each one
+  returns (SEALED: minimized for Rovo, denied for MCP) — `docs/design/core-loop.md`, "AI clients and privacy levels".
+  The MCP tool is now `get-lessonlock-status`; re-run question 4 with it after the next development deploy.
 - The spike's OAuth token was deleted after the test; the grant can be revoked in the Atlassian account under
   connected apps. The tools switch on the developer site stays enabled for further tests.

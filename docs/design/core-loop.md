@@ -98,6 +98,35 @@ in the description, and a change (a task, else a story), both with the chosen co
 `lessonlock-sample`. It writes no lessons: the judge proposes them from the incident. If sample work items already
 exist in the project, it returns them instead of creating more.
 
+## AI clients and privacy levels
+
+Two actions run the same evaluation for AI assistants, so the caller is known from the manifest, not guessed from the
+request (spike 05 could tell them apart only by a missing `context.agentId`, which is not documented):
+
+| Action | Reached by | Caller |
+|---|---|---|
+| `get-lessonlock-checks` | the `rovo:agent` only | `rovo` — AI on Atlassian |
+| `get-lessonlock-status` | the `rovo:mcp` tools only | `mcp` — ChatGPT, Claude and other clients outside Atlassian |
+
+The level of an answer is the most restrictive of the work item's project and the source projects of the lessons that
+apply (`lessons.source_project_id`, v012; lessons stored earlier get it from their source work item, read as the app,
+the first time an AI client asks; an unreadable source counts as SEALED, a work item without a project too).
+
+| Level | `rovo` | `mcp` |
+|---|---|---|
+| OPEN | SENT | SENT |
+| FILTERED | SENT | MINIMIZED |
+| SEALED | MINIMIZED | DENIED |
+
+SENT is the full evaluation (lessons, checks, components, versions, approval). MINIMIZED is whether the transition is
+allowed, the reason code, a status sentence without names, the approval status and three counts. DENIED names only the
+key and the level. Every answer to a visible work item is an `AI_ACCESS` entry in the audit log (client, level,
+decision, reason code, size; the actor when the platform names one — MCP calls carry no account ID). Requests about a
+work item the user cannot see get the same "not found or not visible" answer as before and are only logged.
+
+The gate path reads `source_project_id` too, so between an upgrade and migration v012 the validator fails closed
+(`CHECKS_UNVERIFIABLE`) for the seconds the migration takes.
+
 ## Incident intake (rule-based)
 
 The panel reads the incident's description (Atlassian Document Format) as the calling user and looks for sections:

@@ -136,6 +136,11 @@ const V011_PERSONAL_DATA_REPORTS = `CREATE TABLE IF NOT EXISTS personal_data_rep
   refreshed_at TIMESTAMP NULL
 )`;
 
+// The project of the work item a lesson was learned from. Its privacy level
+// counts when the lesson is shown to an AI client (core/privacy.js). Lessons
+// stored before this column get it when an AI client first asks about them.
+const V012_LESSON_SOURCE_PROJECT = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS source_project_id VARCHAR(32) NULL';
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -150,6 +155,7 @@ export const MIGRATION_NAMES = Object.freeze([
   'v009_drop_spike_attestations',
   'v010_expiry_notices',
   'v011_personal_data_reports',
+  'v012_lesson_source_project',
 ]);
 
 export const migrations = migrationRunner
@@ -163,7 +169,8 @@ export const migrations = migrationRunner
   .enqueue('v008_settings', V008_SETTINGS)
   .enqueue('v009_drop_spike_attestations', V009_DROP_SPIKE_ATTESTATIONS)
   .enqueue('v010_expiry_notices', V010_EXPIRY_NOTICES)
-  .enqueue('v011_personal_data_reports', V011_PERSONAL_DATA_REPORTS);
+  .enqueue('v011_personal_data_reports', V011_PERSONAL_DATA_REPORTS)
+  .enqueue('v012_lesson_source_project', V012_LESSON_SOURCE_PROJECT);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

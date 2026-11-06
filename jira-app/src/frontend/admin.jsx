@@ -33,9 +33,9 @@ import { invoke } from '@forge/bridge';
 const formatTime = (iso) => (iso ? new Date(iso).toLocaleString() : '');
 
 const LEVELS = [
-  { value: 'OPEN', label: 'OPEN — any AI provider an admin enables' },
-  { value: 'FILTERED', label: 'FILTERED — only AI that stays on Atlassian' },
-  { value: 'SEALED', label: 'SEALED — rules only, no AI provider' },
+  { value: 'OPEN', label: 'OPEN — full status to Rovo and to external AI' },
+  { value: 'FILTERED', label: 'FILTERED — full status to Rovo, code only to external AI' },
+  { value: 'SEALED', label: 'SEALED — code only to Rovo, nothing to external AI' },
 ];
 
 const Notice = ({ notice }) =>
@@ -211,14 +211,16 @@ const Settings = ({ admin, act, busy }) => {
       <Stack space="space.100">
         <Heading as="h3">Privacy level per project</Heading>
         <Text>
-          The level decides which AI provider may receive data from a project&apos;s work items. When a lesson from one
-          project applies to a work item in another, the more restrictive level wins. Projects start at{' '}
-          {admin.defaultPrivacyLevel}.
+          The level decides what Lessonlock tells AI assistants about a project&apos;s work items. The Lessonlock agent in
+          Rovo runs on Atlassian; external AI clients (ChatGPT, Claude and others connected through Atlassian&apos;s MCP
+          endpoint) run outside it. A code-only answer says whether the transition is allowed, the reason code and how
+          many checks are open, without lesson, check or component names. When a lesson from one project applies to a
+          work item in another, the more restrictive level wins. Projects start at {admin.defaultPrivacyLevel}.
         </Text>
         <SectionMessage appearance="information">
           <Text>
-            This version has no AI provider: Lessonlock proposes lessons with rules and sends nothing outside
-            Atlassian&apos;s platform, whatever the level.
+            Every request from an AI client is in the audit log with what was sent. Lessonlock itself calls no AI
+            provider in this version: it proposes lessons with rules.
           </Text>
         </SectionMessage>
         <DynamicTable
@@ -253,6 +255,7 @@ const Settings = ({ admin, act, busy }) => {
 const Who = ({ entry }) => {
   if (entry.by === 'app') return <Text>Lessonlock</Text>;
   if (entry.by === 'former-user') return <Text>a former user</Text>;
+  if (entry.by === 'unnamed') return <Text>not named by the client</Text>;
   return <User accountId={entry.actor} />;
 };
 
@@ -271,7 +274,7 @@ const AuditLog = () => {
   return (
     <Stack space="space.200">
       <Inline spread="space-between" alignBlock="center">
-        <Text>The latest 50 entries. Lesson decisions, attestations, approvals, expiries and setting changes are recorded; nothing is ever removed.</Text>
+        <Text>The latest 50 entries. Lesson decisions, attestations, approvals, expiries, setting changes and AI client requests are recorded; nothing is ever removed.</Text>
         <Button onClick={load}>Refresh</Button>
       </Inline>
       <DynamicTable
