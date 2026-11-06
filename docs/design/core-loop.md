@@ -133,7 +133,8 @@ The gate path reads `source_project_id` too, so between an upgrade and migration
 
 ### Drafting lessons with the agent
 
-Added 2026-11-06 (`core/draft.js`, `rovo.js`); unit-tested, not yet run live. The agent reads the incident through
+Added 2026-11-06 (`core/draft.js`, `rovo.js`); unit-tested and run live on the demo site the same day (see "Verified …
+5.4.0" below). The agent reads the incident through
 `get-incident-postmortem`, writes the lessons itself and hands them to `draft-lessons`. From there they are ordinary
 proposals, and rule 1 applies as to any other.
 
@@ -172,8 +173,10 @@ proposals, and rule 1 applies as to any other.
   **Proposed · not verified**, *Source: <key> (drafted by the Rovo agent)*.
 - **What the agent cannot do.** No action confirms, edits, rejects, attests or approves; the answer to
   `draft-lessons` says so, and the agent prompt repeats it to the user. `draft-lessons` has `actionVerb: CREATE`,
-  which Rovo asks the user to confirm before the action runs (to be checked in the live run). The MCP module exposes
-  `get-lessonlock-status` only, so clients outside Atlassian get neither the incident text nor a way to propose.
+  which Rovo asks the user to confirm before the action runs: a "Please review" card with the action name, the key,
+  the lessons and the rationale, and the buttons *Confirm selected* / *Cancel* (seen live 2026-11-06). The MCP module
+  exposes `get-lessonlock-status` only, so clients outside Atlassian get neither the incident text nor a way to
+  propose.
 
 ## Incident intake (rule-based)
 
