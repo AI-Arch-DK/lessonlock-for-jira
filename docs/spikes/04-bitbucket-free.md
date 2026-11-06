@@ -13,7 +13,7 @@ repository, one pull request from a feature branch into `main`. The merge check 
 | 3 | What does a failing check look like on Free? | The PR sidebar shows "0 of 2 checks passed", the failed pre-merge check and the on-merge check that will run. The banner still says **"This pull request is ready to merge"** and the Merge button stays active: advisory only. |
 | 4 | What does the merge check receive? | Event keys: `workspace`, `repository`, `pullrequest` (only `id`), `trigger` (`{ type: 'on-code-pushed' }`), `context`, `contextToken`. No branch names in the payload → fetch PR details through the API. |
 | 5 | Can a Forge app be added to branch-restriction merge access on Free? | **Yes.** Repository settings → Workflow → Branch restrictions → `main` → "Merge access via pull requests: only specific people or groups" and "Write access: only specific…" both accept the app by name, although the labels mention only people and groups. Bitbucket does not add admins automatically. |
-| 6 | With the app as the only allowed merger, can a human still merge? | **No.** With only the app in merge access, the **Merge button disappears** from the PR for the workspace admin as well, and the banner loses its "Merge pull request" link. The admin can still edit the restriction, which is the emergency override. |
+| 6 | With the app as the only allowed merger, can a human still merge? | **No.** With only the app in merge access, the **Merge button disappears** from the PR for the workspace admin as well, the banner loses its "Merge pull request" link, and the PR's ⋯ menu offers no merge either (only Mark as draft, Decline, Stop watching, View in VS Code). The admin can still edit the restriction, which is the emergency override. |
 
 ## Consequences for decision B
 
@@ -27,6 +27,6 @@ repository, one pull request from a feature branch into `main`. The merge check 
 
 - Whether the app, acting as itself, can merge the PR through the REST API under this restriction (needs a merge
   scope and a UI entry point or trigger in the companion app). This decides whether the gate is usable end to end.
-- Whether the PR's ⋯ menu or the REST API lets a human merge anyway.
+- Whether the REST API lets a human merge anyway (the UI offers no path).
 - Behaviour for a non-admin member (expected to be the same as for the admin).
 - Cross-app call from the Bitbucket app to the Jira app (static web trigger with an HMAC check).
