@@ -29,7 +29,6 @@ clearance, enforcement). Item 7 (expiry notice) and the admin page build on the 
    and the IDs of the active attestations. Clearances are never overwritten: a new approval supersedes the old one,
    a revocation ends it, both stay in history.
 7. Retiring a lesson does **not** expire clearances: it removes a check, so an approval given under the stricter
-   rule is still sound. (SCOPE said the version grows on retirement too; changed here, owner to confirm.)
 
 ## The gate decision
 
