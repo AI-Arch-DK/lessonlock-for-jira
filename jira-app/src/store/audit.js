@@ -15,10 +15,12 @@ export const audit = async ({ actor, action, issueId = null, lessonId = null, de
   }
 };
 
+// Forge SQL rejects a bound parameter in LIMIT ("Incorrect arguments to
+// LIMIT", seen live 2026-11-06), so the clamped integer goes into the text.
 export const recentAudit = async (limit = 50) => {
+  const count = Math.min(Math.max(Math.trunc(Number(limit)) || 50, 1), 200);
   const rows = await run(
-    `SELECT id, logged_at, actor, action, issue_id, lesson_id, detail_json FROM audit_log ORDER BY id DESC LIMIT ?`,
-    Math.min(Math.max(Number(limit) || 50, 1), 200),
+    `SELECT id, logged_at, actor, action, issue_id, lesson_id, detail_json FROM audit_log ORDER BY id DESC LIMIT ${count}`,
   );
   return rows.map((row) => ({
     id: Number(row.id),
