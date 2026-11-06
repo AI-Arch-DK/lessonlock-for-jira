@@ -50,8 +50,9 @@ workflow validator is a Forge preview feature; team-managed projects are not sup
    `https://<your-site>.atlassian.net/jira/settings/apps/get-started/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6/5025cf97-9360-4619-ab60-69f08ff25165`.
    The page is a checklist; it refreshes when you return to its **Get started** tab. Keep it open.
 3. **A project with a component.** If the project has none: **Project settings** → **Components** → create one, for
-   example `payments-db`. (No company-managed project yet? **Spaces +** → *Software development* → *Kanban* → *How your
-   space is managed:* **Company-managed**.)
+   example `payments-db`. (No company-managed project yet? In the sidebar, **Spaces** → **+** (*Create space*) →
+   *Software development* → *Kanban* → **Use template** → *How your space is managed:* **Company-managed**, then
+   finish the steps.)
 4. **Add the gate to the workflow.** Jira does not let an app do this. **Project settings** → **Workflows** → edit the
    workflow → **Text** view → the transition to **Done** → *Rules* → **Validate details +** → **Lessonlock gate** →
    Select → Add → **Update workflow**. The default *Software Simplified Workflow* works as it is.
@@ -118,7 +119,7 @@ The gate, the panel, the Rovo agent and the MCP tool share one evaluation, so th
 
 | Code | Meaning | Transition |
 |---|---|---|
-| `NO_LESSONS` | No confirmed lesson shares a component with the work item. Unrelated work is never blocked. | allowed |
+| `NO_LESSONS` | No confirmed lesson shares a component with the work item. Lessons never apply to the incident they were learned from, so an incident is not blocked by its own lessons. Unrelated work is never blocked. | allowed |
 | `KNOWLEDGE_CHANGED` | A lesson was confirmed for a stamped component after the approval. The approval has expired. | blocked |
 | `SCOPE_CHANGED` | A component with lessons was added to the work item after the approval. | blocked |
 | `CHECKS_OPEN` | An applicable check is not done. | blocked |
