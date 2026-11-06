@@ -1,0 +1,131 @@
+import { migrationRunner } from '@forge/sql';
+
+// Schema migrations, applied in order by the install/upgrade consumer
+// (lifecycle.js). Forge SQL runs one statement per migration. Never edit or
+// reorder a migration that has been deployed: add a new one instead.
+// The data model is described in docs/design/core-loop.md.
+
+// Spike 01. Kept so that installations that already applied it stay in step;
+// v009 drops the table.
+const V001_SPIKE_ATTESTATIONS = `CREATE TABLE IF NOT EXISTS spike_attestations (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  issue_key VARCHAR(64) NOT NULL,
+  check_key VARCHAR(64) NOT NULL,
+  attested_by VARCHAR(128) NOT NULL,
+  attested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_issue_check (issue_key, check_key)
+)`;
+
+// A lesson and its provenance. confirmed_at stays set after retirement, so
+// the knowledge version (lessons ever confirmed per component) never drops.
+// Every *_by column holds an account ID and is nullable, so that the personal
+// data job can erase it for closed accounts and keep the record.
+const V002_LESSONS = `CREATE TABLE IF NOT EXISTS lessons (
+  id VARCHAR(36) NOT NULL PRIMARY KEY,
+  state VARCHAR(16) NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  statement TEXT NOT NULL,
+  rationale TEXT NULL,
+  source_issue_id VARCHAR(32) NULL,
+  source_issue_key VARCHAR(64) NULL,
+  source_field VARCHAR(64) NULL,
+  source_excerpt TEXT NULL,
+  extractor VARCHAR(32) NOT NULL,
+  dedupe_key VARCHAR(64) NULL,
+  proposed_by VARCHAR(128) NULL,
+  proposed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  confirmed_by VARCHAR(128) NULL,
+  confirmed_at TIMESTAMP NULL,
+  rejected_by VARCHAR(128) NULL,
+  rejected_at TIMESTAMP NULL,
+  retired_by VARCHAR(128) NULL,
+  retired_at TIMESTAMP NULL,
+  UNIQUE KEY uq_lessons_dedupe (dedupe_key),
+  KEY ix_lessons_source (source_issue_id),
+  KEY ix_lessons_state (state)
+)`;
+
+const V003_LESSON_COMPONENTS = `CREATE TABLE IF NOT EXISTS lesson_components (
+  lesson_id VARCHAR(36) NOT NULL,
+  component VARCHAR(255) NOT NULL,
+  PRIMARY KEY (lesson_id, component),
+  KEY ix_lesson_components_component (component)
+)`;
+
+const V004_CHECKS = `CREATE TABLE IF NOT EXISTS checks (
+  id VARCHAR(36) NOT NULL PRIMARY KEY,
+  lesson_id VARCHAR(36) NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  kind VARCHAR(16) NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  rule_json TEXT NULL,
+  KEY ix_checks_lesson (lesson_id)
+)`;
+
+// active is 1 for the current attestation and NULL once withdrawn: the UNIQUE
+// key then allows one active row per (work item, check) and any number of
+// withdrawn ones, which stay as history.
+const V005_ATTESTATIONS = `CREATE TABLE IF NOT EXISTS attestations (
+  id VARCHAR(36) NOT NULL PRIMARY KEY,
+  issue_id VARCHAR(32) NOT NULL,
+  check_id VARCHAR(36) NOT NULL,
+  evidence TEXT NULL,
+  attested_by VARCHAR(128) NULL,
+  attested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  active TINYINT NULL DEFAULT 1,
+  withdrawn_by VARCHAR(128) NULL,
+  withdrawn_at TIMESTAMP NULL,
+  UNIQUE KEY uq_attestations_active (issue_id, check_id, active)
+)`;
+
+// Same pattern: one active clearance per work item, history kept.
+const V006_CLEARANCES = `CREATE TABLE IF NOT EXISTS clearances (
+  id VARCHAR(36) NOT NULL PRIMARY KEY,
+  issue_id VARCHAR(32) NOT NULL,
+  reviewer VARCHAR(128) NULL,
+  self_approved TINYINT NOT NULL DEFAULT 0,
+  stamp_json TEXT NOT NULL,
+  approved_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  active TINYINT NULL DEFAULT 1,
+  ended_reason VARCHAR(16) NULL,
+  ended_by VARCHAR(128) NULL,
+  ended_at TIMESTAMP NULL,
+  UNIQUE KEY uq_clearances_active (issue_id, active)
+)`;
+
+const V007_AUDIT_LOG = `CREATE TABLE IF NOT EXISTS audit_log (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  logged_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  actor VARCHAR(128) NULL,
+  action VARCHAR(32) NOT NULL,
+  issue_id VARCHAR(32) NULL,
+  lesson_id VARCHAR(36) NULL,
+  detail_json TEXT NULL,
+  KEY ix_audit_logged_at (logged_at)
+)`;
+
+const V008_SETTINGS = `CREATE TABLE IF NOT EXISTS settings (
+  setting_key VARCHAR(64) NOT NULL PRIMARY KEY,
+  value_json TEXT NOT NULL,
+  updated_by VARCHAR(128) NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`;
+
+// The spike table held account IDs; the core loop does not use it.
+const V009_DROP_SPIKE_ATTESTATIONS = 'DROP TABLE IF EXISTS spike_attestations';
+
+export const migrations = migrationRunner
+  .enqueue('v001_spike_attestations', V001_SPIKE_ATTESTATIONS)
+  .enqueue('v002_lessons', V002_LESSONS)
+  .enqueue('v003_lesson_components', V003_LESSON_COMPONENTS)
+  .enqueue('v004_checks', V004_CHECKS)
+  .enqueue('v005_attestations', V005_ATTESTATIONS)
+  .enqueue('v006_clearances', V006_CLEARANCES)
+  .enqueue('v007_audit_log', V007_AUDIT_LOG)
+  .enqueue('v008_settings', V008_SETTINGS)
+  .enqueue('v009_drop_spike_attestations', V009_DROP_SPIKE_ATTESTATIONS);
+
+export const listMigrations = async () => {
+  const applied = await migrationRunner.list();
+  return applied.map(({ name, migratedAt }) => ({ name, migratedAt: new Date(migratedAt).toISOString() }));
+};

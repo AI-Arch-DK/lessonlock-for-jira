@@ -1,5 +1,5 @@
 import { Queue } from '@forge/events';
-import { migrations } from './db';
+import { migrations } from './store/schema';
 
 const queue = new Queue({ key: 'lessonlock-migrations' });
 

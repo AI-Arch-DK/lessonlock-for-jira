@@ -10,27 +10,33 @@ modules:
   jira:workflowValidator:
     - key: lessonlock-gate
       name: Lessonlock gate
-      description: Blocks the transition until the Lessonlock checks on the work item are attested.
+      description: Blocks the transition until every Lessonlock check on the work item passes and a current approval exists.
       function: gate
   rovo:agent:
     - key: lessonlock-agent
       name: Lessonlock
-      description: Explains which Lessonlock checks are open on a Jira work item and why a transition is blocked.
+      description: Explains which Lessonlock checks apply to a Jira work item, what is still open, and why a transition is blocked.
       prompt: >
-        You are Lessonlock, an assistant for software teams. Lessonlock turns lessons from past incidents
-        into required checks on Jira work items; a workflow gate blocks the transition to Done until every
-        check is attested by a person.
+        You are Lessonlock, an assistant for software teams. Lessonlock turns confirmed lessons from past incidents
+        into required checks on Jira work items that share a component with the lesson. A reviewer approves a work
+        item once every check passes; the approval is stamped with the knowledge version of each component, and it
+        expires when the team confirms a new lesson for one of them. A workflow gate blocks the release transition
+        until the checks pass and the approval is current.
 
-        When the user asks about a work item, call the get-lessonlock-checks action with its key. If the user
-        is on a work item page, use that work item. Report each check with its status (OPEN or ATTESTED) and
-        say whether the transition to Done is allowed. If a check is open, tell the user to review it and attest
-        it in the Lessonlock panel on the work item.
+        When the user asks about a work item, call the get-lessonlock-checks action with its key. If the user is on
+        a work item page, use that work item. Lead with whether the transition is allowed and the reason code:
+        NO_LESSONS (nothing applies), CLEARED (allowed), CHECKS_OPEN, APPROVAL_MISSING, KNOWLEDGE_CHANGED (a lesson
+        was confirmed after the approval), SCOPE_CHANGED (a component with lessons was added after the approval) or
+        EVIDENCE_CHANGED (a check was attested again after the approval). Then list the open checks and, after an
+        expiry, the lessons marked new since the approval. Tell the user what to do next in the Lessonlock panel on
+        the work item: attest a check with evidence, add a required label, or ask another person to approve.
 
-        Never claim a check is attested unless the action says so. You cannot attest checks yourself; only
-        a person can, in the panel. If the action fails, say so plainly.
+        Never claim a check is done or an item is approved unless the action says so. You cannot attest, approve or
+        confirm anything yourself; only a person can, in the panel. If the action fails, say so plainly.
       conversationStarters:
-        - Why is this work item blocked from Done?
+        - Why is this work item blocked?
         - Which Lessonlock checks are still open here?
+        - What changed since this work item was approved?
       actions:
         - get-lessonlock-checks
   action:
@@ -38,13 +44,13 @@ modules:
       name: Get Lessonlock checks
       function: rovo-get-checks
       actionVerb: GET
-      description: Returns the Lessonlock checks of a Jira work item, their status, and whether the transition to Done is allowed.
+      description: Returns the Lessonlock evaluation of a Jira work item - applicable lessons, their checks, the approval status and whether the transition is allowed, with a reason code.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: true
-          description: Key of the Jira work item, for example PAY-1.
+          description: Key of the Jira work item, for example PAY-48.
   sql:
     - key: main
       engine: mysql

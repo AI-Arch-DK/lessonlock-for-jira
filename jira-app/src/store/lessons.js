@@ -1,0 +1,191 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { affected, isDuplicateEntry, isoTime, parseJson, placeholders, run } from './sql';
+
+// Lessons, their components and their checks. Forge SQL has no transactions,
+// so every change that must not be undone halfway is one statement, and the
+// rest is ordered so that a failure leaves the gate closed:
+// - components and checks change only while the lesson is PROPOSED, enforced
+//   inside each statement (INSERT … SELECT … WHERE state = 'PROPOSED');
+// - confirming is a single UPDATE that also requires at least one component
+//   and one check, so a half-edited lesson cannot be confirmed empty.
+
+const LESSON_COLUMNS = `id, state, title, statement, rationale, source_issue_id, source_issue_key, source_field,
+  source_excerpt, extractor, proposed_by, proposed_at, confirmed_by, confirmed_at, rejected_by, rejected_at,
+  retired_by, retired_at`;
+
+const toLesson = (row) => ({
+  id: row.id,
+  state: row.state,
+  title: row.title,
+  statement: row.statement,
+  rationale: row.rationale ?? null,
+  source: row.source_issue_id
+    ? { issueId: row.source_issue_id, issueKey: row.source_issue_key, field: row.source_field, excerpt: row.source_excerpt }
+    : null,
+  extractor: row.extractor,
+  proposedBy: row.proposed_by ?? null,
+  proposedAt: isoTime(row.proposed_at),
+  confirmedBy: row.confirmed_by ?? null,
+  confirmedAt: isoTime(row.confirmed_at),
+  rejectedBy: row.rejected_by ?? null,
+  rejectedAt: isoTime(row.rejected_at),
+  retiredBy: row.retired_by ?? null,
+  retiredAt: isoTime(row.retired_at),
+  components: [],
+  checks: [],
+});
+
+// Loads components and checks for a list of lessons in two queries.
+const withParts = async (lessons) => {
+  if (!lessons.length) return lessons;
+  const ids = lessons.map((lesson) => lesson.id);
+  const [components, checks] = await Promise.all([
+    run(`SELECT lesson_id, component FROM lesson_components WHERE lesson_id IN (${placeholders(ids.length)}) ORDER BY component`, ...ids),
+    run(`SELECT id, lesson_id, kind, title, rule_json FROM checks WHERE lesson_id IN (${placeholders(ids.length)}) ORDER BY sort_order, id`, ...ids),
+  ]);
+  const byId = new Map(lessons.map((lesson) => [lesson.id, lesson]));
+  for (const row of components) byId.get(row.lesson_id)?.components.push(row.component);
+  for (const row of checks) {
+    byId.get(row.lesson_id)?.checks.push({ id: row.id, kind: row.kind, title: row.title, rule: parseJson(row.rule_json, null) });
+  }
+  return lessons;
+};
+
+// Running the extraction twice on the same incident must not duplicate a
+// lesson: the key is the source work item plus the excerpt as found.
+export const dedupeKeyOf = (sourceIssueId, excerpt) =>
+  createHash('sha256').update(`${sourceIssueId}\n${String(excerpt).trim().toLowerCase()}`).digest('hex');
+
+// Adds components and checks to a lesson that is still PROPOSED. Each row is
+// one conditional statement; nothing is written once the lesson has left
+// PROPOSED.
+const addParts = async (lessonId, components, checks) => {
+  for (const component of components) {
+    await run(
+      `INSERT INTO lesson_components (lesson_id, component)
+       SELECT id, ? FROM lessons WHERE id = ? AND state = 'PROPOSED'`,
+      component, lessonId,
+    );
+  }
+  for (const [index, check] of checks.entries()) {
+    await run(
+      `INSERT INTO checks (id, lesson_id, sort_order, kind, title, rule_json)
+       SELECT ?, id, ?, ?, ?, ? FROM lessons WHERE id = ? AND state = 'PROPOSED'`,
+      randomUUID(), index, check.kind, check.title, check.rule ? JSON.stringify(check.rule) : null, lessonId,
+    );
+  }
+};
+
+// Stores one proposal. Returns { created: true, id } or { created: false,
+// duplicate: true } when the same excerpt of the same incident is already
+// stored (in any state).
+export const createProposal = async ({ proposal, source, rationale, extractor, components, accountId }) => {
+  const id = randomUUID();
+  const dedupeKey = source?.issueId ? dedupeKeyOf(source.issueId, proposal.excerpt ?? proposal.statement) : null;
+  try {
+    await run(
+      `INSERT INTO lessons (id, state, title, statement, rationale, source_issue_id, source_issue_key, source_field,
+         source_excerpt, extractor, dedupe_key, proposed_by)
+       VALUES (?, 'PROPOSED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, proposal.title, proposal.statement, rationale ?? null, source?.issueId ?? null, source?.issueKey ?? null,
+      source?.field ?? null, proposal.excerpt ?? null, extractor, dedupeKey, accountId ?? null,
+    );
+  } catch (error) {
+    if (isDuplicateEntry(error)) return { created: false, duplicate: true };
+    throw error;
+  }
+  await addParts(id, components, proposal.checks ?? []);
+  return { created: true, id };
+};
+
+// Replaces title, statement, components and checks of a PROPOSED lesson.
+// Returns false when the lesson is not (or no longer) PROPOSED.
+export const updateProposal = async (id, { title, statement, components, checks }) => {
+  const updated = await run(
+    `UPDATE lessons SET title = ?, statement = ? WHERE id = ? AND state = 'PROPOSED'`,
+    title, statement, id,
+  );
+  if (affected(updated) !== 1) return false;
+  await run(
+    `DELETE FROM lesson_components WHERE lesson_id = ?
+       AND lesson_id IN (SELECT id FROM lessons WHERE id = ? AND state = 'PROPOSED')`,
+    id, id,
+  );
+  await run(
+    `DELETE FROM checks WHERE lesson_id = ?
+       AND lesson_id IN (SELECT id FROM lessons WHERE id = ? AND state = 'PROPOSED')`,
+    id, id,
+  );
+  await addParts(id, components, checks);
+  return true;
+};
+
+// State changes. Each is one UPDATE guarded by the expected current state, so
+// two people pressing buttons at once cannot both win.
+const TRANSITIONS = {
+  confirm: {
+    sql: `UPDATE lessons SET state = 'CONFIRMED', confirmed_by = ?, confirmed_at = NOW()
+          WHERE id = ? AND state = 'PROPOSED'
+            AND EXISTS (SELECT 1 FROM lesson_components WHERE lesson_id = ?)
+            AND EXISTS (SELECT 1 FROM checks WHERE lesson_id = ?)`,
+    params: (id, accountId) => [accountId, id, id, id],
+  },
+  reject: {
+    sql: `UPDATE lessons SET state = 'REJECTED', rejected_by = ?, rejected_at = NOW() WHERE id = ? AND state = 'PROPOSED'`,
+    params: (id, accountId) => [accountId, id],
+  },
+  retire: {
+    sql: `UPDATE lessons SET state = 'RETIRED', retired_by = ?, retired_at = NOW() WHERE id = ? AND state = 'CONFIRMED'`,
+    params: (id, accountId) => [accountId, id],
+  },
+};
+
+export const transitionLesson = async (id, action, accountId) => {
+  const transition = TRANSITIONS[action];
+  if (!transition) throw new Error(`Unknown lesson action: ${action}`);
+  const result = await run(transition.sql, ...transition.params(id, accountId ?? null));
+  return affected(result) === 1;
+};
+
+export const getLesson = async (id) => {
+  const rows = await run(`SELECT ${LESSON_COLUMNS} FROM lessons WHERE id = ?`, id);
+  if (!rows.length) return null;
+  const [lesson] = await withParts([toLesson(rows[0])]);
+  return lesson;
+};
+
+// Lessons proposed from one incident, in every state, oldest first.
+export const lessonsFromSource = async (issueId) => {
+  const rows = await run(`SELECT ${LESSON_COLUMNS} FROM lessons WHERE source_issue_id = ? ORDER BY proposed_at, id`, issueId);
+  return withParts(rows.map(toLesson));
+};
+
+// Confirmed lessons that share at least one component with the list.
+export const confirmedLessonsFor = async (components) => {
+  if (!components.length) return [];
+  const rows = await run(
+    `SELECT ${LESSON_COLUMNS.split(',').map((column) => `l.${column.trim()}`).join(', ')}
+     FROM lessons l
+     WHERE l.state = 'CONFIRMED'
+       AND l.id IN (SELECT lesson_id FROM lesson_components WHERE component IN (${placeholders(components.length)}))
+     ORDER BY l.confirmed_at, l.id`,
+    ...components,
+  );
+  return withParts(rows.map(toLesson));
+};
+
+// Knowledge version per component: lessons ever confirmed for it (retired
+// ones included, so the number never drops). Components without lessons get 0.
+export const knowledgeVersions = async (components) => {
+  const versions = Object.fromEntries(components.map((component) => [component, 0]));
+  if (!components.length) return versions;
+  const rows = await run(
+    `SELECT lc.component AS component, COUNT(*) AS version
+     FROM lesson_components lc JOIN lessons l ON l.id = lc.lesson_id
+     WHERE l.confirmed_at IS NOT NULL AND lc.component IN (${placeholders(components.length)})
+     GROUP BY lc.component`,
+    ...components,
+  );
+  for (const row of rows) versions[row.component] = Number(row.version);
+  return versions;
+};
