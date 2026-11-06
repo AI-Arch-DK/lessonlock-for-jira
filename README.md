@@ -1,0 +1,168 @@
+# Lessonlock for Jira
+
+**Your team's lessons from past incidents become required checks on the next change — and an approval expires the
+moment the team learns something new.**
+
+A Forge app for Jira Cloud, built for Atlassian Codegeist 2026 (category *Apps for Software Teams*, bonus category
+*Best Agents*). It runs entirely on Atlassian: Forge functions, Forge SQL and UI Kit. It needs no external service and
+no AI provider; Rovo and MCP clients are optional extras.
+
+## What it does
+
+1. **An incident gets a postmortem.** On the incident, Lessonlock reads the postmortem sections of the description
+   (*Root cause*, *What we will do differently*, *Action items*, …) and proposes lessons, each with its source excerpt.
+   A person edits and **confirms** them; nothing becomes a check while a lesson is only proposed.
+2. **A confirmed lesson becomes checks** on every work item that shares a Jira component with it: *attest with
+   evidence* ("Migration sets lock_timeout"), or a *field rule* read live from Jira ("label `rollback-plan` present").
+3. **A reviewer approves** a change once every check passes. The approval is stamped with the *knowledge version* of
+   each component — the number of lessons ever confirmed for it, shown as `payments-db v3`.
+4. **The workflow gate** on the release transition re-checks everything live and fails closed with a reason code.
+5. **When the team confirms a new lesson** for a component, every approval stamped with an older version of it
+   expires: Lessonlock comments on the work item, the panel lists what is new since the approval, and the transition
+   is blocked again until the new checks pass and someone re-approves.
+
+What makes it different from decision logs and release gates:
+
+- **Knowledge-versioned approvals.** An approval is a statement about what was known at the time; new knowledge
+  invalidates it, not a timer.
+- **Lessons come from incidents**, with provenance, and turn into concrete checks — not into a document nobody reads
+  before the next change.
+- **AI proposes, a person confirms.** Every lesson has a source and a verification state; the Rovo agent and MCP tools
+  are read-only.
+- **Privacy levels decide what an AI assistant may be told**, per project, and every AI request is in the audit log.
+
+## Try it in ten minutes
+
+You need a Jira Cloud site where you are a **Jira administrator** and a **company-managed** software project (the
+workflow validator is a Forge preview feature; team-managed projects are not supported). Rovo is not needed.
+
+1. **Install.** Open the installation link from the Devpost submission → **Get app** → pick your site → **Install**.
+   The app asks to read and write work items (comments and sample work items) and to report stored account IDs to
+   Atlassian's personal data API. Installation takes a few minutes; after "Installation successful" wait one more
+   minute while the app sets up its database.
+2. **Open the Lessonlock admin page:** Jira **Settings** (⚙) → **Apps** → **Manage apps** → *Lessonlock for Jira* →
+   **Get started** (also reachable as **Configure**). The page is not listed in the admin sidebar. It is a checklist
+   with live status; keep it open.
+3. **A project with a component.** If the project has none: **Project settings** → **Components** → create one, for
+   example `payments-db`. (No company-managed project yet? **Spaces +** → *Software development* → *Kanban* → *How your
+   space is managed:* **Company-managed**.)
+4. **Add the gate to the workflow.** Jira does not let an app do this. **Project settings** → **Workflows** → edit the
+   workflow → **Text** view → the transition to **Done** → *Rules* → **Validate details +** → **Lessonlock gate** →
+   Select → Add → **Update workflow**. The default *Software Simplified Workflow* works as it is.
+5. **Testing alone?** Admin page → **Settings** → *Allow the assignee to approve their own work item*. Normally the
+   assignee cannot approve their own change; the switch exists for single-user sites, and every self-approval is
+   marked in the audit log.
+6. **Load sample data.** Admin page → **Get started** → choose the project and the component → **Load sample data**.
+   Lessonlock creates an incident with a postmortem and a change, both with your component, labelled
+   `lessonlock-sample`. No lessons are written: that is your part.
+7. **Propose and confirm lessons.** Open the sample incident. Under its title, the apps icon → **Lessonlock**. Press
+   **Propose lessons from description**: two proposed lessons appear, with the root cause as their rationale and the
+   excerpt they came from. **Edit** one if you like, then **Confirm** both. The panel reports the knowledge version:
+   `payments-db v2`.
+8. **See the gate block, then clear it.** Open the sample change. Its Lessonlock panel shows three open checks. Try to
+   move it to **Done**: Jira refuses with *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. In the
+   panel, **Attest…** the two attestation checks with a short note of evidence; add the label `rollback-plan` to the
+   work item (the third check reads it live). Press **Approve**: the panel shows **CLEARED**. Leave the work item
+   open for the next step.
+9. **Watch the approval expire.** Back on the incident, **Write a lesson**, for example *Check replica lag on
+   payments-db before running a backfill.*, and **Confirm** it: `payments-db v3`. Within seconds Lessonlock comments on
+   the change; its panel now shows the approval as **Expired** and the new lesson as **New since approval**, and
+   moving it to Done is refused with *"Lessonlock: KNOWLEDGE_CHANGED … (payments-db v2 → v3)"*. Attest the new check,
+   **Approve** again, move to Done: allowed.
+10. **Audit log.** Admin page → **Audit log**: every proposal, confirmation, attestation, approval, expiry, setting
+    change and AI request, with who and when. Nothing is ever removed.
+
+Cleaning up: delete the two sample work items in Jira like any others. If you uninstall the app, remove the
+*Lessonlock gate* from the workflow first — a validator whose app is gone evaluates to false and blocks the transition.
+
+## With Rovo (optional)
+
+If your site has Rovo: **Ask Rovo** → the agent selector at the top of the chat → **Lessonlock** → ask *"Why is
+PAY-5 blocked, and what is left to do?"* (use your change's key). On a work item with lessons the panel also shows
+**Analyze in Rovo**. The agent calls the same evaluation the gate enforces, so it explains instead of guessing; it is
+read-only and cannot attest, approve or confirm anything. How much it is told depends on the project's privacy level
+(below).
+
+## From ChatGPT, Claude or another MCP client (optional)
+
+The same evaluation is available as an MCP tool, `get-lessonlock-status`.
+
+- Site admin: **Atlassian Administration** → **Apps** → **Sites** → your site → **Connected apps** → *Lessonlock for
+  Jira* → **Tools** → *Expose tools to MCP-compatible apps* → **Enable tools**.
+- In the client: add `https://mcp.atlassian.com/forge/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6` as a remote MCP server and
+  sign in with your Atlassian account. The consent screen asks for **Read, Write and Search**: that scope set is fixed
+  by Atlassian's MCP server for every Forge app; the Lessonlock tool only reads. The tool answers only about work
+  items you can see in Jira.
+
+## Reason codes
+
+The gate, the panel, the Rovo agent and the MCP tool share one evaluation, so they always agree. First match wins.
+
+| Code | Meaning | Transition |
+|---|---|---|
+| `NO_LESSONS` | No confirmed lesson shares a component with the work item. Unrelated work is never blocked. | allowed |
+| `KNOWLEDGE_CHANGED` | A lesson was confirmed for a stamped component after the approval. The approval has expired. | blocked |
+| `SCOPE_CHANGED` | A component with lessons was added to the work item after the approval. | blocked |
+| `CHECKS_OPEN` | An applicable check is not done. | blocked |
+| `APPROVAL_MISSING` | Every check passes, but nobody has approved. | blocked |
+| `EVIDENCE_CHANGED` | A check was attested again after the approval. | blocked |
+| `CLEARED` | Every check passes and the approval is current. | allowed |
+| `CHECKS_UNVERIFIABLE` | The data could not be read. The gate fails closed. | blocked |
+
+Retiring a lesson removes its checks but does not expire approvals: an approval given under the stricter rule is
+still sound.
+
+## Privacy levels
+
+A Jira administrator sets a level per project on the admin page (**Settings** tab); projects start at `FILTERED`. The
+level of an answer is the most restrictive of the work item's project and the projects of the incidents its lessons
+came from.
+
+| Level | Rovo agent (AI on Atlassian) | External MCP client (AI outside Atlassian) |
+|---|---|---|
+| `OPEN` | full status: lessons, checks, components, approval | full status |
+| `FILTERED` | full status | only whether the transition is allowed, the reason code and counts |
+| `SEALED` | only the reason code and counts | nothing |
+
+Every request from an AI client is an audit log entry with the client, the level, what was sent and its size. The app
+itself calls no AI model in this version: lessons are proposed by rules from the postmortem text.
+
+## What the app stores, and where
+
+Everything lives in Forge SQL, one database per site, under your site's data residency. The app stores lessons, checks,
+attestations, approvals, settings and the audit log, with the Atlassian account IDs of the people who acted. It stores
+no names or emails, keeps account IDs out of its logs, reports stored IDs to Atlassian's personal data API once a day
+and erases the IDs of closed accounts. It makes no calls outside Atlassian. Details: [PRIVACY.md](PRIVACY.md) and
+[TERMS.md](TERMS.md).
+
+## Repository
+
+```
+jira-app/               the Forge app (manifest, source, tests)
+  src/core/             pure logic, no Forge imports: extraction, evaluation, notices, privacy, personal data
+  src/store/            Forge SQL: migrations and queries
+  src/resolvers/        issue panel and admin page resolvers
+  src/frontend/         UI Kit: the issue panel and the admin page
+  src/gate.js           the workflow validator
+  src/rovo.js           the Rovo action and the MCP tool
+  src/expiry.js         the expiry notice job
+  src/personal.js       personal data reporting
+  test/                 unit tests (node --test)
+docs/SCOPE.md           what the judged build contains and what was cut
+docs/design/core-loop.md  data model, gate rules, what was verified live
+docs/spikes/            platform experiments with their results
+docs/personal-data.md   what Atlassian requires from an app that stores account IDs
+bitbucket-app/          an experiment with a Bitbucket merge check (not part of the submission)
+```
+
+Development: Node 24 and the Forge CLI; `cd jira-app && npm ci && npm test && npm run lint && forge lint`. See
+[jira-app/README.md](jira-app/README.md).
+
+## Limitations of this version
+
+- Company-managed projects only (the Forge workflow validator is in preview for team-managed projects).
+- Lessons are scoped by Jira component *names*; renaming a component in Jira detaches it from its lessons.
+- Two kinds of check: attestation with evidence, and a field rule (label present, field not empty).
+- The validator must be added to the workflow by hand; Jira offers no API for it.
+- Lessons are proposed by rules from postmortem headings; an AI provider for proposals is designed (privacy levels,
+  audit) but not shipped.
