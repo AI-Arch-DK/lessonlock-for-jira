@@ -70,6 +70,9 @@ modules:
       timeoutSeconds: 900
     - key: rovo-get-checks
       handler: index.getChecks
+permissions:
+  scopes:
+    - read:jira-work
 resources:
   - key: main
     path: src/frontend/index.jsx

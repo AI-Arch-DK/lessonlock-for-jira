@@ -1,3 +1,4 @@
+import { asUser, route } from '@forge/api';
 import { describeError, findAttestation, SPIKE_CHECK } from './db';
 
 // Spike 02: Rovo action behind the Lessonlock agent. It is read-only and
@@ -13,6 +14,26 @@ const issueKeyOf = (payload) => {
   return ISSUE_KEY.test(key) ? key : null;
 };
 
+// The agent must never reveal checks of a work item the user cannot see, so Jira
+// is asked as the calling user. Anything but 200 means "not visible" (fail closed).
+const visibleToUser = async (issueKey) => {
+  const response = await asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=none`, {
+    headers: { Accept: 'application/json' },
+  });
+  return { visible: response.status === 200, status: response.status };
+};
+
+// Spike only: record what Rovo puts in userAccess, to decide whether it can serve
+// as an extra layer. Shapes and booleans only; strings are reduced to their length.
+const shapeOf = (value, depth = 0) => {
+  if (value === null || typeof value !== 'object') {
+    return typeof value === 'string' ? `string(${value.length})` : value;
+  }
+  if (depth > 2) return '…';
+  if (Array.isArray(value)) return value.slice(0, 5).map((item) => shapeOf(item, depth + 1));
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shapeOf(item, depth + 1)]));
+};
+
 export const getChecks = async (payload) => {
   const started = Date.now();
   console.log(JSON.stringify({
@@ -20,6 +41,7 @@ export const getChecks = async (payload) => {
     payloadKeys: Object.keys(payload ?? {}),
     contextKeys: Object.keys(payload?.context ?? {}),
     jiraContextKeys: Object.keys(payload?.context?.jira ?? {}),
+    userAccess: shapeOf(payload?.context?.userAccess),
   }));
 
   const issueKey = issueKeyOf(payload);
@@ -28,6 +50,11 @@ export const getChecks = async (payload) => {
   }
 
   try {
+    const access = await visibleToUser(issueKey);
+    console.log(JSON.stringify({ event: 'rovo-access', issue: issueKey, status: access.status, ms: Date.now() - started }));
+    if (!access.visible) {
+      return `Work item ${issueKey} was not found or is not visible to you, so Lessonlock cannot report on it.`;
+    }
     const attestation = await findAttestation(issueKey);
     console.log(JSON.stringify({ event: 'rovo-action-done', issue: issueKey, attested: Boolean(attestation), ms: Date.now() - started }));
     return JSON.stringify({
