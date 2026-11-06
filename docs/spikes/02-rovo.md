@@ -58,6 +58,7 @@ Code: `jira-app/src/rovo.js`, the `rovo:agent` and `action` modules in `jira-app
 - The panel on a site without Rovo (expect "not enabled" and no button) — part of the judge's-view install test.
 - Actions that write (`actionVerb: CREATE/UPDATE`). `draft-lessons` (CREATE) was implemented on 2026-11-06
   (`jira-app/src/rovo.js`, `jira-app/src/core/draft.js`; rules in `docs/design/core-loop.md`, "Drafting lessons with
-  the agent"): the agent stores what it drafted as PROPOSED lessons on the incident, a person confirms. Its live run on
-  the demo site is pending — including whether Rovo asks the user to confirm a CREATE action before it runs, and what
-  `payload` a CREATE action receives.
+  the agent"): the agent stores what it drafted as PROPOSED lessons on the incident, a person confirms. Run live on the demo site
+  the same day (`docs/design/core-loop.md`, "Verified … 5.4.0"): Rovo does ask the user to confirm a CREATE action
+  before it runs (a "Please review" card with the inputs and *Confirm selected* / *Cancel*); the inputs arrive as
+  `payload.issueKey`, `payload.lessons`, `payload.rationale` next to the same `context` as a GET action.
