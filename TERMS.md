@@ -47,4 +47,4 @@ accept it. You can stop using the app at any time by uninstalling it.
 
 ## Contact
 
-{{CONTACT_EMAIL}}
+Use the support contact shown on the app's installation page.

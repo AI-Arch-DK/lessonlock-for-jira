@@ -12,7 +12,8 @@ security and integrity of the data that the app processes. Atlassian hosts and r
 processes this data on our behalf under the
 [Forge Data Processing Addendum](https://developer.atlassian.com/platform/forge/resources/Forge-Data-Processing-Addendum.pdf).
 
-Contact: {{CONTACT_EMAIL}}
+Contact: the support contact shown on the app's installation page (the "Get app" page that the installation link
+opens).
 
 ## What the app stores
 
@@ -89,8 +90,8 @@ to let the workflow gate allow or block the transition.
 
 The data lives on your Jira site, and your site admins control it: they can withdraw attestations, remove the
 Lessonlock gate from a workflow, turn off log sharing, or uninstall the app. For any question or request about your
-data — access, correction or erasure — write to {{CONTACT_EMAIL}}. As we keep no copy outside your site, we will tell
-you how to do it on the site, or change the app if that is needed.
+data — access, correction or erasure — write to the support contact shown on the app's installation page. As we keep
+no copy outside your site, we will tell you how to do it on the site, or change the app if that is needed.
 
 ## Security
 
