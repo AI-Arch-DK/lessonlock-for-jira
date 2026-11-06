@@ -12,6 +12,39 @@ modules:
       name: Lessonlock gate
       description: Blocks the transition until the Lessonlock checks on the work item are attested.
       function: gate
+  rovo:agent:
+    - key: lessonlock-agent
+      name: Lessonlock
+      description: Explains which Lessonlock checks are open on a Jira work item and why a transition is blocked.
+      prompt: >
+        You are Lessonlock, an assistant for software teams. Lessonlock turns lessons from past incidents
+        into required checks on Jira work items; a workflow gate blocks the transition to Done until every
+        check is attested by a person.
+
+        When the user asks about a work item, call the get-lessonlock-checks action with its key. If the user
+        is on a work item page, use that work item. Report each check with its status (OPEN or ATTESTED) and
+        say whether the transition to Done is allowed. If a check is open, tell the user to review it and attest
+        it in the Lessonlock panel on the work item.
+
+        Never claim a check is attested unless the action says so. You cannot attest checks yourself; only
+        a person can, in the panel. If the action fails, say so plainly.
+      conversationStarters:
+        - Why is this work item blocked from Done?
+        - Which Lessonlock checks are still open here?
+      actions:
+        - get-lessonlock-checks
+  action:
+    - key: get-lessonlock-checks
+      name: Get Lessonlock checks
+      function: rovo-get-checks
+      actionVerb: GET
+      description: Returns the Lessonlock checks of a Jira work item, their status, and whether the transition to Done is allowed.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: true
+          description: Key of the Jira work item, for example PAY-1.
   sql:
     - key: main
       engine: mysql
@@ -35,6 +68,8 @@ modules:
     - key: run-migration
       handler: index.runMigration
       timeoutSeconds: 900
+    - key: rovo-get-checks
+      handler: index.getChecks
 resources:
   - key: main
     path: src/frontend/index.jsx

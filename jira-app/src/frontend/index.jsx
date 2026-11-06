@@ -10,7 +10,10 @@ import ForgeReconciler, {
   Stack,
   Text,
 } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { invoke, rovo } from '@forge/bridge';
+
+// Must match the rovo:agent module in manifest.yml.
+const AGENT = { type: 'forge', agentKey: 'lessonlock-agent', agentName: 'Lessonlock' };
 
 // Spike 01 panel: shows the attestation that the workflow validator reads and
 // lets the user exercise the UNIQUE key (attest twice) and the block (withdraw).
@@ -18,6 +21,27 @@ const App = () => {
   const [status, setStatus] = useState(null);
   const [lastAction, setLastAction] = useState(null);
   const [busy, setBusy] = useState(false);
+  // null = not known yet; the button stays hidden unless Rovo says it is enabled.
+  const [rovoEnabled, setRovoEnabled] = useState(null);
+  const [rovoError, setRovoError] = useState(null);
+
+  useEffect(() => {
+    rovo.isEnabled()
+      .then((enabled) => setRovoEnabled(Boolean(enabled)))
+      .catch((error) => {
+        setRovoEnabled(false);
+        setRovoError(String(error?.message ?? error));
+      });
+  }, []);
+
+  const askRovo = async () => {
+    setRovoError(null);
+    try {
+      await rovo.open({ ...AGENT, prompt: `Which Lessonlock checks are open on ${status.issueKey}?` });
+    } catch (error) {
+      setRovoError(String(error?.message ?? error));
+    }
+  };
 
   const refresh = useCallback(async () => {
     setStatus(await invoke('getStatus'));
@@ -66,7 +90,10 @@ const App = () => {
         <Button isDisabled={busy || !attested} onClick={() => run('withdraw')}>
           Withdraw
         </Button>
+        {rovoEnabled && <Button onClick={askRovo}>Ask Lessonlock in Rovo</Button>}
       </ButtonGroup>
+      <Text>Rovo: {rovoEnabled === null ? 'checking…' : rovoEnabled ? 'enabled' : 'not enabled on this site'}</Text>
+      {rovoError && <Code>{rovoError}</Code>}
       {lastAction && (
         <Stack space="space.050">
           <Text>Last action: {lastAction.name}</Text>
