@@ -1,4 +1,5 @@
 import api, { route } from '@forge/api';
+import { logEvent } from './log';
 
 // Bitbucket Cloud REST as the app (merge checks carry no user) or as the
 // user (UI modules). Workspace and repository may be slugs or UUIDs in braces.
@@ -65,10 +66,16 @@ export const mergePullRequest = async ({ workspace, repository, id, strategy, me
 // workspace and slugs: one call, as the user.
 export const userRepositoryAccess = async (repoUuid) => {
   const response = await api.asUser().requestBitbucket(route`/2.0/user/permissions/repositories?q=repository.uuid="${repoUuid}"`);
-  if (!response.ok) return null;
+  if (!response.ok) {
+    logEvent('repository-access', { status: response.status, body: (await response.text()).slice(0, 200) });
+    return null;
+  }
   const page = await response.json();
   const entry = page.values?.[0];
-  if (!entry) return null;
+  if (!entry) {
+    logEvent('repository-access', { status: response.status, values: page.values?.length ?? 0 });
+    return null;
+  }
   return {
     permission: entry.permission,
     fullName: entry.repository?.full_name ?? null,

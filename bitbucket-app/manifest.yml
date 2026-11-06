@@ -2,6 +2,7 @@ permissions:
   scopes:
     - read:pullrequest:bitbucket
     - write:pullrequest:bitbucket
+    - read:repository:bitbucket
     - storage:app
   external:
     fetch:
