@@ -1,0 +1,375 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import ForgeReconciler, {
+  Box,
+  Button,
+  DynamicTable,
+  Heading,
+  Inline,
+  Label,
+  Link,
+  List,
+  ListItem,
+  LoadingButton,
+  Lozenge,
+  SectionMessage,
+  Select,
+  Spinner,
+  Stack,
+  Strong,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  Text,
+  Toggle,
+  User,
+} from '@forge/react';
+import { invoke } from '@forge/bridge';
+
+// The admin page: a getting-started checklist with sample data, the settings
+// (self-approval, privacy level per project) and the audit log. Every button
+// calls a resolver that checks again that the user is a Jira administrator.
+
+const formatTime = (iso) => (iso ? new Date(iso).toLocaleString() : '');
+
+const LEVELS = [
+  { value: 'OPEN', label: 'OPEN — any AI provider an admin enables' },
+  { value: 'FILTERED', label: 'FILTERED — only AI that stays on Atlassian' },
+  { value: 'SEALED', label: 'SEALED — rules only, no AI provider' },
+];
+
+const Notice = ({ notice }) =>
+  notice ? (
+    <SectionMessage appearance={notice.appearance}>
+      <Text>{notice.text}</Text>
+    </SectionMessage>
+  ) : null;
+
+const Done = ({ done, todo = 'To do', label = 'Done' }) =>
+  done ? <Lozenge appearance="success">{label}</Lozenge> : <Lozenge>{todo}</Lozenge>;
+
+const ItemLinks = ({ items }) => (
+  <Inline space="space.100">
+    {items.map((item) => (
+      <Text key={item.key}><Link href={`/browse/${item.key}`}>{item.key}</Link></Text>
+    ))}
+  </Inline>
+);
+
+const SampleData = ({ admin, act, busy }) => {
+  const [project, setProject] = useState(null);
+  const [components, setComponents] = useState(null);
+  const [component, setComponent] = useState(null);
+  const [created, setCreated] = useState(null);
+
+  const pickProject = async (option) => {
+    setProject(option);
+    setComponent(null);
+    setComponents(null);
+    const result = await invoke('getComponents', { projectId: option.value });
+    setComponents(result?.ok ? result.components : []);
+  };
+
+  const load = async () => {
+    const result = await act('loadSampleData', { projectId: project.value, componentId: component.value }, (outcome) =>
+      (outcome.created.length
+        ? `Created ${outcome.created.map((item) => item.key).join(' and ')}. Open the incident first.`
+        : 'Sample work items already exist in this project.'));
+    if (result?.ok) setCreated(result.created.length ? result.created : result.existing);
+  };
+
+  return (
+    <Stack space="space.100">
+      <Label labelFor="sample-project">Project</Label>
+      <Select
+        inputId="sample-project"
+        placeholder="Choose a company-managed project"
+        options={admin.projects.map((candidate) => ({
+          value: candidate.id,
+          label: `${candidate.name} (${candidate.key})${candidate.companyManaged ? '' : ' — team-managed'}`,
+        }))}
+        value={project}
+        onChange={pickProject}
+      />
+      {components && components.length === 0 && (
+        <SectionMessage appearance="warning">
+          <Text>
+            This project has no components. Create one in Project settings → Components (for example payments-db),
+            then choose the project again.
+          </Text>
+        </SectionMessage>
+      )}
+      {components && components.length > 0 && (
+        <>
+          <Label labelFor="sample-component">Component</Label>
+          <Select
+            inputId="sample-component"
+            placeholder="Choose the component the lessons are about"
+            options={components.map((candidate) => ({ value: candidate.id, label: candidate.name }))}
+            value={component}
+            onChange={setComponent}
+          />
+        </>
+      )}
+      <Inline>
+        <LoadingButton appearance="primary" isDisabled={!project || !component || Boolean(busy)} isLoading={busy === 'loadSampleData'} onClick={load}>
+          Load sample data
+        </LoadingButton>
+      </Inline>
+      {created && created.length > 0 && (
+        <Inline space="space.100">
+          <Text>Sample work items:</Text>
+          <ItemLinks items={created} />
+        </Inline>
+      )}
+    </Stack>
+  );
+};
+
+const GetStarted = ({ admin, act, busy }) => {
+  const { stats, settings, samples } = admin;
+  return (
+    <Stack space="space.300">
+      <Text>
+        Lessonlock turns confirmed lessons from incidents into required checks on Jira work items that share a
+        component, and blocks the release transition until the checks pass and someone approves. An approval expires
+        when the team confirms a new lesson for one of the item&apos;s components. No Rovo and no AI provider are needed.
+      </Text>
+      <List type="ordered">
+        <ListItem>
+          <Stack space="space.050">
+            <Text><Strong>Pick a company-managed project with a component.</Strong> If it has none, create one in Project settings → Components, for example payments-db.</Text>
+          </Stack>
+        </ListItem>
+        <ListItem>
+          <Stack space="space.050">
+            <Inline space="space.100" alignBlock="center">
+              <Text><Strong>Add the Lessonlock gate to the workflow.</Strong></Text>
+              <Lozenge appearance="moved">Manual step</Lozenge>
+            </Inline>
+            <Text>
+              Project settings → Workflows → edit the workflow → select the transition to Done → Validators → Add
+              validator → Lessonlock gate → Add, then publish the workflow. Jira does not let an app do this for you.
+            </Text>
+          </Stack>
+        </ListItem>
+        <ListItem>
+          <Inline space="space.100" alignBlock="center">
+            <Text><Strong>Testing alone?</Strong> Allow self-approval on the Settings tab: normally the assignee cannot approve their own work item.</Text>
+            <Done done={settings.allowSelfApproval} todo="Not allowed" label="Allowed" />
+          </Inline>
+        </ListItem>
+        <ListItem>
+          <Stack space="space.100">
+            <Inline space="space.100" alignBlock="center">
+              <Text><Strong>Load sample data:</Strong> an incident with a postmortem and a change, both with your component.</Text>
+              <Done done={samples.length > 0} />
+            </Inline>
+            {samples.length > 0 ? <ItemLinks items={samples} /> : <SampleData admin={admin} act={act} busy={busy} />}
+          </Stack>
+        </ListItem>
+        <ListItem>
+          <Inline space="space.100" alignBlock="center">
+            <Text><Strong>Open the incident,</Strong> press Propose lessons from description in the Lessonlock panel, review a lesson and Confirm it.</Text>
+            <Done done={stats.confirmed > 0} label={`${stats.confirmed} confirmed`} />
+          </Inline>
+        </ListItem>
+        <ListItem>
+          <Inline space="space.100" alignBlock="center">
+            <Text><Strong>Move the change to Done:</Strong> the gate blocks it. Complete the checks in its panel, approve, and Done goes through.</Text>
+            <Done done={stats.approvals > 0} label={`${stats.approvals} approved`} />
+          </Inline>
+        </ListItem>
+        <ListItem>
+          <Inline space="space.100" alignBlock="center">
+            <Text><Strong>Confirm one more lesson</Strong> for the component (write it on the incident): the approval expires, Lessonlock comments on the change, and Done is blocked again.</Text>
+            <Done done={stats.notices > 0} label={`${stats.notices} notified`} />
+          </Inline>
+        </ListItem>
+      </List>
+    </Stack>
+  );
+};
+
+const Settings = ({ admin, act, busy }) => {
+  const { settings, projects } = admin;
+  return (
+    <Stack space="space.400">
+      <Stack space="space.100">
+        <Heading as="h3">Self-approval</Heading>
+        <Inline space="space.100" alignBlock="center">
+          <Toggle
+            id="self-approval"
+            isChecked={settings.allowSelfApproval}
+            isDisabled={Boolean(busy)}
+            onChange={() => act('setSelfApproval', { value: !settings.allowSelfApproval }, settings.allowSelfApproval ? 'Self-approval is no longer allowed.' : 'Self-approval is allowed.')}
+          />
+          <Label labelFor="self-approval">Allow the assignee to approve their own work item</Label>
+        </Inline>
+        <Text>Needed on single-user trial sites. Every self-approval is marked in the approval and in the audit log.</Text>
+      </Stack>
+      <Stack space="space.100">
+        <Heading as="h3">Privacy level per project</Heading>
+        <Text>
+          The level decides which AI provider may receive data from a project&apos;s work items. When a lesson from one
+          project applies to a work item in another, the more restrictive level wins. Projects start at{' '}
+          {admin.defaultPrivacyLevel}.
+        </Text>
+        <SectionMessage appearance="information">
+          <Text>
+            This version has no AI provider: Lessonlock proposes lessons with rules and sends nothing outside
+            Atlassian&apos;s platform, whatever the level.
+          </Text>
+        </SectionMessage>
+        <DynamicTable
+          head={{ cells: [{ key: 'project', content: 'Project' }, { key: 'type', content: 'Type' }, { key: 'level', content: 'Privacy level' }] }}
+          rows={projects.map((project) => ({
+            key: project.id,
+            cells: [
+              { key: 'project', content: `${project.name} (${project.key})` },
+              { key: 'type', content: project.companyManaged ? 'Company-managed' : 'Team-managed' },
+              {
+                key: 'level',
+                content: (
+                  <Select
+                    inputId={`privacy-${project.id}`}
+                    options={LEVELS}
+                    value={LEVELS.find((level) => level.value === project.privacyLevel)}
+                    isDisabled={Boolean(busy)}
+                    onChange={(option) => act('setPrivacyLevel', { projectId: project.id, level: option.value }, `${project.key} is now ${option.value}.`)}
+                  />
+                ),
+              },
+            ],
+          }))}
+          emptyView="No projects are visible to you."
+        />
+        {admin.moreProjects && <Text>Only the first 100 projects are listed.</Text>}
+      </Stack>
+    </Stack>
+  );
+};
+
+const Who = ({ entry }) => {
+  if (entry.by === 'app') return <Text>Lessonlock</Text>;
+  if (entry.by === 'former-user') return <Text>a former user</Text>;
+  return <User accountId={entry.actor} />;
+};
+
+const AuditLog = () => {
+  const [audit, setAudit] = useState(null);
+  const load = useCallback(async () => {
+    setAudit(null);
+    setAudit(await invoke('getAudit'));
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (!audit) return <Spinner label="Loading the audit log" />;
+  if (!audit.ok) return <Notice notice={{ appearance: 'error', text: audit.message }} />;
+  return (
+    <Stack space="space.200">
+      <Inline spread="space-between" alignBlock="center">
+        <Text>The latest 50 entries. Lesson decisions, attestations, approvals, expiries and setting changes are recorded; nothing is ever removed.</Text>
+        <Button onClick={load}>Refresh</Button>
+      </Inline>
+      <DynamicTable
+        head={{
+          cells: [
+            { key: 'at', content: 'When' },
+            { key: 'who', content: 'Who' },
+            { key: 'action', content: 'Action' },
+            { key: 'item', content: 'Work item' },
+            { key: 'detail', content: 'Details' },
+          ],
+        }}
+        rows={audit.entries.map((entry) => ({
+          key: String(entry.id),
+          cells: [
+            { key: 'at', content: formatTime(entry.at) },
+            { key: 'who', content: <Who entry={entry} /> },
+            { key: 'action', content: entry.label },
+            { key: 'item', content: entry.issueKey ? <Text><Link href={`/browse/${entry.issueKey}`}>{entry.issueKey}</Link></Text> : entry.issueId ?? '' },
+            { key: 'detail', content: entry.detail },
+          ],
+        }))}
+        emptyView="Nothing has happened yet."
+      />
+    </Stack>
+  );
+};
+
+const App = () => {
+  const [admin, setAdmin] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  const load = useCallback(async () => {
+    setAdmin(await invoke('getAdmin'));
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Runs a resolver, shows its outcome and reloads the page data.
+  const act = async (name, payload, success) => {
+    setBusy(name);
+    setNotice(null);
+    try {
+      const result = await invoke(name, payload);
+      if (!result?.ok) setNotice({ appearance: 'error', text: result?.message ?? 'Something went wrong.' });
+      else if (success) setNotice({ appearance: 'success', text: typeof success === 'function' ? success(result) : success });
+      await load();
+      return result;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (!admin) return <Spinner label="Loading Lessonlock" />;
+  if (!admin.ok) {
+    return (
+      <SectionMessage appearance="error" title="Lessonlock could not load">
+        <Text>{admin.message}</Text>
+      </SectionMessage>
+    );
+  }
+
+  return (
+    <Box padding="space.200">
+      <Stack space="space.300">
+        <Notice notice={notice} />
+        <Tabs id="lessonlock-admin">
+          <TabList>
+            <Tab>Get started</Tab>
+            <Tab>Settings</Tab>
+            <Tab>Audit log</Tab>
+          </TabList>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <GetStarted admin={admin} act={act} busy={busy} />
+            </Box>
+          </TabPanel>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <Settings admin={admin} act={act} busy={busy} />
+            </Box>
+          </TabPanel>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <AuditLog />
+            </Box>
+          </TabPanel>
+        </Tabs>
+      </Stack>
+    </Box>
+  );
+};
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);

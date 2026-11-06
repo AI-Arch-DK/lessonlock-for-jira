@@ -2,16 +2,17 @@ import Resolver from '@forge/resolver';
 import { adfToBlocks } from '../core/adf.js';
 import { approvalDecision, buildStamp } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
-import { InputError, parseEvidence, parseLessonEdit, parseStatement } from '../core/input.js';
+import { parseEvidence, parseLessonEdit, parseStatement } from '../core/input.js';
 import { queueExpiryNotices } from '../expiry';
 import { readItem, userCanEdit } from '../jira';
 import { ensureSchema } from '../lifecycle';
-import { logError, logEvent } from '../log';
+import { logEvent } from '../log';
 import { evaluateItem } from '../service';
 import { audit } from '../store/audit';
 import { approve, attest, endClearance, withdrawAttestation } from '../store/items';
 import { createProposal, getLesson, knowledgeVersions, lessonsFromSource, transitionLesson, updateProposal } from '../store/lessons';
 import { getSettings } from '../store/settings';
+import { defineOn, UserError } from './common';
 
 // Resolvers behind the issue panel. The work item comes from the server-side
 // context, never from the browser; the account ID too. Every write checks that
@@ -20,53 +21,7 @@ import { getSettings } from '../store/settings';
 // logged (without account IDs) and reported as INTERNAL.
 
 const resolver = new Resolver();
-
-// Messages for the codes the core and the store return.
-const MESSAGES = {
-  NOT_VISIBLE: 'This work item is not visible to you.',
-  NOT_ALLOWED: 'You need permission to edit this work item to do this.',
-  LESSON_NOT_FOUND: 'This lesson no longer exists.',
-  NOT_EDITABLE: 'Only proposed lessons can be edited. Retire a confirmed lesson and propose a new one instead.',
-  NO_COMPONENTS: 'Add at least one component before confirming the lesson.',
-  NO_CHECKS: 'Add at least one check before confirming the lesson.',
-  STATE_CHANGED: 'Someone changed this lesson in the meantime. Reload the panel.',
-  CHECK_NOT_APPLICABLE: 'This check does not apply to this work item any more. Reload the panel.',
-  ALREADY_ATTESTED: 'This check is already attested.',
-  NOT_ATTESTED: 'This check is not attested.',
-  NOTHING_TO_APPROVE: 'No lessons apply to this work item, so there is nothing to approve.',
-  ALREADY_CLEARED: 'This work item is already approved and the approval is current.',
-  CHECKS_OPEN: 'Every check must pass before the work item can be approved.',
-  SELF_APPROVAL_NOT_ALLOWED: 'You are the assignee. Another person has to approve, unless an admin allows self-approval.',
-  CONCURRENT_APPROVAL: 'Someone else approved at the same moment. Reload the panel.',
-  NO_APPROVAL: 'There is no current approval to revoke.',
-  SCHEMA_PENDING: 'Lessonlock is setting up or updating its database. Reload the work item in a minute.',
-};
-
-class UserError extends Error {
-  constructor(code, message = MESSAGES[code] ?? code) {
-    super(message);
-    this.code = code;
-  }
-}
-
-// Wraps a resolver: timing, error shape and logging in one place.
-const define = (name, work) => {
-  resolver.define(name, async ({ payload, context }) => {
-    const started = Date.now();
-    try {
-      const result = await work({ payload: payload ?? {}, context, accountId: context.accountId });
-      logEvent('resolver-done', { resolver: name, ms: Date.now() - started });
-      return { ok: true, ...result, ms: Date.now() - started };
-    } catch (error) {
-      if (error instanceof UserError || error instanceof InputError) {
-        logEvent('resolver-refused', { resolver: name, code: error.code });
-        return { ok: false, code: error.code, message: error.message };
-      }
-      logError('resolver-error', error, { resolver: name });
-      return { ok: false, code: 'INTERNAL', message: 'Lessonlock could not complete this. Try again in a minute.' };
-    }
-  });
-};
+const define = defineOn(resolver);
 
 const issueOf = (context) => {
   const issue = context?.extension?.issue;

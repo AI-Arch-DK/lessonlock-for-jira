@@ -35,7 +35,8 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
 - **Audit log**: one entry per action above — the account ID of the person, the action, the time, the work item ID
   and lesson identifier, and technical details such as the stamp. Entries for expired approvals are made by the app
   and hold no account ID. The audit log holds no free text.
-- **Settings** chosen by an admin, with the account ID of the person who last changed each one.
+- **Settings** chosen by an admin — whether self-approval is allowed, and the privacy level of each Jira project (by
+  project ID) — with the account ID of the person who last changed each one.
 
 The app does not store names, email addresses or avatars. It stores text from work items only as described above:
 the excerpts and statements of lessons, and the evidence people type.
@@ -52,12 +53,20 @@ the excerpts and statements of lessons, and the evidence people type.
   nothing about work items that person cannot see, and sends the agent no account IDs and no evidence text.
 - When a person confirms a lesson: the work items with a current approval for the lesson's components, read by the
   app itself (the same fields as above, plus the status), to find the approvals that the new lesson expired.
+- On the Lessonlock admin page, shown only to Jira administrators and read as that administrator: whether the person
+  is a Jira administrator, the list of projects, the components and work item types of a project chosen for sample
+  data, and the keys of the work items named in the audit log.
 
 ## What the app writes to Jira
 
-The app's Jira permissions are to read and write work item data (`read:jira-work`, `write:jira-work`). It writes one
-thing: when a confirmed lesson expires the approval of a work item that is not done, the app adds a comment to that
-work item, as the app. The comment gives the reason code, the titles of the lessons that are new since the approval,
+The app's Jira permissions are to read and write work item data (`read:jira-work`, `write:jira-work`). It writes two
+things:
+
+- When an administrator presses **Load sample data** on the admin page, the app creates two sample work items in the
+  project the administrator chose — an incident and a change, labelled `lessonlock-sample` — as that administrator,
+  with Jira's own permission checks. They are ordinary work items; delete them in Jira like any other.
+- When a confirmed lesson expires the approval of a work item that is not done, the app adds a comment to that
+  work item, as the app. The comment gives the reason code, the titles of the lessons that are new since the approval,
 their components and knowledge versions, and their checks with their status. It names no person and no incident and
 contains no evidence text: everyone who can see the work item sees the same lessons in the Lessonlock panel. The
 comment is an ordinary Jira comment, kept and deleted by Jira like any other.

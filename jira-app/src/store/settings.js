@@ -25,3 +25,20 @@ export const setSetting = async (key, value, accountId) => {
     key, JSON.stringify(value), accountId ?? null,
   );
 };
+
+// Privacy level per Jira project, one row each in the same table. Projects
+// without a row are at the default level (core/privacy.js).
+const PRIVACY_PREFIX = 'privacy.project.';
+
+export const privacyLevels = async () => {
+  const rows = await run(`SELECT setting_key, value_json FROM settings WHERE setting_key LIKE 'privacy.project.%'`);
+  return Object.fromEntries(rows.map((row) => [row.setting_key.slice(PRIVACY_PREFIX.length), parseJson(row.value_json, null)]));
+};
+
+export const setPrivacyLevel = async (projectId, level, accountId) => {
+  await run(
+    `INSERT INTO settings (setting_key, value_json, updated_by) VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE value_json = VALUES(value_json), updated_by = VALUES(updated_by), updated_at = NOW()`,
+    `${PRIVACY_PREFIX}${projectId}`, JSON.stringify(level), accountId ?? null,
+  );
+};

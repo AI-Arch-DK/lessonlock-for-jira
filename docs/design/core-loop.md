@@ -77,6 +77,27 @@ validator's message, then lists the new lessons with their checks; it names no i
 The notice is for people. The validator never reads `expiry_notices`; a lost or late comment changes nothing at the
 gate.
 
+## Admin page
+
+`jira:adminPage` "Lessonlock" (UI Kit), also the app's *Get started* and *Configure* page in Manage apps. Jira shows
+it only to administrators, and every resolver checks `ADMINISTER` again, because a resolver can be called without the
+page. Three tabs:
+
+- **Get started**: what the app does, the steps a judge follows (component, the validator — a manual step Jira does
+  not let an app do, self-approval, sample data, propose and confirm, the blocked transition, the expiry), each with a
+  live status where the app can know it (counts of confirmed lessons, approvals and notices; sample work items found
+  by the label `lessonlock-sample`).
+- **Settings**: self-approval; privacy level per project (`settings` rows `privacy.project.<projectId>`, default
+  `FILTERED`, the most restrictive level wins where projects meet). The page says plainly that no AI provider exists
+  in this version, so the level changes nothing yet.
+- **Audit log**: the latest 50 entries, keys looked up as the admin. An entry without an actor is Lessonlock's own
+  (expiries) or belongs to a closed account erased by the personal data job.
+
+**Load sample data** creates, as the admin, an incident (type named like an incident, else a bug) with a postmortem
+in the description, and a change (a task, else a story), both with the chosen component and the label
+`lessonlock-sample`. It writes no lessons: the judge proposes them from the incident. If sample work items already
+exist in the project, it returns them instead of creating more.
+
 ## Incident intake (rule-based)
 
 The panel reads the incident's description (Atlassian Document Format) as the calling user and looks for sections:
@@ -109,7 +130,7 @@ that a failure halfway leaves the gate closed, never open.
 | `clearances` | `id`, `issue_id`, `reviewer`, `self_approved`, `stamp_json`, `approved_at`, `active`, `ended_*` | UNIQUE (`issue_id`, `active`). A new approval first ends the active one; if the second statement fails, the item has no clearance and the gate stays closed. |
 | `audit_log` | `id`, `at`, `actor`, `action`, `issue_id`, `lesson_id`, `detail_json` | Append-only. |
 | `expiry_notices` | `clearance_id` PK, `issue_id`, `lesson_id`, `state`, `comment_id`, `claimed_at`, `sent_at` | One notice per approval; no account IDs. |
-| `settings` | `name`, `value` | Self-approval, privacy level per project, provider toggles. |
+| `settings` | `setting_key`, `value_json`, `updated_by` | Self-approval, privacy level per project (`privacy.project.<id>`), later provider toggles. |
 
 Work items are referenced by ID (stable when a work item moves between projects); keys are looked up for display.
 Every column that holds an account ID is nullable, so the personal data job can erase IDs of closed accounts and
@@ -129,5 +150,5 @@ production deploy of the core loop.
 ## Code layout
 
 - `jira-app/src/core/` — pure functions, no Forge imports, unit-tested with `node --test` (`npm test`):
-  `components.js`, `adf.js`, `extract.js`, `evaluate.js`, `input.js`, `notice.js`.
+  `components.js`, `adf.js`, `extract.js`, `evaluate.js`, `input.js`, `notice.js`, `privacy.js`, `audit.js`, `sample.js`.
 - Store, resolvers, validator and Rovo action call `core/` and only add I/O.

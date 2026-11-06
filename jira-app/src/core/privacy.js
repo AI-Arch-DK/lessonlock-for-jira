@@ -1,0 +1,31 @@
+// Privacy levels (SCOPE item 9). An admin sets one per Jira project; it
+// decides what may leave Lessonlock for an AI service:
+//   OPEN     — any AI provider the admin enabled;
+//   FILTERED — only a provider that stays on Atlassian's platform;
+//   SEALED   — no AI provider: rules only.
+// Projects without a setting are FILTERED.
+
+export const PRIVACY_LEVELS = Object.freeze(['OPEN', 'FILTERED', 'SEALED']);
+export const DEFAULT_PRIVACY_LEVEL = 'FILTERED';
+
+const RANK = Object.freeze({ OPEN: 0, FILTERED: 1, SEALED: 2 });
+
+export const isPrivacyLevel = (value) => Object.hasOwn(RANK, value);
+
+// When data from several projects meets (a lesson learned in one project
+// applies to a work item in another), the most restrictive level wins. An
+// unknown value counts as SEALED, so a bad setting never opens anything.
+export const mostRestrictive = (levels) => {
+  if (!levels?.length) return DEFAULT_PRIVACY_LEVEL;
+  return levels.reduce((strictest, level) => {
+    const value = isPrivacyLevel(level) ? level : 'SEALED';
+    return RANK[value] > RANK[strictest] ? value : strictest;
+  }, 'OPEN');
+};
+
+// Level of one project: its setting, or the default.
+export const levelOf = (stored, projectId) => {
+  const value = stored?.[projectId];
+  if (value === undefined || value === null) return DEFAULT_PRIVACY_LEVEL;
+  return isPrivacyLevel(value) ? value : 'SEALED';
+};

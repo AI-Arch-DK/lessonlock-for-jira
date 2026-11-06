@@ -70,3 +70,96 @@ export const addAppComment = async (issueId, body) => {
   const comment = await response.json();
   return String(comment.id);
 };
+
+// --- Admin page. Everything below reads or writes as the calling admin. ---
+
+const getJson = async (path, what) => {
+  const response = await asUser().requestJira(path, { headers: { Accept: 'application/json' } });
+  if (!response.ok) throw new Error(`Jira answered ${response.status} when reading ${what}`);
+  return response.json();
+};
+
+const postJson = async (path, body) =>
+  asUser().requestJira(path, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+// Whether the calling user is a Jira administrator. The admin page is shown
+// only to them, and every admin resolver checks again on the server.
+export const userIsJiraAdmin = async () => {
+  const query = new URLSearchParams({ permissions: 'ADMINISTER' });
+  const response = await asUser().requestJira(route`/rest/api/3/mypermissions?${query}`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) return false;
+  const body = await response.json();
+  return Boolean(body?.permissions?.ADMINISTER?.havePermission);
+};
+
+const MAX_PROJECTS = 100;
+
+// Projects for the privacy table and the sample data picker, by name.
+export const listProjects = async () => {
+  const query = new URLSearchParams({ maxResults: String(MAX_PROJECTS), orderBy: 'name' });
+  const body = await getJson(route`/rest/api/3/project/search?${query}`, 'projects');
+  return {
+    projects: (body.values ?? []).map((project) => ({
+      id: String(project.id),
+      key: project.key,
+      name: project.name,
+      companyManaged: project.style === 'classic' || project.simplified === false,
+    })),
+    more: Boolean(body.isLast === false),
+  };
+};
+
+// One project, or null when it does not exist or the admin cannot see it.
+export const getProject = async (projectId) => {
+  const response = await asUser().requestJira(route`/rest/api/3/project/${projectId}`, { headers: { Accept: 'application/json' } });
+  if ([403, 404].includes(response.status)) return null;
+  if (!response.ok) throw new Error(`Jira answered ${response.status} when reading a project`);
+  const project = await response.json();
+  return { id: String(project.id), key: project.key, name: project.name };
+};
+
+export const projectComponents = async (projectId) => {
+  const body = await getJson(route`/rest/api/3/project/${projectId}/components`, 'components');
+  return (Array.isArray(body) ? body : []).map((component) => ({ id: String(component.id), name: component.name }));
+};
+
+export const creatableIssueTypes = async (projectId) => {
+  const query = new URLSearchParams({ maxResults: '100' });
+  const body = await getJson(route`/rest/api/3/issue/createmeta/${projectId}/issuetypes?${query}`, 'work item types');
+  return (body.issueTypes ?? body.values ?? []).map((type) => ({ id: String(type.id), name: type.name, subtask: Boolean(type.subtask) }));
+};
+
+// Work items matching a JQL query, keys only (at most 20).
+export const searchKeys = async (jql) => {
+  const response = await postJson(route`/rest/api/3/search/jql`, { jql, fields: ['summary'], maxResults: 20 });
+  if (!response.ok) throw new Error(`Jira answered ${response.status} when searching work items`);
+  const body = await response.json();
+  return (body.issues ?? []).map((issue) => ({ id: String(issue.id), key: issue.key, summary: issue.fields?.summary ?? '' }));
+};
+
+// Creates a work item as the calling user. Returns { ok, id, key } or
+// { ok: false, message } with Jira's own explanation (a required field, a
+// field missing from the create screen).
+export const createIssue = async (fields) => {
+  const response = await postJson(route`/rest/api/3/issue`, { fields });
+  const body = await response.json().catch(() => ({}));
+  if (response.ok) return { ok: true, id: String(body.id), key: body.key };
+  const reasons = [...(body.errorMessages ?? []), ...Object.entries(body.errors ?? {}).map(([field, message]) => `${field}: ${message}`)];
+  return { ok: false, status: response.status, message: reasons.join(' ') || `Jira answered ${response.status}.` };
+};
+
+// Keys of work items by ID, for the audit log. Items the admin cannot see, or
+// that were deleted, are left out.
+export const keysOf = async (issueIds) => {
+  if (!issueIds.length) return {};
+  const response = await postJson(route`/rest/api/3/issue/bulkfetch`, { issueIdsOrKeys: issueIds.slice(0, 100), fields: ['summary'] });
+  if (!response.ok) return {};
+  const body = await response.json();
+  return Object.fromEntries((body.issues ?? []).map((issue) => [String(issue.id), issue.key]));
+};

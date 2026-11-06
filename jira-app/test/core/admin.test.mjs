@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { adfToBlocks } from '../../src/core/adf.js';
+import { describeAudit } from '../../src/core/audit.js';
+import { extractLessons } from '../../src/core/extract.js';
+import { DEFAULT_PRIVACY_LEVEL, isPrivacyLevel, levelOf, mostRestrictive } from '../../src/core/privacy.js';
+import { SAMPLE_LABEL, sampleIssueTypes, sampleItems } from '../../src/core/sample.js';
+
+test('privacy: projects without a setting are FILTERED, unknown values count as SEALED', () => {
+  assert.equal(DEFAULT_PRIVACY_LEVEL, 'FILTERED');
+  assert.equal(levelOf({}, '10000'), 'FILTERED');
+  assert.equal(levelOf({ 10000: 'OPEN' }, '10000'), 'OPEN');
+  assert.equal(levelOf({ 10000: 'public' }, '10000'), 'SEALED');
+  assert.equal(isPrivacyLevel('SEALED'), true);
+  assert.equal(isPrivacyLevel('toString'), false);
+});
+
+test('privacy: the most restrictive level wins', () => {
+  assert.equal(mostRestrictive(['OPEN', 'OPEN']), 'OPEN');
+  assert.equal(mostRestrictive(['OPEN', 'FILTERED']), 'FILTERED');
+  assert.equal(mostRestrictive(['FILTERED', 'SEALED', 'OPEN']), 'SEALED');
+  assert.equal(mostRestrictive(['OPEN', 'nonsense']), 'SEALED');
+  assert.equal(mostRestrictive([]), 'FILTERED');
+});
+
+test('audit lines: app actions, former users and details', () => {
+  const expired = describeAudit({
+    action: 'CLEARANCE_EXPIRED',
+    actor: null,
+    detail: { reason: 'KNOWLEDGE_CHANGED', versions: { 'payments-db': { before: 2, after: 3 } }, notice: 'COMMENTED' },
+  });
+  assert.deepEqual(expired, { label: 'Approval expired', detail: 'KNOWLEDGE_CHANGED; payments-db v2 → v3; comment posted', by: 'app' });
+
+  const erased = describeAudit({ action: 'CLEARANCE_APPROVED', actor: null, detail: { selfApproved: true, stamp: { components: { 'payments-db': 2 } } } });
+  assert.equal(erased.by, 'former-user');
+  assert.equal(erased.detail, 'Approved at payments-db v2; self-approved by the assignee');
+
+  assert.equal(describeAudit({ action: 'LESSON_CONFIRMED', actor: 'a', detail: { versions: { 'payments-db': 3 } } }).detail, 'Knowledge version now payments-db v3');
+  assert.equal(describeAudit({ action: 'SETTING_CHANGED', actor: 'a', detail: { setting: 'privacyLevel', projectKey: 'PAY', value: 'SEALED' } }).detail, 'Privacy level of project PAY set to SEALED');
+  assert.equal(describeAudit({ action: 'SOMETHING_NEW', actor: 'a', detail: null }).label, 'SOMETHING_NEW');
+});
+
+const TYPES = [
+  { id: '1', name: 'Sub-task', subtask: true },
+  { id: '2', name: 'Story', subtask: false },
+  { id: '3', name: 'Bug', subtask: false },
+  { id: '4', name: 'Task', subtask: false },
+];
+
+test('sample: picks an incident-like type and a task', () => {
+  assert.deepEqual(sampleIssueTypes(TYPES), { incident: TYPES[2], change: TYPES[3] });
+  const withIncident = [...TYPES, { id: '5', name: 'Incident', subtask: false }];
+  assert.equal(sampleIssueTypes(withIncident).incident.id, '5');
+  assert.equal(sampleIssueTypes([{ id: '9', name: 'Epic', subtask: false }]).change.id, '9');
+  assert.equal(sampleItems({ projectId: '10000', component: { id: '1', name: 'x' }, types: [TYPES[0]] }), null);
+});
+
+test('sample: the incident yields two lessons, one with a label rule, scoped to the component', () => {
+  const items = sampleItems({ projectId: '10000', component: { id: '10010', name: 'payments-db' }, types: TYPES });
+  const [incident, change] = items;
+  assert.equal(incident.role, 'incident');
+  assert.deepEqual(incident.fields.components, [{ id: '10010' }]);
+  assert.ok(incident.fields.labels.includes(SAMPLE_LABEL) && incident.fields.labels.includes('incident'));
+  assert.deepEqual(change.fields.labels, [SAMPLE_LABEL]);
+
+  const extraction = extractLessons(adfToBlocks(incident.fields.description));
+  assert.equal(extraction.proposals.length, 2, 'the timeline is not a lesson');
+  assert.match(extraction.rationale, /lock_timeout/);
+  assert.match(extraction.proposals[0].statement, /Every migration on payments-db sets lock_timeout\./);
+  const rule = extraction.proposals[1].checks.find((check) => check.kind === 'FIELD_RULE');
+  assert.deepEqual(rule?.rule, { type: 'label', label: 'rollback-plan' });
+
+  // The change has no rollback-plan label yet: the label rule will be open.
+  assert.ok(!change.fields.labels.includes('rollback-plan'));
+});

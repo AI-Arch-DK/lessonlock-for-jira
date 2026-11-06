@@ -1,0 +1,69 @@
+// How the admin page shows an audit log entry. The log stores codes and
+// identifiers only; this turns them into a short line for people.
+
+// Actions that Lessonlock itself performs. Their actor is always empty; any
+// other entry with an empty actor belongs to an account that was closed and
+// erased by the personal data job.
+const APP_ACTIONS = new Set(['CLEARANCE_EXPIRED']);
+
+const LABELS = Object.freeze({
+  LESSON_PROPOSED: 'Lesson proposed',
+  LESSON_EDITED: 'Lesson edited',
+  LESSON_CONFIRMED: 'Lesson confirmed',
+  LESSON_REJECTED: 'Lesson rejected',
+  LESSON_RETIRED: 'Lesson retired',
+  CHECK_ATTESTED: 'Check attested',
+  ATTESTATION_WITHDRAWN: 'Attestation withdrawn',
+  CLEARANCE_APPROVED: 'Work item approved',
+  CLEARANCE_REVOKED: 'Approval revoked',
+  CLEARANCE_EXPIRED: 'Approval expired',
+  SETTING_CHANGED: 'Setting changed',
+  SAMPLE_DATA_LOADED: 'Sample data loaded',
+});
+
+const EXTRACTORS = Object.freeze({ 'rules-v1': 'from the description, by rules', manual: 'written by hand', rovo: 'by Rovo' });
+
+const versionList = (versions) =>
+  Object.entries(versions ?? {})
+    .map(([component, version]) =>
+      (version && typeof version === 'object' ? `${component} v${version.before} → v${version.after}` : `${component} v${version}`))
+    .join(', ');
+
+const detailOf = (action, detail) => {
+  const value = detail ?? {};
+  switch (action) {
+    case 'LESSON_PROPOSED':
+      return EXTRACTORS[value.extractor] ?? '';
+    case 'LESSON_CONFIRMED':
+      return value.versions ? `Knowledge version now ${versionList(value.versions)}` : (value.components ?? []).join(', ');
+    case 'LESSON_REJECTED':
+    case 'LESSON_RETIRED':
+      return (value.components ?? []).join(', ');
+    case 'CLEARANCE_APPROVED':
+      return [
+        versionList(value.stamp?.components) && `Approved at ${versionList(value.stamp.components)}`,
+        value.selfApproved ? 'self-approved by the assignee' : '',
+      ].filter(Boolean).join('; ');
+    case 'CLEARANCE_EXPIRED':
+      return [
+        value.reason,
+        versionList(value.versions),
+        value.notice === 'COMMENTED' ? 'comment posted' : '',
+      ].filter(Boolean).join('; ');
+    case 'SETTING_CHANGED':
+      if (value.setting === 'allowSelfApproval') return `Self-approval ${value.value ? 'allowed' : 'not allowed'}`;
+      if (value.setting === 'privacyLevel') return `Privacy level of project ${value.projectKey ?? value.projectId} set to ${value.value}`;
+      return String(value.setting ?? '');
+    case 'SAMPLE_DATA_LOADED':
+      return (value.keys ?? []).join(', ');
+    default:
+      return '';
+  }
+};
+
+// entry: { action, actor, detail } as recentAudit() returns it.
+export const describeAudit = (entry) => ({
+  label: LABELS[entry.action] ?? entry.action,
+  detail: detailOf(entry.action, entry.detail),
+  by: entry.actor ? 'user' : APP_ACTIONS.has(entry.action) ? 'app' : 'former-user',
+});

@@ -7,6 +7,15 @@ modules:
       render: native
       title: Lessonlock
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:adminPage:
+    - key: lessonlock-admin
+      resource: admin
+      resolver:
+        function: admin-resolver
+      render: native
+      title: Lessonlock
+      useAsGetStarted: true
+      useAsConfig: true
   jira:workflowValidator:
     - key: lessonlock-gate
       name: Lessonlock gate
@@ -75,6 +84,8 @@ modules:
   function:
     - key: resolver
       handler: index.handler
+    - key: admin-resolver
+      handler: index.adminHandler
     - key: gate
       handler: index.gate
     - key: enqueue-migration
@@ -94,6 +105,8 @@ permissions:
 resources:
   - key: main
     path: src/frontend/index.jsx
+  - key: admin
+    path: src/frontend/admin.jsx
 app:
   runtime:
     name: nodejs24.x
