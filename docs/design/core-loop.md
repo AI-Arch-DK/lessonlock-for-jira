@@ -1,7 +1,7 @@
 # Core loop — data model and rules
 
-Status: draft, 2026-11-06. Implements SCOPE items 1–6 (incident intake, lesson review, checks, knowledge version,
-clearance, enforcement). Item 7 (expiry notice) and the admin page build on the same tables.
+Status: draft, 2026-11-06. Implements SCOPE items 1–7 (incident intake, lesson review, checks, knowledge version,
+clearance, enforcement, expiry notice). The admin page builds on the same tables.
 
 ## Words
 
@@ -52,6 +52,31 @@ since the approval; the versions in the stamp are for people (`approved at payme
 
 Any error while reading the data blocks the transition with `CHECKS_UNVERIFIABLE` (fail closed).
 
+## Expiry notice
+
+Confirming a lesson pushes `{ lessonId }` to the queue `lessonlock-expiry`; the panel answers at once. The consumer
+(900 s timeout):
+
+1. Loads the lesson; does nothing unless it is still `CONFIRMED`.
+2. Selects active clearances whose stamp names one of the lesson's components, newest first, at most 500. The stamp is
+   stored as JSON, so SQL prefilters with `INSTR(stamp_json, '"<component>":')` (no LIKE wildcards to escape) and the
+   parsed stamp decides.
+3. For each one, evaluates the work item as the app — the same `evaluateItem` as the validator — and comments only
+   when the work item is not done, the active clearance is still the one found, its status is `EXPIRED` with
+   `KNOWLEDGE_CHANGED`, and the confirmed lesson is among the lessons new since the approval. The incident a lesson
+   came from is excluded by rule 4, and a scope change is not a knowledge change, so neither gets a comment.
+4. Claims the notice in `expiry_notices` (primary key = clearance ID), comments as the app, marks it sent and writes
+   `CLEARANCE_EXPIRED` to the audit log without an actor. A failed comment releases the claim; the job asks the queue
+   to retry (up to 3 times, 1, 2, 3 minutes later) and every retry skips notices already sent. A claim left pending for
+   10 minutes (a job that died between claiming and commenting) can be taken over.
+
+One comment per approval: a second lesson confirmed before the re-review does not comment again, because the panel
+and the first comment already point to the re-review, and the panel lists every new lesson. The comment repeats the
+validator's message, then lists the new lessons with their checks; it names no incident and no person.
+
+The notice is for people. The validator never reads `expiry_notices`; a lost or late comment changes nothing at the
+gate.
+
 ## Incident intake (rule-based)
 
 The panel reads the incident's description (Atlassian Document Format) as the calling user and looks for sections:
@@ -83,6 +108,7 @@ that a failure halfway leaves the gate closed, never open.
 | `attestations` | `id`, `issue_id`, `check_id`, `evidence`, `attested_*`, `active`, `withdrawn_*` | UNIQUE (`issue_id`, `check_id`, `active`): `active` is 1 or NULL, so one active row per check and any number of withdrawn ones. |
 | `clearances` | `id`, `issue_id`, `reviewer`, `self_approved`, `stamp_json`, `approved_at`, `active`, `ended_*` | UNIQUE (`issue_id`, `active`). A new approval first ends the active one; if the second statement fails, the item has no clearance and the gate stays closed. |
 | `audit_log` | `id`, `at`, `actor`, `action`, `issue_id`, `lesson_id`, `detail_json` | Append-only. |
+| `expiry_notices` | `clearance_id` PK, `issue_id`, `lesson_id`, `state`, `comment_id`, `claimed_at`, `sent_at` | One notice per approval; no account IDs. |
 | `settings` | `name`, `value` | Self-approval, privacy level per project, provider toggles. |
 
 Work items are referenced by ID (stable when a work item moves between projects); keys are looked up for display.
@@ -103,5 +129,5 @@ production deploy of the core loop.
 ## Code layout
 
 - `jira-app/src/core/` — pure functions, no Forge imports, unit-tested with `node --test` (`npm test`):
-  `components.js`, `adf.js`, `extract.js`, `evaluate.js`.
+  `components.js`, `adf.js`, `extract.js`, `evaluate.js`, `input.js`, `notice.js`.
 - Store, resolvers, validator and Rovo action call `core/` and only add I/O.

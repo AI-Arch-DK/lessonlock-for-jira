@@ -1,0 +1,77 @@
+// Expiry notice (SCOPE item 7). When a lesson is confirmed, approvals of open
+// work items that share a component with it expire; Lessonlock tells people
+// with a comment on each such work item. The notice is for people only: the
+// workflow validator evaluates every transition live and never reads it.
+import { CODES } from './evaluate.js';
+import { truncate } from './extract.js';
+
+// A stamp is stored as JSON.stringify(buildStamp(...)), so a component in it
+// appears as its JSON string followed by a colon. The store uses this as a
+// cheap substring prefilter; stampCovers() then decides on the parsed stamp.
+export const stampKeyNeedle = (component) => `${JSON.stringify(component)}:`;
+
+// True when the stamp was given for at least one of the components.
+export const stampCovers = (stamp, components) => {
+  const stamped = stamp?.components && typeof stamp.components === 'object' ? stamp.components : {};
+  return components.some((component) => Object.hasOwn(stamped, component));
+};
+
+// Whether the job should comment on a work item after a lesson was confirmed.
+// It comments only when the gate itself would now say KNOWLEDGE_CHANGED for
+// the same approval the job found, and the confirmed lesson is one of the
+// lessons new since that approval. Work items already done are left alone.
+export const noticeDecision = ({ evaluation, clearanceId, lessonId, statusCategory }) => {
+  if (statusCategory === 'done') return { notify: false, reason: 'ITEM_DONE' };
+  if (evaluation.clearance?.id !== clearanceId) return { notify: false, reason: 'APPROVAL_REPLACED' };
+  if (evaluation.clearance.status !== 'EXPIRED' || evaluation.clearance.reason !== CODES.KNOWLEDGE_CHANGED) {
+    return { notify: false, reason: 'NOT_EXPIRED' };
+  }
+  const lesson = evaluation.lessons.find((candidate) => candidate.id === lessonId);
+  if (lesson?.novelty?.code !== CODES.KNOWLEDGE_CHANGED) return { notify: false, reason: 'LESSON_NOT_NEW' };
+  return { notify: true, reason: null };
+};
+
+const text = (value, marks) => ({ type: 'text', text: value, ...(marks ? { marks } : {}) });
+const paragraph = (...content) => ({ type: 'paragraph', content });
+const short = (value) => truncate(String(value ?? ''), 120);
+
+// The comment, in Atlassian Document Format. It says what the validator would
+// say, then lists the lessons new since the approval with their checks. It
+// names no incident and no person: everyone who can see the work item already
+// sees the same lessons in the Lessonlock panel.
+export const noticeComment = (evaluation) => {
+  const fresh = evaluation.lessons.filter((lesson) => lesson.novelty);
+  const items = fresh.map((lesson) => ({
+    type: 'listItem',
+    content: [
+      paragraph(
+        text(short(lesson.title), [{ type: 'strong' }]),
+        text(` (${lesson.via.join(', ')})`),
+      ),
+      ...(lesson.checks.length
+        ? [{
+          type: 'bulletList',
+          content: lesson.checks.map((check) => ({
+            type: 'listItem',
+            content: [paragraph(text(`${check.passed ? 'Done' : 'Open'}: ${short(check.title)}`))],
+          })),
+        }]
+        : []),
+    ],
+  }));
+  return {
+    type: 'doc',
+    version: 1,
+    content: [
+      paragraph(text(evaluation.gate.message)),
+      ...(items.length
+        ? [paragraph(text(fresh.length === 1 ? 'New since the approval:' : 'New since the approval (all of them apply):')), { type: 'bulletList', content: items }]
+        : []),
+      paragraph(text(
+        'The release transition stays blocked until these checks pass and someone approves the work item again. ' +
+        'Lessonlock checks every transition live; this comment is only a notice.',
+        [{ type: 'em' }],
+      )),
+    ],
+  };
+};

@@ -5,7 +5,7 @@ import { normalizeComponents } from './core/components.js';
 // user, so Jira's own permissions decide what they may see. The workflow
 // validator has no user to act as and reads as the app.
 
-const BASE_FIELDS = ['summary', 'issuetype', 'project', 'components', 'labels', 'assignee'];
+const BASE_FIELDS = ['summary', 'issuetype', 'project', 'components', 'labels', 'assignee', 'status'];
 
 // Phrases in the work item type or labels that mark an incident; the panel
 // then leads with "Propose lessons".
@@ -38,6 +38,8 @@ export const readItem = async (idOrKey, { as = 'user', extraFields = [] } = {}) 
     components: normalizeComponents(values.components),
     labels,
     assignee: values.assignee?.accountId ?? null,
+    // new, indeterminate or done; the expiry notice skips done work items.
+    statusCategory: values.status?.statusCategory?.key ?? null,
     looksLikeIncident: INCIDENT_WORDS.some((word) => marker.includes(word)),
     // Raw field values, for field rules and the description.
     fields: values,
@@ -54,4 +56,17 @@ export const userCanEdit = async (issueId) => {
   if (!response.ok) return false;
   const body = await response.json();
   return Boolean(body?.permissions?.EDIT_ISSUES?.havePermission);
+};
+
+// Adds a comment as the app (the expiry notice has no user to act as).
+// Returns the comment ID; any failure throws, and the job retries.
+export const addAppComment = async (issueId, body) => {
+  const response = await asApp().requestJira(route`/rest/api/3/issue/${issueId}/comment`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body }),
+  });
+  if (!response.ok) throw new Error(`Jira answered ${response.status} when adding a comment`);
+  const comment = await response.json();
+  return String(comment.id);
 };

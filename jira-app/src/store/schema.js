@@ -114,6 +114,19 @@ const V008_SETTINGS = `CREATE TABLE IF NOT EXISTS settings (
 // The spike table held account IDs; the core loop does not use it.
 const V009_DROP_SPIKE_ATTESTATIONS = 'DROP TABLE IF EXISTS spike_attestations';
 
+// One expiry notice per approval (SCOPE item 7): the primary key lets only one
+// job claim an approval, so a repeated or concurrent delivery of the queue
+// event cannot comment twice. No account IDs.
+const V010_EXPIRY_NOTICES = `CREATE TABLE IF NOT EXISTS expiry_notices (
+  clearance_id VARCHAR(36) NOT NULL PRIMARY KEY,
+  issue_id VARCHAR(32) NOT NULL,
+  lesson_id VARCHAR(36) NOT NULL,
+  state VARCHAR(16) NOT NULL,
+  comment_id VARCHAR(32) NULL,
+  claimed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  sent_at TIMESTAMP NULL
+)`;
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -126,6 +139,7 @@ export const MIGRATION_NAMES = Object.freeze([
   'v007_audit_log',
   'v008_settings',
   'v009_drop_spike_attestations',
+  'v010_expiry_notices',
 ]);
 
 export const migrations = migrationRunner
@@ -137,7 +151,8 @@ export const migrations = migrationRunner
   .enqueue('v006_clearances', V006_CLEARANCES)
   .enqueue('v007_audit_log', V007_AUDIT_LOG)
   .enqueue('v008_settings', V008_SETTINGS)
-  .enqueue('v009_drop_spike_attestations', V009_DROP_SPIKE_ATTESTATIONS);
+  .enqueue('v009_drop_spike_attestations', V009_DROP_SPIKE_ATTESTATIONS)
+  .enqueue('v010_expiry_notices', V010_EXPIRY_NOTICES);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

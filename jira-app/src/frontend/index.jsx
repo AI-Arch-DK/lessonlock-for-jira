@@ -247,7 +247,8 @@ const LessonCard = ({ lesson, busy, act, onEdit }) => {
             isDisabled={Boolean(busy)}
             isLoading={busy === `decideLesson${lesson.id}`}
             onClick={() => act('decideLesson', { lessonId: lesson.id, action: 'confirm' }, (result) =>
-              `Lesson confirmed. Knowledge versions now: ${Object.entries(result.versions ?? {}).map(([name, version]) => `${name} v${version}`).join(', ')}.`)}
+              `Lesson confirmed. Knowledge versions now: ${Object.entries(result.versions ?? {}).map(([name, version]) => `${name} v${version}`).join(', ')}.` +
+              (result.noticeQueued ? ' Open work items whose approval this expires get a Lessonlock comment.' : ''))}
           >
             Confirm
           </LoadingButton>

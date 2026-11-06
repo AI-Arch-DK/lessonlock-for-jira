@@ -3,6 +3,7 @@ import { adfToBlocks } from '../core/adf.js';
 import { approvalDecision, buildStamp } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { InputError, parseEvidence, parseLessonEdit, parseStatement } from '../core/input.js';
+import { queueExpiryNotices } from '../expiry';
 import { readItem, userCanEdit } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
@@ -206,11 +207,13 @@ define('decideLesson', async ({ payload, context, accountId }) => {
   if (action === 'confirm' && !lesson.checks.length) throw new UserError('NO_CHECKS');
   if (!(await transitionLesson(lesson.id, action, accountId))) throw new UserError('STATE_CHANGED');
   // After a confirmation the knowledge version of each component has grown;
-  // the audit entry records the new numbers.
+  // the audit entry records the new numbers, and the expiry notice job
+  // comments on open work items whose approval this lesson expired.
   const versions = action === 'confirm' ? await knowledgeVersions(lesson.components) : undefined;
   await audit({ actor: accountId, action: DECISIONS[action], issueId: lesson.source?.issueId, lessonId: lesson.id, detail: { components: lesson.components, versions } });
-  logEvent('lesson-decided', { action, components: lesson.components.length });
-  return { id: lesson.id, versions };
+  const noticeQueued = action === 'confirm' ? await queueExpiryNotices(lesson.id) : undefined;
+  logEvent('lesson-decided', { action, components: lesson.components.length, noticeQueued });
+  return { id: lesson.id, versions, noticeQueued };
 });
 
 // Finds an attestation check that applies to the work item right now.

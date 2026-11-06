@@ -30,8 +30,11 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   a stamp of what the approval covered (component names with their knowledge versions, and the identifiers of the
   lessons and attestations); when the approval ends, the reason, the account ID of the person who ended it and the
   time.
+- **Expiry notices**: when the app comments on a work item because its approval expired (see below), the identifiers
+  of the approval, the work item, the lesson and the comment, with the times. No account IDs.
 - **Audit log**: one entry per action above — the account ID of the person, the action, the time, the work item ID
-  and lesson identifier, and technical details such as the stamp. It holds no free text.
+  and lesson identifier, and technical details such as the stamp. Entries for expired approvals are made by the app
+  and hold no account ID. The audit log holds no free text.
 - **Settings** chosen by an admin, with the account ID of the person who last changed each one.
 
 The app does not store names, email addresses or avatars. It stores text from work items only as described above:
@@ -47,8 +50,17 @@ the excerpts and statements of lessons, and the evidence people type.
   to allow or block the transition.
 - When a Rovo agent calls the Lessonlock action: the work item, read as the person who is chatting. The app reports
   nothing about work items that person cannot see, and sends the agent no account IDs and no evidence text.
+- When a person confirms a lesson: the work items with a current approval for the lesson's components, read by the
+  app itself (the same fields as above, plus the status), to find the approvals that the new lesson expired.
 
-The app's only Jira permission is to read work item data (`read:jira-work`).
+## What the app writes to Jira
+
+The app's Jira permissions are to read and write work item data (`read:jira-work`, `write:jira-work`). It writes one
+thing: when a confirmed lesson expires the approval of a work item that is not done, the app adds a comment to that
+work item, as the app. The comment gives the reason code, the titles of the lessons that are new since the approval,
+their components and knowledge versions, and their checks with their status. It names no person and no incident and
+contains no evidence text: everyone who can see the work item sees the same lessons in the Lessonlock panel. The
+comment is an ordinary Jira comment, kept and deleted by Jira like any other.
 
 ## Logs
 

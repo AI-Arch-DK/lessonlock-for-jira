@@ -69,6 +69,9 @@ modules:
     - key: lessonlock-migration-consumer
       queue: lessonlock-migrations
       function: run-migration
+    - key: lessonlock-expiry-consumer
+      queue: lessonlock-expiry
+      function: run-expiry-notices
   function:
     - key: resolver
       handler: index.handler
@@ -81,9 +84,13 @@ modules:
       timeoutSeconds: 900
     - key: rovo-get-checks
       handler: index.getChecks
+    - key: run-expiry-notices
+      handler: index.runExpiryNotices
+      timeoutSeconds: 900
 permissions:
   scopes:
     - read:jira-work
+    - write:jira-work
 resources:
   - key: main
     path: src/frontend/index.jsx
