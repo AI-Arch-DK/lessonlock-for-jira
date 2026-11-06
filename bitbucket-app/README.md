@@ -31,8 +31,9 @@ npm ci && npm test && npm run lint && forge lint
 
 Deploying to a workspace: `forge deploy -e development`, then `forge install --product bitbucket -e development --site https://bitbucket.org/<workspace>`
 (or `forge install --upgrade` after a scope change). The app needs `read:pullrequest:bitbucket`, `write:pullrequest:bitbucket`
-(for *Merge with Lessonlock*), `storage:app` (the pairing) and egress to `*.webtrigger.atlassian.app` (the Jira app's web
-trigger), so it is not eligible for Runs on Atlassian; the Jira app is.
+(for *Merge with Lessonlock*), `read:repository:bitbucket` (the user's write permission before a merge), `storage:app`
+(the pairing) and egress to `*.webtrigger.atlassian.app` (the Jira app's web trigger), so it is not eligible for Runs on
+Atlassian; the Jira app is. What was verified live: [docs/spikes/06-companion-channel.md](../docs/spikes/06-companion-channel.md).
 
 ## Setting it up on a workspace
 

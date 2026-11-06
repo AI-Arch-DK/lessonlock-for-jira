@@ -14,7 +14,7 @@ admin after installation.
 | Tier | Feature | Module |
 |---|---|---|
 | 1 | **Merge check.** Collects the Jira work item keys a pull request names (source branch, title, description, commit messages), asks the Jira app for the reason code of each, passes only when every item is `CLEARED` or `NO_LESSONS`. The message names each item and its code. On Free the check warns; on Premium an admin makes it *Required*. | `bitbucket:mergeCheck`, triggers `on-code-pushed`, `on-merge` |
-| 2 | **Pairing.** Workspace settings page: paste the address and the pairing code from the Jira admin page, *Test connection*, options (what to do when a pull request names no work item; merge strategy). | `bitbucket:workspaceSettingsMenuPage` |
+| 2 | **Pairing.** Workspace settings page: paste the address and the pairing code from the Jira admin page, *Test connection* (a probe about a work item that cannot exist: 404 proves the signature was accepted), options (what to do when a pull request names no work item; merge strategy). | `bitbucket:workspaceSettingsMenuPage` |
 | 3 | **Pull request card.** The linked work items with their reason codes and a link into Jira. | `bitbucket:repoPullRequestCard` |
 | 4 | **Merge with Lessonlock.** On Free, branch restrictions can give merge access to the companion alone (spike 04). The menu item re-evaluates and, when every item is cleared, merges as the app. | `bitbucket:repoPullRequestAction` |
 | 5 | Later: re-evaluate open pull requests on a schedule after a knowledge change and post a build status on the head commit. | `scheduledTrigger` |
@@ -77,10 +77,13 @@ Every accepted request is one `COMPANION_REQUEST` entry: work item, workspace/re
 companion, and the code that was sent (`NOT_FOUND` when the item could not be read). Refused requests are only in the
 function log, with the reason (`unsigned`, `stale`, `signature`, …) and never with the body.
 
-## Open questions, to settle in spikes
+## Settled in spike 06 (2026-11-06)
 
-- Does `webTrigger.getUrl` work inside an admin-page resolver (docs are silent)? Fallback: the admin runs
-  `forge webtrigger create`, which judges cannot; so this must work.
-- Can the companion, acting as the app with `write:pullrequest:bitbucket`, merge a pull request into a branch whose merge
-  access lists only the app (spike 04 left this open)? Decides tier 4.
-- Rate limits of web triggers against a pull request naming many work items (platform invocation limits apply).
+- `webTrigger.getUrl` works inside the admin-page resolver; no CLI step for the admin.
+- The companion, acting as the app with `write:pullrequest:bitbucket`, merges a pull request into a branch whose merge
+  access lists only the app: tier 4 is real. Bitbucket runs the `on-merge` check during that merge too.
+- The pull request card and action get only the repository UUID and the pull request number in the resolver context;
+  the frontend passes the page address, and the merge check remembers each repository's workspace as a fallback.
+- The user's write permission is read through the role-filtered repository list (`role=contributor`, then `admin`),
+  because the per-user permissions endpoint is gone and its successor needs the `account` scope.
+- Still open: web trigger rate limits for pull requests naming many work items (capped at 20 per pull request).

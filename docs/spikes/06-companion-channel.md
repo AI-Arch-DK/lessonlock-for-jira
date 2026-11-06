@@ -1,0 +1,36 @@
+# Spike 06 — The Bitbucket companion end to end: channel, pairing, check, card, merge
+
+Date: 2026-11-06. Lessonlock for Jira development 5.5.0 → 5.6.0 on the development site; Lessonlock for Bitbucket
+development 3.0.0 → 4.1.0 on a **Free** workspace with one private repository and pull request #1 (from spike 04,
+with `main` merge access restricted to the companion). Design: `docs/design/bitbucket-companion.md`.
+
+## Questions and results
+
+| # | Question | Result |
+|---|---|---|
+| 1 | Is a static web trigger with fixed outputs enough for the channel, and does it keep Runs on Atlassian? | **Yes.** `forge deploy` of the Jira app with the `webtrigger` module (`urlFormat: v2`, `response.type: static`, 11 outputs) was a **minor** version and reported "eligible for the Runs on Atlassian program". The handler returns `{ outputKey }` and the platform sends the body from the manifest. |
+| 2 | Does `webTrigger.getUrl` work inside an admin-page resolver? | **Yes.** The Bitbucket tab shows the installation's URL (`https://<installation>.webtrigger.atlassian.app/public/<token>`) without any CLI step. |
+| 3 | Does the protocol behave as designed? | Checked from the host with signed requests: unsigned, GET, wrong code and a 10-minute-old timestamp → 401; signed but invalid body → 400; signed probe key → 404 `NOT_FOUND`; signed `PAY-5` → 200 `KNOWLEDGE_CHANGED`, `PAY-4` → `CHECKS_OPEN`, `PAY-1` → `NO_LESSONS`. Each accepted request is an audit entry "Bitbucket companion request" with the workspace, repository, pull request and the code sent; 0.2–0.9 s per call after warm-up. |
+| 4 | Does the companion reach the web trigger with `permissions.external.fetch.backend` = `*.webtrigger.atlassian.app`? | **Yes.** The string form of the entry is deprecated (`forge lint` warning); the object form `{ address, inScopeEUD }` passes. Deploying it was a major version; `forge install --upgrade` listed the new scopes and "webtrigger.atlassian.app". |
+| 5 | Pairing UX | Jira: *Generate pairing code* shows the code once and an 8-character fingerprint afterwards. Bitbucket: Workspace settings → Forge Apps → *Lessonlock* → paste → *Save pairing* → *Test connection* → "Connected: Jira accepted the pairing code"; the Jira tab then shows "Last request from `<workspace>/…`; N requests". Fingerprints match on both sides. |
+| 6 | What does the pull request card / action context contain? | Only `pullRequest.id`, `repository.uuid` and `type`. **No workspace and no page address** in the resolver context. The frontend's `useProductContext().extension.location` does carry the page URL, so the UI passes it to the resolver, which parses workspace and repository slugs from it; the merge check (whose event has `workspace.uuid`) remembers the mapping in KVS as a fallback. |
+| 7 | KVS keys | Keys must match `^(?!\s+$)[a-zA-Z0-9:._\s-#]+$`: a repository UUID in braces is refused. Stripped. |
+| 8 | Can the check be re-run without a push on Free? | **Yes.** The pull request's checks panel has a **Rerun** button for the custom check. |
+| 9 | Does the merge check work end to end? | With the title `PAY-5 add index to orders`: Rerun → `on-code-pushed` → check fails with "Blocked by Lessonlock: PAY-5: approval expired, a new lesson was confirmed. Details are in the Lessonlock panel…"; the card shows **Blocked · KNOWLEDGE_CHANGED**; *Merge with Lessonlock* shows the same and keeps its button disabled. |
+| 10 | **Can the app merge through REST while only the app has merge access to `main`?** (open since spike 04) | **Yes.** With the title `PAY-1 …` (`NO_LESSONS`), *Merge with Lessonlock* → `POST …/pullrequests/1/merge` as the app with `merge_strategy: merge_commit` → HTTP 200, the dialog says "Merged (merge_commit)". Bitbucket ran the `on-merge` check during the app's own merge (CLEARED). The Merge button stays hidden for people, so on Free the companion is a real gate. |
+| 11 | How to check the user's write permission? | `GET /2.0/user/permissions/repositories` no longer exists (404 "There is no API hosted at this URL", although it is still widely quoted); `GET /2.0/user/workspaces/{workspace}/permissions/repositories` exists but needs the `account` scope as well. Used instead: `GET /2.0/repositories/{workspace}?role=contributor&q=uuid="{…}"`, then `role=admin`, as the user (`read:repository:bitbucket`). |
+
+## Versions and scopes at the end of the spike
+
+- Jira app: `webtrigger` module, no new scopes, no egress; minor.
+- Companion: `read:pullrequest:bitbucket`, `write:pullrequest:bitbucket`, `read:repository:bitbucket`, `storage:app`;
+  egress `*.webtrigger.atlassian.app`; not eligible for Runs on Atlassian (expected).
+- Module names in Bitbucket carry the environment in brackets ("Lessonlock (default)", "Merge with Lessonlock
+  (default)") for a development installation; production shows the plain name.
+
+## Not covered
+
+- A pull request naming many work items (one web trigger call each; the companion caps at 20).
+- Required checks and `on-reviewer-status-changed` (Bitbucket Premium).
+- Re-evaluating open pull requests after a knowledge change in Jira (tier 5, build status) — the next push, Rerun or
+  the merge attempt re-checks; nothing updates the check on its own.
