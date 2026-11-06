@@ -1,6 +1,6 @@
 # Spike 05 — Lessonlock actions as MCP tools (`rovo:mcp`)
 
-Status: in progress, 2026-11-06 (decision G). Code: the `rovo:mcp` module `lessonlock-mcp` in `jira-app/manifest.yml`
+Status: done on a site without Rovo, 2026-11-06 (decision G); open: the demo site with Rovo, Rovo credits after a day. Code: the `rovo:mcp` module `lessonlock-mcp` in `jira-app/manifest.yml`
 exposes the existing action `get-lessonlock-checks`; `jira-app/src/rovo.js` logs the payload and context key names
 (never values) of every call.
 
@@ -21,9 +21,20 @@ exposes the existing action `get-lessonlock-checks`; `jira-app/src/rovo.js` logs
 | # | Question | Result |
 |---|---|---|
 | 1 | Does the deploy with the module need a major version or `forge install --upgrade`? | **No.** Deployed to development as 4.1.0 (minor) on 2026-11-06, still eligible for Runs on Atlassian. |
-| 2 | Can the admin enable the tools on the demo site with Rovo? On a free site without Rovo? | |
-| 3 | Does an MCP client (Claude Code, ChatGPT) connect to a **development** installation? | |
-| 4 | Does the tool return the same evaluation as the panel? Does it refuse a work item the user cannot see (project with the hidden-item permission scheme)? | |
-| 5 | What reaches the action: payload and context keys; can an MCP call be told apart from a Rovo chat call? (Decides how SEALED projects are answered.) | |
-| 6 | Does a call consume Rovo credits (site admin's usage page before and after)? | |
-| 7 | What does the judge have to do (admin steps, client steps) — for the README? | |
+| 2 | Can the admin enable the tools on the demo site with Rovo? On a free site without Rovo? | **Yes on the developer site without Rovo** (`rovo.isEnabled()` is false there). Atlassian Administration → Apps → Sites → *site* → Connected apps → Lessonlock for Jira → TOOLS → *Expose tools to MCP-compatible apps* → **Enable tools** → confirm. One switch for all tools, no per-tool choice. Demo site with Rovo not tried. |
+| 3 | Does an MCP client (Claude Code, ChatGPT) connect to a **development** installation? | **Yes.** The tool is listed as `get-lessonlock-checks_development` (the environment is a suffix). Client: a script on the official MCP SDK 1.32.2; dynamic client registration and PKCE worked; the consent screen offers only sites where the tools are enabled. |
+| 4 | Does the tool return the same evaluation as the panel? Does it refuse a work item the user cannot see (project with the hidden-item permission scheme)? | **Same evaluation**: the change → `CLEARED` with `payments-db v3` and three done checks (2579 ms end to end on a cold start, 1536 ms in the function), the incident → `NO_LESSONS` (714 ms). A key that does not exist → "not found or is not visible to you" (525 ms): the `asUser` read works through MCP. The hidden-item project lives on the demo site; not tried. |
+| 5 | What reaches the action: payload and context keys; can an MCP call be told apart from a Rovo chat call? (Decides how SEALED projects are answered.) | Payload `issueKey`, `context`, `contextToken`; context `cloudId`, `moduleKey`, `userAccess`. A Rovo chat call (spike 02) also had `orgId`, `context.jira`, `context.agentId`, `context.accountId`. So an MCP call can be told apart by the missing `agentId` — observed, not documented. |
+| 6 | Does a call consume Rovo credits (site admin's usage page before and after)? | Organisation overview: 0 credits in the last 7 days before and right after three calls. The widget may lag; re-check the next day. |
+| 7 | What does the judge have to do (admin steps, client steps) — for the README? | Admin: the switch from row 2. Client: add `https://mcp.atlassian.com/forge/<appId>` as an MCP server, accept the consent. The consent asks for **Read, Write, and Search**: the server requires its whole `scopes_supported` list, and a request for a subset (read only) is accepted on screen but fails after **Accept** with `invalid_request` (tried twice, with and without `state`). |
+
+## Consequences
+
+- `rovo:mcp` works without Rovo and costs nothing to add (minor version). Keep it as a stretch feature for the Best
+  Agents story: "the same Lessonlock actions in Rovo chat, ChatGPT and Claude".
+- The judges' instructions must say that the MCP consent screen asks for read and write access, set by Atlassian's MCP
+  server, while the Lessonlock tools only read. Keep every exposed action read-only or proposal-only.
+- An MCP call carries no `agentId` and no `accountId` in the context. If SEALED projects must be hidden from external
+  AI clients, decide it on that observation and re-check it before the production deploy.
+- The spike's OAuth token was deleted after the test; the grant can be revoked in the Atlassian account under
+  connected apps. The tools switch on the developer site stays enabled for further tests.
