@@ -37,6 +37,8 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   and hold no account ID. The audit log holds no free text.
 - **Settings** chosen by an admin — whether self-approval is allowed, and the privacy level of each Jira project (by
   project ID) — with the account ID of the person who last changed each one.
+- **Personal data reports**: for each account ID above, when the app last reported it to Atlassian and when Atlassian
+  last said the account was updated (see "Account closure" below).
 
 The app does not store names, email addresses or avatars. It stores text from work items only as described above:
 the excerpts and statements of lessons, and the evidence people type.
@@ -99,6 +101,8 @@ No one outside Atlassian's platform.
 - We do not sell or share the data.
 - We do not read, copy or export the records stored on your site. The Forge developer console shows us the structure
   and size of each site's database, not its contents.
+- Once a day the app sends the account IDs it stores, and nothing else, to Atlassian's personal data reporting API
+  (see "Account closure").
 - If your site uses Atlassian Rovo, the Lessonlock agent answers in Rovo chat with the status of the checks. Rovo is
   Atlassian's service; your conversation with it is handled by Atlassian under your agreement with Atlassian.
 
@@ -120,9 +124,12 @@ transition. The audit log exists so that a team can see who decided what.
   uninstallation.
 - Data that the app deletes is gone for the app at once. Atlassian keeps a soft-deleted copy, only to recover from
   accidental deletion, until the end of the same retention period.
-- **Account closure**: Atlassian lets apps learn that an account was closed (the personal data reporting API). The
-  current version of the app does not use it yet, so account IDs stay in the records until the app is uninstalled. We
-  will update this section when that changes.
+- **Account closure**: once a day the app reports the account IDs it stores to Atlassian's personal data reporting
+  API, each account at most once every 7 days. When Atlassian answers that an account was closed, the app erases that
+  account ID from every record and from its report list. The records themselves stay — a lesson, attestation or
+  approval of a closed account is shown as made by "a former user", as Jira does — so that the history and the
+  workflow gate keep working. When Atlassian answers that an account was updated, there is nothing to refresh: the app
+  keeps no names or other profile data. The report contains only account IDs and the age of the app's data.
 
 ## Your choices and rights
 

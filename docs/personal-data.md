@@ -62,20 +62,29 @@ declaration and the privacy policy true, and it does not depend on how the quest
 |---|---|---|---|
 | 1 | `PRIVACY.md` at a public URL, set as the privacy policy in Distribution. | Developer Terms §9.5; Sharing requires the field. | Text now; the URL when the public repository exists. |
 | 2 | A real support contact in Distribution. | Sharing requires the field. | Done 2026-11-06: an email address; the installation link did not change. |
-| 4 | Personal data reporting (design below), then update the "Account closure" section of `PRIVACY.md`. | Declared Yes; the guide says every app that stores personal data must report. | With the real schema, before the scope freeze. |
+| 4 | Personal data reporting (design below), then update the "Account closure" section of `PRIVACY.md`. | Declared Yes; the guide says every app that stores personal data must report. | Code and policy done 2026-11-06 (`src/personal.js`, migration v011); live test in development pending. |
 | 5 | Keep account IDs, names and emails out of logs. | Logging guidelines. | Already true; a rule for new code. |
 
-Design for item 4:
+Design for item 4 (implemented 2026-11-06):
 
-- Manifest: scope `report:personal-data`, a `scheduledTrigger` with `interval: week`, and a function for it.
+- Manifest: scope `report:personal-data`, a `scheduledTrigger` with `interval: day`, and a function for it (900 s).
+  Daily, not weekly: every change to a scheduled trigger module resets its start time, invocations are spread over
+  the interval and may be duplicated, and failed runs are not retried
+  ([scheduled trigger](https://developer.atlassian.com/platform/forge/manifest-reference/modules/scheduled-trigger/),
+  2026-06-17). The cycle is kept per account instead: a run reports only accounts whose last report is at least 7 days
+  old, so each account is reported once every 7 days, a new one within a day, and a run after a 429 picks up the rest
+  the next day.
 - The job collects the distinct account IDs from every `*_by`, `actor` and `reviewer` column with their oldest
-  timestamp and calls
-  `privacy.reportPersonalData` (batches of 90 are handled by the helper; on 429 wait for `Retry-After`).
+  timestamp (one `UNION ALL` statement; the list is `ACCOUNT_COLUMNS` in `src/core/personal.js`, and a unit test fails
+  when a VARCHAR(128) column in the schema is missing from it) and calls `privacy.reportPersonalData` one batch of 90
+  at a time. The helper itself would send all batches at once and rejects with the raw response, so on 429 the run
+  stops and the next one continues.
 - `closed`: erase the account ID from every row but keep the attestation, shown as "former user", as Jira does.
   Deleting the attestation would silently reopen the gate. So `attested_by` must be nullable in the real schema.
-- `updated`: the app keeps no profile data, so there is nothing to refresh. Store when each account was last
-  reported, so that the next cycle does not get the same answer again and no account is reported more than once per
-  cycle.
+- `updated`: the app keeps no profile data, so there is nothing to refresh. Table `personal_data_reports` keeps, per
+  account, when it was last reported and when Atlassian last said "updated"; the next report sends that time as
+  `updatedAt`, so the same answer does not come back every cycle. A closed account's row is deleted after its ID is
+  erased from every column; if erasing stops halfway, the account is reported again and erased on the next run.
 - Test in development with the closed test account `5be24ba3f91c106033269289`: insert a row for it and check that the
   job erases the ID. Do not repeat the test with real closed accounts.
 - The new scope makes a major version. Ship it before the last production deploy that the judges will install; the

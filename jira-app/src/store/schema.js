@@ -127,6 +127,15 @@ const V010_EXPIRY_NOTICES = `CREATE TABLE IF NOT EXISTS expiry_notices (
   sent_at TIMESTAMP NULL
 )`;
 
+// When the personal data job last reported each account ID it holds, and when
+// Atlassian last said the account was updated. A closed account's row goes
+// once its ID is erased everywhere (docs/personal-data.md).
+const V011_PERSONAL_DATA_REPORTS = `CREATE TABLE IF NOT EXISTS personal_data_reports (
+  account_id VARCHAR(128) NOT NULL PRIMARY KEY,
+  reported_at TIMESTAMP NULL,
+  refreshed_at TIMESTAMP NULL
+)`;
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -140,6 +149,7 @@ export const MIGRATION_NAMES = Object.freeze([
   'v008_settings',
   'v009_drop_spike_attestations',
   'v010_expiry_notices',
+  'v011_personal_data_reports',
 ]);
 
 export const migrations = migrationRunner
@@ -152,7 +162,8 @@ export const migrations = migrationRunner
   .enqueue('v007_audit_log', V007_AUDIT_LOG)
   .enqueue('v008_settings', V008_SETTINGS)
   .enqueue('v009_drop_spike_attestations', V009_DROP_SPIKE_ATTESTATIONS)
-  .enqueue('v010_expiry_notices', V010_EXPIRY_NOTICES);
+  .enqueue('v010_expiry_notices', V010_EXPIRY_NOTICES)
+  .enqueue('v011_personal_data_reports', V011_PERSONAL_DATA_REPORTS);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

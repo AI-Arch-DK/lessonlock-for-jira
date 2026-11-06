@@ -74,6 +74,10 @@ modules:
       events:
         - avi:forge:installed:app
         - avi:forge:upgraded:app
+  scheduledTrigger:
+    - key: lessonlock-personal-data
+      function: report-personal-data
+      interval: day
   consumer:
     - key: lessonlock-migration-consumer
       queue: lessonlock-migrations
@@ -98,10 +102,14 @@ modules:
     - key: run-expiry-notices
       handler: index.runExpiryNotices
       timeoutSeconds: 900
+    - key: report-personal-data
+      handler: index.reportPersonalData
+      timeoutSeconds: 900
 permissions:
   scopes:
     - read:jira-work
     - write:jira-work
+    - report:personal-data
 resources:
   - key: main
     path: src/frontend/index.jsx

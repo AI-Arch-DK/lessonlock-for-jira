@@ -130,6 +130,7 @@ that a failure halfway leaves the gate closed, never open.
 | `clearances` | `id`, `issue_id`, `reviewer`, `self_approved`, `stamp_json`, `approved_at`, `active`, `ended_*` | UNIQUE (`issue_id`, `active`). A new approval first ends the active one; if the second statement fails, the item has no clearance and the gate stays closed. |
 | `audit_log` | `id`, `at`, `actor`, `action`, `issue_id`, `lesson_id`, `detail_json` | Append-only. |
 | `expiry_notices` | `clearance_id` PK, `issue_id`, `lesson_id`, `state`, `comment_id`, `claimed_at`, `sent_at` | One notice per approval; no account IDs. |
+| `personal_data_reports` | `account_id` PK, `reported_at`, `refreshed_at` | The personal data job's own record (`docs/personal-data.md`). |
 | `settings` | `setting_key`, `value_json`, `updated_by` | Self-approval, privacy level per project (`privacy.project.<id>`), later provider toggles. |
 
 Work items are referenced by ID (stable when a work item moves between projects); keys are looked up for display.
@@ -145,7 +146,8 @@ keep the records (`docs/personal-data.md`). Account IDs are never logged.
 | `report:personal-data` | Weekly personal data reporting. |
 
 Adding a scope later is a major version that every admin has to approve, so all three go into the first
-production deploy of the core loop.
+production deploy of the core loop. All three are in the manifest since 2026-11-06; from here on, no new scope before
+the submission.
 
 ## Code layout
 
