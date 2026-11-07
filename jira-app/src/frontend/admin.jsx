@@ -285,8 +285,19 @@ const Settings = ({ admin, act, busy }) => {
           Rovo runs on Atlassian; external AI clients (ChatGPT, Claude and others connected through Atlassian&apos;s MCP
           endpoint) run outside it. A code-only answer says whether the transition is allowed, the reason code and how
           many checks are open, without lesson, check or component names. When a lesson from one project applies to a
-          work item in another, the more restrictive level wins. Projects start at {admin.defaultPrivacyLevel}.
+          work item in another, the more restrictive level wins. A project without a level of its own follows the
+          default below.
         </Text>
+        <Box>
+          <Label labelFor="privacy-default">Projects without a level</Label>
+          <Select
+            inputId="privacy-default"
+            options={LEVELS}
+            value={LEVELS.find((level) => level.value === admin.defaultPrivacyLevel)}
+            isDisabled={Boolean(busy)}
+            onChange={(option) => act('setDefaultPrivacyLevel', { level: option.value }, `Projects without a level of their own are now ${option.value}.`)}
+          />
+        </Box>
         <SectionMessage appearance="information">
           <Text>
             Every request from an AI client is in the audit log with what was sent. Lessonlock itself calls no AI
@@ -304,13 +315,16 @@ const Settings = ({ admin, act, busy }) => {
               {
                 key: 'level',
                 content: (
-                  <Select
-                    inputId={`privacy-${project.id}`}
-                    options={LEVELS}
-                    value={LEVELS.find((level) => level.value === project.privacyLevel)}
-                    isDisabled={Boolean(busy)}
-                    onChange={(option) => act('setPrivacyLevel', { projectId: project.id, level: option.value }, `${project.key} is now ${option.value}.`)}
-                  />
+                  <Stack space="space.050">
+                    <Select
+                      inputId={`privacy-${project.id}`}
+                      options={LEVELS}
+                      value={LEVELS.find((level) => level.value === project.privacyLevel)}
+                      isDisabled={Boolean(busy)}
+                      onChange={(option) => act('setPrivacyLevel', { projectId: project.id, level: option.value }, `${project.key} is now ${option.value}.`)}
+                    />
+                    {project.privacyInherited && <Text>Follows the default</Text>}
+                  </Stack>
                 ),
               },
             ],

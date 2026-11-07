@@ -9,7 +9,7 @@ import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
 import { aiRequestsSince, audit, auditBlocked } from './store/audit';
 import { createProposal, setSourceProject } from './store/lessons';
-import { getSettings, privacyLevels } from './store/settings';
+import { defaultPrivacyLevel, getSettings, privacyLevels } from './store/settings';
 
 // Actions behind AI clients. The status actions are read-only: they return
 // the same evaluation that the workflow validator enforces, so an assistant
@@ -105,11 +105,12 @@ const answer = async (payload, caller) => {
     }
     const { item, evaluation } = result;
     const applying = new Set(evaluation.lessons.map((lesson) => lesson.id));
-    const [levels, sources] = await Promise.all([
+    const [levels, fallback, sources] = await Promise.all([
       privacyLevels(),
+      defaultPrivacyLevel(),
       sourceProjectIds(result.lessons.filter((lesson) => applying.has(lesson.id))),
     ]);
-    const level = responseLevel({ itemProjectId: item.projectId, sourceProjectIds: sources, levels });
+    const level = responseLevel({ itemProjectId: item.projectId, sourceProjectIds: sources, levels, fallback });
     const decision = disclosureFor(caller, level);
     const text = answerFor({ decision, evaluation, level });
     const context = payload?.context ?? {};
@@ -181,7 +182,8 @@ const incidentFor = async ({ payload, purpose, fromContext, caller }) => {
     logEvent('ai-draft', { caller, purpose, issue: issueKey, visible: false });
     return { refusal: notVisible(issueKey) };
   }
-  const level = item.projectId ? levelOf(await privacyLevels(), item.projectId) : 'SEALED';
+  const [levels, fallback] = await Promise.all([privacyLevels(), defaultPrivacyLevel()]);
+  const level = item.projectId ? levelOf(levels, item.projectId, fallback) : 'SEALED';
   if (!draftingAllowed(level, caller)) {
     const refusal = sealedText(item.key, level, caller);
     await auditDraft(payload, item, { purpose, level, decision: DECISIONS.DENIED, bytes: refusal.length }, caller);

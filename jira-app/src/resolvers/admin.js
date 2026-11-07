@@ -5,7 +5,7 @@ import { summarizeAiUsage, USAGE_DAYS, USAGE_ROW_LIMIT, usageSince } from '../co
 import { describeAudit } from '../core/audit.js';
 import { fingerprintOf, newPairingCode } from '../core/companion.js';
 import { auditCsv, cut, EXPORT_LIMITS, exportAuditDetail, exportSince, lessonsExport, parseExportRequest } from '../core/export.js';
-import { DEFAULT_PRIVACY_LEVEL, isPrivacyLevel, levelOf } from '../core/privacy.js';
+import { fallbackLevel, isPrivacyLevel, levelOf } from '../core/privacy.js';
 import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
 import { createIssue, creatableIssueTypes, getProject, keysOf, listProjects, projectComponents, searchKeys, userIsJiraAdmin } from '../jira';
 import { ensureSchema } from '../lifecycle';
@@ -50,12 +50,18 @@ define('getAdmin', async () => {
     existingSamples().catch(() => []),
     aiRequestsSince(utcDayStart()),
   ]);
+  const fallback = fallbackLevel(settings.defaultPrivacyLevel);
   return {
     settings,
     aiToday,
     maxDailyCap: MAX_DAILY_CAP,
-    defaultPrivacyLevel: DEFAULT_PRIVACY_LEVEL,
-    projects: projects.map((project) => ({ ...project, privacyLevel: levelOf(levels, project.id) })),
+    defaultPrivacyLevel: fallback,
+    projects: projects.map((project) => ({
+      ...project,
+      privacyLevel: levelOf(levels, project.id, fallback),
+      // No level of its own: the project follows the default above.
+      privacyInherited: levels[project.id] === undefined || levels[project.id] === null,
+    })),
     moreProjects: more,
     stats,
     samples,
@@ -99,6 +105,16 @@ define('setPrivacyLevel', async ({ payload, accountId }) => {
     detail: { setting: 'privacyLevel', projectId: project.id, projectKey: project.key, value: payload.level },
   });
   return { projectId: project.id, level: payload.level };
+});
+
+// The level of projects without their own (decision M, A3). Every reader
+// picks it up on its next call.
+define('setDefaultPrivacyLevel', async ({ payload, accountId }) => {
+  await requireAdmin();
+  if (!isPrivacyLevel(payload.level)) throw new UserError('INVALID_INPUT', 'Unknown privacy level.');
+  await setSetting('defaultPrivacyLevel', payload.level, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'defaultPrivacyLevel', value: payload.level } });
+  return { level: payload.level };
 });
 
 define('getAudit', async () => {

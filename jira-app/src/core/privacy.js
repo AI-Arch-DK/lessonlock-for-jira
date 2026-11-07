@@ -3,7 +3,8 @@
 //   OPEN     — any AI provider the admin enabled;
 //   FILTERED — only a provider that stays on Atlassian's platform;
 //   SEALED   — no AI provider: rules only.
-// Projects without a setting are FILTERED.
+// Projects without a setting are at the admin's default level (decision M,
+// A3), which is FILTERED until an admin changes it.
 
 export const PRIVACY_LEVELS = Object.freeze(['OPEN', 'FILTERED', 'SEALED']);
 export const DEFAULT_PRIVACY_LEVEL = 'FILTERED';
@@ -23,10 +24,17 @@ export const mostRestrictive = (levels) => {
   }, 'OPEN');
 };
 
-// Level of one project: its setting, or the default.
-export const levelOf = (stored, projectId) => {
-  const value = stored?.[projectId];
+// The level for projects without their own: the admin's choice, FILTERED when
+// none is stored. An unknown stored value counts as SEALED, as for a project.
+export const fallbackLevel = (value) => {
   if (value === undefined || value === null) return DEFAULT_PRIVACY_LEVEL;
+  return isPrivacyLevel(value) ? value : 'SEALED';
+};
+
+// Level of one project: its setting, or the default for projects without one.
+export const levelOf = (stored, projectId, fallback = DEFAULT_PRIVACY_LEVEL) => {
+  const value = stored?.[projectId];
+  if (value === undefined || value === null) return fallbackLevel(fallback);
   return isPrivacyLevel(value) ? value : 'SEALED';
 };
 
@@ -34,7 +42,7 @@ export const levelOf = (stored, projectId) => {
 // that of every project a disclosed lesson was learned in. sourceProjectIds
 // holds one entry per lesson: a project ID, or null when the source work item
 // could not be read (then SEALED, since nobody can tell where it came from).
-export const responseLevel = ({ itemProjectId, sourceProjectIds = [], levels }) => {
-  const own = itemProjectId ? levelOf(levels, itemProjectId) : 'SEALED';
-  return mostRestrictive([own, ...sourceProjectIds.map((projectId) => (projectId ? levelOf(levels, projectId) : 'SEALED'))]);
+export const responseLevel = ({ itemProjectId, sourceProjectIds = [], levels, fallback = DEFAULT_PRIVACY_LEVEL }) => {
+  const own = itemProjectId ? levelOf(levels, itemProjectId, fallback) : 'SEALED';
+  return mostRestrictive([own, ...sourceProjectIds.map((projectId) => (projectId ? levelOf(levels, projectId, fallback) : 'SEALED'))]);
 };

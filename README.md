@@ -217,9 +217,10 @@ grounds, and it keeps that record honest over time.
 
 ## Privacy levels
 
-A Jira administrator sets a level per project on the admin page (**Settings** tab); projects start at `FILTERED`. The
-level of an answer is the most restrictive of the work item's project and the projects of the incidents its lessons
-came from.
+A Jira administrator sets a level per project on the admin page (**Settings** tab). A project without a level of its
+own follows **Projects without a level**, which is `FILTERED` until the administrator changes it; the table marks
+those projects *Follows the default*, and a change of the default is an audit log entry. The level of an answer is the
+most restrictive of the work item's project and the projects of the incidents its lessons came from.
 
 | Level | Rovo agent (AI on Atlassian) | External MCP client (AI outside Atlassian) |
 |---|---|---|

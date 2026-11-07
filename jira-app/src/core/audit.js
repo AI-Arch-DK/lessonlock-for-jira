@@ -129,6 +129,7 @@ const detailOf = (action, detail) => {
     case 'SETTING_CHANGED':
       if (value.setting === 'allowSelfApproval') return `Self-approval ${value.value ? 'allowed' : 'not allowed'}`;
       if (value.setting === 'privacyLevel') return `Privacy level of project ${value.projectKey ?? value.projectId} set to ${value.value}`;
+      if (value.setting === 'defaultPrivacyLevel') return `Privacy level of projects without their own set to ${value.value}`;
       if (Object.hasOwn(AI_SWITCHES, value.setting ?? '')) return `${AI_SWITCHES[value.setting]} ${value.value ? 'allowed' : 'switched off'}`;
       if (value.setting === 'aiDailyCap') return value.value ? `Daily AI limit set to ${value.value} requests` : 'Daily AI limit removed';
       if (value.setting === 'companionSecret') return value.value ? 'Bitbucket pairing code generated; earlier codes no longer work' : 'Bitbucket pairing revoked';

@@ -147,7 +147,8 @@ audit log.
   MCP endpoint, after a site admin enabled Lessonlock's tools for MCP-compatible apps. What the app returns goes to that
   client and its AI provider, under the person's own agreement with them, outside Atlassian and outside our control.
 
-A Jira administrator sets a privacy level for each project on the Lessonlock admin page; projects start at FILTERED.
+A Jira administrator sets a privacy level for each project on the Lessonlock admin page; projects without their own
+level follow a default level the administrator chooses there, FILTERED unless changed.
 The level of an answer is the most restrictive of the work item's project and the projects of the incidents its
 lessons were learned from.
 

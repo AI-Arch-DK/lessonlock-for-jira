@@ -93,8 +93,10 @@ page. Five tabs (the Bitbucket tab is described in `docs/design/bitbucket-compan
   not let an app do, self-approval, sample data, propose and confirm, the blocked transition, the expiry), each with a
   live status where the app can know it (counts of confirmed lessons, approvals and notices; sample work items found
   by the label `lessonlock-sample`).
-- **Settings**: self-approval; AI controls (below); privacy level per project (`settings` rows `privacy.project.<projectId>`, default
-  `FILTERED`, the most restrictive level wins where projects meet). The page says plainly that no AI provider exists
+- **Settings**: self-approval; AI controls (below); privacy level per project (`settings` rows `privacy.project.<projectId>`,
+  the most restrictive level wins where projects meet). Projects without a row follow the setting
+  `defaultPrivacyLevel` (decision M, A3, added 2026-11-07; resolver `setDefaultPrivacyLevel`, audited as
+  `SETTING_CHANGED`), `FILTERED` while none is stored; an unknown stored value reads as `SEALED`, like a project's. The page says plainly that no AI provider exists
   in this version, so the level changes nothing yet.
 - **Audit log**: the latest 50 entries, keys looked up as the admin. An entry without an actor is Lessonlock's own
   (expiries) or belongs to a closed account erased by the personal data job.

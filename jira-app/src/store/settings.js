@@ -1,4 +1,5 @@
 import { AI_DEFAULTS } from '../core/aicontrols.js';
+import { DEFAULT_PRIVACY_LEVEL, fallbackLevel } from '../core/privacy.js';
 import { parseJson, run } from './sql';
 
 // App-wide settings, edited on the admin page. Every key has a default here,
@@ -8,6 +9,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   allowSelfApproval: false,
   // AI controls (core/aicontrols.js): every AI client allowed, no daily limit.
   ...AI_DEFAULTS,
+  // Privacy level of projects without their own (core/privacy.js).
+  defaultPrivacyLevel: DEFAULT_PRIVACY_LEVEL,
 });
 
 export const getSettings = async () => {
@@ -29,8 +32,12 @@ export const setSetting = async (key, value, accountId) => {
   );
 };
 
+// The level of projects without their own, checked: an unknown stored value
+// reads as SEALED.
+export const defaultPrivacyLevel = async () => fallbackLevel((await getSettings()).defaultPrivacyLevel);
+
 // Privacy level per Jira project, one row each in the same table. Projects
-// without a row are at the default level (core/privacy.js).
+// without a row are at the default level above.
 const PRIVACY_PREFIX = 'privacy.project.';
 
 export const privacyLevels = async () => {

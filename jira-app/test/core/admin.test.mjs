@@ -4,7 +4,7 @@ import { adfToBlocks } from '../../src/core/adf.js';
 import { describeAudit } from '../../src/core/audit.js';
 import { stampHash } from '../../src/core/evaluate.js';
 import { extractLessons } from '../../src/core/extract.js';
-import { DEFAULT_PRIVACY_LEVEL, isPrivacyLevel, levelOf, mostRestrictive } from '../../src/core/privacy.js';
+import { DEFAULT_PRIVACY_LEVEL, fallbackLevel, isPrivacyLevel, levelOf, mostRestrictive, responseLevel } from '../../src/core/privacy.js';
 import { SAMPLE_LABEL, sampleIssueTypes, sampleItems } from '../../src/core/sample.js';
 
 test('privacy: projects without a setting are FILTERED, unknown values count as SEALED', () => {
@@ -14,6 +14,23 @@ test('privacy: projects without a setting are FILTERED, unknown values count as 
   assert.equal(levelOf({ 10000: 'public' }, '10000'), 'SEALED');
   assert.equal(isPrivacyLevel('SEALED'), true);
   assert.equal(isPrivacyLevel('toString'), false);
+});
+
+test('privacy: an admin chooses the level of projects without their own (A3)', () => {
+  assert.equal(fallbackLevel(undefined), 'FILTERED');
+  assert.equal(fallbackLevel(null), 'FILTERED');
+  assert.equal(fallbackLevel('OPEN'), 'OPEN');
+  assert.equal(fallbackLevel('nonsense'), 'SEALED', 'a bad stored default never opens anything');
+  assert.equal(levelOf({}, '10000', 'SEALED'), 'SEALED');
+  assert.equal(levelOf({}, '10000', 'OPEN'), 'OPEN');
+  assert.equal(levelOf({ 10000: 'FILTERED' }, '10000', 'OPEN'), 'FILTERED', "a project's own level beats the default");
+  assert.equal(levelOf({}, '10000', 'nonsense'), 'SEALED');
+  const levels = { 10: 'OPEN' };
+  assert.equal(responseLevel({ itemProjectId: '20', levels, fallback: 'OPEN' }), 'OPEN');
+  assert.equal(responseLevel({ itemProjectId: '10', sourceProjectIds: ['20'], levels, fallback: 'SEALED' }), 'SEALED', 'a source project without a level follows the default');
+  assert.equal(responseLevel({ itemProjectId: '10', sourceProjectIds: ['20'], levels }), 'FILTERED', 'no default stored: FILTERED');
+  assert.equal(describeAudit({ action: 'SETTING_CHANGED', actor: 'a', detail: { setting: 'defaultPrivacyLevel', value: 'SEALED' } }).detail,
+    'Privacy level of projects without their own set to SEALED');
 });
 
 test('privacy: the most restrictive level wins', () => {
