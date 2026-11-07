@@ -67,6 +67,15 @@ modules:
         - get-lessonlock-checks
         - get-incident-postmortem
         - draft-lessons
+      skills:
+        - lessonlock-gate-skill
+  rovo:skill:
+    - key: lessonlock-gate-skill
+      source:
+        dir: skills/lessonlock
+      dependencies:
+        tools:
+          - get-lessonlock-checks
   rovo:mcp:
     - key: lessonlock-mcp
       name: Lessonlock

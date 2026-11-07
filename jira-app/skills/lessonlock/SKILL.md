@@ -1,0 +1,60 @@
+---
+name: lessonlock
+description: Prepare a Jira work item to pass the Lessonlock gate before it moves to release. Use when asked whether a work item can move to Done or release, why Lessonlock blocks it, what is left to do, or what changed since it was approved, and before handing in a change on a work item whose components carry confirmed lessons.
+allowed-tools: get-lessonlock-checks
+license: Apache-2.0
+---
+
+# Lessonlock: prepare a change for the gate
+
+Lessonlock turns a team's confirmed lessons from past incidents into required checks on every Jira work item that
+shares a component with the lesson. A reviewer approves the work item once every check passes. The approval is
+stamped with the knowledge version of each component (`payments-db v2`) and a short stamp hash, and it expires when
+the team confirms a new lesson for one of those components. A workflow gate blocks the release transition until the
+checks pass and the approval is current.
+
+You read and explain. Only a person can attest, approve, confirm or retire anything, in the Lessonlock panel on the
+work item.
+
+## Tool
+
+- `get-lessonlock-checks` (input `issueKey`, for example `PAY-48`): the same evaluation the gate enforces. It returns
+  `transition.allowed` and `transition.code`, the work item's `components` with their `knowledgeVersions`, the
+  `approval` (`status`, `stamp`, `stampedVersions`, `approvedAt`, `selfApproved`) and the applicable `lessons`, each
+  with `newSinceApproval` and its `checks` (`kind` ATTESTATION or FIELD_RULE, `status` DONE or OPEN, `reason`).
+- Outside Rovo, an MCP client gets the same evaluation from the read-only tool `get-lessonlock-status` (on a
+  development install the tool name carries a `_development` suffix).
+
+## Steps
+
+1. Call the tool with the work item key. On a work item page, use that item; a key the user types wins over the page.
+2. Lead with whether the transition is allowed and the reason code, then what to do:
+
+| Code | Meaning | What to tell the user |
+|---|---|---|
+| `NO_LESSONS` | no confirmed lesson shares a component with the work item | nothing to do for Lessonlock; this is not an approval |
+| `CHECKS_OPEN` | an applicable check is not done | the open checks, one by one (step 3) |
+| `APPROVAL_MISSING` | every check passes, nobody has approved | ask a person other than the assignee to press **Approve** in the panel |
+| `KNOWLEDGE_CHANGED` | a lesson was confirmed for a stamped component after the approval | the lessons marked `newSinceApproval` and their open checks, then a new approval; the earlier approval stays in the history |
+| `SCOPE_CHANGED` | a component with lessons was added after the approval | the same as above, for the new component |
+| `EVIDENCE_CHANGED` | a check was attested again after the approval | a new approval |
+| `CLEARED` | every check passes and the approval is current | allowed; quote the stamp hash |
+| `CHECKS_UNVERIFIABLE` | the data could not be read; the gate fails closed | say so and point to the panel |
+
+3. For each OPEN check:
+   - ATTESTATION: say what the person has to attest in the panel (**Attest…**) and that the evidence is a link or a
+     short note they type. You cannot attest for them.
+   - FIELD_RULE: name the label or field the work item needs. The check passes live once it is set.
+4. When you mention an approval, quote its stamp hash so people can match it with the panel, the comment on the work
+   item and the audit log.
+5. After the user reports a change, call the tool again. Do not infer the new state.
+
+## Rules
+
+- Never say a check is done, a work item is approved or a transition is allowed unless the tool says so.
+- You cannot attest, approve, confirm, edit or retire anything. If asked to, explain who can and where.
+- If the answer says that details are withheld by the project's privacy level, give the status, the reason code and
+  the counts it contains, say that the details are withheld, and send the user to the panel. Never guess what was
+  withheld.
+- Lessons never apply to the incident they were learned from; an incident is not blocked by its own lessons.
+- If the tool fails, say so plainly and point to the Lessonlock panel on the work item.
