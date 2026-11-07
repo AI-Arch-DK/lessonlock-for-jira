@@ -55,6 +55,18 @@ Prompts: "Read the postmortem of <KEY> with read-incident-postmortem and draft a
 them and wait." then "Yes, store them with propose-lessons, one per line, with the root cause as the rationale." On a
 development installation the tool names carry the `_development` suffix.
 
-## Results
 
-Pending.
+Setup as above: `mcp-remote` 0.x via `npx`, `ollmcp` via `uvx`, Ollama with `qwen2.5:7b-instruct-q4_K_M` on an 8-core CPU
+without a GPU (a reply takes minutes; the tool calls themselves take under two seconds). The OAuth consent was given in
+with `mcp-remote` alone and the tokens in `~/.mcp-auth` were reused). The consent screen offered the sites where the tools
+are enabled; the developer site was chosen.
+
+| # | Step | Result |
+|---|---|---|
+| 1 | Tools enabled, project OPEN | The incident's project started at FILTERED (see step 7) and was switched to OPEN on the admin page during the run. |
+| 2 | Tool list | `ollmcp` showed exactly three tools: `get-lessonlock-status_development`, `read-incident-postmortem_development`, `propose-lessons_development`, "3/3 tools enabled", with a confirmation prompt before each call. |
+| 3 | `read-incident-postmortem` | The model called it on its own after the user's request. Log: caller `mcp`, purpose `postmortem`, level OPEN, decision SENT, 1112 bytes, 0 comments, 0 secrets removed, 1.7 s. The client displayed the arguments and the JSON answer; `next` named `propose-lessons`. |
+| 4 | `propose-lessons` | The model drafted five one-sentence lessons: the two from the postmortem's "What we will do differently" verbatim, plus three of its own (automated tests before migrations, review long-running transactions, a checklist for critical database operations); it showed them and waited for a yes. On the yes it called the tool: given 5, created 3, duplicates 2 (the two verbatim lessons already existed on the incident from earlier runs), blocked 0, 1.8 s. The model then reported the three stored lessons as proposals. |
+| 7 | FILTERED refusal | Before the switch to OPEN, the same call on the same incident was refused: log level FILTERED, decision DENIED. The model relayed the refusal and named the two ways left, the Rovo agent and "Propose lessons from description" in the panel, and did not invent a lesson. |
+| — | Invisible work items | With a key from another site, and with the example key `OPS-12` from the tool description that the model used when the user's prompt had no real key, the tool answered "not found or not visible" (log `visible: false`); the model asked for the right key. Once it tried `propose-lessons` on an invisible item; that was refused the same way, nothing stored. |
+
