@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { adfToBlocks } from '../../src/core/adf.js';
 import { describeAudit } from '../../src/core/audit.js';
+import { stampHash } from '../../src/core/evaluate.js';
 import { extractLessons } from '../../src/core/extract.js';
 import { DEFAULT_PRIVACY_LEVEL, isPrivacyLevel, levelOf, mostRestrictive } from '../../src/core/privacy.js';
 import { SAMPLE_LABEL, sampleIssueTypes, sampleItems } from '../../src/core/sample.js';
@@ -31,9 +32,10 @@ test('audit lines: app actions, former users and details', () => {
   });
   assert.deepEqual(expired, { label: 'Approval expired', detail: 'KNOWLEDGE_CHANGED; payments-db v2 → v3; comment posted', by: 'app' });
 
-  const erased = describeAudit({ action: 'CLEARANCE_APPROVED', actor: null, detail: { selfApproved: true, stamp: { components: { 'payments-db': 2 } } } });
+  const stamp = { components: { 'payments-db': 2 }, lessons: ['L1'], attestations: [] };
+  const erased = describeAudit({ action: 'CLEARANCE_APPROVED', actor: null, detail: { selfApproved: true, stamp } });
   assert.equal(erased.by, 'former-user');
-  assert.equal(erased.detail, 'Approved at payments-db v2; self-approved by the assignee');
+  assert.equal(erased.detail, `Approved at payments-db v2; stamp ${stampHash(stamp)}; self-approved by the assignee`);
 
   assert.equal(describeAudit({ action: 'LESSON_CONFIRMED', actor: 'a', detail: { versions: { 'payments-db': 3 } } }).detail, 'Knowledge version now payments-db v3');
   assert.equal(describeAudit({ action: 'SETTING_CHANGED', actor: 'a', detail: { setting: 'privacyLevel', projectKey: 'PAY', value: 'SEALED' } }).detail, 'Privacy level of project PAY set to SEALED');

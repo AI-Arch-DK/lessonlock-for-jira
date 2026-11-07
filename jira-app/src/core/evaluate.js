@@ -1,6 +1,7 @@
 // The gate decision. One pure function serves the workflow validator, the
 // issue panel and the Rovo action, so all three always say the same thing.
 // The rules and their order are documented in docs/design/core-loop.md.
+import { createHash } from 'node:crypto';
 import { adfToBlocks } from './adf.js';
 import { intersects } from './components.js';
 import { truncate } from './extract.js';
@@ -63,10 +64,31 @@ export const applicableLessons = (lessons, components, itemId = null) =>
 
 const short = (text) => truncate(String(text ?? ''), 80);
 
+// The stamp hash: a short fingerprint of an approval that the panel, the
+// expiry comment, the gate message and the AI answers all quote, so anyone can
+// match what they read to the stored approval. SHA-256 of the canonical JSON
+// of the stamp (object keys sorted at every level, arrays in stored order, no
+// whitespace), first STAMP_HASH_LENGTH hex digits. Nothing is stored for it:
+// it is recomputed from stamp_json, so it needs no migration.
+export const STAMP_HASH_LENGTH = 12;
+
+const canonical = (value) => {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+};
+
+export const canonicalStamp = (stamp) => canonical(stamp ?? null);
+
+export const stampHash = (stamp) => createHash('sha256').update(canonicalStamp(stamp)).digest('hex').slice(0, STAMP_HASH_LENGTH);
+
 const versionChange = (component, stamp, versions) => {
   const before = stamp?.components?.[component];
   const now = versions?.[component];
-  return Number.isInteger(before) && Number.isInteger(now) ? ` (${component} v${before} → v${now})` : '';
+  const change = Number.isInteger(before) && Number.isInteger(now) ? `${component} v${before} → v${now}, ` : '';
+  return ` (${change}stamp ${stampHash(stamp)})`;
 };
 
 // Builds the message Jira shows when the validator blocks, and the panel shows
@@ -78,17 +100,17 @@ const messageFor = (code, { key, lesson, check, component, stamp, versions, extr
     case CODES.NO_LESSONS:
       return `No Lessonlock lessons apply to ${key}.`;
     case CODES.CLEARED:
-      return `${key} is cleared: every check passes and the approval is current.`;
+      return `${key} is cleared: every check passes and the approval is current (stamp ${stampHash(stamp)}).`;
     case CODES.KNOWLEDGE_CHANGED:
       return `Lessonlock: KNOWLEDGE_CHANGED. The approval of ${key} expired: the lesson "${short(lesson.title)}" was confirmed for ${component} after it${versionChange(component, stamp, versions)}. Complete its checks in the Lessonlock panel and ask for a new review.`;
     case CODES.SCOPE_CHANGED:
-      return `Lessonlock: SCOPE_CHANGED. The approval of ${key} expired: component ${component} was added after it, and the lesson "${short(lesson.title)}" applies to it. Ask for a new review in the Lessonlock panel.`;
+      return `Lessonlock: SCOPE_CHANGED. The approval of ${key} expired (stamp ${stampHash(stamp)}): component ${component} was added after it, and the lesson "${short(lesson.title)}" applies to it. Ask for a new review in the Lessonlock panel.`;
     case CODES.CHECKS_OPEN:
       return `Lessonlock: CHECKS_OPEN. "${short(check.title)}" from the lesson "${short(lesson.title)}" is not done on ${key}${more}. Complete it in the Lessonlock panel, then try again.`;
     case CODES.APPROVAL_MISSING:
       return `Lessonlock: APPROVAL_MISSING. Every check on ${key} passes, but nobody has approved it yet. A reviewer approves it in the Lessonlock panel.`;
     case CODES.EVIDENCE_CHANGED:
-      return `Lessonlock: EVIDENCE_CHANGED. "${short(check.title)}" was attested again on ${key} after the approval. Ask for a new review in the Lessonlock panel.`;
+      return `Lessonlock: EVIDENCE_CHANGED. "${short(check.title)}" was attested again on ${key} after the approval (stamp ${stampHash(stamp)}). Ask for a new review in the Lessonlock panel.`;
     default:
       return `Lessonlock: ${code}.`;
   }
@@ -180,7 +202,14 @@ export const evaluate = ({ item, lessons, attestations = [], clearance = null, v
     lessons: applicable,
     openChecks: failing.length,
     clearance: clearance
-      ? { id: clearance.id, approvedAt: clearance.approvedAt, selfApproved: Boolean(clearance.selfApproved), ...clearanceStatus }
+      ? {
+        id: clearance.id,
+        approvedAt: clearance.approvedAt,
+        selfApproved: Boolean(clearance.selfApproved),
+        stampHash: stampHash(clearance.stamp),
+        stampedVersions: stamp?.components && typeof stamp.components === 'object' ? { ...stamp.components } : {},
+        ...clearanceStatus,
+      }
       : clearanceStatus,
     gate,
   };

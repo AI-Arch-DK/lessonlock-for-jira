@@ -1,7 +1,7 @@
 import Resolver from '@forge/resolver';
 import { adfToBlocks } from '../core/adf.js';
 import { intersects } from '../core/components.js';
-import { approvalDecision, buildStamp } from '../core/evaluate.js';
+import { approvalDecision, buildStamp, stampHash } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { parseEvidence, parseLessonEdit, parseStatement } from '../core/input.js';
 import { queueExpiryNotices } from '../expiry';
@@ -234,7 +234,7 @@ define('approve', async ({ context, accountId }) => {
   if (!outcome.ok) throw new UserError(outcome.code);
   await audit({ actor: accountId, action: 'CLEARANCE_APPROVED', issueId: item.id, detail: { selfApproved: decision.selfApproved, stamp } });
   logEvent('clearance-approved', { issue: item.key, selfApproved: decision.selfApproved, lessons: stamp.lessons.length });
-  return { id: outcome.id };
+  return { id: outcome.id, stamp: stampHash(stamp), versions: stamp.components };
 });
 
 define('revoke', async ({ context, accountId }) => {

@@ -34,6 +34,7 @@ export const noticeDecision = ({ evaluation, clearanceId, lessonId, statusCatego
 const text = (value, marks) => ({ type: 'text', text: value, ...(marks ? { marks } : {}) });
 const paragraph = (...content) => ({ type: 'paragraph', content });
 const short = (value) => truncate(String(value ?? ''), 120);
+const versionList = (versions) => Object.entries(versions ?? {}).map(([component, version]) => `${component} v${version}`).join(', ');
 
 // The comment, in Atlassian Document Format. It says what the validator would
 // say, then lists the lessons new since the approval with their checks. It
@@ -64,6 +65,11 @@ export const noticeComment = (evaluation) => {
     version: 1,
     content: [
       paragraph(text(evaluation.gate.message)),
+      paragraph(text(
+        `The approval this refers to was given on ${evaluation.clearance.approvedAt ?? 'an unknown date'}` +
+        `${versionList(evaluation.clearance.stampedVersions) ? ` at ${versionList(evaluation.clearance.stampedVersions)}` : ''}; ` +
+        `its stamp is ${evaluation.clearance.stampHash}. The Lessonlock panel and the audit log quote the same stamp.`,
+      )),
       ...(items.length
         ? [paragraph(text(fresh.length === 1 ? 'New since the approval:' : 'New since the approval (all of them apply):')), { type: 'bulletList', content: items }]
         : []),

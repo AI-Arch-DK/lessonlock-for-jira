@@ -29,7 +29,10 @@ tables.
    the audit log.
 6. The stamp records: the item's components with their knowledge versions, the IDs of the lessons that applied,
    and the IDs of the active attestations. Clearances are never overwritten: a new approval supersedes the old one,
-   a revocation ends it, both stay in history.
+   a revocation ends it, both stay in history. Every stamp has a **stamp hash**: SHA-256 of its canonical JSON (keys
+   sorted at every level, arrays in stored order, no whitespace), first 12 hex digits. The panel, the gate message,
+   the expiry comment, the audit log and the answers to AI clients all quote it, so a reader can match any of them to
+   the stored approval and recompute it from `stamp_json`. It is derived, never stored.
 7. Retiring a lesson does **not** expire clearances: it removes a check, so an approval given under the stricter
 
 ## The gate decision

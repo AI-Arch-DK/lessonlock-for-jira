@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button,
   ButtonGroup,
+  Code,
   Em,
   Heading,
   Inline,
@@ -39,6 +40,7 @@ const AGENT = { type: 'forge', agentKey: 'lessonlock-agent', agentName: 'Lessonl
 // never shows a state the server has not confirmed.
 
 const formatTime = (iso) => (iso ? new Date(iso).toLocaleString() : '');
+const versionList = (versions) => Object.entries(versions ?? {}).map(([component, version]) => `${component} v${version}`).join(', ');
 
 // The gate message starts with "Lessonlock: CODE. " for Jira's error dialog;
 // the panel shows the code as a lozenge instead.
@@ -195,7 +197,10 @@ const ApprovalSection = ({ item, evaluation, reviewer, settings, busy, act }) =>
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Text>Approved by</Text>
           {reviewer ? <User accountId={reviewer} /> : <Text>a former user</Text>}
-          <Text>on {formatTime(clearance.approvedAt)}</Text>
+          <Text>
+            on {formatTime(clearance.approvedAt)}
+            {versionList(clearance.stampedVersions) ? ` at ${versionList(clearance.stampedVersions)}` : ''} · stamp <Code>{clearance.stampHash}</Code>
+          </Text>
           {clearance.selfApproved && <Tag text="self-approved" />}
           <Lozenge appearance={clearance.status === 'VALID' ? 'success' : 'removed'}>
             {clearance.status === 'VALID' ? 'Current' : 'Expired'}
@@ -212,7 +217,9 @@ const ApprovalSection = ({ item, evaluation, reviewer, settings, busy, act }) =>
           appearance="primary"
           isDisabled={!canApprove || blockedAsAssignee || Boolean(busy)}
           isLoading={busy === 'approve'}
-          onClick={() => act('approve', {}, 'Approved. The approval is stamped with the current knowledge versions.')}
+          onClick={() => act('approve', {}, (result) =>
+            `Approved at ${versionList(result.versions) || 'the current knowledge versions'}; stamp ${result.stamp}. ` +
+            'The same stamp appears in the audit log and in every message about this approval.')}
         >
           {clearance.status === 'EXPIRED' ? 'Approve again' : 'Approve'}
         </LoadingButton>

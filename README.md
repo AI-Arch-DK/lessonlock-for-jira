@@ -16,7 +16,9 @@ no AI provider; Rovo, MCP clients and the Bitbucket companion app are optional e
 2. **A confirmed lesson becomes checks** on every work item that shares a Jira component with it: *attest with
    evidence* ("Migration sets lock_timeout"), or a *field rule* read live from Jira ("label `rollback-plan` present").
 3. **A reviewer approves** a change once every check passes. The approval is stamped with the *knowledge version* of
-   each component — the number of lessons ever confirmed for it, shown as `payments-db v3`.
+   each component — the number of lessons ever confirmed for it, shown as `payments-db v3` — and gets a short
+   **stamp hash** (`stamp 3f9a1c2b4d5e`). The panel, the gate message, the expiry comment, the audit log and the
+   answers to AI clients all quote it, so anyone can match what they read to the stored approval.
 4. **The workflow gate** on the release transition re-checks everything live and fails closed with a reason code.
 5. **When the team confirms a new lesson** for a component, every approval stamped with an older version of it
    expires: Lessonlock comments on the work item, the panel lists what is new since the approval, and the transition

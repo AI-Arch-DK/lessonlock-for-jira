@@ -37,6 +37,8 @@ export const summarize = (evaluation) => ({
     reason: evaluation.clearance.reason,
     approvedAt: evaluation.clearance.approvedAt ?? null,
     selfApproved: evaluation.clearance.selfApproved ?? false,
+    stamp: evaluation.clearance.stampHash ?? null,
+    stampedVersions: evaluation.clearance.stampedVersions ?? {},
   },
   lessons: evaluation.lessons.map((lesson) => ({
     title: lesson.title,
@@ -71,7 +73,8 @@ const plainStatus = (evaluation) => {
 export const minimalSummary = (evaluation, level) => ({
   issueKey: evaluation.key,
   transition: { allowed: evaluation.gate.pass, code: evaluation.gate.code, message: plainStatus(evaluation) },
-  approval: { status: evaluation.clearance.status, reason: evaluation.clearance.reason },
+  // The stamp hash names nothing: it is safe at every level.
+  approval: { status: evaluation.clearance.status, reason: evaluation.clearance.reason, stamp: evaluation.clearance.stampHash ?? null },
   counts: {
     lessons: evaluation.lessons.length,
     openChecks: evaluation.openChecks,

@@ -1,3 +1,5 @@
+import { stampHash } from './evaluate.js';
+
 // How the admin page shows an audit log entry. The log stores codes,
 // identifiers and the names of what was decided (components, checks, lessons);
 // this turns them into a short line for people.
@@ -67,6 +69,7 @@ const detailOf = (action, detail) => {
     case 'CLEARANCE_APPROVED':
       return [
         versionList(value.stamp?.components) && `Approved at ${versionList(value.stamp.components)}`,
+        value.stamp ? `stamp ${stampHash(value.stamp)}` : '',
         value.selfApproved ? 'self-approved by the assignee' : '',
       ].filter(Boolean).join('; ');
     case 'CLEARANCE_EXPIRED':

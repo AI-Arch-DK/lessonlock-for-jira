@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalDecision, buildStamp, CODES, evaluate, isEmptyValue, unverifiableMessage } from '../../src/core/evaluate.js';
+import { approvalDecision, buildStamp, canonicalStamp, CODES, evaluate, isEmptyValue, STAMP_HASH_LENGTH, stampHash, unverifiableMessage } from '../../src/core/evaluate.js';
 import { cacheLesson, doc, lockTimeout, pay48, paragraph, replicaLag, rollbackPlan } from './fixtures.mjs';
 
 const attested = [{ id: 'A1', checkId: 'C1', attestedAt: '2026-11-20T10:00:00Z' }];
@@ -69,7 +69,7 @@ test('demo story: approve, then a new lesson expires the approval, then re-revie
   assert.equal(after.gate.code, CODES.KNOWLEDGE_CHANGED);
   assert.equal(after.gate.lesson.id, 'L3');
   assert.equal(after.clearance.status, 'EXPIRED');
-  assert.match(after.gate.message, /\(payments-db v2 → v3\)/);
+  assert.match(after.gate.message, new RegExp(`\\(payments-db v2 → v3, stamp ${stampHash(clearance.stamp)}\\)`));
   // Re-review shows only what is new since the approval.
   assert.deepEqual(after.lessons.filter((lesson) => lesson.novelty).map((lesson) => lesson.id), ['L3']);
 
@@ -176,4 +176,26 @@ test('approval rules: self-approval, nothing to approve, already cleared', () =>
 
 test('the fail-closed message names the code and the item', () => {
   assert.match(unverifiableMessage('PAY-48'), /^Lessonlock: CHECKS_UNVERIFIABLE\. The checks on PAY-48/);
+});
+
+test('the stamp hash: canonical, short, quoted by the evaluation and the messages', () => {
+  const versions = { 'payments-db': 2 };
+  const before = evaluate({ item: pay48(), lessons: [lockTimeout, rollbackPlan], attestations: attested, versions });
+  const clearance = approve(before);
+  const hash = stampHash(clearance.stamp);
+  assert.match(hash, new RegExp(`^[0-9a-f]{${STAMP_HASH_LENGTH}}$`));
+  // Key order does not matter, content does.
+  const reordered = { attestations: ['A1'], lessons: ['L1', 'L2'], components: { 'payments-db': 2 } };
+  assert.equal(canonicalStamp(reordered), '{"attestations":["A1"],"components":{"payments-db":2},"lessons":["L1","L2"]}');
+  assert.equal(stampHash(reordered), hash);
+  assert.notEqual(stampHash({ ...clearance.stamp, lessons: ['L1'] }), hash);
+  assert.notEqual(stampHash({ ...clearance.stamp, components: { 'payments-db': 3 } }), hash);
+  // A stamp that could not be parsed still gets a hash, of the empty stamp.
+  assert.equal(stampHash({ components: {}, lessons: [], attestations: [] }), stampHash({ lessons: [], attestations: [], components: {} }));
+
+  const cleared = evaluate({ item: pay48(), lessons: [lockTimeout, rollbackPlan], attestations: attested, clearance, versions });
+  assert.equal(cleared.clearance.stampHash, hash);
+  assert.deepEqual(cleared.clearance.stampedVersions, { 'payments-db': 2 });
+  assert.match(cleared.gate.message, new RegExp(`\\(stamp ${hash}\\)\\.$`));
+  assert.equal(evaluate({ item: pay48(), lessons: [lockTimeout] }).clearance.stampHash, undefined, 'no approval, no stamp');
 });

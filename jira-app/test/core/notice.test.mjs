@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStamp, CODES, evaluate } from '../../src/core/evaluate.js';
+import { buildStamp, CODES, evaluate, stampHash } from '../../src/core/evaluate.js';
 import { noticeComment, noticeDecision, stampCovers, stampKeyNeedle } from '../../src/core/notice.js';
 import { cacheLesson, lockTimeout, pay48, replicaLag, rollbackPlan } from './fixtures.mjs';
 
@@ -101,4 +101,11 @@ test('the comment repeats the gate message and lists only what is new', () => {
   const walk = (node) => (node.type === 'text' ? texts.push(node.text) : (node.content ?? []).forEach(walk));
   walk(comment);
   assert.ok(texts.every((value) => typeof value === 'string' && value.length > 0));
+});
+
+test('the comment quotes the stamp of the approval it is about', () => {
+  const { clearance, after } = expiredWorld();
+  const body = text(noticeComment(after));
+  assert.ok(body.includes(`its stamp is ${stampHash(clearance.stamp)}`), body);
+  assert.ok(body.includes('at payments-db v2'), body);
 });

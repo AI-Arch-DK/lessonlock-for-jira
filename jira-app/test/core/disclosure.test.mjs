@@ -36,8 +36,13 @@ test('the level of an answer: the work item and every lesson source, the stricte
 });
 
 test('the full answer is the evaluation the panel shows', () => {
-  const full = summarize(expired());
+  const evaluation = expired();
+  const full = summarize(evaluation);
   assert.equal(full.transition.code, 'KNOWLEDGE_CHANGED');
+  assert.equal(full.approval.stamp, evaluation.clearance.stampHash);
+  assert.match(full.approval.stamp, /^[0-9a-f]{12}$/);
+  assert.deepEqual(full.approval.stampedVersions, { 'payments-db': 2 });
+  assert.equal(minimalSummary(evaluation, 'SEALED').approval.stamp, evaluation.clearance.stampHash, 'the hash names nothing, so it is minimized too');
   assert.deepEqual(full.lessons.map((lesson) => lesson.title), [lockTimeout.title, rollbackPlan.title, replicaLag.title]);
   assert.equal(full.lessons[2].newSinceApproval, true);
 });
