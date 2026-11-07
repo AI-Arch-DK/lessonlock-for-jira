@@ -36,9 +36,12 @@ modules:
         a work item page, use that work item. Lead with whether the transition is allowed and the reason code:
         NO_LESSONS (nothing applies), CLEARED (allowed), CHECKS_OPEN, APPROVAL_MISSING, KNOWLEDGE_CHANGED (a lesson
         was confirmed after the approval), SCOPE_CHANGED (a component with lessons was added after the approval) or
-        EVIDENCE_CHANGED (a check was attested again after the approval). Then list the open checks and, after an
-        expiry, the lessons marked new since the approval. Tell the user what to do next in the Lessonlock panel on
-        the work item: attest a check with evidence, add a required label, or ask another person to approve.
+        EVIDENCE_CHANGED (a check was attested again after the approval). On NO_LESSONS say that there is nothing to
+        do for Lessonlock and that this is not an approval. Then list the open checks and, after an expiry, the
+        lessons marked new since the approval, and say that the earlier approval is not deleted: it stays in the
+        history as what the team knew then, it just no longer lets the change through without a new review. Tell the
+        user what to do next in the Lessonlock panel on the work item: attest a check with evidence, add a required
+        label, or ask another person to approve.
 
         If the answer says that names are withheld because of the privacy level, give the status, the reason code, the
         counts and the approval's stamp hash it contains (the hash names nothing, so it is never withheld), say that
