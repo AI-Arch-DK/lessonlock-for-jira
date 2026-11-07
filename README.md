@@ -11,8 +11,9 @@ no AI provider; Rovo, MCP clients and the Bitbucket companion app are optional e
 
 1. **An incident gets a postmortem.** On the incident, Lessonlock reads the postmortem sections of the description
    (*Root cause*, *What we will do differently*, *Action items*, …) and proposes lessons, each with its source
-   excerpt; on a site with Rovo, the Lessonlock agent can draft them from the postmortem too. A person edits and
-   **confirms** them; nothing becomes a check while a lesson is only proposed.
+   excerpt; on a site with Rovo, the Lessonlock agent can draft them from the postmortem too, and so can your own AI
+   assistant through MCP, even a model on your own machine. A person edits and **confirms** them; nothing becomes a
+   check while a lesson is only proposed.
 2. **A confirmed lesson becomes checks** on every work item that shares a Jira component with it: *attest with
    evidence* ("Migration sets lock_timeout"), or a *field rule* read live from Jira ("label `rollback-plan` present").
 3. **A reviewer approves** a change once every check passes. The approval is stamped with the *knowledge version* of
@@ -33,12 +34,13 @@ What makes it different from decision logs and release gates:
   thing, **Link an existing lesson…** on it adds a quote, and the lesson reads *Confirmed by 2 incidents*. A confirmed
   lesson never changes: **Replace…** proposes a better wording, the old one applies until the replacement is
   confirmed, and the panel then shows *Previously: …* — the history stays.
-- **AI proposes, a person confirms.** Rules or the Rovo agent propose lessons; every lesson carries its source and a
-  verification state, and nothing becomes a check until a person confirms it. The agent and the MCP tools cannot
+- **AI proposes, a person confirms.** Rules, the Rovo agent or an MCP client propose lessons; every lesson carries its
+  source and a verification state, an AI-drafted lesson says whether it was found in the postmortem, and nothing
+  becomes a check until a person confirms it. The agent and the MCP tools cannot
   attest, approve or confirm anything. On a change, proposals for its components show only as a hint — *2 proposed
   lessons for payments-db await confirmation* — and never block it.
 - **Privacy levels decide what an AI assistant may be told**, per project, and every AI request is in the audit log.
-  Nothing with a secret in it becomes a lesson: every save — by hand, by rules or by the Rovo agent — is scanned
+  Nothing with a secret in it becomes a lesson: every save — by hand, by rules or by an AI client — is scanned
   for keys, tokens, passwords and card numbers and refused if it holds one; personal data such as an email address is
   flagged on the lesson for the person who confirms it.
 
@@ -234,19 +236,20 @@ most restrictive of the work item's project and the projects of the incidents it
 | `FILTERED` | full status | only whether the transition is allowed, the reason code and counts |
 | `SEALED` | only the reason code and counts | nothing |
 
-Drafting follows the same line. At `OPEN` and `FILTERED` the Rovo agent may read an incident's description and draft
-lessons on it; at `SEALED` both drafting actions are refused, the refusal is in the audit log, and the panel's
-**Propose lessons from description** (rules only) is the way to propose. External MCP clients never receive the
-incident text and have no drafting action: the two actions are wired to the Rovo agent only.
+Drafting follows the same line. The Rovo agent may read an incident's description and comments and draft lessons on
+it at `OPEN` and `FILTERED`; an external MCP client only at `OPEN`, through its own two tools. At `SEALED`, and for an
+MCP client at `FILTERED`, the drafting tools are refused, the refusal is in the audit log, and the panel's **Propose
+lessons from description** (rules only) is the way to propose.
 
 The Bitbucket companion is not an AI client and is outside this table: it receives only the reason code of a work item
 (or that the item was not found), at every level, and each of its requests is an audit log entry with the workspace,
 repository and pull request it named.
 
 Every request from an AI client is an audit log entry with the client, the level, what was sent and its size — for a
-draft, how many lessons were stored and how many were already there. The app itself calls no AI model in this
-version: lessons are proposed by rules from the postmortem text or, on a site with Rovo, drafted by the Lessonlock
-agent at the user's request. Nothing leaves Atlassian.
+draft, how many lessons were stored, how many were already there and how many were found in the postmortem. The app
+itself calls no AI model and makes no call outside Atlassian: lessons are proposed by rules from the postmortem text,
+or drafted by the Lessonlock agent in Rovo or by an MCP client at a person's request. What an MCP client receives
+leaves Atlassian with that client, which is why it gets less than the Rovo agent at every level.
 
 The admin page's **AI usage** tab counts these requests for the last 30 days (UTC days): by day, by client, by
 project and by purpose, each split into full status, code and counts, and denied, with the characters sent, and
@@ -288,7 +291,8 @@ jira-app/               the Forge app (manifest, source, tests)
   src/resolvers/        issue panel and admin page resolvers
   src/frontend/         UI Kit: the issue panel and the admin page
   src/gate.js           the workflow validator
-  src/rovo.js           the Rovo agent's actions (checks, incident postmortem, draft lessons) and the MCP tool
+  src/rovo.js           the actions behind the Rovo agent and the MCP tools: status, incident postmortem, draft lessons
+  skills/lessonlock/    the agent skill (SKILL.md): preparing a change for the gate, drafting through MCP
   src/expiry.js         the expiry notice job
   src/personal.js       personal data reporting
   test/                 unit tests (node --test)
@@ -314,8 +318,9 @@ License: [Apache License 2.0](LICENSE).
 - Lessons are scoped by Jira component *names*; renaming a component in Jira detaches it from its lessons.
 - Two kinds of check: attestation with evidence, and a field rule (label present, field not empty).
 - The validator must be added to the workflow by hand; Jira offers no API for it.
-- Lessons are proposed by rules from postmortem headings or drafted by the Rovo agent on a site with Rovo; an in-app
-  AI provider for proposals is designed (privacy levels, audit) but not shipped.
+- Lessons are proposed by rules from postmortem headings, or drafted by the Rovo agent on a site with Rovo or by an
+  MCP client for OPEN projects; an in-app AI provider for proposals (your own model server) is designed but not
+  shipped.
 - The Bitbucket companion finds work items by their keys in the pull request's text, as Bitbucket does; on Free and
   Standard workspaces its merge check can only warn, and the gate comes from branch restrictions plus *Merge with
   Lessonlock*. A knowledge change in Jira reaches an open pull request at the next push or merge attempt.

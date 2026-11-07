@@ -66,9 +66,9 @@ lesson, and the evidence people type.
 
 - The work item on which the Lessonlock panel is open: summary, type, project, components, labels and assignee, to
   decide which lessons apply; its description only when a person presses **Propose lessons from description** or
-  **Link an existing lesson…** (to find the quoted sentence in it), or asks the Lessonlock agent in Rovo to draft
-  lessons from it, and in that last case also its comments (without their authors; secrets are replaced before the
-  text goes to Rovo) (see "AI assistants and privacy levels"); and any field that
+  **Link an existing lesson…** (to find the quoted sentence in it), or asks the Lessonlock agent in Rovo or an
+  external AI client to draft lessons from it, and in those cases also its comments (without their authors; secrets
+  are replaced before the text goes to the AI client) (see "AI assistants and privacy levels"); and any field that
   a check of a confirmed lesson names.
 - Whether the person using the panel may edit the work item: changes in the panel require that permission.
 - When the Lessonlock gate runs on a workflow transition: the same fields of the work item, read by the app itself,
@@ -159,12 +159,18 @@ lessons were learned from.
 | SEALED | only whether the transition is allowed, the reason code and counts | nothing |
 
 When a person asks the Lessonlock agent in Rovo to draft lessons from an incident, the app additionally gives the
-agent that incident's summary, components and description text, and stores the lessons the agent drafted as
-*proposed* lessons of that incident, with the person who asked recorded as the proposer (as for a lesson typed in the
-panel). This happens only for projects at OPEN or FILTERED, only for a person who may edit the incident, and only on
-that person's request in the chat; for a project at SEALED, or without those permissions, the request is refused.
-External AI clients never receive the incident text and cannot draft. Every such request, including a refusal, is an
-audit log entry.
+agent that incident's summary, components, description and comments as text (secrets replaced, no comment authors),
+and stores the lessons the agent drafted as *proposed* lessons of that incident, with the person who asked recorded as
+the proposer (as for a lesson typed in the panel). This happens only for projects at OPEN or FILTERED, only for a
+person who may edit the incident, and only on that person's request in the chat; for a project at SEALED, or without
+those permissions, the request is refused.
+
+An external AI client may do the same only for projects at OPEN, through its own two tools; the incident text then
+goes to that client and its AI provider (or to a model on the person's own machine), outside Atlassian. Atlassian's
+MCP endpoint names no person for these calls, so such a lesson has no recorded proposer; the permission to edit the
+incident is still checked for the person who connected the client. For a project at FILTERED or SEALED the request is
+refused. Every drafted lesson is compared with the incident's own text and marked as found in it or not; nothing
+else is derived from it. Every such request, including a refusal, is an audit log entry.
 
 The app itself calls no AI model in this version.
 
