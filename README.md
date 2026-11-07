@@ -155,6 +155,27 @@ The gate, the panel, the Rovo agent and the MCP tool share one evaluation, so th
 Retiring a lesson removes its checks but does not expire approvals: an approval given under the stricter rule is
 still sound.
 
+## What the gate checks, and what it does not
+
+A ticked box proves that someone ticked it. Lessonlock does not pretend otherwise; it records who, when and on what
+grounds, and it keeps that record honest over time.
+
+- **An attestation is a person's statement.** It carries the person, the time and the evidence they typed (a link or a
+  short note). Lessonlock does not verify the evidence. It shows it in the panel and the audit log, and it puts the
+  attestation into the approval's stamp, so an approval can later be read as "these people said these things, at this
+  point of the team's knowledge".
+- **A field rule is checked by the machine**, live, on every evaluation: the label is present, the field is not empty.
+  It is a fact about the work item, not a judgement.
+- **An approval is a reviewer's judgement** over the checks as they were. It expires not because something changed,
+  but because the team learned something: a person confirmed a lesson from an incident for one of its components
+  after the approval. That one confirmation reaches every open work item on the component, not just one. An expired
+  approval is not deleted. It stays in the history as what the team knew then; it just no longer lets the change
+  through without a re-review.
+- **Code and pull requests are not read by the Jira app.** It never inspects diffs, tests or build results. The
+  Bitbucket companion carries the same reason codes to pull requests ("With Bitbucket" above), and nothing more.
+- **Lessonlock never approves on its own**, never marks a check done without a person or a live field, and never lets
+  a transition through when it cannot read the data (`CHECKS_UNVERIFIABLE`).
+
 ## Privacy levels
 
 A Jira administrator sets a level per project on the admin page (**Settings** tab); projects start at `FILTERED`. The
