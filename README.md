@@ -118,14 +118,30 @@ drafts is a check until you confirm it. The same lesson drafted twice on the sam
 
 ## From ChatGPT, Claude or another MCP client (optional)
 
-The same evaluation is available as an MCP tool, `get-lessonlock-status`.
+Three tools are available to MCP clients: `get-lessonlock-status`, the same evaluation the gate enforces, and, for
+projects whose privacy level is **OPEN**, `read-incident-postmortem` and `propose-lessons`: the incident's postmortem
+and comments as text, and the lessons your assistant drafts from them, stored as proposals for a person to confirm.
 
 - Site admin: **Atlassian Administration** → **Apps** → **Sites** → your site → **Connected apps** → *Lessonlock for
   Jira* → **Tools** → *Expose tools to MCP-compatible apps* → **Enable tools**.
 - In the client: add `https://mcp.atlassian.com/forge/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6` as a remote MCP server and
   sign in with your Atlassian account. The consent screen asks for **Read, Write and Search**: that scope set is fixed
-  by Atlassian's MCP server for every Forge app; the Lessonlock tool only reads. The tool answers only about work
-  items you can see in Jira.
+  by Atlassian's MCP server for every Forge app; two of the Lessonlock tools only read, and `propose-lessons` writes
+  proposals, never checks. The tools answer only about work items you can see in Jira; `propose-lessons` also needs
+  your permission to edit the incident.
+
+### Draft lessons with your own model
+
+The MCP tools run with your account, and the model runs wherever your client runs. So a local model can draft lessons
+with no AI provider on Atlassian's side: Lessonlock hands the incident text to Atlassian's MCP server, the server to
+your client, your client to the model. Any MCP client that connects to remote servers with OAuth 2.1 works, for
+example a terminal client over Ollama (`ollmcp`), LibreChat or Goose. The flow is the one `skills/lessonlock/SKILL.md`
+teaches an agent: `read-incident-postmortem` with the incident key → the model writes at most five one-sentence lessons
+→ `propose-lessons` with them one per line and the root cause as the rationale → the proposals appear in the
+incident's Lessonlock panel as **Proposed · not verified**, source *(drafted through an MCP client)*, and a person
+**Edits**, **Confirms** or **Rejects** them. Only OPEN projects: a FILTERED project keeps its text for the Rovo agent,
+which stays on Atlassian, and a SEALED project keeps it for people. Every call is in the audit log as an external AI
+client request, with the decision and the size, never the text.
 
 ## With Bitbucket (optional)
 

@@ -212,7 +212,7 @@ test('audit lines: blocked saves name the path, the kinds and the fields, and pe
   );
   assert.equal(
     describeAudit({ action: 'AI_ACCESS', actor: 'a', detail: { client: 'rovo', purpose: 'draft', level: 'OPEN', decision: 'SENT', created: 1, duplicates: 0, blocked: 1 } }).detail,
-    'Rovo agent; lessons drafted by the agent; OPEN; proposals stored; 1 proposed, 0 already there; 1 not stored: secret found',
+    'Rovo agent; lessons drafted by an AI client; OPEN; proposals stored; 1 proposed, 0 already there; 1 not stored: secret found',
   );
 });
 

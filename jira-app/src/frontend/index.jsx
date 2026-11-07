@@ -49,7 +49,11 @@ const versionList = (versions) => Object.entries(versions ?? {}).map(([component
 const plainMessage = (message) => String(message ?? '').replace(/^Lessonlock: [A-Z_]+\. /, '');
 
 // How the panel names where a lesson came from.
-const SOURCE_WORDS = Object.freeze({ manual: '(written by hand)', rovo: '(drafted by the Rovo agent)' });
+const SOURCE_WORDS = Object.freeze({
+  manual: '(written by hand)',
+  rovo: '(drafted by the Rovo agent)',
+  mcp: '(drafted through an MCP client)',
+});
 
 // Appended to a success message when the saved text looks like it holds
 // personal data: it was stored, and the card flags it (decision J).
@@ -326,7 +330,9 @@ const LessonCard = ({ lesson, provenance, readOnly = false, busy, act, onEdit, o
           Source: {lesson.source?.issueKey ?? 'unknown'} {sourceWords},
           proposed {formatTime(lesson.proposedAt)} by
         </Text>
-        {lesson.proposedBy ? <User accountId={lesson.proposedBy} /> : <Text>a former user</Text>}
+        {lesson.proposedBy
+          ? <User accountId={lesson.proposedBy} />
+          : <Text>{lesson.source?.field === 'mcp' ? 'an AI client outside Atlassian (MCP calls name no user)' : 'a former user'}</Text>}
       </Inline>
       <ProvenanceLines provenance={provenance} shown={[lesson.title, lesson.statement]} />
       {lesson.personal?.length > 0 && (

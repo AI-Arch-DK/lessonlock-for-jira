@@ -49,6 +49,23 @@ work item.
    item and the audit log.
 5. After the user reports a change, call the tool again. Do not infer the new state.
 
+## Drafting lessons from an MCP client (OPEN projects only)
+
+Outside Rovo, two more tools exist for projects whose Lessonlock privacy level is OPEN:
+
+- `read-incident-postmortem` (input `issueKey`): the incident's postmortem and comments as text, secrets removed,
+  with the work item's components.
+- `propose-lessons` (inputs `issueKey`, `lessons` one per line, optional `rationale`): stores what you drafted as
+  proposed lessons on that incident. It writes proposals, never checks, and confirms nothing.
+
+Steps: read the postmortem; write at most five lessons, one sentence each, in the imperative, concrete enough to be
+checked before a release, naming the component when it matters; take from the comments only what the team agreed to
+do differently; show the lessons to the user and ask; on a yes call `propose-lessons` with the lessons one per line
+and the root cause as the rationale; then say that they are proposals a person confirms, edits or rejects in the
+Lessonlock panel on the incident. If a tool refuses because of the project's privacy level or because you may not
+edit the incident, say so: the person can use the Rovo agent or **Propose lessons from description** in the panel.
+Never invent a lesson the text does not support, and never put a secret in one.
+
 ## Rules
 
 - Never say a check is done, a work item is approved or a transition is allowed unless the tool says so.

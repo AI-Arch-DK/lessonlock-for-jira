@@ -88,6 +88,8 @@ modules:
       name: Lessonlock
       tools:
         - get-lessonlock-status
+        - read-incident-postmortem
+        - propose-lessons
   action:
     - key: get-lessonlock-checks
       name: Get Lessonlock checks
@@ -127,6 +129,38 @@ modules:
       function: rovo-draft-lessons
       actionVerb: CREATE
       description: Stores lessons the agent drafted from an incident as proposed Lessonlock lessons on that work item. They become checks only after a person confirms them in the Lessonlock panel. Refused when the project's privacy level is SEALED.
+      inputs:
+        issueKey:
+          title: Incident key
+          type: string
+          required: true
+          description: Key of the incident work item the lessons were drafted from, for example OPS-12.
+        lessons:
+          title: Lessons
+          type: string
+          required: true
+          description: The drafted lessons, one per line. Each is one sentence the team will follow next time, concrete enough to be checked before a release.
+        rationale:
+          title: Rationale
+          type: string
+          required: false
+          description: Why these lessons, in one or two sentences - usually the root cause of the incident.
+    - key: read-incident-postmortem
+      name: Read an incident's postmortem
+      function: mcp-get-postmortem
+      actionVerb: GET
+      description: For AI clients outside Atlassian, read-only. Returns an incident's postmortem and comments as text, secrets removed, so the assistant can draft lessons. Only for projects whose Lessonlock privacy level is OPEN; other projects are refused.
+      inputs:
+        issueKey:
+          title: Incident key
+          type: string
+          required: true
+          description: Key of the incident work item, for example OPS-12.
+    - key: propose-lessons
+      name: Propose lessons on an incident
+      function: mcp-draft-lessons
+      actionVerb: CREATE
+      description: For AI clients outside Atlassian. Stores lessons the assistant drafted from an incident as proposed Lessonlock lessons there. They become checks only after a person confirms them in the panel. OPEN projects only.
       inputs:
         issueKey:
           title: Incident key
@@ -234,6 +268,10 @@ modules:
       handler: index.getPostmortem
     - key: rovo-draft-lessons
       handler: index.draftLessons
+    - key: mcp-get-postmortem
+      handler: index.getPostmortemForMcp
+    - key: mcp-draft-lessons
+      handler: index.draftLessonsForMcp
     - key: run-expiry-notices
       handler: index.runExpiryNotices
       timeoutSeconds: 900

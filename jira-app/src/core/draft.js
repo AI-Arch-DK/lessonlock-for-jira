@@ -1,23 +1,40 @@
-// Lessons drafted by the Rovo agent (SCOPE item 8). The agent reads the
+// Lessons drafted by an AI client (SCOPE item 8). The Rovo agent reads the
 // incident's postmortem through get-incident-postmortem, writes the lessons
 // itself and hands them to draft-lessons, which stores them as PROPOSED with
-// the extractor `rovo`. From there they are ordinary proposals: a person
-// edits, confirms or rejects them in the panel, and nothing is a check until
-// then. Pure: no Forge imports.
+// the extractor `rovo`. A client connected through the Atlassian MCP server
+// (ChatGPT, Claude, or a local model behind an MCP client) does the same
+// through read-incident-postmortem and propose-lessons, extractor `mcp`, for
+// OPEN projects only. From there they are ordinary proposals: a person edits,
+// confirms or rejects them in the panel, and nothing is a check until then.
+// Pure: no Forge imports.
 import { adfToBlocks } from './adf.js';
+import { CALLERS } from './disclosure.js';
 import { MAX_PROPOSALS, MAX_TEXT, MAX_TITLE, suggestChecks, truncate } from './extract.js';
 
 export const EXTRACTOR = 'rovo';
+// The extractor stored on a drafted lesson, and the tool names an answer
+// refers to, follow the caller (core/disclosure.js names them).
+export const extractorFor = (caller) => (caller === CALLERS.MCP ? 'mcp' : EXTRACTOR);
+export const DRAFT_TOOLS = Object.freeze({
+  rovo: Object.freeze({ read: 'get-incident-postmortem', write: 'draft-lessons', who: 'the agent' }),
+  mcp: Object.freeze({ read: 'read-incident-postmortem', write: 'propose-lessons', who: 'the assistant' }),
+});
+export const toolsFor = (caller) => DRAFT_TOOLS[caller] ?? DRAFT_TOOLS.rovo;
 export const MAX_POSTMORTEM = 6000;
 // Comments of the incident (P5): at most this many characters, newest kept.
 export const MAX_COMMENTS_TEXT = 4000;
 
-// Whether the Rovo agent (AI that stays on Atlassian) may read an incident's
-// text and draft lessons for a project at this privacy level. It matches the
-// disclosure matrix: Rovo gets the full status at OPEN and FILTERED. SEALED
-// projects keep their text to themselves; the rules in the panel still work.
-const DRAFTING = Object.freeze({ OPEN: true, FILTERED: true, SEALED: false });
-export const draftingAllowed = (level) => DRAFTING[level] === true;
+// Whether an AI client may read an incident's text and draft lessons for a
+// project at this privacy level. It matches the disclosure matrix: the Rovo
+// agent (AI that stays on Atlassian) gets the full status at OPEN and
+// FILTERED; a client outside Atlassian (MCP) only at OPEN. SEALED projects
+// keep their text to themselves; the rules in the panel still work. An
+// unknown caller or level draws nothing.
+const DRAFTING = Object.freeze({
+  rovo: Object.freeze({ OPEN: true, FILTERED: true, SEALED: false }),
+  mcp: Object.freeze({ OPEN: true, FILTERED: false, SEALED: false }),
+});
+export const draftingAllowed = (level, caller = CALLERS.ROVO) => DRAFTING[caller]?.[level] === true;
 
 // "- lesson", "* lesson", "– lesson", "1. lesson", "1) lesson", "- [ ] lesson"
 // → "lesson". Inner whitespace is collapsed the way adf.js does it, so a

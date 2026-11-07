@@ -107,8 +107,9 @@ exist in the project, it returns them instead of creating more.
 ## AI clients and privacy levels
 
 Two actions run the same evaluation for AI assistants, so the caller is known from the manifest, not guessed from the
-request (spike 05 could tell them apart only by a missing `context.agentId`, which is not documented). Two more let
-the Rovo agent draft lessons from an incident (below); MCP clients do not have them:
+request (spike 05 could tell them apart only by a missing `context.agentId`, which is not documented). Two more pairs
+let an AI client draft lessons from an incident (below): the Rovo agent at OPEN and FILTERED, an MCP client at OPEN
+only (decision M, 2026-11-07):
 
 | Action | Reached by | Caller | Returns |
 |---|---|---|---|
@@ -116,6 +117,8 @@ the Rovo agent draft lessons from an incident (below); MCP clients do not have t
 | `get-lessonlock-status` | the `rovo:mcp` tools only | `mcp` — ChatGPT, Claude and other clients outside Atlassian | the evaluation of a work item |
 | `get-incident-postmortem` | the `rovo:agent` only | `rovo` | the incident's description as text, for drafting |
 | `draft-lessons` | the `rovo:agent` only | `rovo` | the titles stored as `PROPOSED` lessons, and how many were already there |
+| `read-incident-postmortem` | the `rovo:mcp` tools only | `mcp` | the incident's description and comments as text, for drafting; OPEN projects only |
+| `propose-lessons` | the `rovo:mcp` tools only | `mcp` | the titles stored as `PROPOSED` lessons with extractor `mcp`; OPEN projects only |
 
 The level of an answer is the most restrictive of the work item's project and the source projects of the lessons that
 apply (`lessons.source_project_id`, v012; lessons stored earlier get it from their source work item, read as the app,
@@ -137,7 +140,7 @@ work item the user cannot see get the same "not found or not visible" answer as 
 The gate path reads `source_project_id` too, so between an upgrade and migration v012 the validator fails closed
 (`CHECKS_UNVERIFIABLE`) for the seconds the migration takes.
 
-### Drafting lessons with the agent
+### Drafting lessons with an AI client
 
 Added 2026-11-06 (`core/draft.js`, `rovo.js`); unit-tested and run live on the demo site the same day (see "Verified …
 5.4.0" below). The agent reads the incident through
@@ -149,7 +152,16 @@ proposals, and rule 1 applies as to any other.
   both actions, `SEALED` (or an unknown level) refuses both, and the description is read from Jira only after the
   level allowed it. The refusal names the level and points to **Propose lessons from description** in the panel,
   which uses rules only; it is an `AI_ACCESS` entry with purpose `postmortem` or `draft` and decision `DENIED`. This
-  follows the disclosure matrix, where `rovo` gets the full status at `OPEN` and `FILTERED`.
+  follows the disclosure matrix, where `rovo` gets the full status at `OPEN` and `FILTERED`. An MCP client (caller
+  `mcp`, 2026-11-07) gets both actions at `OPEN` only (`draftingAllowed(level, caller)`); at `FILTERED` its refusal
+  says that the text may reach the Rovo agent, which stays on Atlassian, but not a client outside it, and names the
+  two ways left (the agent, or the rules in the panel).
+- **Who proposed, through MCP.** Lessons drafted through an MCP client carry the extractor `mcp` and
+  `source.field = 'mcp'`; the panel says *(drafted through an MCP client)*. The platform gives MCP calls no account ID,
+  so `proposed_by` is empty and the panel names "an AI client outside Atlassian" as the proposer; the `EDIT_ISSUES`
+  check still runs as the calling user, through the client's OAuth grant. The answers name the MCP tool to call next
+  (`propose-lessons`) instead of the agent's (`draft-lessons`); everything else (limits, scan, audit, duplicates) is
+  the same code path.
 - **Visibility and permission.** The incident is read as the calling user; a work item the user cannot see gets the
   same "not found or not visible" answer as the status actions and is only logged. `draft-lessons` also requires
   `EDIT_ISSUES` on the incident, as every write from the panel does; without it nothing is stored, the answer says

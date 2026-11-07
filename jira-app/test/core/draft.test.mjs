@@ -6,6 +6,8 @@ import {
   commentsText,
   draftingAllowed,
   EXTRACTOR,
+  extractorFor,
+  toolsFor,
   MAX_COMMENTS_TEXT,
   MAX_POSTMORTEM,
   parseDraft,
@@ -15,8 +17,21 @@ import {
 import { extractLessons, MAX_PROPOSALS, MAX_TEXT, MAX_TITLE } from '../../src/core/extract.js';
 import { doc, paragraph, postmortem } from './fixtures.mjs';
 
-test('the Rovo agent may draft at OPEN and FILTERED, never at SEALED or an unknown level', () => {
-  assert.deepEqual(['OPEN', 'FILTERED', 'SEALED', 'PUBLIC', null, undefined].map(draftingAllowed), [true, true, false, false, false, false]);
+test('the Rovo agent may draft at OPEN and FILTERED, an MCP client only at OPEN, nobody at SEALED or an unknown level', () => {
+  const levels = ['OPEN', 'FILTERED', 'SEALED', 'PUBLIC', null, undefined];
+  assert.deepEqual(levels.map((level) => draftingAllowed(level)), [true, true, false, false, false, false]);
+  assert.deepEqual(levels.map((level) => draftingAllowed(level, 'rovo')), [true, true, false, false, false, false]);
+  assert.deepEqual(levels.map((level) => draftingAllowed(level, 'mcp')), [true, false, false, false, false, false]);
+  assert.deepEqual(levels.map((level) => draftingAllowed(level, 'other')), [false, false, false, false, false, false]);
+});
+
+test('the extractor and the tool names follow the caller; an unknown caller is the agent', () => {
+  assert.equal(extractorFor('rovo'), EXTRACTOR);
+  assert.equal(extractorFor('mcp'), 'mcp');
+  assert.equal(extractorFor(undefined), EXTRACTOR);
+  assert.deepEqual(toolsFor('mcp'), { read: 'read-incident-postmortem', write: 'propose-lessons', who: 'the assistant' });
+  assert.equal(toolsFor('rovo').write, 'draft-lessons');
+  assert.equal(toolsFor('nobody').write, 'draft-lessons');
 });
 
 test('one lesson per line: bullets and numbers stripped, blanks and repeats dropped, checks suggested', () => {
@@ -89,11 +104,11 @@ test('the audit log names drafting by the agent', () => {
   assert.equal(describeAudit({ action: 'LESSON_PROPOSED', actor: 'a', detail: { extractor: EXTRACTOR } }).detail, 'drafted by the Rovo agent');
   const line = (detail) => describeAudit({ action: 'AI_ACCESS', actor: 'a', detail: { client: 'rovo', ...detail } }).detail;
   assert.equal(line({ purpose: 'draft', level: 'FILTERED', decision: 'SENT', created: 2, duplicates: 1 }),
-    'Rovo agent; lessons drafted by the agent; FILTERED; proposals stored; 2 proposed, 1 already there');
+    'Rovo agent; lessons drafted by an AI client; FILTERED; proposals stored; 2 proposed, 1 already there');
   assert.equal(line({ purpose: 'draft', level: 'OPEN', decision: 'SENT', created: 1, duplicates: 0, failed: true }),
-    'Rovo agent; lessons drafted by the agent; OPEN; proposals stored; 1 proposed, 0 already there; the rest failed');
+    'Rovo agent; lessons drafted by an AI client; OPEN; proposals stored; 1 proposed, 0 already there; the rest failed');
   assert.equal(line({ purpose: 'draft', level: 'OPEN', decision: 'DENIED', reason: 'NOT_ALLOWED' }),
-    'Rovo agent; lessons drafted by the agent; OPEN; refused; no permission to edit the work item');
+    'Rovo agent; lessons drafted by an AI client; OPEN; refused; no permission to edit the work item');
   assert.equal(line({ purpose: 'postmortem', level: 'SEALED', decision: 'DENIED', bytes: 120 }),
     'Rovo agent; incident text for drafting lessons; SEALED; refused; 120 characters');
   assert.equal(line({ purpose: 'postmortem', level: 'OPEN', decision: 'SENT', bytes: 900 }),

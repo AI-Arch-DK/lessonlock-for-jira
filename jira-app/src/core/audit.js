@@ -37,8 +37,13 @@ const LABELS = Object.freeze({
   COMPANION_REQUEST: 'Bitbucket companion request',
 });
 
-const EXTRACTORS = Object.freeze({ 'rules-v1': 'from the description, by rules', manual: 'written by hand', rovo: 'drafted by the Rovo agent' });
-const PURPOSES = Object.freeze({ postmortem: 'incident text for drafting lessons', draft: 'lessons drafted by the agent' });
+const EXTRACTORS = Object.freeze({
+  'rules-v1': 'from the description, by rules',
+  manual: 'written by hand',
+  rovo: 'drafted by the Rovo agent',
+  mcp: 'drafted through an MCP client',
+});
+const PURPOSES = Object.freeze({ postmortem: 'incident text for drafting lessons', draft: 'lessons drafted by an AI client' });
 // For the drafting purposes the decision words differ from the status ones.
 const DRAFT_WORDS = Object.freeze({
   postmortem: { SENT: 'text sent', DENIED: 'refused' },
@@ -53,6 +58,7 @@ const BLOCKED_PATHS = Object.freeze({
   replace: 'replacement of a confirmed lesson',
   link: 'quote of a further incident',
   rovo: 'drafted by the Rovo agent',
+  mcp: 'drafted through an MCP client',
 });
 
 const findings = (kinds) => (kinds ?? []).map((kind) => FINDING_LABELS[kind] ?? kind).join(', ');

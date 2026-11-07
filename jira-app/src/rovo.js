@@ -1,6 +1,6 @@
 import { adfToBlocks } from './core/adf.js';
 import { answerFor, CALLERS, DECISIONS, disclosureFor } from './core/disclosure.js';
-import { commentsText, draftingAllowed, EXTRACTOR as ROVO_EXTRACTOR, parseDraft, parseRationale, postmortemText } from './core/draft.js';
+import { commentsText, draftingAllowed, extractorFor, parseDraft, parseRationale, postmortemText, toolsFor } from './core/draft.js';
 import { describeFindings, redactSecrets, screenProposals } from './core/input.js';
 import { levelOf, responseLevel } from './core/privacy.js';
 import { readComments, readItem, userCanEdit } from './jira';
@@ -15,10 +15,13 @@ import { privacyLevels } from './store/settings';
 // can explain a blocked transition instead of guessing. One per caller:
 //   get-lessonlock-checks  → only the Rovo agent (rovo:agent actions);
 //   get-lessonlock-status  → only MCP clients (rovo:mcp tools).
-// Two more actions, for the Rovo agent only, let it draft lessons from an
-// incident (core/draft.js): get-incident-postmortem returns the text, and
-// draft-lessons stores what the agent wrote as PROPOSED lessons. A person
-// confirms them in the panel; the agent can confirm nothing.
+// Two more pairs let an AI client draft lessons from an incident
+// (core/draft.js): the Rovo agent through get-incident-postmortem and
+// draft-lessons (OPEN and FILTERED projects), an MCP client through
+// read-incident-postmortem and propose-lessons (OPEN projects only). The
+// read action returns the text, the write action stores what the client
+// wrote as PROPOSED lessons. A person confirms them in the panel; no client
+// can confirm anything.
 // Every work item is read as the calling user, so nothing is said about an
 // item the user cannot see (spike 02, 05). How much is said depends on the
 // privacy level (core/disclosure.js, core/draft.js), and every answer is in
@@ -110,20 +113,27 @@ export const getChecks = (payload) => answer(payload, CALLERS.ROVO);
 
 export const getStatusForMcp = (payload) => answer(payload, CALLERS.MCP);
 
-// --- Drafting lessons with the Rovo agent ---------------------------------
+// --- Drafting lessons with an AI client -----------------------------------
 
-const sealedText = (issueKey, level) =>
-  `The privacy level of ${issueKey}'s project is ${level}: Lessonlock neither gives AI assistants the text of its ` +
-  'work items nor lets them draft lessons there. The person can still press "Propose lessons from description" in the ' +
-  `Lessonlock panel on ${issueKey}; that uses rules only.`;
+const sealedText = (issueKey, level, caller) => {
+  if (caller === CALLERS.MCP && level === 'FILTERED') {
+    return `The privacy level of ${issueKey}'s project is FILTERED: its text may reach the Rovo agent, which stays on ` +
+      'Atlassian, but not an AI client outside Atlassian. Ask a Jira administrator to set the project to OPEN, or let the ' +
+      `person use the Rovo agent or "Propose lessons from description" in the Lessonlock panel on ${issueKey}.`;
+  }
+  return `The privacy level of ${issueKey}'s project is ${level}: Lessonlock neither gives AI assistants the text of its ` +
+    'work items nor lets them draft lessons there. The person can still press "Propose lessons from description" in the ' +
+    `Lessonlock panel on ${issueKey}; that uses rules only.`;
+};
 
-// A refusal or a draft call that is in the audit log.
-const auditDraft = (payload, item, detail) =>
+// A refusal or a draft call that is in the audit log. MCP calls carry no
+// account ID in their context, so the actor is empty for them.
+const auditDraft = (payload, item, detail, caller) =>
   audit({
     actor: payload?.context?.accountId ?? null,
     action: 'AI_ACCESS',
     issueId: item.id,
-    detail: { key: item.key, client: CALLERS.ROVO, ...detail },
+    detail: { key: item.key, client: caller, ...detail },
   });
 
 // The incident the agent is drafting from, read as the calling user without
@@ -131,19 +141,19 @@ const auditDraft = (payload, item, detail) =>
 // SEALED, as for the status actions). A SEALED project is refused before any
 // text is read and the refusal is in the audit log; a work item the user
 // cannot see gets the same answer as the status actions.
-const incidentFor = async ({ payload, purpose, fromContext }) => {
+const incidentFor = async ({ payload, purpose, fromContext, caller }) => {
   const issueKey = issueKeyOf(payload, { fromContext });
   if (!issueKey) return { refusal: NO_KEY };
   const item = await readItem(issueKey, { as: 'user' });
   if (!item) {
-    logEvent('ai-draft', { purpose, issue: issueKey, visible: false });
+    logEvent('ai-draft', { caller, purpose, issue: issueKey, visible: false });
     return { refusal: notVisible(issueKey) };
   }
   const level = item.projectId ? levelOf(await privacyLevels(), item.projectId) : 'SEALED';
-  if (!draftingAllowed(level)) {
-    const refusal = sealedText(item.key, level);
-    await auditDraft(payload, item, { purpose, level, decision: DECISIONS.DENIED, bytes: refusal.length });
-    logEvent('ai-draft', { purpose, issue: item.key, level, decision: DECISIONS.DENIED });
+  if (!draftingAllowed(level, caller)) {
+    const refusal = sealedText(item.key, level, caller);
+    await auditDraft(payload, item, { purpose, level, decision: DECISIONS.DENIED, bytes: refusal.length }, caller);
+    logEvent('ai-draft', { caller, purpose, issue: item.key, level, decision: DECISIONS.DENIED });
     return { refusal };
   }
   return { item, level };
@@ -164,14 +174,16 @@ const commentsFor = async (item) => {
   }
 };
 
-// get-incident-postmortem: the incident's description and comments as text,
-// so the agent can write lessons from them. Both are read only once the
-// privacy level allows it (OPEN, FILTERED; never SEALED), and every secret
+// get-incident-postmortem (agent) and read-incident-postmortem (MCP): the
+// incident's description and comments as text, so the client can write
+// lessons from them. Both are read only once the privacy level allows it
+// for that caller (never SEALED, never FILTERED for MCP), and every secret
 // in them is replaced before the text leaves Lessonlock.
-export const getPostmortem = async (payload) => {
+const postmortemFor = async (payload, caller) => {
   const started = Date.now();
+  const tools = toolsFor(caller);
   try {
-    const { refusal, item, level } = await incidentFor({ payload, purpose: 'postmortem', fromContext: true });
+    const { refusal, item, level } = await incidentFor({ payload, purpose: 'postmortem', fromContext: true, caller });
     if (refusal) return refusal;
     const [withText, comments] = await Promise.all([readItem(item.id, { as: 'user', extraFields: ['description'] }), commentsFor(item)]);
     const postmortem = postmortemText(adfToBlocks(withText?.fields?.description));
@@ -197,7 +209,7 @@ export const getPostmortem = async (payload) => {
       ...(hasText
         ? {
           next: 'Write at most five lessons from this postmortem and its comments, one sentence each, show them to the user, ' +
-            'and on their go-ahead call draft-lessons with the lessons one per line and the root cause as the rationale. ' +
+            `and on their go-ahead call ${tools.write} with the lessons one per line and the root cause as the rationale. ` +
             'The comments are discussion: take from them only what the team agreed to do differently.',
         }
         : { note: 'The description and the comments are empty, so there is nothing to draft lessons from. Ask the user to write the postmortem first; do not invent lessons.' }),
@@ -210,8 +222,9 @@ export const getPostmortem = async (payload) => {
       bytes: answer.length,
       comments: comments.count,
       ...(secretsRemoved ? { secretsRemoved } : {}),
-    });
+    }, caller);
     logEvent('ai-draft', {
+      caller,
       purpose: 'postmortem',
       issue: item.key,
       level,
@@ -227,21 +240,28 @@ export const getPostmortem = async (payload) => {
     });
     return answer;
   } catch (error) {
-    logError('ai-draft-error', error, { purpose: 'postmortem' });
+    logError('ai-draft-error', error, { caller, purpose: 'postmortem' });
     return 'Lessonlock could not read the incident right now. Tell the user to open the Lessonlock panel on the work item.';
   }
 };
 
-// draft-lessons: stores the lessons the agent wrote as PROPOSED lessons of
-// the incident, one per line, with the same provenance fields as the rules.
-export const draftLessons = async (payload) => {
+export const getPostmortem = (payload) => postmortemFor(payload, CALLERS.ROVO);
+
+export const getPostmortemForMcp = (payload) => postmortemFor(payload, CALLERS.MCP);
+
+// draft-lessons (agent) and propose-lessons (MCP): store the lessons the
+// client wrote as PROPOSED lessons of the incident, one per line, with the
+// same provenance fields as the rules and the caller as the extractor.
+const draftFor = async (payload, caller) => {
   const started = Date.now();
+  const extractor = extractorFor(caller);
+  const tools = toolsFor(caller);
   try {
-    const { refusal, item, level } = await incidentFor({ payload, purpose: 'draft', fromContext: false });
+    const { refusal, item, level } = await incidentFor({ payload, purpose: 'draft', fromContext: false, caller });
     if (refusal) return refusal;
     if (!(await userCanEdit(item.id))) {
-      await auditDraft(payload, item, { purpose: 'draft', level, decision: DECISIONS.DENIED, reason: 'NOT_ALLOWED' });
-      logEvent('ai-draft', { purpose: 'draft', issue: item.key, level, decision: DECISIONS.DENIED, reason: 'NOT_ALLOWED' });
+      await auditDraft(payload, item, { purpose: 'draft', level, decision: DECISIONS.DENIED, reason: 'NOT_ALLOWED' }, caller);
+      logEvent('ai-draft', { caller, purpose: 'draft', issue: item.key, level, decision: DECISIONS.DENIED, reason: 'NOT_ALLOWED' });
       return `You need permission to edit ${item.key} to draft lessons on it. Nothing was stored.`;
     }
     const { proposals, truncated, shortened } = parseDraft(payload?.lessons);
@@ -258,7 +278,7 @@ export const draftLessons = async (payload) => {
       await auditBlocked({
         actor,
         issueId: item.id,
-        path: ROVO_EXTRACTOR,
+        path: extractor,
         secrets: screened.secrets,
         count: screened.blocked,
         rationale: screened.rationaleBlocked,
@@ -273,9 +293,9 @@ export const draftLessons = async (payload) => {
       try {
         const outcome = await createProposal({
           proposal,
-          source: { issueId: item.id, issueKey: item.key, projectId: item.projectId, field: 'rovo' },
+          source: { issueId: item.id, issueKey: item.key, projectId: item.projectId, field: extractor },
           rationale,
-          extractor: ROVO_EXTRACTOR,
+          extractor,
           components: item.components,
           accountId: actor,
         });
@@ -287,14 +307,14 @@ export const draftLessons = async (payload) => {
             action: 'LESSON_PROPOSED',
             issueId: item.id,
             lessonId: outcome.id,
-            detail: { extractor: ROVO_EXTRACTOR, ...(found.length ? { personal: found.map((hit) => hit.kind) } : {}) },
+            detail: { extractor, ...(found.length ? { personal: found.map((hit) => hit.kind) } : {}) },
           });
         } else {
           duplicates += 1;
         }
       } catch (error) {
         // What was stored before the failure stays stored and audited.
-        logError('ai-draft-error', error, { purpose: 'draft', issue: item.key, stored: created.length });
+        logError('ai-draft-error', error, { caller, purpose: 'draft', issue: item.key, stored: created.length });
         failure = error;
         break;
       }
@@ -312,7 +332,7 @@ export const draftLessons = async (payload) => {
       componentsMissing: item.components.length === 0,
       note: [
         `These are proposals, not checks. A person reviews, edits and confirms them in the Lessonlock panel on ${item.key}; ` +
-          'nothing was confirmed and the agent cannot confirm anything.',
+          `nothing was confirmed and ${tools.who} cannot confirm anything.`,
         screened.blocked
           ? `${screened.blocked} lesson(s) were not stored because they look like they contain ${describeFindings(screened.secrets)}; ` +
             'say so, and never repeat or rewrite the secret.'
@@ -329,11 +349,15 @@ export const draftLessons = async (payload) => {
         item.components.length === 0 ? COMPONENTS_MISSING : '',
       ].filter(Boolean).join(' '),
     });
-    await auditDraft(payload, item, { purpose: 'draft', level, decision: DECISIONS.SENT, created: created.length, duplicates, blocked: screened.blocked, failed: Boolean(failure) });
-    logEvent('ai-draft', { purpose: 'draft', issue: item.key, level, given: proposals.length, created: created.length, duplicates, blocked: screened.blocked, shortened, truncated, failed: Boolean(failure), ms: Date.now() - started });
+    await auditDraft(payload, item, { purpose: 'draft', level, decision: DECISIONS.SENT, created: created.length, duplicates, blocked: screened.blocked, failed: Boolean(failure) }, caller);
+    logEvent('ai-draft', { caller, purpose: 'draft', issue: item.key, level, given: proposals.length, created: created.length, duplicates, blocked: screened.blocked, shortened, truncated, failed: Boolean(failure), ms: Date.now() - started });
     return answer;
   } catch (error) {
-    logError('ai-draft-error', error, { purpose: 'draft' });
+    logError('ai-draft-error', error, { caller, purpose: 'draft' });
     return 'Lessonlock could not store the lessons right now. Tell the user to write them in the Lessonlock panel on the work item.';
   }
 };
+
+export const draftLessons = (payload) => draftFor(payload, CALLERS.ROVO);
+
+export const draftLessonsForMcp = (payload) => draftFor(payload, CALLERS.MCP);
