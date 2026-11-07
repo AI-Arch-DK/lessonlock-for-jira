@@ -40,6 +40,15 @@ Bitbucket production 2.0.0 installed by its sharing link on a **new Free workspa
 
 Nothing in the companion needed a change for production; the README's step 2 gained the exact menu path.
 
+## Dry run on the settings page (2026-11-07, development)
+
+Decision B's dry run: on the workspace settings page, pick a repository and see what the check would report for its
+open pull requests, with no check added. The settings page's resolver context carries `workspace.uuid` and `type` only;
+the frontend passes the page address, whose first path segment is the workspace slug (used for the audit log in Jira).
+Verified on the development workspace with one open pull request titled `PAY-5 …`: "1 open pull request: 1 would be
+blocked", row `#2 … fail, PAY-5: KNOWLEDGE_CHANGED`; the Jira audit log got the same companion request as a check would
+produce. Ten most recently updated open pull requests at most, each evaluated like the check (up to 20 work items).
+
 ## Versions and scopes at the end of the spike
 
 - Jira app: `webtrigger` module, no new scopes, no egress; minor.
