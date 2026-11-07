@@ -133,6 +133,8 @@ const detailOf = (action, detail) => {
         Number.isInteger(value.created) ? `${value.created} proposed, ${value.duplicates ?? 0} already there` : '',
         value.blocked ? `${value.blocked} not stored: secret found` : '',
         value.failed ? 'the rest failed' : '',
+        Number.isInteger(value.comments) ? `${value.comments} comment(s)` : '',
+        value.secretsRemoved ? `${value.secretsRemoved} secret(s) removed before sending` : '',
         Number.isInteger(value.bytes) ? `${value.bytes} characters` : '',
       ].filter(Boolean).join('; ');
     default:

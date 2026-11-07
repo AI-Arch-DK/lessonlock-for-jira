@@ -1,9 +1,9 @@
 import { adfToBlocks } from './core/adf.js';
 import { answerFor, CALLERS, DECISIONS, disclosureFor } from './core/disclosure.js';
-import { draftingAllowed, EXTRACTOR as ROVO_EXTRACTOR, parseDraft, parseRationale, postmortemText } from './core/draft.js';
-import { describeFindings, screenProposals } from './core/input.js';
+import { commentsText, draftingAllowed, EXTRACTOR as ROVO_EXTRACTOR, parseDraft, parseRationale, postmortemText } from './core/draft.js';
+import { describeFindings, redactSecrets, screenProposals } from './core/input.js';
 import { levelOf, responseLevel } from './core/privacy.js';
-import { readItem, userCanEdit } from './jira';
+import { readComments, readItem, userCanEdit } from './jira';
 import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
 import { audit, auditBlocked } from './store/audit';
@@ -152,33 +152,77 @@ const incidentFor = async ({ payload, purpose, fromContext }) => {
 const COMPONENTS_MISSING = 'The work item has no component, and a lesson without a component cannot be confirmed: ' +
   'tell the user to add a component to the work item (Jira field "Components") and to set it on the lesson in the panel.';
 
-// get-incident-postmortem: the incident's description as text, so the agent
-// can write lessons from it.
+// The incident's comments as text (P5). A failure to read them leaves the
+// agent with the description alone, and says so, rather than failing the call.
+const commentsFor = async (item) => {
+  try {
+    return { ...commentsText(await readComments(item.id)), failed: false };
+  } catch (error) {
+    logError('ai-draft-comments-error', error, { issue: item.key });
+    return { text: '', count: 0, truncated: false, failed: true };
+  }
+};
+
+// get-incident-postmortem: the incident's description and comments as text,
+// so the agent can write lessons from them. Both are read only once the
+// privacy level allows it (OPEN, FILTERED; never SEALED), and every secret
+// in them is replaced before the text leaves Lessonlock.
 export const getPostmortem = async (payload) => {
   const started = Date.now();
   try {
     const { refusal, item, level } = await incidentFor({ payload, purpose: 'postmortem', fromContext: true });
     if (refusal) return refusal;
-    // The text is read only once the level allows it.
-    const withText = await readItem(item.id, { as: 'user', extraFields: ['description'] });
-    const { text, truncated } = postmortemText(adfToBlocks(withText?.fields?.description));
+    const [withText, comments] = await Promise.all([readItem(item.id, { as: 'user', extraFields: ['description'] }), commentsFor(item)]);
+    const postmortem = postmortemText(adfToBlocks(withText?.fields?.description));
+    const description = redactSecrets(postmortem.text);
+    const discussion = redactSecrets(comments.text);
+    const secretsRemoved = description.removed + discussion.removed;
+    const hasText = Boolean(description.text || discussion.text);
     const answer = JSON.stringify({
       issueKey: item.key,
       summary: item.summary,
       components: item.components,
       componentsMissing: item.components.length === 0,
-      postmortem: text,
-      truncated,
-      ...(text
+      postmortem: description.text,
+      truncated: postmortem.truncated,
+      comments: discussion.text,
+      commentCount: comments.count,
+      commentsTruncated: comments.truncated,
+      ...(comments.failed ? { commentsNote: 'Lessonlock could not read the comments; draft from the description only.' } : {}),
+      ...(secretsRemoved
+        ? { secretsNote: `${secretsRemoved} secret(s) were replaced by "[secret removed]". Never ask for them, guess them or put them in a lesson.` }
+        : {}),
+      ...(hasText
         ? {
-          next: 'Write at most five lessons from this postmortem, one sentence each, show them to the user, and on their ' +
-            'go-ahead call draft-lessons with the lessons one per line and the root cause as the rationale.',
+          next: 'Write at most five lessons from this postmortem and its comments, one sentence each, show them to the user, ' +
+            'and on their go-ahead call draft-lessons with the lessons one per line and the root cause as the rationale. ' +
+            'The comments are discussion: take from them only what the team agreed to do differently.',
         }
-        : { note: 'The description is empty, so there is nothing to draft lessons from. Ask the user to write the postmortem first; do not invent lessons.' }),
+        : { note: 'The description and the comments are empty, so there is nothing to draft lessons from. Ask the user to write the postmortem first; do not invent lessons.' }),
       ...(item.components.length === 0 ? { componentsNote: COMPONENTS_MISSING } : {}),
     });
-    await auditDraft(payload, item, { purpose: 'postmortem', level, decision: DECISIONS.SENT, bytes: answer.length });
-    logEvent('ai-draft', { purpose: 'postmortem', issue: item.key, level, decision: DECISIONS.SENT, bytes: answer.length, empty: !text, truncated, ms: Date.now() - started });
+    await auditDraft(payload, item, {
+      purpose: 'postmortem',
+      level,
+      decision: DECISIONS.SENT,
+      bytes: answer.length,
+      comments: comments.count,
+      ...(secretsRemoved ? { secretsRemoved } : {}),
+    });
+    logEvent('ai-draft', {
+      purpose: 'postmortem',
+      issue: item.key,
+      level,
+      decision: DECISIONS.SENT,
+      bytes: answer.length,
+      empty: !hasText,
+      truncated: postmortem.truncated,
+      comments: comments.count,
+      commentsTruncated: comments.truncated,
+      commentsFailed: comments.failed,
+      secretsRemoved,
+      ms: Date.now() - started,
+    });
     return answer;
   } catch (error) {
     logError('ai-draft-error', error, { purpose: 'postmortem' });

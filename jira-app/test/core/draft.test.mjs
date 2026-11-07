@@ -2,9 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { adfToBlocks } from '../../src/core/adf.js';
 import { describeAudit } from '../../src/core/audit.js';
-import { draftingAllowed, EXTRACTOR, MAX_POSTMORTEM, parseDraft, parseRationale, postmortemText } from '../../src/core/draft.js';
+import {
+  commentsText,
+  draftingAllowed,
+  EXTRACTOR,
+  MAX_COMMENTS_TEXT,
+  MAX_POSTMORTEM,
+  parseDraft,
+  parseRationale,
+  postmortemText,
+} from '../../src/core/draft.js';
 import { extractLessons, MAX_PROPOSALS, MAX_TEXT, MAX_TITLE } from '../../src/core/extract.js';
-import { postmortem } from './fixtures.mjs';
+import { doc, paragraph, postmortem } from './fixtures.mjs';
 
 test('the Rovo agent may draft at OPEN and FILTERED, never at SEALED or an unknown level', () => {
   assert.deepEqual(['OPEN', 'FILTERED', 'SEALED', 'PUBLIC', null, undefined].map(draftingAllowed), [true, true, false, false, false, false]);
@@ -90,4 +99,42 @@ test('the audit log names drafting by the agent', () => {
   assert.equal(line({ purpose: 'postmortem', level: 'OPEN', decision: 'SENT', bytes: 900 }),
     'Rovo agent; incident text for drafting lessons; OPEN; text sent; 900 characters');
   assert.equal(line({ level: 'OPEN', decision: 'SENT', bytes: 300 }), 'Rovo agent; OPEN; full status sent; 300 characters');
+});
+
+// Comments as Jira's comment API returns them (P5).
+const comment = (created, text, accountType = 'atlassian') => ({
+  created,
+  author: { accountId: 'someone', displayName: 'Some One', accountType },
+  body: doc(paragraph(text)),
+});
+
+test('comments: oldest first, no authors, app comments left out', () => {
+  const { text, count, truncated } = commentsText([
+    comment('2026-11-05T12:00:00.000+0000', 'We agreed: every backfill checks replica lag first.'),
+    comment('2026-11-05T09:00:00.000+0000', 'Lag on the replica was 40 minutes.'),
+    comment('2026-11-05T13:00:00.000+0000', 'Lessonlock: KNOWLEDGE_CHANGED. The approval expired.', 'app'),
+  ]);
+  assert.equal(count, 2);
+  assert.equal(truncated, false);
+  assert.equal(text, '### Comment of 2026-11-05\nLag on the replica was 40 minutes.\n\n### Comment of 2026-11-05\nWe agreed: every backfill checks replica lag first.');
+  assert.doesNotMatch(text, /Some One|someone|KNOWLEDGE_CHANGED/);
+});
+
+test('comments: the newest are kept when they exceed the limit; nothing from no comments', () => {
+  const long = Array.from({ length: 30 }, (_, index) =>
+    comment(`2026-11-${String(index + 1).padStart(2, '0')}T09:00:00.000+0000`, `Comment number ${index} ${'x'.repeat(200)}`));
+  const { text, count, truncated } = commentsText(long);
+  assert.ok(truncated);
+  assert.ok(count < 30 && count > 0);
+  assert.ok(text.length <= MAX_COMMENTS_TEXT);
+  assert.match(text, /Comment number 29 /, 'the newest stays');
+  assert.doesNotMatch(text, /Comment number 0 /, 'the oldest goes');
+
+  const huge = commentsText([comment('2026-11-05T09:00:00.000+0000', 'y'.repeat(MAX_COMMENTS_TEXT * 2))]);
+  assert.equal(huge.count, 1);
+  assert.ok(huge.truncated && huge.text.length <= MAX_COMMENTS_TEXT);
+
+  assert.deepEqual(commentsText([]), { text: '', count: 0, truncated: false });
+  assert.deepEqual(commentsText(undefined), { text: '', count: 0, truncated: false });
+  assert.deepEqual(commentsText([{ created: 'x', body: doc() }]), { text: '', count: 0, truncated: false });
 });

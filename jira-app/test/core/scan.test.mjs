@@ -6,6 +6,8 @@ import {
   describeFindings,
   FINDING_LABELS,
   PERSONAL_PATTERNS,
+  REDACTED,
+  redactSecrets,
   scanFields,
   scanText,
   screenProposals,
@@ -210,4 +212,31 @@ test('audit lines: blocked saves name the path, the kinds and the fields, and pe
     describeAudit({ action: 'AI_ACCESS', actor: 'a', detail: { client: 'rovo', purpose: 'draft', level: 'OPEN', decision: 'SENT', created: 1, duplicates: 0, blocked: 1 } }).detail,
     'Rovo agent; lessons drafted by the agent; OPEN; proposals stored; 1 proposed, 0 already there; 1 not stored: secret found',
   );
+});
+
+test('secrets are replaced before text goes to an AI client; everything else stays', () => {
+  const text = [
+    'Root cause: a migration without lock_timeout.',
+    SECRETS.AWS_ACCESS_KEY,
+    SECRETS.URL_CREDENTIALS,
+    'The test card 4111 1111 1111 1112 failed the Luhn check, order 1699999999999.',
+    PERSONAL.EMAIL,
+  ].join('\n');
+  const { text: clean, removed } = redactSecrets(text);
+  assert.equal(removed, 2);
+  assert.doesNotMatch(clean, /IOSFODNN7|hunter22/);
+  assert.equal(clean.split(REDACTED).length - 1, 2);
+  assert.match(clean, /Root cause: a migration without lock_timeout\./);
+  assert.match(clean, /4111 1111 1111 1112 failed the Luhn check, order 1699999999999/, 'what only looks like a secret stays');
+  assert.match(clean, /oncall\.payments@example\.com/, 'personal data is not a secret');
+  for (const example of Object.values(SECRETS)) {
+    const result = redactSecrets(example);
+    assert.ok(result.removed >= 1, example);
+    assert.deepEqual(scanText(result.text).secrets, [], `nothing left in: ${result.text}`);
+  }
+  // A private key goes as a whole block, not just its first line.
+  const key = `before ${join('-----BEGIN ', 'OPENSSH PRIVATE', ' KEY-----')} b3BlbnNzaC1rZXk ${join('-----END ', 'OPENSSH PRIVATE', ' KEY-----')} after`;
+  assert.equal(redactSecrets(key).text, `before ${REDACTED} after`);
+  assert.equal(redactSecrets(SECRETS.PRIVATE_KEY).text, REDACTED, 'no END line: to the end of the text');
+  assert.deepEqual(redactSecrets(undefined), { text: '', removed: 0 });
 });

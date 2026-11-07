@@ -160,6 +160,15 @@ proposals, and rule 1 applies as to any other.
   items as `- …`, other blocks as paragraphs — cut at 6000 characters with a `truncated` flag, plus the next step (at
   most five lessons, show them, ask, then `draft-lessons`). An empty description returns a note to draft nothing and
   no next step. The audit entry is `AI_ACCESS`, purpose `postmortem`, decision `SENT`, with the size.
+- **Comments too (P5, 2026-11-07).** The same call returns the incident's comments, read as the user after the level
+  check (so never at `SEALED`): the newest 50 from Jira, comments written by apps (Lessonlock's expiry notices,
+  automation) left out, no author names (mentions are `@someone` already), each as `### Comment of <date>` with its
+  text, oldest first, at most 4000 characters with the newest kept (`commentsTruncated`). The agent is told to take
+  from the comments only what the team agreed to do differently. If the comments cannot be read, the answer says so
+  and carries the description alone. Before the answer leaves Lessonlock, every secret in the description and the
+  comments is replaced by `[secret removed]` (the patterns of the scan below; a private key goes as a whole block),
+  and the answer tells the agent never to ask for or guess one. The audit entry adds the number of comments and of
+  secrets removed. What the agent drafts from them is scanned again by `draft-lessons`, like any other save.
 - **What it may store.** The `lessons` input is one lesson per line; a leading `-`, `*`, `•`, `–`, `—`, `1.`, `1)`
   or a `[ ]` checkbox is stripped, inner whitespace is collapsed as `adf.js` does, blank lines and repeats
   (case-insensitive) are dropped; anything that is not a string is an empty draft. At most `MAX_PROPOSALS` (10)

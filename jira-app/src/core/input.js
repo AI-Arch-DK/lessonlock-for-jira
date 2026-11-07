@@ -163,7 +163,14 @@ export const SECRET_PATTERNS = Object.freeze([
   { kind: 'GITLAB_TOKEN', label: 'a GitLab token', pattern: /\bglpat-[A-Za-z0-9_-]{20,}/ },
   { kind: 'SLACK_TOKEN', label: 'a Slack token', pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}/ },
   { kind: 'SLACK_WEBHOOK', label: 'a Slack webhook URL', pattern: /hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]+/ },
-  { kind: 'PRIVATE_KEY', label: 'a private key', pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/ },
+  {
+    kind: 'PRIVATE_KEY',
+    label: 'a private key',
+    pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/,
+    // Redaction takes the whole block, up to its END line or, without one, to
+    // the end of the text: the header alone is not the secret.
+    redact: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$(?![\s\S]))/g,
+  },
   { kind: 'JWT', label: 'a JSON Web Token', pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/ },
   { kind: 'ATLASSIAN_TOKEN', label: 'an Atlassian API token', pattern: /\bATATT[A-Za-z0-9_=-]{20,}/ },
   { kind: 'GOOGLE_API_KEY', label: 'a Google API key', pattern: /\bAIza[0-9A-Za-z_-]{35}\b/ },
@@ -306,4 +313,28 @@ export const screenProposals = ({ proposals, rationale = null }) => {
     rationaleBlocked: why.secrets.length > 0,
     secrets: [...secrets.values()],
   };
+};
+
+// Text that goes to an AI client with every secret replaced (P5): the Rovo
+// agent drafts lessons from an incident's description and comments, and a key
+// pasted into a comment has no business in its prompt. Returns the text and
+// how many secrets were taken out.
+export const REDACTED = '[secret removed]';
+
+export const redactSecrets = (value) => {
+  let text = typeof value === 'string' ? value : '';
+  let removed = 0;
+  for (const pattern of SECRET_PATTERNS) {
+    const source = pattern.redact ?? pattern.pattern;
+    const global = new RegExp(source.source, source.flags.includes('g') ? source.flags : `${source.flags}g`);
+    text = text.replace(global, (...args) => {
+      // The arguments are the match, its groups, then the offset (the first
+      // number) and the whole text.
+      const match = args.slice(0, args.findIndex((arg) => typeof arg === 'number'));
+      if (pattern.valid && !pattern.valid(match)) return args[0];
+      removed += 1;
+      return REDACTED;
+    });
+  }
+  return { text, removed };
 };

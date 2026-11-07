@@ -4,10 +4,13 @@
 // the extractor `rovo`. From there they are ordinary proposals: a person
 // edits, confirms or rejects them in the panel, and nothing is a check until
 // then. Pure: no Forge imports.
+import { adfToBlocks } from './adf.js';
 import { MAX_PROPOSALS, MAX_TEXT, MAX_TITLE, suggestChecks, truncate } from './extract.js';
 
 export const EXTRACTOR = 'rovo';
 export const MAX_POSTMORTEM = 6000;
+// Comments of the incident (P5): at most this many characters, newest kept.
+export const MAX_COMMENTS_TEXT = 4000;
 
 // Whether the Rovo agent (AI that stays on Atlassian) may read an incident's
 // text and draft lessons for a project at this privacy level. It matches the
@@ -51,9 +54,9 @@ export const parseRationale = (value) => {
   return text ? truncate(text, MAX_TEXT) : null;
 };
 
-// The postmortem as plain text for the agent: headings and list items kept
-// (blocks as adf.js returns them), cut at MAX_POSTMORTEM characters.
-export const postmortemText = (blocks) => {
+// Blocks as adf.js returns them, as plain text: headings as "## …", list
+// items as "- …", paragraphs as they are.
+const blocksText = (blocks) => {
   const lines = [];
   for (const block of Array.isArray(blocks) ? blocks : []) {
     if (!block?.text) continue;
@@ -61,6 +64,42 @@ export const postmortemText = (blocks) => {
     else if (block.type === 'item') lines.push(`- ${block.text}`);
     else lines.push(block.text);
   }
-  const text = lines.join('\n');
+  return lines.join('\n');
+};
+
+// The postmortem as plain text for the agent, cut at MAX_POSTMORTEM characters.
+export const postmortemText = (blocks) => {
+  const text = blocksText(blocks);
   return { text: truncate(text, MAX_POSTMORTEM), truncated: text.length > MAX_POSTMORTEM };
+};
+
+// The incident's comments as plain text for the agent (P5), oldest first.
+// comments: as Jira's comment API returns them ({ body, created, author }).
+// Comments written by apps (Lessonlock's own notices, automation) are left
+// out, and so is every author: the agent drafts lessons, not a who-said-what.
+// Mentions are "@someone" already (adf.js). When the comments exceed
+// MAX_COMMENTS_TEXT characters, the newest are kept: the conclusions of a
+// discussion come last. A single comment longer than that is cut.
+export const commentsText = (comments) => {
+  const written = (Array.isArray(comments) ? comments : [])
+    .filter((comment) => comment && comment.author?.accountType !== 'app')
+    .map((comment) => ({
+      at: Date.parse(comment.created ?? '') || 0,
+      date: String(comment.created ?? '').slice(0, 10),
+      text: blocksText(adfToBlocks(comment.body)),
+    }))
+    .filter((comment) => comment.text)
+    .sort((a, b) => a.at - b.at);
+  const kept = [];
+  let used = 0;
+  let shortened = false;
+  for (const comment of [...written].reverse()) {
+    const entry = `### Comment${comment.date ? ` of ${comment.date}` : ''}\n${comment.text}`;
+    if (kept.length && used + entry.length + 2 > MAX_COMMENTS_TEXT) break;
+    const shown = truncate(entry, MAX_COMMENTS_TEXT);
+    shortened = shortened || shown !== entry;
+    kept.unshift(shown);
+    used += shown.length + 2;
+  }
+  return { text: kept.join('\n\n'), count: kept.length, truncated: shortened || kept.length < written.length };
 };

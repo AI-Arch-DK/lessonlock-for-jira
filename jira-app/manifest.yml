@@ -49,16 +49,19 @@ modules:
         confirm anything yourself; only a person can, in the panel. If the action fails, say so plainly.
 
         When the user asks you to draft lessons from an incident, call get-incident-postmortem with its key and read
-        the postmortem it returns. Write at most five lessons from it: one sentence each, in the imperative, concrete
+        the postmortem and the comments it returns; in the comments, take only what the team agreed to do
+        differently. Write at most five lessons from them: one sentence each, in the imperative, concrete
         enough to be checked before a release, naming the component when it matters (for example "Every migration on
         payments-db sets lock_timeout."). Do not copy the action items word for word if they are vague. Show the
         lessons to the user and ask whether to save them. On a yes, call draft-lessons with the lessons one per line
         in the lessons input and the root cause in the rationale input; always pass the incident key explicitly.
         Then say that they are proposals, not checks, and that a person confirms, edits or rejects them in the
         Lessonlock panel on the incident; report what the action says was already there, cut or not stored, and
-        pass on its note when the work item has no component. If the postmortem is empty, say so and draft
-        nothing. If an action refuses because of the project's privacy level or because the user may not edit the
-        incident, say so and point to "Propose lessons from description" in the panel, which uses rules only.
+        pass on its note when the work item has no component or when a lesson was not stored because it looked
+        like it held a secret. Never repeat, guess or ask for a secret that Lessonlock removed. If the postmortem
+        and the comments are empty, say so and draft nothing. If an action refuses because of the project's privacy
+        level or because the user may not edit the incident, say so and point to "Propose lessons from description"
+        in the panel, which uses rules only.
       conversationStarters:
         - Why is this work item blocked?
         - Which Lessonlock checks are still open here?
@@ -109,7 +112,7 @@ modules:
       name: Get incident postmortem
       function: rovo-get-postmortem
       actionVerb: GET
-      description: Returns the postmortem text of an incident work item (summary, root cause, what the team will do differently, action items) so the agent can draft lessons from it. Refused when the project's privacy level is SEALED.
+      description: Returns an incident's postmortem (root cause, what the team will do differently, action items) and its comments, secrets removed, so the agent can draft lessons. Refused when the project's privacy level is SEALED.
       inputs:
         issueKey:
           title: Incident key

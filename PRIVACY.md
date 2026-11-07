@@ -67,7 +67,8 @@ lesson, and the evidence people type.
 - The work item on which the Lessonlock panel is open: summary, type, project, components, labels and assignee, to
   decide which lessons apply; its description only when a person presses **Propose lessons from description** or
   **Link an existing lesson…** (to find the quoted sentence in it), or asks the Lessonlock agent in Rovo to draft
-  lessons from it (see "AI assistants and privacy levels"); and any field that
+  lessons from it, and in that last case also its comments (without their authors; secrets are replaced before the
+  text goes to Rovo) (see "AI assistants and privacy levels"); and any field that
   a check of a confirmed lesson names.
 - Whether the person using the panel may edit the work item: changes in the panel require that permission.
 - When the Lessonlock gate runs on a workflow transition: the same fields of the work item, read by the app itself,

@@ -108,9 +108,9 @@ much it is told depends on the project's privacy level (below).
 
 The agent can also draft lessons from an incident. Open the sample incident from step 6 and ask the Lessonlock agent
 *"Draft lessons from this incident"* (one of its conversation starters; in a chat outside the work item, give its
-key). The agent reads the postmortem through the app, writes up to five one-sentence lessons, shows them and asks
-whether to save them. On your yes it calls `draft-lessons`, a *create* action, so Rovo asks you to confirm it before
-it runs. The lessons then appear in the incident's Lessonlock panel as **Proposed · not verified**, with the incident
+key). The agent reads the postmortem and the incident's comments through the app (secrets removed, no author names),
+writes up to five one-sentence lessons, shows them and asks whether to save them. On your yes it calls
+`draft-lessons`, a *create* action, so Rovo asks you to confirm it before it runs. The lessons then appear in the incident's Lessonlock panel as **Proposed · not verified**, with the incident
 as their source *(drafted by the Rovo agent)*, and you **Edit**, **Confirm** or **Reject** them like any rule-based
 proposal. Drafting is where the agent's power ends: it can propose, never attest, approve or confirm, and nothing it
 drafts is a check until you confirm it. The same lesson drafted twice on the same incident is stored once.
