@@ -37,6 +37,8 @@ Atlassian; the Jira app is. What was verified live: [docs/spikes/06-companion-ch
 
 ## Setting it up on a workspace
 
+0. Install the companion on the workspace with its installation link (in the root README, section "With Bitbucket"); the
+   Jira admin page's Bitbucket tab links to it too.
 1. In Jira, on the Lessonlock admin page, tab **Bitbucket**: *Generate pairing code*, copy it and the address.
 2. In Bitbucket: **Workspace settings** → **Forge apps** → **Lessonlock**: paste both, **Test connection**.
 3. **Workspace settings** → **Custom merge checks**: enable, then in a repository add **Lessonlock clearance** (on
