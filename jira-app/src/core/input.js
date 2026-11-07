@@ -75,6 +75,16 @@ export const parseLessonEdit = (payload) => {
   };
 };
 
+// A text input of an AI action. Some MCP clients wrap a string argument in an
+// object — a local model through ollmcp sent { "issueKey": { "value": "PAY-5" } }
+// (seen 2026-11-07) — so a { value } object counts as its string. Anything
+// else is no text.
+export const textInput = (value) => {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object' && typeof value.value === 'string') return value.value;
+  return undefined;
+};
+
 export const parseEvidence = (value) => text(value, 'Evidence', LIMITS.evidence, { min: 3 });
 
 export const parseStatement = (value) => text(value, 'The lesson', LIMITS.statement);

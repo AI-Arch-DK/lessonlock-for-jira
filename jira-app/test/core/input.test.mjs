@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { InputError, parseCheck, parseComponents, parseEvidence, parseLessonEdit } from '../../src/core/input.js';
+import { InputError, parseCheck, parseComponents, parseEvidence, parseLessonEdit, textInput } from '../../src/core/input.js';
 
 const rejects = (fn, pattern) => assert.throws(fn, (error) => error instanceof InputError && pattern.test(error.message));
 
@@ -34,4 +34,12 @@ test('component and check limits', () => {
   rejects(() => parseComponents(Array.from({ length: 11 }, (_, index) => `c${index}`)), /at most 10 components/);
   const checks = Array.from({ length: 11 }, () => ({ kind: 'ATTESTATION', title: 'x' }));
   rejects(() => parseLessonEdit({ title: 't', statement: 's', checks }), /at most 10 checks/);
+});
+
+test('AI action inputs: a string, or a { value } object as some MCP clients send it', () => {
+  assert.equal(textInput('PAY-5'), 'PAY-5');
+  assert.equal(textInput({ value: 'PAY-5' }), 'PAY-5');
+  for (const other of [undefined, null, 42, { value: 42 }, { key: 'PAY-5' }, ['PAY-5']]) {
+    assert.equal(textInput(other), undefined, JSON.stringify(other));
+  }
 });

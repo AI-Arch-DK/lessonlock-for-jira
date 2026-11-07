@@ -3,7 +3,7 @@ import { capVerdict, refusalText, switchVerdict, utcDayStart } from './core/aico
 import { answerFor, CALLERS, DECISIONS, disclosureFor } from './core/disclosure.js';
 import { commentsText, draftingAllowed, extractorFor, parseDraft, parseRationale, postmortemText, toolsFor } from './core/draft.js';
 import { groundLesson, looksLikeInjection, sourceSentences } from './core/grounding.js';
-import { describeFindings, redactSecrets, screenProposals } from './core/input.js';
+import { describeFindings, redactSecrets, screenProposals, textInput } from './core/input.js';
 import { levelOf, responseLevel } from './core/privacy.js';
 import { readComments, readItem, userCanEdit } from './jira';
 import { ensureSchema } from './lifecycle';
@@ -39,7 +39,7 @@ const notVisible = (issueKey) => `Work item ${issueKey} was not found or is not 
 // An action that writes takes only the explicit input, so lessons never land
 // on whatever page the user happens to be on.
 const issueKeyOf = (payload, { fromContext = true } = {}) => {
-  const candidate = payload?.issueKey ?? (fromContext ? payload?.context?.jira?.issueKey : undefined);
+  const candidate = textInput(payload?.issueKey) ?? (fromContext ? payload?.context?.jira?.issueKey : undefined);
   const key = typeof candidate === 'string' ? candidate.trim().toUpperCase() : '';
   return ISSUE_KEY.test(key) ? key : null;
 };
@@ -314,7 +314,7 @@ const draftFor = async (payload, caller) => {
       logEvent('ai-draft', { caller, purpose: 'draft', issue: item.key, level, decision: DECISIONS.DENIED, reason: 'NOT_ALLOWED' });
       return `You need permission to edit ${item.key} to draft lessons on it. Nothing was stored.`;
     }
-    const { proposals, truncated, shortened } = parseDraft(payload?.lessons);
+    const { proposals, truncated, shortened } = parseDraft(textInput(payload?.lessons));
     if (!proposals.length) {
       return 'No lessons were given. Pass them in the "lessons" input, one lesson per line, each a short statement the team ' +
         'will follow next time. Nothing was stored.';
@@ -329,7 +329,7 @@ const draftFor = async (payload, caller) => {
     // The draft is scanned like anything a person types (decision J): a lesson
     // with a secret is not stored, a root cause with one is stored as none,
     // and the attempt is in the audit log without the value.
-    const screened = screenProposals({ proposals, rationale: parseRationale(payload?.rationale) });
+    const screened = screenProposals({ proposals, rationale: parseRationale(textInput(payload?.rationale)) });
     if (screened.blocked || screened.rationaleBlocked) {
       await auditBlocked({
         actor,
