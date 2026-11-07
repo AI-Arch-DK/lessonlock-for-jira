@@ -36,6 +36,25 @@ local model: `ollmcp`, LibreChat, Goose, or the same SDK script with Ollama's to
 7. A FILTERED project: `read-incident-postmortem` refused, audit `DENIED`, the message names the agent and the panel.
 8. Rovo credits on the organisation's usage page before and after (spike 05 saw 0 for Forge MCP calls).
 
+## Client setup used for the run
+
+A local model behind an off-the-shelf client, no code of ours on the client side. `mcp-remote` bridges stdio to
+Atlassian's MCP server and runs the OAuth 2.1 flow (dynamic client registration, browser consent, tokens in
+`~/.mcp-auth`); `ollmcp` is a terminal MCP client over Ollama with a confirmation prompt before every tool call.
+
+```json
+{ "mcpServers": { "lessonlock": { "command": "npx",
+    "args": ["-y", "mcp-remote", "https://mcp.atlassian.com/forge/<appId>"] } } }
+```
+
+```bash
+uvx ollmcp --servers-json servers.json --model qwen2.5:7b-instruct-q4_K_M
+```
+
+Prompts: "Read the postmortem of <KEY> with read-incident-postmortem and draft at most five one-sentence lessons; show
+them and wait." then "Yes, store them with propose-lessons, one per line, with the root cause as the rationale." On a
+development installation the tool names carry the `_development` suffix.
+
 ## Results
 
 Pending.
