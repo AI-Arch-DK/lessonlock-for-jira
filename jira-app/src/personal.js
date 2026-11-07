@@ -1,5 +1,6 @@
 import { privacy } from '@forge/api';
 import { batches, dueForReport, sortAnswers } from './core/personal.js';
+import { ensureSchema } from './lifecycle';
 import { logError, logEvent } from './log';
 import { accountsInUse, eraseAccount, markRefreshed, markReported, reportLog } from './store/personal';
 
@@ -10,6 +11,14 @@ import { accountsInUse, eraseAccount, markRefreshed, markReported, reportLog } f
 // carry counts only, never an account ID.
 export const reportPersonalData = async () => {
   const started = Date.now();
+  // The job reads every table that holds an account ID. After a deploy that
+  // did not send the upgrade event, a table may not exist yet: the check then
+  // queues the migrations and this run waits for the next day, instead of
+  // failing on a missing table every day until someone opens a panel.
+  if (!(await ensureSchema())) {
+    logEvent('personal-data-reported', { stopped: 'SCHEMA_PENDING', ms: Date.now() - started });
+    return;
+  }
   const [accounts, reports] = await Promise.all([accountsInUse(), reportLog()]);
   const due = dueForReport({ accounts, reports, now: Date.now() });
   const totals = { closed: 0, updated: 0, reported: 0 };

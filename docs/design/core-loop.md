@@ -189,7 +189,8 @@ proposals, and rule 1 applies as to any other.
 Added 2026-11-07 (migrations v013, v014; `core/provenance.js`, `store/lessons.js`, the panel). Neither part changes
 the gate: `evaluate.js`, the validator, the reason codes and the AI answers are as before.
 
-- **Confirmed by N incidents.** On an incident, **Link an existing lesson…** offers the lessons that apply to it
+- **Confirmed by N incidents.** On an incident (a work item that looks like one, or that lessons were learned from),
+  **Link an existing lesson…** offers the lessons that apply to it
   (confirmed, sharing a component, learned from another work item). The person picks one and pastes a sentence of the
   incident's description; the server reads the description as the user and stores the text **as found there**
   (word for word; only whitespace and letter case may differ, at least 12 characters), never what was typed. A row of
@@ -207,8 +208,10 @@ the gate: `evaluate.js`, the validator, the reason codes and the AI answers are 
   stay with the work item it was learned from.
 - **Replace.** A confirmed lesson card has **Replace…**: the edit form, filled with the lesson, proposes the new
   wording as a `PROPOSED` lesson with `supersedes_lesson_id` = the old lesson, the same source (work item, field,
-  without the check). One pending replacement per lesson; its dedupe key is the old lesson's ID plus the new statement,
-  because both quote the same excerpt. **Confirming** the replacement is an ordinary confirmation — the knowledge
+  without the check). One pending replacement per lesson, checked before the insert (two people replacing the same
+  lesson at the same moment can both succeed; confirming the second then retires nothing more); its dedupe key is the
+  old lesson's ID plus the new statement, because both quote the same excerpt, so a rejected wording cannot be proposed
+  again as is. **Confirming** the replacement is an ordinary confirmation — the knowledge
   version grows, approvals that stamped the component expire with `KNOWLEDGE_CHANGED` and get the expiry comment —
   and then retires the old lesson in a second statement. If that statement fails, both lessons apply until someone
   retires the old one: stricter, never looser. Rejecting a replacement changes nothing. Rule 7 holds: the retirement
@@ -216,7 +219,9 @@ the gate: `evaluate.js`, the validator, the reason codes and the AI answers are 
 - **History.** The replacement shows *Replaces “…” once confirmed* while proposed and *Previously: “<old statement>”,
   retired <date>* once confirmed; the old lesson shows *A replacement is proposed* or *Replaced by “…”*. The audit log
   has `LESSON_PROPOSED` "to replace …", `LESSON_CONFIRMED`, and `LESSON_RETIRED` "replaced by …".
-- **Schema timing.** The gate reads only columns that exist since v012 (a unit test guards this). A minor deploy may
+- **Schema timing.** The gate reads only columns that exist since v012 (a unit test guards this). The daily personal
+  data job reads `lesson_sources` too, so it first checks the schema and, when it is behind, queues the migrations and
+  skips that day's run. A minor deploy may
   arrive without an upgrade event, and the migrations then run when the panel or the admin page first notices the
   schema is behind (`SCHEMA_PENDING` for about a minute); the gate keeps working meanwhile. Only a replacement writes
   `supersedes_lesson_id`, so the rules and the Rovo agent store proposals with the statement they had before v014.

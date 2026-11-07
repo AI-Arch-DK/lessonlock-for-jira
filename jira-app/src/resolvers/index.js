@@ -209,7 +209,9 @@ define('replaceLesson', async ({ payload, context, accountId }) => {
     accountId,
     supersedes: lesson.id,
   });
-  if (!outcome.created) throw new UserError('DUPLICATE', 'This replacement was already proposed.');
+  if (!outcome.created) {
+    throw new UserError('DUPLICATE', 'This wording was already proposed as a replacement of this lesson, and it may have been rejected. Change the wording.');
+  }
   await audit({
     actor: accountId,
     action: 'LESSON_PROPOSED',

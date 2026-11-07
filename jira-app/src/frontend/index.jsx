@@ -75,8 +75,8 @@ const ProvenanceLines = ({ provenance, shown = [], lead = false }) => {
       {previously && previously.state !== 'CONFIRMED' && (
         <Text>Previously: “{previously.statement}”{previously.retiredAt ? `, retired ${formatDate(previously.retiredAt)}` : ''}</Text>
       )}
-      {replacement && replacement.state === 'PROPOSED' && <Text>A replacement is proposed: “{replacement.title}”.</Text>}
-      {replacement && replacement.state === 'CONFIRMED' && <Text>Replaced by “{replacement.title}”.</Text>}
+      {replacement && replacement.state === 'PROPOSED' && <Text>A replacement is proposed: “{replacement.title}”</Text>}
+      {replacement && replacement.state === 'CONFIRMED' && <Text>Replaced by “{replacement.title}”</Text>}
     </Stack>
   );
 };
@@ -430,6 +430,9 @@ const LessonsSection = ({ item, sourced, linked, candidates, provenance, busy, a
   const [writing, setWriting] = useState(false);
   const [linking, setLinking] = useState(false);
   const [draft, setDraft] = useState('');
+  // Linking is offered on incidents: work items that look like one, or that
+  // lessons were already learned from. A change has nothing to confirm.
+  const canLink = candidates.length > 0 && (item.looksLikeIncident || sourced.length > 0);
   return (
     <Stack space="space.200">
       <Heading as="h4">Lessons from this work item</Heading>
@@ -456,11 +459,9 @@ const LessonsSection = ({ item, sourced, linked, candidates, provenance, busy, a
           Propose lessons from description
         </LoadingButton>
         <Button isDisabled={Boolean(busy)} onClick={() => setWriting(!writing)}>Write a lesson</Button>
-        {candidates.length > 0 && (
-          <Button isDisabled={Boolean(busy)} onClick={() => setLinking(!linking)}>Link an existing lesson…</Button>
-        )}
+        {canLink && <Button isDisabled={Boolean(busy)} onClick={() => setLinking(!linking)}>Link an existing lesson…</Button>}
       </ButtonGroup>
-      {linking && candidates.length > 0 && (
+      {linking && canLink && (
         <LinkLessonForm candidates={candidates} busy={busy} act={act} onClose={() => setLinking(false)} />
       )}
       {writing && (
