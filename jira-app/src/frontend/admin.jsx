@@ -29,7 +29,7 @@ import ForgeReconciler, {
 import { invoke } from '@forge/bridge';
 
 // The admin page: a getting-started checklist with sample data, the settings
-// (self-approval, AI controls, privacy level per project) and the audit log. Every button
+// (self-approval, AI controls, privacy level per project), the audit log and the AI usage. Every button
 // calls a resolver that checks again that the user is a Jira administrator.
 
 const formatTime = (iso) => (iso ? new Date(iso).toLocaleString() : '');
@@ -475,6 +475,101 @@ const AuditLog = ({ token }) => {
   );
 };
 
+// AI usage (A5): the AI client requests of the last 30 days, counted from the
+// audit log by day, client, project, purpose and decision.
+const CLIENT_WORDS = { rovo: 'Rovo agent', mcp: 'External AI client (MCP)', unknown: 'Unknown' };
+const PURPOSE_WORDS = { status: 'Status of a work item', postmortem: 'Incident text for drafting', draft: 'Lessons drafted by an AI client' };
+const DENIAL_WORDS = {
+  PRIVACY_LEVEL: 'Privacy level of the project',
+  NOT_ALLOWED: 'No permission to edit the work item',
+  DISABLED: 'AI assistants switched off by an admin',
+  CAP: 'Daily AI limit reached',
+};
+const COUNT_HEAD = [
+  { key: 'total', content: 'Requests' },
+  { key: 'sent', content: 'Full status' },
+  { key: 'minimized', content: 'Code and counts' },
+  { key: 'denied', content: 'Denied' },
+  { key: 'bytes', content: 'Characters sent' },
+];
+const countCells = (row) => [
+  { key: 'total', content: String(row.total) },
+  { key: 'sent', content: String(row.sent) },
+  { key: 'minimized', content: String(row.minimized) },
+  { key: 'denied', content: String(row.denied) },
+  { key: 'bytes', content: row.bytes.toLocaleString() },
+];
+const CountTable = ({ title, first, rows, label, empty }) => (
+  <Stack space="space.100">
+    <Heading as="h4">{title}</Heading>
+    <DynamicTable
+      head={{ cells: [{ key: 'name', content: first }, ...COUNT_HEAD] }}
+      rows={rows.map((row) => ({ key: String(row.key), cells: [{ key: 'name', content: label(row.key) }, ...countCells(row)] }))}
+      emptyView={empty}
+    />
+  </Stack>
+);
+
+const AiUsage = ({ token }) => {
+  const [usage, setUsage] = useState(null);
+  const load = useCallback(async () => {
+    setUsage(null);
+    setUsage(await invoke('getAiUsage'));
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load, token]);
+
+  if (!usage) return <Spinner label="Counting AI requests" />;
+  if (!usage.ok) return <Notice notice={{ appearance: 'error', text: usage.message }} />;
+  const { total, todayCount } = usage;
+  const none = 'No AI client requests in these days.';
+  return (
+    <Stack space="space.300">
+      <Inline spread="space-between" alignBlock="center">
+        <Text>
+          Requests from the Lessonlock agent in Rovo and from external AI clients (MCP) since {usage.since}, counted from
+          the audit log. Days are UTC.
+        </Text>
+        <Button onClick={load}>Refresh</Button>
+      </Inline>
+      <Inline space="space.300" shouldWrap>
+        <Text>
+          <Strong>Today:</Strong> {todayCount.total} requests ({todayCount.sent} full, {todayCount.minimized} code and counts,{' '}
+          {todayCount.denied} denied), {todayCount.bytes.toLocaleString()} characters sent.
+        </Text>
+        <Text>
+          <Strong>Last {usage.days} days:</Strong> {total.total} requests ({total.sent} full, {total.minimized} code and counts,{' '}
+          {total.denied} denied), {total.bytes.toLocaleString()} characters sent.
+        </Text>
+      </Inline>
+      {usage.truncated ? (
+        <SectionMessage appearance="warning">
+          <Text>Only the latest requests were counted; older ones in these days were left out.</Text>
+        </SectionMessage>
+      ) : null}
+      <CountTable title="By day" first="Day (UTC)" rows={usage.byDay} label={(key) => key} empty={none} />
+      <CountTable title="By client" first="Client" rows={usage.byClient} label={(key) => CLIENT_WORDS[key] ?? key} empty={none} />
+      <CountTable title="By project" first="Project" rows={usage.byProject} label={(key) => (key === 'unknown' ? 'Unknown' : key)} empty={none} />
+      <CountTable title="By purpose" first="Purpose" rows={usage.byPurpose} label={(key) => PURPOSE_WORDS[key] ?? key} empty={none} />
+      <Stack space="space.100">
+        <Heading as="h4">Denied, by reason</Heading>
+        <DynamicTable
+          head={{ cells: [{ key: 'reason', content: 'Reason' }, { key: 'total', content: 'Requests' }] }}
+          rows={usage.denials.map((row) => ({
+            key: row.reason,
+            cells: [
+              { key: 'reason', content: DENIAL_WORDS[row.reason] ?? row.reason },
+              { key: 'total', content: String(row.total) },
+            ],
+          }))}
+          emptyView="Nothing was denied in these days."
+        />
+      </Stack>
+    </Stack>
+  );
+};
+
 const App = () => {
   const [admin, setAdmin] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -533,6 +628,7 @@ const App = () => {
             <Tab>Settings</Tab>
             <Tab>Bitbucket</Tab>
             <Tab>Audit log</Tab>
+            <Tab>AI usage</Tab>
           </TabList>
           <TabPanel>
             <Box paddingBlock="space.200">
@@ -552,6 +648,11 @@ const App = () => {
           <TabPanel>
             <Box paddingBlock="space.200">
               <AuditLog token={auditToken} />
+            </Box>
+          </TabPanel>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <AiUsage token={auditToken} />
             </Box>
           </TabPanel>
         </Tabs>

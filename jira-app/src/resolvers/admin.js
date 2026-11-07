@@ -1,6 +1,7 @@
 import { webTrigger } from '@forge/api';
 import Resolver from '@forge/resolver';
 import { AI_SETTINGS, MAX_DAILY_CAP, parseCap, utcDayStart } from '../core/aicontrols.js';
+import { summarizeAiUsage, USAGE_DAYS, USAGE_ROW_LIMIT, usageSince } from '../core/aiusage.js';
 import { describeAudit } from '../core/audit.js';
 import { fingerprintOf, newPairingCode } from '../core/companion.js';
 import { DEFAULT_PRIVACY_LEVEL, isPrivacyLevel, levelOf } from '../core/privacy.js';
@@ -8,7 +9,7 @@ import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
 import { createIssue, creatableIssueTypes, getProject, keysOf, listProjects, projectComponents, searchKeys, userIsJiraAdmin } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
-import { aiRequestsSince, audit, recentAudit } from '../store/audit';
+import { aiAccessSince, aiRequestsSince, audit, recentAudit } from '../store/audit';
 import { companionPairing, companionSecret, getSettings, privacyLevels, setCompanionSecret, setPrivacyLevel, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
@@ -114,6 +115,16 @@ define('getAudit', async () => {
       ...describeAudit(entry),
     })),
   };
+});
+
+// AI usage (A5): the AI client requests of the last 30 days from the audit
+// log, counted on the server so the page gets totals, not entries.
+define('getAiUsage', async () => {
+  await requireAdmin();
+  if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
+  const now = new Date();
+  const entries = await aiAccessSince(usageSince(now), USAGE_ROW_LIMIT);
+  return summarizeAiUsage(entries, { now, days: USAGE_DAYS, truncated: entries.length >= USAGE_ROW_LIMIT });
 });
 
 define('getComponents', async ({ payload }) => {

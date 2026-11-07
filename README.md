@@ -237,6 +237,10 @@ draft, how many lessons were stored and how many were already there. The app its
 version: lessons are proposed by rules from the postmortem text or, on a site with Rovo, drafted by the Lessonlock
 agent at the user's request. Nothing leaves Atlassian.
 
+The admin page's **AI usage** tab counts these requests for the last 30 days (UTC days): by day, by client, by
+project and by purpose, each split into full status, code and counts, and denied, with the characters sent, and
+today's figures on their own. Denials are grouped by reason. It reads the audit log and records nothing new.
+
 ### AI controls
 
 Before a privacy level applies, the administrator decides whether AI assistants may ask at all. Admin page →

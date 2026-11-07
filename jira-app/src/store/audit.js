@@ -62,3 +62,18 @@ export const recentAudit = async (limit = 50) => {
     detail: parseJson(row.detail_json, null),
   }));
 };
+
+// The AI client requests since a moment, newest first, for the AI usage
+// summary on the admin page (core/aiusage.js). Only the time and the detail
+// are read, never the actor. The limit is clamped and written into the text,
+// as in recentAudit.
+export const aiAccessSince = async (since, limit) => {
+  const count = Math.min(Math.max(Math.trunc(Number(limit)) || 1, 1), 5000);
+  const rows = await run(
+    `SELECT id, logged_at, detail_json FROM audit_log
+     WHERE action = 'AI_ACCESS' AND logged_at >= ?
+     ORDER BY logged_at DESC, id DESC LIMIT ${count}`,
+    since,
+  );
+  return rows.map((row) => ({ at: isoTime(row.logged_at), detail: parseJson(row.detail_json, null) }));
+};

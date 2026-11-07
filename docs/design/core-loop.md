@@ -87,7 +87,7 @@ gate.
 
 `jira:adminPage` "Lessonlock" (UI Kit), also the app's *Get started* and *Configure* page in Manage apps. Jira shows
 it only to administrators, and every resolver checks `ADMINISTER` again, because a resolver can be called without the
-page. Three tabs:
+page. Five tabs (the Bitbucket tab is described in `docs/design/bitbucket-companion.md`):
 
 - **Get started**: what the app does, the steps a judge follows (component, the validator — a manual step Jira does
   not let an app do, self-approval, sample data, propose and confirm, the blocked transition, the expiry), each with a
@@ -98,6 +98,11 @@ page. Three tabs:
   in this version, so the level changes nothing yet.
 - **Audit log**: the latest 50 entries, keys looked up as the admin. An entry without an actor is Lessonlock's own
   (expiries) or belongs to a closed account erased by the personal data job.
+- **AI usage** (added 2026-11-07, A5; `core/aiusage.js`, resolver `getAiUsage`): the `AI_ACCESS` entries of the last
+  30 UTC days, counted on the server by day, client, project (from the work item key), purpose (status, incident text,
+  drafted lessons) and decision (`SENT`, `MINIMIZED`, `DENIED`), with the characters sent and today apart; denials by
+  reason (the privacy level when the entry names none). Read only, at most 2000 entries (newest first, with a note
+  when more exist), never the actor. Nothing new is recorded.
 
 **Load sample data** creates, as the admin, an incident (type named like an incident, else a bug) with a postmortem
 in the description, and a change (a task, else a story), both with the chosen component and the label
