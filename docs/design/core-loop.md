@@ -236,6 +236,15 @@ the gate: `evaluate.js`, the validator, the reason codes and the AI answers are 
   schema is behind (`SCHEMA_PENDING` for about a minute); the gate keeps working meanwhile. Only a replacement writes
   `supersedes_lesson_id`, so the rules and the Rovo agent store proposals with the statement they had before v014.
 
+## Proposals as a hint on a change (decision J, item 4)
+
+Added 2026-11-07. On a work item that does not look like an incident (type or labels), the panel lists, per component
+of the item, the `PROPOSED` lessons that name it and were learned from other work items: *2 proposed lessons for
+payments-db await confirmation*, with up to five titles and their source keys, and the note that they are not checks,
+do not block, and will apply and expire a current approval once confirmed. It is the panel's alone: `evaluateItem`, the
+validator, the reason codes, the stamp, the expiry notice and the answers to Rovo and MCP never read proposals (a unit
+test guards it). Rule 1 stands: a proposal is never a check.
+
 ## Secrets and personal data in lessons (decision J)
 
 Added 2026-11-07 (`core/input.js`: `scanText`, `scanFields`, `screenProposals`). A lesson is shown on every work item

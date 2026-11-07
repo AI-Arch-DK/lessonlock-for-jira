@@ -4,7 +4,7 @@ import { intersects } from '../core/components.js';
 import { applicableLessons, approvalDecision, buildStamp, stampHash } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, screenProposals } from '../core/input.js';
-import { findQuote, provenanceView } from '../core/provenance.js';
+import { findQuote, pendingByComponent, provenanceView } from '../core/provenance.js';
 import { queueExpiryNotices } from '../expiry';
 import { readItem, userCanEdit } from '../jira';
 import { ensureSchema } from '../lifecycle';
@@ -21,6 +21,7 @@ import {
   lessonsConfirmedBy,
   lessonSources,
   lessonsFromSource,
+  proposedLessonsFor,
   replacedLessonId,
   replacementLinks,
   transitionLesson,
@@ -112,10 +113,14 @@ define('getPanel', async ({ context, accountId }) => {
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
   const result = await evaluateItem(issue.id ?? issue.key, { as: 'user' });
   if (!result) throw new UserError('NOT_VISIBLE');
-  const [sourced, linked, settings] = await Promise.all([
+  // On a change (not an incident), proposals for its components that wait
+  // for a person are a hint in the panel only: not checks, not in the gate,
+  // its reason code or any AI answer (decision J, item 4).
+  const [sourced, linked, settings, proposed] = await Promise.all([
     lessonsFromSource(result.item.id),
     lessonsConfirmedBy(result.item.id),
     getSettings(),
+    result.item.looksLikeIncident ? [] : proposedLessonsFor(result.item.components, result.item.id),
   ]);
   const provenance = await provenanceOf([...result.lessons, ...sourced, ...linked]);
   // Lessons learned from this very item never apply to it (core-loop rule 4).
@@ -135,6 +140,7 @@ define('getPanel', async ({ context, accountId }) => {
     reviewer: result.clearance?.reviewer ?? null,
     sourced: sourced.map(lessonView),
     linked: linked.map(lessonView),
+    pending: pendingByComponent(proposed, result.item.components),
     provenance,
     settings,
   };

@@ -80,3 +80,23 @@ export const provenanceView = ({ lesson, sources = [], predecessor = null, succe
     replacement: successor ? { id: successor.id, title: successor.title, state: successor.state } : null,
   };
 };
+
+// How many proposals to name per component; the rest are counted.
+export const SHOWN_PROPOSALS = 5;
+
+// Proposals waiting for a person, grouped by component in the order of the
+// work item's components (decision J, item 4). rows: [{ id, title, sourceKey,
+// component }] as the store returns them. A hint for people only: proposals
+// are not checks, and the gate, its reason code and the AI answers never see
+// them.
+export const pendingByComponent = (rows, components) =>
+  (components ?? [])
+    .map((component) => {
+      const lessons = (rows ?? []).filter((row) => row.component === component);
+      return {
+        component,
+        count: lessons.length,
+        lessons: lessons.slice(0, SHOWN_PROPOSALS).map(({ id, title, sourceKey }) => ({ id, title, sourceKey })),
+      };
+    })
+    .filter((group) => group.count > 0);

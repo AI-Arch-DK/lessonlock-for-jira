@@ -141,6 +141,34 @@ const GateBanner = ({ item, evaluation }) => {
   );
 };
 
+// Proposals for this work item's components that wait for a person (decision
+// J). A hint only: they are not checks, and nothing here changes the gate.
+const PendingLessons = ({ pending }) => {
+  if (!pending?.length) return null;
+  return (
+    <Stack space="space.100">
+      {pending.map((group) => (
+        <SectionMessage
+          key={group.component}
+          appearance="discovery"
+          title={`${group.count} proposed ${group.count === 1 ? 'lesson' : 'lessons'} for ${group.component} ${group.count === 1 ? 'awaits' : 'await'} confirmation`}
+        >
+          <Stack space="space.050">
+            {group.lessons.map((lesson) => (
+              <Text key={lesson.id}>• {lesson.title}{lesson.sourceKey ? ` (from ${lesson.sourceKey})` : ''}</Text>
+            ))}
+            {group.count > group.lessons.length && <Text>… and {group.count - group.lessons.length} more.</Text>}
+            <Em>
+              Not checks yet: they do not block this work item. Once a person confirms one, its checks apply here too, and a
+              current approval of this work item expires.
+            </Em>
+          </Stack>
+        </SectionMessage>
+      ))}
+    </Stack>
+  );
+};
+
 const CheckRow = ({ check, busy, attesting, setAttesting, act }) => {
   const [evidence, setEvidence] = useState('');
   const open = attesting === check.id;
@@ -595,6 +623,7 @@ const App = () => {
         </SectionMessage>
       )}
       <ChecksSection evaluation={evaluation} provenance={provenance} busy={busy} act={act} />
+      <PendingLessons pending={panel.pending} />
       <ApprovalSection item={item} evaluation={evaluation} reviewer={panel.reviewer} settings={panel.settings} busy={busy} act={act} />
       {rovoEnabled && evaluation.lessons.length > 0 && (
         <ButtonGroup>

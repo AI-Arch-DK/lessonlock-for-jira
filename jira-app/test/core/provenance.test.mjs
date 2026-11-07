@@ -4,7 +4,15 @@ import { readFileSync } from 'node:fs';
 import { adfToBlocks } from '../../src/core/adf.js';
 import { describeAudit } from '../../src/core/audit.js';
 import { InputError, parseQuote } from '../../src/core/input.js';
-import { findQuote, MIN_QUOTE, provenanceView, replacementDedupeText, SHOWN_QUOTE } from '../../src/core/provenance.js';
+import {
+  findQuote,
+  MIN_QUOTE,
+  pendingByComponent,
+  provenanceView,
+  replacementDedupeText,
+  SHOWN_PROPOSALS,
+  SHOWN_QUOTE,
+} from '../../src/core/provenance.js';
 import { postmortem } from './fixtures.mjs';
 
 const blocks = adfToBlocks(postmortem);
@@ -109,4 +117,33 @@ test('the gate path reads no column or table added for provenance', () => {
   assert.doesNotMatch(gatePath, /supersedes|lesson_sources/);
   const service = readFileSync(new URL('../../src/service.js', import.meta.url), 'utf8');
   assert.doesNotMatch(service, /lessonSources|replacementLinks|lessonsConfirmedBy/);
+});
+
+test('pending proposals are grouped by the work item\'s components, at most five named', () => {
+  const rows = [
+    ...Array.from({ length: 7 }, (_, index) => ({ id: `P${index}`, title: `Proposal ${index}`, sourceKey: 'OPS-12', component: 'payments-db' })),
+    { id: 'Q1', title: 'Warm the cache', sourceKey: null, component: 'checkout-cache' },
+    { id: 'Q2', title: 'Elsewhere', sourceKey: 'OPS-3', component: 'search' },
+  ];
+  const groups = pendingByComponent(rows, ['checkout-cache', 'payments-db', 'api']);
+  assert.deepEqual(groups.map((group) => [group.component, group.count, group.lessons.length]), [
+    ['checkout-cache', 1, 1],
+    ['payments-db', 7, SHOWN_PROPOSALS],
+  ]);
+  assert.deepEqual(groups[0].lessons[0], { id: 'Q1', title: 'Warm the cache', sourceKey: null });
+  assert.deepEqual(pendingByComponent([], ['payments-db']), []);
+  assert.deepEqual(pendingByComponent(rows, []), []);
+});
+
+test('proposals never reach the gate or an AI answer', () => {
+  // The hint is the panel's alone (decision J, item 4): the shared evaluation
+  // and the AI actions must not read proposals.
+  for (const file of ['../../src/service.js', '../../src/rovo.js', '../../src/gate.js', '../../src/core/evaluate.js', '../../src/core/disclosure.js']) {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /proposedLessonsFor|pendingByComponent/, file);
+  }
+  const store = readFileSync(new URL('../../src/store/lessons.js', import.meta.url), 'utf8');
+  const gatePath = store.slice(store.indexOf('export const confirmedLessonsFor'), store.indexOf('export const proposedLessonsFor'));
+  assert.match(gatePath, /l\.state = 'CONFIRMED'/);
+  assert.doesNotMatch(gatePath, /PROPOSED/);
 });

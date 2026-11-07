@@ -35,7 +35,8 @@ What makes it different from decision logs and release gates:
   confirmed, and the panel then shows *Previously: …* — the history stays.
 - **AI proposes, a person confirms.** Rules or the Rovo agent propose lessons; every lesson carries its source and a
   verification state, and nothing becomes a check until a person confirms it. The agent and the MCP tools cannot
-  attest, approve or confirm anything.
+  attest, approve or confirm anything. On a change, proposals for its components show only as a hint — *2 proposed
+  lessons for payments-db await confirmation* — and never block it.
 - **Privacy levels decide what an AI assistant may be told**, per project, and every AI request is in the audit log.
   Nothing with a secret in it becomes a lesson: every save — by hand, by rules or by the Rovo agent — is scanned
   for keys, tokens, passwords and card numbers and refused if it holds one; personal data such as an email address is
