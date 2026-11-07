@@ -148,11 +148,20 @@ const detailOf = (action, detail) => {
   }
 };
 
+// A lesson stored or refused through an MCP client has no actor either: the
+// platform names no user for MCP calls, so the row says so instead of
+// "a former user".
+const unnamedByDetail = (entry) =>
+  (entry.action === 'LESSON_PROPOSED' && entry.detail?.extractor === 'mcp') ||
+  (entry.action === 'LESSON_BLOCKED' && entry.detail?.path === 'mcp');
+
 // entry: { action, actor, detail } as recentAudit() returns it.
 export const describeAudit = (entry) => ({
   label: LABELS[entry.action] ?? entry.action,
   detail: detailOf(entry.action, entry.detail),
   by: entry.actor
     ? 'user'
-    : APP_ACTIONS.has(entry.action) ? 'app' : COMPANION_ACTIONS.has(entry.action) ? 'companion' : UNNAMED_ACTIONS.has(entry.action) ? 'unnamed' : 'former-user',
+    : APP_ACTIONS.has(entry.action) ? 'app'
+      : COMPANION_ACTIONS.has(entry.action) ? 'companion'
+        : (UNNAMED_ACTIONS.has(entry.action) || unnamedByDetail(entry)) ? 'unnamed' : 'former-user',
 });

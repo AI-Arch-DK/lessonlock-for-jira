@@ -156,3 +156,10 @@ test('comments: the newest are kept when they exceed the limit; nothing from no 
   assert.deepEqual(commentsText(undefined), { text: '', count: 0, truncated: false });
   assert.deepEqual(commentsText([{ created: 'x', body: doc() }]), { text: '', count: 0, truncated: false });
 });
+
+test('a lesson proposed through an MCP client has no named actor: the audit row says so, not "a former user"', () => {
+  assert.equal(describeAudit({ action: 'LESSON_PROPOSED', actor: null, detail: { extractor: 'mcp' } }).by, 'unnamed');
+  assert.equal(describeAudit({ action: 'LESSON_BLOCKED', actor: null, detail: { path: 'mcp', secrets: [], count: 1 } }).by, 'unnamed');
+  assert.equal(describeAudit({ action: 'LESSON_PROPOSED', actor: null, detail: { extractor: 'rovo' } }).by, 'former-user');
+  assert.equal(describeAudit({ action: 'LESSON_PROPOSED', actor: 'acc-1', detail: { extractor: 'mcp' } }).by, 'user');
+});
