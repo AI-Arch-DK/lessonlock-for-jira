@@ -4,12 +4,14 @@ import { AI_SETTINGS, MAX_DAILY_CAP, parseCap, utcDayStart } from '../core/aicon
 import { summarizeAiUsage, USAGE_DAYS, USAGE_ROW_LIMIT, usageSince } from '../core/aiusage.js';
 import { describeAudit } from '../core/audit.js';
 import { fingerprintOf, newPairingCode } from '../core/companion.js';
+import { auditCsv, cut, EXPORT_LIMITS, exportAuditDetail, exportSince, lessonsExport, parseExportRequest } from '../core/export.js';
 import { DEFAULT_PRIVACY_LEVEL, isPrivacyLevel, levelOf } from '../core/privacy.js';
 import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
 import { createIssue, creatableIssueTypes, getProject, keysOf, listProjects, projectComponents, searchKeys, userIsJiraAdmin } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
-import { aiAccessSince, aiRequestsSince, audit, recentAudit } from '../store/audit';
+import { aiAccessSince, aiRequestsSince, audit, auditSince, recentAudit } from '../store/audit';
+import { allKnowledgeVersions, allLessons, lessonSources, replacementLinks } from '../store/lessons';
 import { companionPairing, companionSecret, getSettings, privacyLevels, setCompanionSecret, setPrivacyLevel, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
@@ -115,6 +117,36 @@ define('getAudit', async () => {
       ...describeAudit(entry),
     })),
   };
+});
+
+// Export (A6, core/export.js): the audit log of a period as CSV, or every
+// lesson as JSON, returned as text for the page to show. Each export is an
+// audit entry with what and how many rows; the entry is written after the
+// read, so an export never lists itself.
+define('exportData', async ({ payload, accountId }) => {
+  await requireAdmin();
+  if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
+  const request = parseExportRequest(payload);
+  if (!request) throw new UserError('INVALID_INPUT', 'Unknown export.');
+  const now = new Date();
+  let result;
+  if (request.kind === 'audit') {
+    const limit = EXPORT_LIMITS.audit;
+    const { rows, truncated } = cut(await auditSince(exportSince(now, request.days), limit + 1), limit);
+    const keys = await keysOf([...new Set(rows.map((entry) => entry.issueId).filter(Boolean))]);
+    const csv = auditCsv(rows.slice().reverse(), keys);
+    result = { kind: 'audit', days: request.days, format: 'csv', text: csv.text, rows: csv.rows, truncated, limit };
+  } else {
+    const limit = EXPORT_LIMITS.lessons;
+    const { rows, truncated } = cut(await allLessons(limit + 1), limit);
+    const ids = rows.map((lesson) => lesson.id);
+    const [sources, links, versions] = await Promise.all([lessonSources(ids), replacementLinks(ids), allKnowledgeVersions()]);
+    const data = lessonsExport(rows, { sources, links, versions, exportedAt: now.toISOString(), truncated, limit });
+    result = { kind: 'lessons', days: null, format: 'json', text: JSON.stringify(data, null, 2), rows: rows.length, truncated, limit };
+  }
+  await audit({ actor: accountId, action: 'EXPORT', detail: exportAuditDetail(result) });
+  logEvent('export', { kind: result.kind, rows: result.rows, truncated: result.truncated });
+  return result;
 });
 
 // AI usage (A5): the AI client requests of the last 30 days from the audit

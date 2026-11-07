@@ -88,7 +88,11 @@ not needed.
    **Approve** again, move to Done: allowed.
 10. **Audit log.** Admin page → **Audit log** (press **Refresh** if the tab was already open): every proposal,
     confirmation, attestation, approval, expiry, setting change and AI request, with who and when. Nothing is ever
-    removed.
+    removed. **Export** below the table gives the audit log of the last 7, 30, 90 or 365 days as CSV, or every lesson
+    as JSON (state, components, checks, sources, replacements, knowledge versions), as text to copy into a file — for
+    an auditor or a move to another site. People appear as roles (a person, the app, an AI client), never as
+    accounts. An export holds at most 2000 audit entries or 500 lessons and says so when it is cut; each export is
+    itself an audit entry.
 
 Cleaning up: delete the two sample work items in Jira like any others. If you uninstall the app (Atlassian
 Administration → **Connected apps** → *Lessonlock for Jira* → **View app details** → **Uninstall**), remove the

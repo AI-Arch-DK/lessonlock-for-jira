@@ -35,6 +35,7 @@ const LABELS = Object.freeze({
   SAMPLE_DATA_LOADED: 'Sample data loaded',
   AI_ACCESS: 'AI client request',
   COMPANION_REQUEST: 'Bitbucket companion request',
+  EXPORT: 'Data exported',
 });
 
 const EXTRACTORS = Object.freeze({
@@ -132,6 +133,12 @@ const detailOf = (action, detail) => {
       if (value.setting === 'aiDailyCap') return value.value ? `Daily AI limit set to ${value.value} requests` : 'Daily AI limit removed';
       if (value.setting === 'companionSecret') return value.value ? 'Bitbucket pairing code generated; earlier codes no longer work' : 'Bitbucket pairing revoked';
       return String(value.setting ?? '');
+    case 'EXPORT':
+      return [
+        value.kind === 'audit' ? `audit log as CSV, last ${value.days} days` : value.kind === 'lessons' ? 'lessons as JSON' : value.kind,
+        Number.isInteger(value.rows) ? `${value.rows} ${value.kind === 'lessons' ? 'lessons' : 'rows'}` : '',
+        value.truncated ? 'cut at the limit' : '',
+      ].filter(Boolean).join('; ');
     case 'SAMPLE_DATA_LOADED':
       return (value.keys ?? []).join(', ');
     case 'COMPANION_REQUEST':

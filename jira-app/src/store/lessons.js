@@ -221,6 +221,27 @@ export const knowledgeVersions = async (components) => {
   return versions;
 };
 
+// Every lesson in every state, oldest first, with components and checks, for
+// the export (core/export.js). The caller asks for one more than it shows to
+// tell a cut; the limit is clamped and written into the text, because Forge
+// SQL refuses a bound LIMIT.
+export const allLessons = async (limit) => {
+  const count = Math.min(Math.max(Math.trunc(Number(limit)) || 1, 1), 1001);
+  const rows = await run(`SELECT ${LESSON_COLUMNS} FROM lessons ORDER BY proposed_at, id LIMIT ${count}`);
+  return withParts(rows.map(toLesson));
+};
+
+// Knowledge version of every component that has a confirmed lesson.
+export const allKnowledgeVersions = async () => {
+  const rows = await run(
+    `SELECT lc.component AS component, COUNT(*) AS version
+     FROM lesson_components lc JOIN lessons l ON l.id = lc.lesson_id
+     WHERE l.confirmed_at IS NOT NULL
+     GROUP BY lc.component ORDER BY lc.component`,
+  );
+  return Object.fromEntries(rows.map((row) => [row.component, Number(row.version)]));
+};
+
 // Fills in the source project of a lesson stored before v012. Only ever sets
 // a missing value.
 export const setSourceProject = async (lessonId, projectId) => {

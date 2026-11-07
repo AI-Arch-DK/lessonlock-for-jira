@@ -63,6 +63,28 @@ export const recentAudit = async (limit = 50) => {
   }));
 };
 
+// Every entry since a moment, newest first, for the export (core/export.js):
+// a cut keeps the newest. The caller asks for one more than it shows to tell
+// a cut. The limit is clamped and written into the text, as in recentAudit.
+export const auditSince = async (since, limit) => {
+  const count = Math.min(Math.max(Math.trunc(Number(limit)) || 1, 1), 5001);
+  const rows = await run(
+    `SELECT id, logged_at, actor, action, issue_id, lesson_id, detail_json FROM audit_log
+     WHERE logged_at >= ?
+     ORDER BY logged_at DESC, id DESC LIMIT ${count}`,
+    since,
+  );
+  return rows.map((row) => ({
+    id: Number(row.id),
+    at: isoTime(row.logged_at),
+    actor: row.actor ?? null,
+    action: row.action,
+    issueId: row.issue_id ?? null,
+    lessonId: row.lesson_id ?? null,
+    detail: parseJson(row.detail_json, null),
+  }));
+};
+
 // The AI client requests since a moment, newest first, for the AI usage
 // summary on the admin page (core/aiusage.js). Only the time and the detail
 // are read, never the actor. The limit is clamped and written into the text,

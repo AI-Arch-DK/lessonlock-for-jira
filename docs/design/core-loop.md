@@ -98,6 +98,16 @@ page. Five tabs (the Bitbucket tab is described in `docs/design/bitbucket-compan
   in this version, so the level changes nothing yet.
 - **Audit log**: the latest 50 entries, keys looked up as the admin. An entry without an actor is Lessonlock's own
   (expiries) or belongs to a closed account erased by the personal data job.
+  **Export** (added 2026-11-07, decision M, A6; `core/export.js`, resolver `exportData`): the audit log of the last
+  7, 30, 90 or 365 days as CSV (`time_utc, who, action, event, work_item, details`; the details are the same lines
+  the table shows) or every lesson as JSON (state, statement, rationale, components, checks, source and further
+  incidents with their excerpts, replacements, the dates of each decision, the knowledge version of every component).
+  UI Kit has no supported file download (checked 2026-11-07: Atlassian staff point to a browser `<a download>`
+  trick in a community thread, no API), so the page shows the text in a code block to copy. No account IDs: a row
+  names a role (a person, a former user, the app, the Bitbucket companion, an AI client). A CSV cell that a
+  spreadsheet would read as a formula gets a leading apostrophe. At most 2000 entries (the newest of the period) or
+  500 lessons (the oldest), read with one row more to tell a cut, which the page states. Each export is an `EXPORT`
+  audit entry with the kind, the period and the row count, written after the read so it never lists itself.
 - **AI usage** (added 2026-11-07, A5; `core/aiusage.js`, resolver `getAiUsage`): the `AI_ACCESS` entries of the last
   30 UTC days, counted on the server by day, client, project (from the work item key), purpose (status, incident text,
   drafted lessons) and decision (`SENT`, `MINIMIZED`, `DENIED`), with the characters sent and today apart; denials by
@@ -366,5 +376,6 @@ the submission.
 
 - `jira-app/src/core/` — pure functions, no Forge imports, unit-tested with `node --test` (`npm test`):
   `components.js`, `adf.js`, `extract.js`, `draft.js`, `evaluate.js`, `input.js`, `notice.js`, `privacy.js`,
-  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js` (`input.js` also holds the secret and personal data scan).
+  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`, `export.js` (`input.js` also holds the secret and personal
+  data scan).
 - Store, resolvers, validator and Rovo actions call `core/` and only add I/O.

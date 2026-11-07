@@ -431,10 +431,74 @@ const Who = ({ entry }) => {
   return <User accountId={entry.actor} />;
 };
 
+// Export (A6): the audit log of a period as CSV, or every lesson as JSON. UI
+// Kit offers no file download, so the result is shown as text to copy. No
+// account IDs are in it; the export itself is an audit entry.
+const EXPORT_KINDS = [
+  { value: 'audit', label: 'Audit log as CSV' },
+  { value: 'lessons', label: 'Lessons as JSON (states, components, checks, sources, knowledge versions)' },
+];
+const EXPORT_PERIODS = [7, 30, 90, 365].map((days) => ({ value: days, label: `Last ${days} days` }));
+
+const Export = ({ onDone }) => {
+  const [kind, setKind] = useState(EXPORT_KINDS[0]);
+  const [period, setPeriod] = useState(EXPORT_PERIODS[1]);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+
+  const run = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      setResult(await invoke('exportData', { kind: kind.value, days: period.value }));
+      onDone();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const what = result?.kind === 'audit' ? `${result.rows} audit log entries from the last ${result.days} days` : `${result?.rows} lessons`;
+  return (
+    <Stack space="space.100">
+      <Heading as="h4">Export</Heading>
+      <Text>For an auditor or a migration. Copy the text below the button into a .csv or .json file. People appear as roles (a person, the app, an AI client), never as accounts; statements, excerpts and evidence are included. Each export is recorded in the audit log.</Text>
+      <Inline space="space.100" alignBlock="end" shouldWrap>
+        <Box>
+          <Label labelFor="export-kind">What</Label>
+          <Select inputId="export-kind" options={EXPORT_KINDS} value={kind} onChange={setKind} isDisabled={busy} />
+        </Box>
+        {kind.value === 'audit' && (
+          <Box>
+            <Label labelFor="export-period">Period</Label>
+            <Select inputId="export-period" options={EXPORT_PERIODS} value={period} onChange={setPeriod} isDisabled={busy} />
+          </Box>
+        )}
+        <LoadingButton appearance="primary" isLoading={busy} onClick={run}>Export</LoadingButton>
+      </Inline>
+      {result && !result.ok && <Notice notice={{ appearance: 'error', text: result.message }} />}
+      {result?.ok && (
+        <Stack space="space.100">
+          <Notice
+            notice={result.truncated
+              ? { appearance: 'warning', text: `Cut at ${result.limit}: this shows the ${result.kind === 'audit' ? 'newest' : 'oldest'} ${what}. ${result.kind === 'audit' ? 'Choose a shorter period to export the rest in parts.' : 'Lessons after these are not in this export.'}` }
+              : { appearance: 'success', text: `Exported ${what}, complete.` }}
+          />
+          <CodeBlock text={result.text} language={result.format === 'json' ? 'json' : 'text'} />
+        </Stack>
+      )}
+    </Stack>
+  );
+};
+
 const AuditLog = ({ token }) => {
   const [audit, setAudit] = useState(null);
   const load = useCallback(async () => {
     setAudit(null);
+    setAudit(await invoke('getAudit'));
+  }, []);
+  // After an export: shows its entry without the spinner, which would unmount
+  // the export and lose its text.
+  const refresh = useCallback(async () => {
     setAudit(await invoke('getAudit'));
   }, []);
   useEffect(() => {
@@ -471,6 +535,7 @@ const AuditLog = ({ token }) => {
         }))}
         emptyView="Nothing has happened yet."
       />
+      <Export onDone={refresh} />
     </Stack>
   );
 };

@@ -174,9 +174,13 @@ export const createIssue = async (fields) => {
 // Keys of work items by ID, for the audit log. Items the admin cannot see, or
 // that were deleted, are left out.
 export const keysOf = async (issueIds) => {
-  if (!issueIds.length) return {};
-  const response = await postJson(route`/rest/api/3/issue/bulkfetch`, { issueIdsOrKeys: issueIds.slice(0, 100), fields: ['summary'] });
-  if (!response.ok) return {};
-  const body = await response.json();
-  return Object.fromEntries((body.issues ?? []).map((issue) => [String(issue.id), issue.key]));
+  const keys = {};
+  // The bulk fetch takes at most 100 work items per request.
+  for (let start = 0; start < issueIds.length; start += 100) {
+    const response = await postJson(route`/rest/api/3/issue/bulkfetch`, { issueIdsOrKeys: issueIds.slice(start, start + 100), fields: ['summary'] });
+    if (!response.ok) continue;
+    const body = await response.json();
+    for (const issue of body.issues ?? []) keys[String(issue.id)] = issue.key;
+  }
+  return keys;
 };
