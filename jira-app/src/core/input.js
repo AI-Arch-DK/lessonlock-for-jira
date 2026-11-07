@@ -175,6 +175,15 @@ export const SECRET_PATTERNS = Object.freeze([
     valid: (match) => looksLikeValue(match[1]),
   },
   {
+    kind: 'LICENSE_KEY',
+    label: 'a license or product key',
+    // Four to six groups of four to six capital letters and digits joined by
+    // hyphens ("ABCDE-12345-…"), the whole token and with both letters and
+    // digits, so a date, an uppercase UUID or a run of words does not count.
+    pattern: /(?<![A-Za-z0-9-])[A-Z0-9]{4,6}(?:-[A-Z0-9]{4,6}){3,5}(?![A-Za-z0-9-])/g,
+    valid: (match) => /\d/.test(match[0]) && /[A-Z]/.test(match[0]),
+  },
+  {
     kind: 'CARD_NUMBER',
     label: 'a payment card number',
     // A run of digit groups; the card may be followed by more digits (a CVV,

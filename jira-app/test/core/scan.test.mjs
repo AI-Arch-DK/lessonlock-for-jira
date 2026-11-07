@@ -37,6 +37,7 @@ const SECRETS = {
   BEARER_TOKEN: `Authorization: ${join('Bea', 'rer ', 'abc123DEF456ghi789JKL0')}`,
   URL_CREDENTIALS: `postgres://app:${join('hunt', 'er22')}@db.internal:5432/orders`,
   PASSWORD_ASSIGNMENT: `the runbook said ${join('pass', 'word=', 'Summer2024!')}`,
+  LICENSE_KEY: `activated with ${join('ABCDE-', '12345-', 'FGH6J-', 'K7LMN-', 'PQ8R')} on the build host`,
   CARD_NUMBER: `the test charge used 4111 1111 1111 1111 in production`,
 };
 
@@ -75,6 +76,26 @@ test('variable names with a prefix still count', () => {
     assert.equal(scanText(text).secrets.length, 1, text);
   }
   assert.deepEqual(scanText('the PASSWORD_HASH column and the DB_PASSWORD variable').secrets, [], 'no value, no secret');
+});
+
+test('a license key is a whole token of hyphen-joined groups with letters and digits', () => {
+  for (const text of [
+    `key ${join('ZXCVB-', '2ASDF-', 'QWE9R-', 'TY5UI-', 'OPLK')}.`,
+    `${join('AB12-', 'CD34-', 'EF56-', 'GH78')}`,
+    `(${join('A1B2C3-', 'D4E5F6-', 'G7H8I9-', 'J0K1L2-', 'M3N4O5-', 'P6Q7R8')})`,
+  ]) {
+    assert.deepEqual(scanText(text).secrets.map((hit) => hit.kind), ['LICENSE_KEY'], text);
+  }
+  for (const text of [
+    'Released on 2026-11-07, ticket PAY-48, build 4.12.3.',
+    'Request ID 3F2504E0-4F89-11D3-9A0C-0305E82C3301 in the log.',
+    'Words like ABCDE-FGHIJ-KLMNO-PQRST carry no digit.',
+    'Digits only: 1234-5678-9012-3456-7890.',
+    'Three groups AB12-CD34-EF56 are not enough.',
+    'Lowercase ab12-cd34-ef56-gh78 does not count.',
+  ]) {
+    assert.deepEqual(scanText(text).secrets, [], text);
+  }
 });
 
 test('card numbers need a card issuer prefix and the Luhn check', () => {
