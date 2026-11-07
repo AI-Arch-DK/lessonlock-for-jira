@@ -20,6 +20,26 @@ with `main` merge access restricted to the companion). Design: `docs/design/bitb
 | 10 | **Can the app merge through REST while only the app has merge access to `main`?** (open since spike 04) | **Yes.** With the title `PAY-1 …` (`NO_LESSONS`), *Merge with Lessonlock* → `POST …/pullrequests/1/merge` as the app with `merge_strategy: merge_commit` → HTTP 200, the dialog says "Merged (merge_commit)". Bitbucket ran the `on-merge` check during the app's own merge (CLEARED). The Merge button stays hidden for people, so on Free the companion is a real gate. |
 | 11 | How to check the user's write permission? | `GET /2.0/user/permissions/repositories` no longer exists (404 "There is no API hosted at this URL", although it is still widely quoted); `GET /2.0/user/workspaces/{workspace}/permissions/repositories` exists but needs the `account` scope as well. Used instead: `GET /2.0/repositories/{workspace}?role=contributor&q=uuid="{…}"`, then `role=admin`, as the user (`read:repository:bitbucket`). |
 
+## Production walkthrough as the judge (2026-11-07)
+
+Lessonlock for Jira production 3.4.0 on the judge's site (a second account, Free Jira, no Rovo) and Lessonlock for
+Bitbucket production 2.0.0 installed by its sharing link on a **new Free workspace** of that account:
+
+1. The installation page lists the scopes and "Share data with 1 domain outside of Atlassian"; install took seconds.
+2. Jira admin page → Bitbucket tab → pairing code; Bitbucket → Workspace settings → Forge Apps → Lessonlock (production
+   shows the plain name; the page is also reachable at `/workspace/settings/forge/<appId>/production/lessonlock-settings`)
+   → Save pairing → Test connection → *Connected*. The Jira tab then shows "Last request from `<workspace>`".
+3. Workspace settings → Workflow → Custom merge checks → Enable: the app is listed, *Add check* disabled at workspace
+   level (Free). Repository settings → Custom merge checks → Add check → Lessonlock clearance → Main branch → Save
+   ("Not required").
+4. A README edit committed to a new branch with "Create a pull request" → pull request #1 titled `PAYM-3 …`
+   (a work item of the judge's site): the pre-merge check passed (`CLEARED`), the card said **Cleared · PAYM-3 cleared**.
+5. Branch restriction on `main`: merge access only *Lessonlock for Bitbucket* (offered in the picker as "Forge app").
+   The Merge button disappeared for the workspace admin; ⋯ → **Merge with Lessonlock** → "Merged (merge_commit)";
+   the pull request shows *Closed by: Lessonlock for Bitbucket* and **2 of 2 checks passed** (the on-merge run too).
+
+Nothing in the companion needed a change for production; the README's step 2 gained the exact menu path.
+
 ## Versions and scopes at the end of the spike
 
 - Jira app: `webtrigger` module, no new scopes, no egress; minor.
