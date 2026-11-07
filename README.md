@@ -37,8 +37,9 @@ What makes it different from decision logs and release gates:
 
 ## Try it in ten minutes
 
-You need a Jira Cloud site where you are a **Jira administrator** and a **company-managed** software project (the
-workflow validator is a Forge preview feature; team-managed projects are not supported). Rovo is not needed.
+You need a Jira Cloud site where you are a **Jira administrator** and a **company-managed** software project
+(Lessonlock scopes lessons by Jira component, and Jira components exist only in company-managed projects). Rovo is
+not needed.
 
 1. **Install.** Open the [installation link][install] (the same link is in the Devpost submission) → **Get app** →
    pick your site → **Install**. The app asks to read and write work items (comments and sample work items) and to
@@ -247,7 +248,10 @@ License: [Apache License 2.0](LICENSE).
 
 ## Limitations of this version
 
-- Company-managed projects only (the Forge workflow validator is in preview for team-managed projects).
+- Company-managed projects only: lessons are scoped by Jira component, and Jira components exist only in
+  company-managed projects. The Forge workflow validator itself can be enabled for team-managed workflows
+  (JRACLOUD-85534, fixed 2025-12-08), so this is a product choice, not a platform limit; see
+  `docs/spikes/07-team-managed.md`.
 - Lessons are scoped by Jira component *names*; renaming a component in Jira detaches it from its lessons.
 - Two kinds of check: attestation with evidence, and a field rule (label present, field not empty).
 - The validator must be added to the workflow by hand; Jira offers no API for it.
