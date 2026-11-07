@@ -23,6 +23,7 @@ const LABELS = Object.freeze({
   LESSON_CONFIRMED: 'Lesson confirmed',
   LESSON_REJECTED: 'Lesson rejected',
   LESSON_RETIRED: 'Lesson retired',
+  LESSON_SOURCE_ADDED: 'Lesson confirmed by another incident',
   CHECK_ATTESTED: 'Check attested',
   ATTESTATION_WITHDRAWN: 'Attestation withdrawn',
   CLEARANCE_APPROVED: 'Work item approved',
@@ -53,12 +54,18 @@ const detailOf = (action, detail) => {
   const value = detail ?? {};
   switch (action) {
     case 'LESSON_PROPOSED':
-      return EXTRACTORS[value.extractor] ?? '';
+      return [EXTRACTORS[value.extractor] ?? '', value.replaces ? `to replace "${value.replaces}"` : ''].filter(Boolean).join('; ');
     case 'LESSON_CONFIRMED':
       return value.versions ? `Knowledge version now ${versionList(value.versions)}` : (value.components ?? []).join(', ');
     case 'LESSON_REJECTED':
-    case 'LESSON_RETIRED':
       return (value.components ?? []).join(', ');
+    case 'LESSON_RETIRED':
+      return [(value.components ?? []).join(', '), value.replacedBy ? `replaced by "${value.replacedBy}"` : ''].filter(Boolean).join('; ');
+    case 'LESSON_SOURCE_ADDED':
+      return [
+        value.lesson ? `"${value.lesson}"` : '',
+        Number.isInteger(value.incidents) ? `now confirmed by ${value.incidents} incidents` : '',
+      ].filter(Boolean).join('; ');
     case 'CHECK_ATTESTED':
     case 'ATTESTATION_WITHDRAWN': {
       // Entries written before the names were recorded carry only the check ID.

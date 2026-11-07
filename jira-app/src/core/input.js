@@ -1,6 +1,7 @@
 // Validation of what people type into the panel. Pure, so it is unit-tested;
 // the resolvers reject anything that does not pass, whatever the UI sent.
 import { normalizeComponents } from './components.js';
+import { MAX_QUOTE, MIN_QUOTE } from './provenance.js';
 
 export const LIMITS = Object.freeze({
   title: 255,
@@ -9,6 +10,7 @@ export const LIMITS = Object.freeze({
   label: 255,
   components: 10,
   checks: 10,
+  quote: MAX_QUOTE,
 });
 
 export class InputError extends Error {
@@ -76,3 +78,8 @@ export const parseLessonEdit = (payload) => {
 export const parseEvidence = (value) => text(value, 'Evidence', LIMITS.evidence, { min: 3 });
 
 export const parseStatement = (value) => text(value, 'The lesson', LIMITS.statement);
+
+// A quote from a work item's description that shows it confirms a lesson.
+// Whether it really is in the description is checked against the description
+// itself (core/provenance.js).
+export const parseQuote = (value) => text(value, 'The quote', LIMITS.quote, { min: MIN_QUOTE });

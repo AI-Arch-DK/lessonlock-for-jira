@@ -16,6 +16,7 @@ import ForgeReconciler, {
   ModalTitle,
   ModalTransition,
   SectionMessage,
+  Select,
   Spinner,
   Stack,
   Strong,
@@ -40,6 +41,7 @@ const AGENT = { type: 'forge', agentKey: 'lessonlock-agent', agentName: 'Lessonl
 // never shows a state the server has not confirmed.
 
 const formatTime = (iso) => (iso ? new Date(iso).toLocaleString() : '');
+const formatDate = (iso) => (iso ? new Date(iso).toLocaleDateString() : '');
 const versionList = (versions) => Object.entries(versions ?? {}).map(([component, version]) => `${component} v${version}`).join(', ');
 
 // The gate message starts with "Lessonlock: CODE. " for Jira's error dialog;
@@ -48,6 +50,36 @@ const plainMessage = (message) => String(message ?? '').replace(/^Lessonlock: [A
 
 // How the panel names where a lesson came from.
 const SOURCE_WORDS = Object.freeze({ manual: '(written by hand)', rovo: '(drafted by the Rovo agent)' });
+
+const sameText = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+
+// Where a lesson came from and what it replaced (decision J). `shown` lists
+// the texts already on screen, so a quote equal to one of them is not repeated
+// (a lesson written by hand quotes itself). With `lead`, a lesson from a
+// single incident says which one; lesson cards say it in their source line.
+const ProvenanceLines = ({ provenance, shown = [], lead = false }) => {
+  if (!provenance) return null;
+  const keys = provenance.sources.map((source) => source.issueKey).filter(Boolean);
+  const quotes = provenance.sources.filter((source) => source.quote && !shown.some((text) => sameText(text, source.quote)));
+  const { previously, replacement } = provenance;
+  return (
+    <Stack space="space.050">
+      {provenance.incidents > 1 && <Text>Confirmed by {provenance.incidents} incidents: {keys.join(', ')}</Text>}
+      {lead && provenance.incidents === 1 && <Text>Learned from {keys[0]}</Text>}
+      {quotes.map((source) => (
+        <Em key={`${source.issueKey}-${source.first}`}>{source.issueKey}: “{source.quote}”</Em>
+      ))}
+      {previously && previously.state === 'CONFIRMED' && (
+        <Text>Replaces “{previously.title}” once confirmed; until then that lesson keeps applying.</Text>
+      )}
+      {previously && previously.state !== 'CONFIRMED' && (
+        <Text>Previously: “{previously.statement}”{previously.retiredAt ? `, retired ${formatDate(previously.retiredAt)}` : ''}</Text>
+      )}
+      {replacement && replacement.state === 'PROPOSED' && <Text>A replacement is proposed: “{replacement.title}”.</Text>}
+      {replacement && replacement.state === 'CONFIRMED' && <Text>Replaced by “{replacement.title}”.</Text>}
+    </Stack>
+  );
+};
 
 const GATE_TITLES = {
   CLEARED: 'Ready: every check passes and the approval is current',
@@ -160,7 +192,7 @@ const CheckRow = ({ check, busy, attesting, setAttesting, act }) => {
   );
 };
 
-const ChecksSection = ({ evaluation, busy, act }) => {
+const ChecksSection = ({ evaluation, provenance, busy, act }) => {
   const [attesting, setAttesting] = useState(null);
   if (!evaluation.lessons.length) return null;
   return (
@@ -175,6 +207,7 @@ const ChecksSection = ({ evaluation, busy, act }) => {
           <Text>
             Applies through {lesson.via.map((component) => `${component} v${evaluation.versions?.[component] ?? '?'}`).join(', ')}
           </Text>
+          <ProvenanceLines provenance={provenance?.[lesson.id]} shown={[lesson.title]} lead />
           {lesson.checks.map((check) => (
             <CheckRow key={check.id} check={check} busy={busy} attesting={attesting} setAttesting={setAttesting} act={act} />
           ))}
@@ -233,8 +266,14 @@ const ApprovalSection = ({ item, evaluation, reviewer, settings, busy, act }) =>
   );
 };
 
-const LessonCard = ({ lesson, busy, act, onEdit }) => {
+// readOnly: a lesson learned elsewhere that this work item confirms; it is
+// decided on in the panel of the work item it was learned from.
+const LessonCard = ({ lesson, provenance, readOnly = false, busy, act, onEdit, onReplace }) => {
   const state = LESSON_STATES[lesson.state] ?? { appearance: 'default', text: lesson.state };
+  const replacementPending = provenance?.replacement?.state === 'PROPOSED';
+  const sourceWords = provenance?.previously
+    ? '(rewritten by hand to replace an earlier lesson)'
+    : SOURCE_WORDS[lesson.source?.field] ?? `${lesson.source?.field ?? ''} via ${lesson.extractor}`;
   return (
     <Stack space="space.075">
       <Inline space="space.100" alignBlock="center" shouldWrap>
@@ -251,12 +290,13 @@ const LessonCard = ({ lesson, busy, act, onEdit }) => {
       {lesson.rationale && <Em>Why: {lesson.rationale}</Em>}
       <Inline space="space.050" alignBlock="center" shouldWrap>
         <Text>
-          Source: {lesson.source?.issueKey ?? 'unknown'} {SOURCE_WORDS[lesson.source?.field] ?? `${lesson.source?.field ?? ''} via ${lesson.extractor}`},
+          Source: {lesson.source?.issueKey ?? 'unknown'} {sourceWords},
           proposed {formatTime(lesson.proposedAt)} by
         </Text>
         {lesson.proposedBy ? <User accountId={lesson.proposedBy} /> : <Text>a former user</Text>}
       </Inline>
-      {lesson.state === 'PROPOSED' && (
+      <ProvenanceLines provenance={provenance} shown={[lesson.title, lesson.statement]} />
+      {!readOnly && lesson.state === 'PROPOSED' && (
         <ButtonGroup>
           <Button isDisabled={Boolean(busy)} onClick={() => onEdit(lesson)}>Edit</Button>
           <LoadingButton
@@ -265,6 +305,7 @@ const LessonCard = ({ lesson, busy, act, onEdit }) => {
             isLoading={busy === `decideLesson${lesson.id}`}
             onClick={() => act('decideLesson', { lessonId: lesson.id, action: 'confirm' }, (result) =>
               `Lesson confirmed. Knowledge versions now: ${Object.entries(result.versions ?? {}).map(([name, version]) => `${name} v${version}`).join(', ')}.` +
+              (result.replaced ? ` It replaces “${result.replaced}”, which is now retired.` : '') +
               (result.noticeQueued ? ' Open work items whose approval this expires get a Lessonlock comment.' : ''))}
           >
             Confirm
@@ -274,8 +315,9 @@ const LessonCard = ({ lesson, busy, act, onEdit }) => {
           </Button>
         </ButtonGroup>
       )}
-      {lesson.state === 'CONFIRMED' && (
+      {!readOnly && lesson.state === 'CONFIRMED' && (
         <ButtonGroup>
+          <Button isDisabled={Boolean(busy) || replacementPending} onClick={() => onReplace(lesson)}>Replace…</Button>
           <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => act('decideLesson', { lessonId: lesson.id, action: 'retire' }, 'Lesson retired. Its checks no longer apply.')}>
             Retire
           </Button>
@@ -287,7 +329,9 @@ const LessonCard = ({ lesson, busy, act, onEdit }) => {
 
 // The edit form covers the two kinds of check the panel offers: one
 // attestation and one required label. Other checks (field rules) are kept.
-const EditLessonModal = ({ lesson, busy, act, onClose }) => {
+// With `replacing`, it starts from a confirmed lesson and proposes the new
+// wording as its replacement; the confirmed lesson itself never changes.
+const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
   const attestation = lesson.checks.find((check) => check.kind === 'ATTESTATION');
   const labelRule = lesson.checks.find((check) => check.kind === 'FIELD_RULE' && check.rule?.type === 'label');
   const [title, setTitle] = useState(lesson.title);
@@ -305,17 +349,27 @@ const EditLessonModal = ({ lesson, busy, act, onClose }) => {
       ...(label.trim() ? [{ kind: 'FIELD_RULE', label }] : []),
       ...others,
     ];
-    const result = await act('updateLesson', { lessonId: lesson.id, title, statement, components, checks }, 'Lesson saved.');
+    const fields = { lessonId: lesson.id, title, statement, components, checks };
+    const result = replacing
+      ? await act('replaceLesson', fields, 'Replacement proposed. The current lesson keeps applying until someone confirms the replacement; confirming it retires the current one.')
+      : await act('updateLesson', fields, 'Lesson saved.');
     if (result?.ok) onClose();
   };
 
   return (
     <Modal onClose={onClose}>
       <ModalHeader>
-        <ModalTitle>Edit proposed lesson</ModalTitle>
+        <ModalTitle>{replacing ? 'Replace a confirmed lesson' : 'Edit proposed lesson'}</ModalTitle>
       </ModalHeader>
       <ModalBody>
         <Stack space="space.100">
+          {replacing && (
+            <Text>
+              A confirmed lesson does not change. Write the better wording here: it is proposed as a replacement, the current
+              lesson keeps applying until someone confirms it, and confirming it retires the current one. Approvals then
+              expire, because the team learned something.
+            </Text>
+          )}
           <Label labelFor="lesson-title">Title</Label>
           <Textfield id="lesson-title" value={title} onChange={(event) => setTitle(event.target.value)} />
           <Label labelFor="lesson-statement">Lesson</Label>
@@ -330,15 +384,51 @@ const EditLessonModal = ({ lesson, busy, act, onClose }) => {
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>Cancel</Button>
-        <LoadingButton appearance="primary" isLoading={busy === 'updateLesson' + lesson.id} onClick={save}>Save</LoadingButton>
+        <LoadingButton appearance="primary" isLoading={busy === (replacing ? 'replaceLesson' : 'updateLesson') + lesson.id} onClick={save}>
+          {replacing ? 'Propose replacement' : 'Save'}
+        </LoadingButton>
       </ModalFooter>
     </Modal>
   );
 };
 
-const LessonsSection = ({ item, sourced, busy, act }) => {
+// This work item, an incident, confirms a lesson learned elsewhere: pick the
+// lesson and paste the sentence of the description that shows it. The quote
+// is checked against the description on the server.
+const LinkLessonForm = ({ candidates, busy, act, onClose }) => {
+  const options = candidates.map((lesson) => ({ label: lesson.title, value: lesson.id }));
+  const [choice, setChoice] = useState(options[0] ?? null);
+  const [quote, setQuote] = useState('');
+  return (
+    <Stack space="space.050">
+      <Label labelFor="link-lesson">Lesson that this incident confirms</Label>
+      <Select inputId="link-lesson" options={options} value={choice} onChange={(option) => setChoice(option ?? null)} />
+      <Label labelFor="link-quote">Quote from this work item's description, word for word</Label>
+      <TextArea id="link-quote" value={quote} onChange={(event) => setQuote(event.target.value)} />
+      <ButtonGroup>
+        <LoadingButton
+          appearance="primary"
+          isDisabled={!choice}
+          isLoading={busy === `linkLesson${choice?.value ?? ''}`}
+          onClick={async () => {
+            const result = await act('linkLesson', { lessonId: choice?.value, quote }, (outcome) =>
+              `Linked. The lesson is now confirmed by ${outcome.incidents} incidents. Its checks and every approval stay as they are.`);
+            if (result?.ok) onClose();
+          }}
+        >
+          Link
+        </LoadingButton>
+        <Button appearance="subtle" onClick={onClose}>Cancel</Button>
+      </ButtonGroup>
+    </Stack>
+  );
+};
+
+const LessonsSection = ({ item, sourced, linked, candidates, provenance, busy, act }) => {
   const [editing, setEditing] = useState(null);
+  const [replacing, setReplacing] = useState(null);
   const [writing, setWriting] = useState(false);
+  const [linking, setLinking] = useState(false);
   const [draft, setDraft] = useState('');
   return (
     <Stack space="space.200">
@@ -366,7 +456,13 @@ const LessonsSection = ({ item, sourced, busy, act }) => {
           Propose lessons from description
         </LoadingButton>
         <Button isDisabled={Boolean(busy)} onClick={() => setWriting(!writing)}>Write a lesson</Button>
+        {candidates.length > 0 && (
+          <Button isDisabled={Boolean(busy)} onClick={() => setLinking(!linking)}>Link an existing lesson…</Button>
+        )}
       </ButtonGroup>
+      {linking && candidates.length > 0 && (
+        <LinkLessonForm candidates={candidates} busy={busy} act={act} onClose={() => setLinking(false)} />
+      )}
       {writing && (
         <Stack space="space.050">
           <Label labelFor="new-lesson">Lesson</Label>
@@ -390,10 +486,27 @@ const LessonsSection = ({ item, sourced, busy, act }) => {
         </Stack>
       )}
       {sourced.map((lesson) => (
-        <LessonCard key={lesson.id} lesson={lesson} busy={busy} act={act} onEdit={setEditing} />
+        <LessonCard
+          key={lesson.id}
+          lesson={lesson}
+          provenance={provenance[lesson.id]}
+          busy={busy}
+          act={act}
+          onEdit={setEditing}
+          onReplace={setReplacing}
+        />
       ))}
+      {linked.length > 0 && (
+        <Stack space="space.200">
+          <Heading as="h4">Lessons this work item confirms</Heading>
+          {linked.map((lesson) => (
+            <LessonCard key={lesson.id} lesson={lesson} provenance={provenance[lesson.id]} readOnly busy={busy} act={act} />
+          ))}
+        </Stack>
+      )}
       <ModalTransition>
         {editing && <EditLessonModal lesson={editing} busy={busy} act={act} onClose={() => setEditing(null)} />}
+        {replacing && <EditLessonModal lesson={replacing} replacing busy={busy} act={act} onClose={() => setReplacing(null)} />}
       </ModalTransition>
     </Stack>
   );
@@ -448,6 +561,11 @@ const App = () => {
   }
 
   const { item, evaluation } = panel;
+  const provenance = panel.provenance ?? {};
+  const linked = panel.linked ?? [];
+  // Lessons this work item could confirm as a further incident: the ones that
+  // apply to it and that it does not confirm yet.
+  const candidates = evaluation.lessons.filter((lesson) => !linked.some((other) => other.id === lesson.id));
   return (
     <Stack space="space.300">
       <GateBanner item={item} evaluation={evaluation} />
@@ -456,7 +574,7 @@ const App = () => {
           <Text>{notice.text}</Text>
         </SectionMessage>
       )}
-      <ChecksSection evaluation={evaluation} busy={busy} act={act} />
+      <ChecksSection evaluation={evaluation} provenance={provenance} busy={busy} act={act} />
       <ApprovalSection item={item} evaluation={evaluation} reviewer={panel.reviewer} settings={panel.settings} busy={busy} act={act} />
       {rovoEnabled && evaluation.lessons.length > 0 && (
         <ButtonGroup>
@@ -465,7 +583,15 @@ const App = () => {
           </Button>
         </ButtonGroup>
       )}
-      <LessonsSection item={item} sourced={panel.sourced} busy={busy} act={act} />
+      <LessonsSection
+        item={item}
+        sourced={panel.sourced}
+        linked={linked}
+        candidates={candidates}
+        provenance={provenance}
+        busy={busy}
+        act={act}
+      />
     </Stack>
   );
 };

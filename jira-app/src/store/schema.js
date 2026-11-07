@@ -141,6 +141,30 @@ const V011_PERSONAL_DATA_REPORTS = `CREATE TABLE IF NOT EXISTS personal_data_rep
 // stored before this column get it when an AI client first asks about them.
 const V012_LESSON_SOURCE_PROJECT = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS source_project_id VARCHAR(32) NULL';
 
+// Further incidents that confirm a confirmed lesson ("confirmed by N
+// incidents"), each with a quote found word for word in its description. The
+// lesson itself stays as it was confirmed (rule 2): only its provenance grows,
+// so its knowledge version and every approval stay as they are. The incident a
+// lesson was learned from is in lessons.source_* and never repeated here; the
+// primary key lets an incident confirm a lesson once.
+const V013_LESSON_SOURCES = `CREATE TABLE IF NOT EXISTS lesson_sources (
+  lesson_id VARCHAR(36) NOT NULL,
+  source_issue_id VARCHAR(32) NOT NULL,
+  source_issue_key VARCHAR(64) NULL,
+  source_project_id VARCHAR(32) NULL,
+  source_excerpt TEXT NOT NULL,
+  added_by VARCHAR(128) NULL,
+  added_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (lesson_id, source_issue_id),
+  KEY ix_lesson_sources_issue (source_issue_id)
+)`;
+
+// A proposal written to replace a confirmed lesson points to it. Confirming
+// the replacement retires the lesson it replaces; until then the old lesson
+// keeps applying. Read by the panel only, never on the gate path, so the gate
+// keeps working in the minute between a deploy and this migration.
+const V014_LESSON_SUPERSEDES = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS supersedes_lesson_id VARCHAR(36) NULL';
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -156,6 +180,8 @@ export const MIGRATION_NAMES = Object.freeze([
   'v010_expiry_notices',
   'v011_personal_data_reports',
   'v012_lesson_source_project',
+  'v013_lesson_sources',
+  'v014_lesson_supersedes',
 ]);
 
 export const migrations = migrationRunner
@@ -170,7 +196,9 @@ export const migrations = migrationRunner
   .enqueue('v009_drop_spike_attestations', V009_DROP_SPIKE_ATTESTATIONS)
   .enqueue('v010_expiry_notices', V010_EXPIRY_NOTICES)
   .enqueue('v011_personal_data_reports', V011_PERSONAL_DATA_REPORTS)
-  .enqueue('v012_lesson_source_project', V012_LESSON_SOURCE_PROJECT);
+  .enqueue('v012_lesson_source_project', V012_LESSON_SOURCE_PROJECT)
+  .enqueue('v013_lesson_sources', V013_LESSON_SOURCES)
+  .enqueue('v014_lesson_supersedes', V014_LESSON_SUPERSEDES);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { adfToBlocks } from '../../src/core/adf.js';
+import { describeAudit } from '../../src/core/audit.js';
+import { InputError, parseQuote } from '../../src/core/input.js';
+import { findQuote, MIN_QUOTE, provenanceView, replacementDedupeText, SHOWN_QUOTE } from '../../src/core/provenance.js';
+import { postmortem } from './fixtures.mjs';
+
+const blocks = adfToBlocks(postmortem);
+
+test('a quote is found word for word and returned as the description has it', () => {
+  assert.equal(findQuote(blocks, 'Every migration on payments-db sets lock_timeout.'), 'Every migration on payments-db sets lock_timeout.');
+  // Case and whitespace may differ; the stored text is the description's.
+  assert.equal(findQuote(blocks, '  every   MIGRATION on payments-db\nsets lock_timeout  '), 'Every migration on payments-db sets lock_timeout');
+  // Quote marks and a list bullet copied along are dropped.
+  assert.equal(findQuote(blocks, '“locked the orders table.”'), 'locked the orders table.');
+  assert.equal(findQuote(blocks, '- Schema changes carry the label'), 'Schema changes carry the label');
+  // A quote may run across a block boundary, as when it is copied from the page.
+  assert.equal(findQuote(blocks, 'Checkout was down for 40 minutes. Root cause'), 'Checkout was down for 40 minutes. Root cause');
+});
+
+test('anything not in the description, or too short, is not a quote', () => {
+  assert.equal(findQuote(blocks, 'Every migration on orders-db sets lock_timeout.'), null);
+  assert.equal(findQuote(blocks, 'the orders'), null, `shorter than ${MIN_QUOTE} characters`);
+  assert.equal(findQuote(blocks, 'lock_timeout'), 'lock_timeout', `exactly ${MIN_QUOTE} characters`);
+  assert.equal(findQuote([], 'Every migration on payments-db sets lock_timeout.'), null);
+  assert.equal(findQuote(null, 'anything at all here'), null);
+  assert.equal(findQuote(blocks, null), null);
+  // When lower-casing changes the length, only an exact match counts.
+  const turkish = [{ type: 'paragraph', text: 'İstanbul deploys need a freeze window.' }];
+  assert.equal(findQuote(turkish, 'İstanbul deploys need a freeze'), 'İstanbul deploys need a freeze');
+  assert.equal(findQuote(turkish, 'istanbul deploys need a freeze'), null);
+});
+
+test('the typed quote is validated before it is searched', () => {
+  assert.throws(() => parseQuote('short'), (error) => error instanceof InputError && /at least 12/.test(error.message));
+  assert.throws(() => parseQuote('x'.repeat(2001)), (error) => error instanceof InputError && /longer than 2000/.test(error.message));
+  assert.equal(parseQuote('  locked the orders table  '), 'locked the orders table');
+});
+
+test('a replacement is told apart from the lesson it replaces by the dedupe text', () => {
+  assert.notEqual(replacementDedupeText('L1', 'Set lock_timeout.'), replacementDedupeText('L2', 'Set lock_timeout.'));
+  assert.notEqual(replacementDedupeText('L1', 'Set lock_timeout.'), 'Set lock_timeout.');
+});
+
+const lesson = { id: 'L1', source: { issueKey: 'OPS-12', excerpt: 'Every migration on payments-db sets lock_timeout.' } };
+
+test('provenance: the source incident first, then further incidents in order', () => {
+  const view = provenanceView({
+    lesson,
+    sources: [{ issueKey: 'OPS-19', excerpt: 'Again a migration without lock_timeout held the orders table.', addedAt: '2026-11-07T10:00:00.000Z' }],
+  });
+  assert.equal(view.incidents, 2);
+  assert.deepEqual(view.sources.map((source) => [source.issueKey, source.first]), [['OPS-12', true], ['OPS-19', false]]);
+  assert.equal(view.sources[1].quote, 'Again a migration without lock_timeout held the orders table.');
+  assert.equal(view.previously, null);
+  assert.equal(view.replacement, null);
+
+  assert.equal(provenanceView({ lesson: { id: 'L9', source: null } }).incidents, 0);
+  const long = provenanceView({ lesson: { source: { issueKey: 'OPS-1', excerpt: 'word '.repeat(200) } } });
+  assert.ok(long.sources[0].quote.length <= SHOWN_QUOTE && long.sources[0].quote.endsWith('…'));
+});
+
+test('provenance: what a replacement replaces, and what replaced a lesson', () => {
+  const pending = provenanceView({
+    lesson,
+    predecessor: { id: 'L0', title: 'Set a timeout', statement: 'Set a timeout on migrations.', state: 'CONFIRMED', retiredAt: null },
+  });
+  assert.deepEqual(pending.previously, { id: 'L0', title: 'Set a timeout', statement: 'Set a timeout on migrations.', state: 'CONFIRMED', retiredAt: null });
+
+  const done = provenanceView({
+    lesson,
+    predecessor: { id: 'L0', title: 'Set a timeout', statement: 'Set a timeout on migrations.', state: 'RETIRED', retiredAt: '2026-11-07T11:00:00.000Z' },
+  });
+  assert.equal(done.previously.state, 'RETIRED');
+  assert.equal(done.previously.retiredAt, '2026-11-07T11:00:00.000Z');
+
+  const replaced = provenanceView({ lesson, successor: { id: 'L2', title: 'Every migration sets lock_timeout=5s.', state: 'PROPOSED' } });
+  assert.deepEqual(replaced.replacement, { id: 'L2', title: 'Every migration sets lock_timeout=5s.', state: 'PROPOSED' });
+});
+
+test('audit lines: further incidents and replacements', () => {
+  assert.deepEqual(describeAudit({ action: 'LESSON_SOURCE_ADDED', actor: 'a', detail: { lesson: 'Set lock_timeout.', incidents: 2 } }), {
+    label: 'Lesson confirmed by another incident',
+    detail: '"Set lock_timeout."; now confirmed by 2 incidents',
+    by: 'user',
+  });
+  assert.equal(
+    describeAudit({ action: 'LESSON_PROPOSED', actor: 'a', detail: { extractor: 'manual', replaces: 'Set a timeout' } }).detail,
+    'written by hand; to replace "Set a timeout"',
+  );
+  assert.equal(
+    describeAudit({ action: 'LESSON_RETIRED', actor: 'a', detail: { components: ['payments-db'], replacedBy: 'Set lock_timeout.' } }).detail,
+    'payments-db; replaced by "Set lock_timeout."',
+  );
+  assert.equal(describeAudit({ action: 'LESSON_RETIRED', actor: 'a', detail: { components: ['payments-db'] } }).detail, 'payments-db');
+});
+
+test('the gate path reads no column or table added for provenance', () => {
+  // The validator reads lessons through LESSON_COLUMNS (confirmedLessonsFor)
+  // and knowledgeVersions. A minor deploy runs its migrations only when a
+  // panel or the admin page notices the schema is behind, so the gate must not
+  // depend on v013 or v014, or it would fail closed until then.
+  const store = readFileSync(new URL('../../src/store/lessons.js', import.meta.url), 'utf8');
+  const columns = store.match(/const LESSON_COLUMNS = `([^`]*)`/)[1];
+  assert.doesNotMatch(columns, /supersedes|lesson_sources/);
+  const gatePath = store.slice(store.indexOf('export const confirmedLessonsFor'), store.indexOf('export const setSourceProject'));
+  assert.doesNotMatch(gatePath, /supersedes|lesson_sources/);
+  const service = readFileSync(new URL('../../src/service.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(service, /lessonSources|replacementLinks|lessonsConfirmedBy/);
+});

@@ -10,6 +10,7 @@ export const ACCOUNT_COLUMNS = Object.freeze([
   { table: 'lessons', column: 'confirmed_by', at: 'confirmed_at' },
   { table: 'lessons', column: 'rejected_by', at: 'rejected_at' },
   { table: 'lessons', column: 'retired_by', at: 'retired_at' },
+  { table: 'lesson_sources', column: 'added_by', at: 'added_at' },
   { table: 'attestations', column: 'attested_by', at: 'attested_at' },
   { table: 'attestations', column: 'withdrawn_by', at: 'withdrawn_at' },
   { table: 'clearances', column: 'reviewer', at: 'approved_at' },

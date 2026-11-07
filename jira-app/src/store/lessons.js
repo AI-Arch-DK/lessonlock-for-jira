@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { replacementDedupeText } from '../core/provenance.js';
 import { affected, isDuplicateEntry, isoTime, parseJson, placeholders, run } from './sql';
 
 // Lessons, their components and their checks. Forge SQL has no transactions,
@@ -9,6 +10,10 @@ import { affected, isDuplicateEntry, isoTime, parseJson, placeholders, run } fro
 // - confirming is a single UPDATE that also requires at least one component
 //   and one check, so a half-edited lesson cannot be confirmed empty.
 
+// The gate path (confirmedLessonsFor, knowledgeVersions) reads only columns
+// that exist since v012. Provenance and replacements (v013, v014) are read by
+// the panel only, after it made sure the schema is current, so a deploy never
+// makes the gate fail while its migration is still pending.
 const LESSON_COLUMNS = `id, state, title, statement, rationale, source_issue_id, source_issue_key, source_project_id,
   source_field, source_excerpt, extractor, proposed_by, proposed_at, confirmed_by, confirmed_at, rejected_by, rejected_at,
   retired_by, retired_at`;
@@ -84,17 +89,21 @@ const addParts = async (lessonId, components, checks) => {
 
 // Stores one proposal. Returns { created: true, id } or { created: false,
 // duplicate: true } when the same excerpt of the same incident is already
-// stored (in any state).
-export const createProposal = async ({ proposal, source, rationale, extractor, components, accountId }) => {
+// stored (in any state). `supersedes` is the confirmed lesson a replacement
+// replaces; only a replacement writes that column, so the rules and the Rovo
+// agent keep the statement they had before v014.
+export const createProposal = async ({ proposal, source, rationale, extractor, components, accountId, supersedes = null }) => {
   const id = randomUUID();
-  const dedupeKey = source?.issueId ? dedupeKeyOf(source.issueId, proposal.excerpt ?? proposal.statement) : null;
+  const dedupeText = supersedes ? replacementDedupeText(supersedes, proposal.statement) : (proposal.excerpt ?? proposal.statement);
+  const dedupeKey = source?.issueId ? dedupeKeyOf(source.issueId, dedupeText) : null;
   try {
     await run(
       `INSERT INTO lessons (id, state, title, statement, rationale, source_issue_id, source_issue_key, source_project_id,
-         source_field, source_excerpt, extractor, dedupe_key, proposed_by)
-       VALUES (?, 'PROPOSED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         source_field, source_excerpt, extractor, dedupe_key, proposed_by${supersedes ? ', supersedes_lesson_id' : ''})
+       VALUES (?, 'PROPOSED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${supersedes ? ', ?' : ''})`,
       id, proposal.title, proposal.statement, rationale ?? null, source?.issueId ?? null, source?.issueKey ?? null,
       source?.projectId ?? null, source?.field ?? null, proposal.excerpt ?? null, extractor, dedupeKey, accountId ?? null,
+      ...(supersedes ? [supersedes] : []),
     );
   } catch (error) {
     if (isDuplicateEntry(error)) return { created: false, duplicate: true };
@@ -203,4 +212,108 @@ export const setSourceProject = async (lessonId, projectId) => {
     `UPDATE lessons SET source_project_id = ? WHERE id = ? AND source_project_id IS NULL`,
     projectId, lessonId,
   );
+};
+
+// --- Provenance and replacements (v013, v014; decision J) -------------------
+// Read and written by the panel only; the gate never reads them.
+
+// Adds a work item as a further incident that confirms a lesson. One
+// statement: nothing is written unless the lesson is CONFIRMED and was not
+// learned from this work item. Returns { added: true }, { added: false,
+// duplicate: true } when the work item already confirms it, or { added: false }
+// when the lesson is not (or no longer) confirmed.
+export const addLessonSource = async ({ lessonId, source, excerpt, accountId }) => {
+  try {
+    const result = await run(
+      `INSERT INTO lesson_sources (lesson_id, source_issue_id, source_issue_key, source_project_id, source_excerpt, added_by)
+       SELECT id, ?, ?, ?, ?, ? FROM lessons
+       WHERE id = ? AND state = 'CONFIRMED' AND (source_issue_id IS NULL OR source_issue_id <> ?)`,
+      source.issueId, source.issueKey ?? null, source.projectId ?? null, excerpt, accountId ?? null, lessonId, source.issueId,
+    );
+    return { added: affected(result) === 1 };
+  } catch (error) {
+    if (isDuplicateEntry(error)) return { added: false, duplicate: true };
+    throw error;
+  }
+};
+
+// Further incidents per lesson, oldest first: Map(lessonId → [{ issueId,
+// issueKey, excerpt, addedAt }]). Lessons without any are missing from it.
+export const lessonSources = async (lessonIds) => {
+  const sources = new Map();
+  if (!lessonIds.length) return sources;
+  const rows = await run(
+    `SELECT lesson_id, source_issue_id, source_issue_key, source_excerpt, added_at FROM lesson_sources
+     WHERE lesson_id IN (${placeholders(lessonIds.length)}) ORDER BY added_at, source_issue_id`,
+    ...lessonIds,
+  );
+  for (const row of rows) {
+    if (!sources.has(row.lesson_id)) sources.set(row.lesson_id, []);
+    sources.get(row.lesson_id).push({
+      issueId: row.source_issue_id,
+      issueKey: row.source_issue_key ?? null,
+      excerpt: row.source_excerpt,
+      addedAt: isoTime(row.added_at),
+    });
+  }
+  return sources;
+};
+
+// Lessons that this work item confirms as a further incident.
+export const lessonsConfirmedBy = async (issueId) => {
+  const rows = await run(
+    `SELECT ${LESSON_COLUMNS} FROM lessons
+     WHERE id IN (SELECT lesson_id FROM lesson_sources WHERE source_issue_id = ?)
+     ORDER BY confirmed_at, id`,
+    issueId,
+  );
+  return withParts(rows.map(toLesson));
+};
+
+// For each lesson: the lesson it replaces, and its newest replacement that is
+// still proposed or confirmed (a rejected replacement changes nothing).
+// Map(lessonId → { predecessor, successor }), every ID present.
+export const replacementLinks = async (lessonIds) => {
+  const links = new Map(lessonIds.map((id) => [id, { predecessor: null, successor: null }]));
+  if (!lessonIds.length) return links;
+  const [predecessors, successors] = await Promise.all([
+    run(
+      `SELECT l.id AS lesson_id, p.id AS id, p.title AS title, p.statement AS statement, p.state AS state, p.retired_at AS retired_at
+       FROM lessons l JOIN lessons p ON p.id = l.supersedes_lesson_id
+       WHERE l.id IN (${placeholders(lessonIds.length)})`,
+      ...lessonIds,
+    ),
+    run(
+      `SELECT id, title, state, supersedes_lesson_id FROM lessons
+       WHERE supersedes_lesson_id IN (${placeholders(lessonIds.length)}) AND state IN ('PROPOSED', 'CONFIRMED')
+       ORDER BY proposed_at, id`,
+      ...lessonIds,
+    ),
+  ]);
+  for (const row of predecessors) {
+    links.get(row.lesson_id).predecessor = {
+      id: row.id,
+      title: row.title,
+      statement: row.statement,
+      state: row.state,
+      retiredAt: isoTime(row.retired_at),
+    };
+  }
+  // Ordered oldest first, so the newest replacement is the one that stays.
+  for (const row of successors) {
+    links.get(row.supersedes_lesson_id).successor = { id: row.id, title: row.title, state: row.state };
+  }
+  return links;
+};
+
+// The lesson a replacement replaces, or null.
+export const replacedLessonId = async (lessonId) => {
+  const rows = await run(`SELECT supersedes_lesson_id FROM lessons WHERE id = ?`, lessonId);
+  return rows[0]?.supersedes_lesson_id ?? null;
+};
+
+// Whether a replacement of the lesson is waiting for a decision.
+export const hasPendingReplacement = async (lessonId) => {
+  const rows = await run(`SELECT id FROM lessons WHERE supersedes_lesson_id = ? AND state = 'PROPOSED'`, lessonId);
+  return rows.length > 0;
 };

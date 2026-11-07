@@ -29,7 +29,10 @@ What makes it different from decision logs and release gates:
 - **Knowledge-versioned approvals.** An approval is a statement about what was known at the time; new knowledge
   invalidates it, not a timer.
 - **Lessons come from incidents**, with provenance, and turn into concrete checks — not into a document nobody reads
-  before the next change.
+  before the next change. Each lesson quotes its incident word for word; when another incident teaches the same
+  thing, **Link an existing lesson…** on it adds a quote, and the lesson reads *Confirmed by 2 incidents*. A confirmed
+  lesson never changes: **Replace…** proposes a better wording, the old one applies until the replacement is
+  confirmed, and the panel then shows *Previously: …* — the history stays.
 - **AI proposes, a person confirms.** Rules or the Rovo agent propose lessons; every lesson carries its source and a
   verification state, and nothing becomes a check until a person confirms it. The agent and the MCP tools cannot
   attest, approve or confirm anything.

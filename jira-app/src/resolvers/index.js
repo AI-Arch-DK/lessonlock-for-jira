@@ -1,17 +1,31 @@
 import Resolver from '@forge/resolver';
 import { adfToBlocks } from '../core/adf.js';
 import { intersects } from '../core/components.js';
-import { approvalDecision, buildStamp, stampHash } from '../core/evaluate.js';
+import { applicableLessons, approvalDecision, buildStamp, stampHash } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
-import { parseEvidence, parseLessonEdit, parseStatement } from '../core/input.js';
+import { parseEvidence, parseLessonEdit, parseQuote, parseStatement } from '../core/input.js';
+import { findQuote, provenanceView } from '../core/provenance.js';
 import { queueExpiryNotices } from '../expiry';
 import { readItem, userCanEdit } from '../jira';
 import { ensureSchema } from '../lifecycle';
-import { logEvent } from '../log';
+import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
 import { audit } from '../store/audit';
 import { approve, attest, endClearance, withdrawAttestation } from '../store/items';
-import { createProposal, getLesson, knowledgeVersions, lessonsFromSource, transitionLesson, updateProposal } from '../store/lessons';
+import {
+  addLessonSource,
+  createProposal,
+  getLesson,
+  hasPendingReplacement,
+  knowledgeVersions,
+  lessonsConfirmedBy,
+  lessonSources,
+  lessonsFromSource,
+  replacedLessonId,
+  replacementLinks,
+  transitionLesson,
+  updateProposal,
+} from '../store/lessons';
 import { getSettings } from '../store/settings';
 import { defineOn, UserError } from './common';
 
@@ -53,12 +67,29 @@ const lessonView = (lesson) => ({
   rejectedAt: lesson.rejectedAt,
 });
 
+// Provenance of every lesson the panel shows (decision J): the incidents that
+// confirm it with their quotes, the lesson it replaces, its replacement.
+const provenanceOf = async (lessons) => {
+  const byId = new Map(lessons.map((lesson) => [lesson.id, lesson]));
+  const ids = [...byId.keys()];
+  const [sources, links] = await Promise.all([lessonSources(ids), replacementLinks(ids)]);
+  return Object.fromEntries(ids.map((id) => [
+    id,
+    provenanceView({ lesson: byId.get(id), sources: sources.get(id) ?? [], ...links.get(id) }),
+  ]));
+};
+
 define('getPanel', async ({ context, accountId }) => {
   const issue = issueOf(context);
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
   const result = await evaluateItem(issue.id ?? issue.key, { as: 'user' });
   if (!result) throw new UserError('NOT_VISIBLE');
-  const [sourced, settings] = await Promise.all([lessonsFromSource(result.item.id), getSettings()]);
+  const [sourced, linked, settings] = await Promise.all([
+    lessonsFromSource(result.item.id),
+    lessonsConfirmedBy(result.item.id),
+    getSettings(),
+  ]);
+  const provenance = await provenanceOf([...result.lessons, ...sourced, ...linked]);
   // Lessons learned from this very item never apply to it (core-loop rule 4).
   // The panel explains that instead of saying that no lesson names its components.
   const ownLessons = sourced.filter((lesson) => lesson.state === 'CONFIRMED' && intersects(lesson.components, result.item.components)).length;
@@ -75,6 +106,8 @@ define('getPanel', async ({ context, accountId }) => {
     evaluation: result.evaluation,
     reviewer: result.clearance?.reviewer ?? null,
     sourced: sourced.map(lessonView),
+    linked: linked.map(lessonView),
+    provenance,
     settings,
   };
 });
@@ -157,6 +190,60 @@ define('updateLesson', async ({ payload, context, accountId }) => {
   return { id: lesson.id };
 });
 
+// A confirmed lesson is frozen (rule 2). Replace proposes a new wording that
+// points to it; the old lesson keeps applying until a person confirms the
+// replacement, and that confirmation retires it (decideLesson below). The
+// replacement keeps the provenance of the lesson it replaces: same source
+// work item, field, excerpt and rationale.
+define('replaceLesson', async ({ payload, context, accountId }) => {
+  const lesson = await lessonForEdit(payload.lessonId, context);
+  if (lesson.state !== 'CONFIRMED') throw new UserError('NOT_REPLACEABLE');
+  const edit = parseLessonEdit(payload);
+  if (await hasPendingReplacement(lesson.id)) throw new UserError('REPLACEMENT_PENDING');
+  const outcome = await createProposal({
+    proposal: { title: edit.title, statement: edit.statement, excerpt: lesson.source?.excerpt ?? edit.statement, checks: edit.checks },
+    source: lesson.source,
+    rationale: lesson.rationale,
+    extractor: 'manual',
+    components: edit.components,
+    accountId,
+    supersedes: lesson.id,
+  });
+  if (!outcome.created) throw new UserError('DUPLICATE', 'This replacement was already proposed.');
+  await audit({
+    actor: accountId,
+    action: 'LESSON_PROPOSED',
+    issueId: lesson.source?.issueId,
+    lessonId: outcome.id,
+    detail: { extractor: 'manual', replaces: lesson.title, replacesId: lesson.id },
+  });
+  logEvent('lesson-replacement-proposed', { components: edit.components.length });
+  return { id: outcome.id };
+});
+
+// Retires the lesson a just-confirmed replacement replaces. It runs after the
+// confirmation, so if it fails both lessons apply for a while: stricter, never
+// looser. Retiring expires no approval (rule 7); the confirmation already
+// raised the knowledge version, and that expires them.
+const retireReplaced = async (replacement, accountId) => {
+  try {
+    const replacedId = await replacedLessonId(replacement.id);
+    const replaced = replacedId ? await getLesson(replacedId) : null;
+    if (!replaced || !(await transitionLesson(replaced.id, 'retire', accountId))) return null;
+    await audit({
+      actor: accountId,
+      action: 'LESSON_RETIRED',
+      issueId: replaced.source?.issueId,
+      lessonId: replaced.id,
+      detail: { components: replaced.components, replacedBy: replacement.title, replacedById: replacement.id },
+    });
+    return replaced.title;
+  } catch (error) {
+    logError('replaced-lesson-not-retired', error);
+    return null;
+  }
+};
+
 const DECISIONS = { confirm: 'LESSON_CONFIRMED', reject: 'LESSON_REJECTED', retire: 'LESSON_RETIRED' };
 
 define('decideLesson', async ({ payload, context, accountId }) => {
@@ -172,8 +259,42 @@ define('decideLesson', async ({ payload, context, accountId }) => {
   const versions = action === 'confirm' ? await knowledgeVersions(lesson.components) : undefined;
   await audit({ actor: accountId, action: DECISIONS[action], issueId: lesson.source?.issueId, lessonId: lesson.id, detail: { components: lesson.components, versions } });
   const noticeQueued = action === 'confirm' ? await queueExpiryNotices(lesson.id) : undefined;
-  logEvent('lesson-decided', { action, components: lesson.components.length, noticeQueued });
-  return { id: lesson.id, versions, noticeQueued };
+  const replaced = action === 'confirm' ? await retireReplaced(lesson, accountId) : null;
+  logEvent('lesson-decided', { action, components: lesson.components.length, noticeQueued, replaced: Boolean(replaced) });
+  return { id: lesson.id, versions, noticeQueued, replaced };
+});
+
+// This work item is a further incident that confirms a lesson learned
+// elsewhere. Provenance only: the lesson, its checks, the knowledge version
+// and every approval stay as they are. The gate never reads lesson_sources,
+// so linking cannot take a check away from any work item, this one included.
+// The quote must stand word for word in the description; what is stored is
+// the text found there, not what was typed.
+define('linkLesson', async ({ payload, context, accountId }) => {
+  const issue = issueOf(context);
+  const item = await readItem(issue.id ?? issue.key, { as: 'user', extraFields: ['description'] });
+  if (!item) throw new UserError('NOT_VISIBLE');
+  await requireEdit(item.id);
+  const lesson = typeof payload.lessonId === 'string' ? await getLesson(payload.lessonId) : null;
+  if (!lesson) throw new UserError('LESSON_NOT_FOUND');
+  // The lessons offered are the ones that apply here: confirmed, sharing a
+  // component, learned from another work item.
+  if (!applicableLessons([lesson], item.components, item.id).length) throw new UserError('NOT_LINKABLE');
+  const quote = findQuote(adfToBlocks(item.fields.description), parseQuote(payload.quote));
+  if (!quote) throw new UserError('QUOTE_NOT_FOUND');
+  const outcome = await addLessonSource({
+    lessonId: lesson.id,
+    source: { issueId: item.id, issueKey: item.key, projectId: item.projectId },
+    excerpt: quote,
+    accountId,
+  });
+  if (outcome.duplicate) throw new UserError('ALREADY_LINKED');
+  if (!outcome.added) throw new UserError('STATE_CHANGED');
+  const further = (await lessonSources([lesson.id])).get(lesson.id)?.length ?? 0;
+  const incidents = (lesson.source?.issueId ? 1 : 0) + further;
+  await audit({ actor: accountId, action: 'LESSON_SOURCE_ADDED', issueId: item.id, lessonId: lesson.id, detail: { lesson: lesson.title, incidents } });
+  logEvent('lesson-linked', { issue: item.key, incidents });
+  return { id: lesson.id, incidents };
 });
 
 // Finds an attestation check that applies to the work item right now, with

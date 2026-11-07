@@ -22,8 +22,12 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
 - **Lessons**: title, statement, the reason ("root cause") if one was found, the components the lesson applies to and
   its checks; where it came from (the work item ID, key and project ID, the field, and the excerpt of the description it was
   proposed from, when a person asked the app to read the description); its state; and the Atlassian account IDs of the
-  people who proposed, confirmed, rejected or retired it, with the times. When the app reads a description, a
-  mention of a person is stored as "@someone", not as the person's name.
+  people who proposed, confirmed, rejected or retired it, with the times; and, for a lesson written to replace another
+  one, which lesson it replaces. When the app reads a description, a mention of a person is stored as "@someone", not
+  as the person's name.
+- **Further incidents that confirm a lesson**: when a person links a lesson to another incident, the incident's work
+  item ID, key and project ID, the sentence of its description that the person chose as evidence (as it stands in
+  the description), the account ID of that person and the time.
 - **Attestations**: the work item ID, the check, the evidence text the person typed, the account ID of the person and
   the time; if the attestation is withdrawn, the account ID of the person who withdrew it and the time.
 - **Approvals**: the work item ID, the account ID of the reviewer, the time, whether the reviewer was the assignee, and
@@ -50,13 +54,15 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   last said the account was updated (see "Account closure" below).
 
 The app does not store names, email addresses or avatars. It stores text from work items only as described above:
-the excerpts and statements of lessons, and the evidence people type.
+the excerpts and statements of lessons, the sentences quoted as evidence that an incident confirms a lesson, and the
+evidence people type.
 
 ## What the app reads without storing it
 
 - The work item on which the Lessonlock panel is open: summary, type, project, components, labels and assignee, to
-  decide which lessons apply; its description only when a person presses **Propose lessons from description** or asks
-  the Lessonlock agent in Rovo to draft lessons from it (see "AI assistants and privacy levels"); and any field that
+  decide which lessons apply; its description only when a person presses **Propose lessons from description** or
+  **Link an existing lesson…** (to find the quoted sentence in it), or asks the Lessonlock agent in Rovo to draft
+  lessons from it (see "AI assistants and privacy levels"); and any field that
   a check of a confirmed lesson names.
 - Whether the person using the panel may edit the work item: changes in the panel require that permission.
 - When the Lessonlock gate runs on a workflow transition: the same fields of the work item, read by the app itself,

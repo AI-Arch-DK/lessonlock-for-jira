@@ -19,7 +19,9 @@ tables.
 1. Only a person confirms a lesson. Nothing becomes a check while a lesson is `PROPOSED`, whatever proposed it
    (rules, Rovo, a provider).
 2. A confirmed lesson is immutable: title, statement, components and checks are frozen at confirmation. To change it,
-   retire it and propose a new one. This is what makes a stamp meaningful.
+   **Replace** it: the new wording is proposed and linked to it, and confirming the replacement retires it. This is
+   what makes a stamp meaningful. Only its provenance may grow: further incidents that confirm it are added, each with
+   a quote from its description, which changes neither its checks nor the knowledge version (below).
 3. Confirmation needs at least one component and at least one check.
 4. Checks that apply to a work item = checks of `CONFIRMED` lessons that share a component with the item, except
    lessons learned from that very item (the incident is not a change to be checked against its own lessons).
@@ -182,6 +184,43 @@ proposals, and rule 1 applies as to any other.
   exposes `get-lessonlock-status` only, so clients outside Atlassian get neither the incident text nor a way to
   propose.
 
+## Provenance and replacement (decision J)
+
+Added 2026-11-07 (migrations v013, v014; `core/provenance.js`, `store/lessons.js`, the panel). Neither part changes
+the gate: `evaluate.js`, the validator, the reason codes and the AI answers are as before.
+
+- **Confirmed by N incidents.** On an incident, **Link an existing lesson…** offers the lessons that apply to it
+  (confirmed, sharing a component, learned from another work item). The person picks one and pastes a sentence of the
+  incident's description; the server reads the description as the user and stores the text **as found there**
+  (word for word; only whitespace and letter case may differ, at least 12 characters), never what was typed. A row of
+  `lesson_sources` (lesson, incident ID, key, project, quote, who, when); its primary key lets an incident confirm a
+  lesson once, and the single `INSERT … SELECT` writes nothing unless the lesson is `CONFIRMED` and was not learned
+  from that incident. It needs `EDIT_ISSUES` on the incident, as every write from the panel does. Audit:
+  `LESSON_SOURCE_ADDED` with the lesson's title and the new count.
+- **Why it cannot loosen the gate.** The gate never reads `lesson_sources`, and rule 4 still excludes only the work
+  item a lesson was learned from. Linking a lesson to a work item therefore never removes its checks there; a change
+  linked by mistake keeps every check it had.
+- **What the panel shows.** For every lesson it lists — the checks on a change and the lesson cards on an incident —
+  *Learned from OPS-12* or *Confirmed by 2 incidents: OPS-12, OPS-19*, and each incident's quote
+  (`OPS-19: “…”`), cut at 280 characters; a quote equal to the title or statement already shown is not repeated. The
+  incident that confirms a lesson lists it under *Lessons this work item confirms*, read-only: decisions about a lesson
+  stay with the work item it was learned from.
+- **Replace.** A confirmed lesson card has **Replace…**: the edit form, filled with the lesson, proposes the new
+  wording as a `PROPOSED` lesson with `supersedes_lesson_id` = the old lesson, the same source (work item, field,
+  without the check). One pending replacement per lesson; its dedupe key is the old lesson's ID plus the new statement,
+  because both quote the same excerpt. **Confirming** the replacement is an ordinary confirmation — the knowledge
+  version grows, approvals that stamped the component expire with `KNOWLEDGE_CHANGED` and get the expiry comment —
+  and then retires the old lesson in a second statement. If that statement fails, both lessons apply until someone
+  retires the old one: stricter, never looser. Rejecting a replacement changes nothing. Rule 7 holds: the retirement
+  itself expires nothing; the confirmation already did.
+- **History.** The replacement shows *Replaces “…” once confirmed* while proposed and *Previously: “<old statement>”,
+  retired <date>* once confirmed; the old lesson shows *A replacement is proposed* or *Replaced by “…”*. The audit log
+  has `LESSON_PROPOSED` "to replace …", `LESSON_CONFIRMED`, and `LESSON_RETIRED` "replaced by …".
+- **Schema timing.** The gate reads only columns that exist since v012 (a unit test guards this). A minor deploy may
+  arrive without an upgrade event, and the migrations then run when the panel or the admin page first notices the
+  schema is behind (`SCHEMA_PENDING` for about a minute); the gate keeps working meanwhile. Only a replacement writes
+  `supersedes_lesson_id`, so the rules and the Rovo agent store proposals with the statement they had before v014.
+
 ## Incident intake (rule-based)
 
 The panel reads the incident's description (Atlassian Document Format) as the calling user and looks for sections:
@@ -208,7 +247,8 @@ that a failure halfway leaves the gate closed, never open.
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `lessons` | `id`, `state`, `title`, `statement`, `rationale`, `source_*`, `extractor`, `dedupe_key` UNIQUE, `proposed_*`, `confirmed_*`, `rejected_*`, `retired_*` | `confirmed_at` stays set after retirement, so the knowledge version never decreases. |
+| `lessons` | `id`, `state`, `title`, `statement`, `rationale`, `source_*`, `extractor`, `dedupe_key` UNIQUE, `proposed_*`, `confirmed_*`, `rejected_*`, `retired_*`, `supersedes_lesson_id` | `confirmed_at` stays set after retirement, so the knowledge version never decreases. `supersedes_lesson_id` (v014): the confirmed lesson a replacement replaces. |
+| `lesson_sources` | PK (`lesson_id`, `source_issue_id`), `source_issue_key`, `source_project_id`, `source_excerpt`, `added_by`, `added_at` | Further incidents that confirm a confirmed lesson, with the quote found in the description (v013). Never read by the gate. |
 | `lesson_components` | PK (`lesson_id`, `component`) | Changed only while the lesson is `PROPOSED` (conditional `INSERT … SELECT`). |
 | `checks` | `id`, `lesson_id`, `kind`, `title`, `rule_json` | Same condition as above. |
 | `attestations` | `id`, `issue_id`, `check_id`, `evidence`, `attested_*`, `active`, `withdrawn_*` | UNIQUE (`issue_id`, `check_id`, `active`): `active` is 1 or NULL, so one active row per check and any number of withdrawn ones. |
@@ -238,5 +278,5 @@ the submission.
 
 - `jira-app/src/core/` — pure functions, no Forge imports, unit-tested with `node --test` (`npm test`):
   `components.js`, `adf.js`, `extract.js`, `draft.js`, `evaluate.js`, `input.js`, `notice.js`, `privacy.js`,
-  `disclosure.js`, `audit.js`, `sample.js`.
+  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`.
 - Store, resolvers, validator and Rovo actions call `core/` and only add I/O.
