@@ -65,7 +65,24 @@ test('ordinary postmortem text holds no secret and no personal data', () => {
   assert.deepEqual(scanText(null), { secrets: [], personal: [] });
 });
 
+test('variable names with a prefix still count', () => {
+  for (const text of [
+    `Set ${join('DB_PASS', 'WORD=', 'S3cretValue99')} in prod`,
+    `${join('POSTGRES_PASS', 'WORD: ', 'hunter2hunter2x')}`,
+    `${join('SLACK_API', '_KEY=', 'abcd1234efgh5678')}`,
+    `MY_${join('aws_secret_access', '_key = ', 'wJalrXUtnFEMI/K7MDENG/', 'bPxRfiCYEXAMPLEKEY')}`,
+  ]) {
+    assert.equal(scanText(text).secrets.length, 1, text);
+  }
+  assert.deepEqual(scanText('the PASSWORD_HASH column and the DB_PASSWORD variable').secrets, [], 'no value, no secret');
+});
+
 test('card numbers need a card issuer prefix and the Luhn check', () => {
+  // A card followed by a CVV or an expiry date is still a card, and goes whole.
+  for (const text of ['Card 4111 1111 1111 1111 123 leaked', 'card 4111 1111 1111 1111 05/27', '4111111111111111 123']) {
+    assert.equal(scanText(text).secrets[0]?.kind, 'CARD_NUMBER', text);
+  }
+  assert.deepEqual(scanText('deployed 2026-11-07 2026-11-08 and 2026-11-09').secrets, [], 'dates are no card');
   assert.equal(scanText('card 4111-1111-1111-1111').secrets[0]?.kind, 'CARD_NUMBER');
   assert.equal(scanText('amex 378282246310005').secrets[0]?.kind, 'CARD_NUMBER');
   assert.deepEqual(scanText('card 4111 1111 1111 1112').secrets, [], 'fails Luhn');

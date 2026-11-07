@@ -130,11 +130,27 @@ const looksLikeValue = (value) =>
 // not taken for a card even when it passes the Luhn check.
 const CARD_PREFIX = /^(?:4|5[1-5]|2[2-7]|3[47]|3[05689]|6(?:011|5))/;
 
+// Whether a run of digit groups ("4111 1111 1111 1111 123") starts with a card
+// number that ends at one of its group boundaries. A run without separators is
+// tried whole only, so a long identifier does not get several chances to pass.
+const cardInRun = (run) => {
+  const digits = run.replace(/\D/g, '');
+  if (!CARD_PREFIX.test(digits)) return false;
+  let length = 0;
+  for (const group of run.split(/[ -]/)) {
+    length += group.length;
+    if (length >= 13 && length <= 19 && luhn(digits.slice(0, length))) return true;
+  }
+  return false;
+};
+
 // kind: a stable code for the audit log; label: words for the person.
 // `valid` re-checks a match that the regular expression alone over-reports.
 export const SECRET_PATTERNS = Object.freeze([
   { kind: 'AWS_ACCESS_KEY', label: 'an AWS access key ID', pattern: /\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b/ },
-  { kind: 'AWS_SECRET_KEY', label: 'an AWS secret access key', pattern: /\baws_?secret_?access_?key\b\W{0,5}[A-Za-z0-9/+]{40}\b/i },
+  // The variable names below may carry a prefix such as MY_ or DB_: "_" is a
+  // word character, so they start after anything but a letter or a digit.
+  { kind: 'AWS_SECRET_KEY', label: 'an AWS secret access key', pattern: /(?<![A-Za-z0-9])aws_?secret_?access_?key\b\W{0,5}[A-Za-z0-9/+]{40}\b/i },
   { kind: 'GITHUB_TOKEN', label: 'a GitHub token', pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})\b/ },
   { kind: 'GITLAB_TOKEN', label: 'a GitLab token', pattern: /\bglpat-[A-Za-z0-9_-]{20,}/ },
   { kind: 'SLACK_TOKEN', label: 'a Slack token', pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}/ },
@@ -155,17 +171,16 @@ export const SECRET_PATTERNS = Object.freeze([
   {
     kind: 'PASSWORD_ASSIGNMENT',
     label: 'a password or key assigned in text',
-    pattern: /\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)\s*[:=]\s*["']?([^\s"']{8,})/gi,
+    pattern: /(?<![A-Za-z0-9])(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)\s*[:=]\s*["']?([^\s"']{8,})/gi,
     valid: (match) => looksLikeValue(match[1]),
   },
   {
     kind: 'CARD_NUMBER',
     label: 'a payment card number',
-    pattern: /\b(?:\d[ -]?){12,18}\d\b/g,
-    valid: (match) => {
-      const digits = match[0].replace(/\D/g, '');
-      return digits.length >= 13 && digits.length <= 19 && CARD_PREFIX.test(digits) && luhn(digits);
-    },
+    // A run of digit groups; the card may be followed by more digits (a CVV,
+    // an expiry date), so every group boundary of the run is tried as its end.
+    pattern: /\b(?:\d[ -]?){12,30}\d(?!\d)/g,
+    valid: (match) => cardInRun(match[0]),
   },
 ]);
 
