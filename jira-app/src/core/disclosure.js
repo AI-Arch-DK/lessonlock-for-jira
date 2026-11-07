@@ -70,6 +70,16 @@ const plainStatus = (evaluation) => {
   }
 };
 
+// The agent reads the withheld note as covering everything that is not
+// named, so the note says outright that the stamp hash is not withheld.
+const withheldNote = (level, stamp) =>
+  `Lesson, check and component names are withheld: the privacy level of this work item's data is ${level}. ` +
+  (stamp
+    ? `The approval's stamp hash ${stamp} names nothing and is not withheld: quote it, so the user can match this ` +
+      'approval with the panel, the comment on the work item and the audit log. '
+    : '') +
+  'The Lessonlock panel on the work item in Jira shows the details.';
+
 export const minimalSummary = (evaluation, level) => ({
   issueKey: evaluation.key,
   transition: { allowed: evaluation.gate.pass, code: evaluation.gate.code, message: plainStatus(evaluation) },
@@ -80,8 +90,7 @@ export const minimalSummary = (evaluation, level) => ({
     openChecks: evaluation.openChecks,
     newSinceApproval: evaluation.lessons.filter((lesson) => lesson.novelty).length,
   },
-  withheld: `Lesson, check and component names are withheld: the privacy level of this work item's data is ${level}. ` +
-    'The Lessonlock panel on the work item in Jira shows the details.',
+  withheld: withheldNote(level, evaluation.clearance.stampHash),
 });
 
 export const deniedText = (issueKey, level) =>

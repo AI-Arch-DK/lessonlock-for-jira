@@ -60,6 +60,15 @@ test('the minimized answer has the status and counts, and no names', () => {
   }
 });
 
+test('the minimized answer says the stamp hash is not withheld, and only when there is one', () => {
+  const evaluation = expired();
+  const { withheld } = minimalSummary(evaluation, 'SEALED');
+  assert.ok(withheld.includes(`stamp hash ${evaluation.clearance.stampHash} names nothing and is not withheld`));
+  const noApproval = { ...evaluation, clearance: { ...evaluation.clearance, stampHash: undefined } };
+  assert.doesNotMatch(minimalSummary(noApproval, 'SEALED').withheld, /stamp/);
+  assert.equal(minimalSummary(noApproval, 'SEALED').approval.stamp, null);
+});
+
 test('a denied answer says nothing about the work item but its key and the level', () => {
   const text = answerFor({ decision: DECISIONS.DENIED, evaluation: expired(), level: 'SEALED' });
   assert.match(text, /^Lessonlock does not share anything about PAY-48/);

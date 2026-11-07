@@ -126,7 +126,8 @@ the first time an AI client asks; an unreadable source counts as SEALED, a work 
 | SEALED | MINIMIZED | DENIED |
 
 SENT is the full evaluation (lessons, checks, components, versions, approval). MINIMIZED is whether the transition is
-allowed, the reason code, a status sentence without names, the approval status and three counts. DENIED names only the
+allowed, the reason code, a status sentence without names, the approval status with its stamp hash and three counts;
+its `withheld` note says that the hash is not withheld, because it names nothing. DENIED names only the
 key and the level. Every answer to a visible work item is an `AI_ACCESS` entry in the audit log (client, level,
 decision, reason code, size; the actor when the platform names one — MCP calls carry no account ID). Requests about a
 work item the user cannot see get the same "not found or not visible" answer as before and are only logged.

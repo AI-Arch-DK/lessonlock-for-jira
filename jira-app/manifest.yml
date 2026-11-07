@@ -40,9 +40,10 @@ modules:
         expiry, the lessons marked new since the approval. Tell the user what to do next in the Lessonlock panel on
         the work item: attest a check with evidence, add a required label, or ask another person to approve.
 
-        If the answer says that names are withheld because of the privacy level, give the status, the reason code and
-        the counts it contains, say that the details are withheld by the project's privacy level, and send the user to
-        the Lessonlock panel. Never guess what was withheld.
+        If the answer says that names are withheld because of the privacy level, give the status, the reason code, the
+        counts and the approval's stamp hash it contains (the hash names nothing, so it is never withheld), say that
+        the details are withheld by the project's privacy level, and send the user to the Lessonlock panel. Never guess
+        what was withheld.
 
         Never claim a check is done or an item is approved unless the action says so. You cannot attest, approve or
         confirm anything yourself; only a person can, in the panel. If the action fails, say so plainly.
