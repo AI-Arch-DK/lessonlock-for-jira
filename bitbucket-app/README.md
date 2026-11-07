@@ -10,13 +10,13 @@ ever crosses: [docs/design/bitbucket-companion.md](../docs/design/bitbucket-comp
 
 ```
 manifest.yml          merge check, workspace settings page, pull request card, pull request action
-src/core/             pure logic: work item keys in a pull request, the signed request, the verdict
+src/core/             pure logic: work item keys in a pull request, the signed request, the verdict, the dry run summary
 src/settings.js       Forge KVS: the pairing (code as a secret), options, repository → workspace
 src/bitbucket.js      Bitbucket REST as the app or the user
 src/jira.js           one signed question to the Jira app's static web trigger
 src/evaluate.js       read the pull request, collect keys, ask Jira, decide
 src/check.js          the merge check handler
-src/resolvers.js      behind the three UI modules
+src/resolvers.js      behind the three UI modules, including the dry run
 src/frontend/         UI Kit: settings page, card, merge dialog
 test/                 unit tests (node --test); protocol.test.mjs checks the channel against the Jira app's code
 ```
@@ -41,9 +41,11 @@ Atlassian; the Jira app is. What was verified live: [docs/spikes/06-companion-ch
    Jira admin page's Bitbucket tab links to it too.
 1. In Jira, on the Lessonlock admin page, tab **Bitbucket**: *Generate pairing code*, copy it and the address.
 2. In Bitbucket: **Workspace settings** → **Forge apps** → **Lessonlock**: paste both, **Test connection**.
-3. **Workspace settings** → **Custom merge checks**: enable, then in a repository add **Lessonlock clearance** (on
-   Bitbucket Premium tick *Required*; on Free and Standard the check warns).
-4. For a gate on any plan: **Repository settings** → **Branch restrictions** → the protected branch → *Merge access via
+3. Optional: on the same page, **Dry run** → choose a repository → what the check would report for its open pull
+   requests, with nothing added or written.
+4. **Workspace settings** → **Workflow** → **Custom merge checks**: enable, then in a repository add **Lessonlock
+   clearance** (on Bitbucket Premium tick *Required*; on Free and Standard the check warns).
+5. For a gate on any plan: **Repository settings** → **Branch restrictions** → the protected branch → *Merge access via
    pull requests* → only **Lessonlock for Bitbucket** (keep an admin there if you want a bypass). People then merge with
    **Merge with Lessonlock** in the pull request's ⋯ menu; the app merges only when every work item is cleared.
 

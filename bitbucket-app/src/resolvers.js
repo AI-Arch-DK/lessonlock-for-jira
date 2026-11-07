@@ -1,7 +1,8 @@
 import Resolver from '@forge/resolver';
+import { dryRunLine, MAX_DRY_RUN_PULL_REQUESTS, summarizeDryRun } from './core/dryrun.js';
 import { normalizeCode, normalizeUrl } from './core/protocol.js';
 import { wordsFor } from './core/verdict.js';
-import { mergePullRequest, userRepositoryAccess } from './bitbucket';
+import { listOpenPullRequests, listRepositories, mergePullRequest, userRepositoryAccess } from './bitbucket';
 import { evaluatePullRequest } from './evaluate';
 import { askJira, PROBE_KEY } from './jira';
 import { logError, logEvent } from './log';
@@ -89,6 +90,55 @@ define('testConnection', async ({ payload }) => {
   await setLastTest(lastTest);
   logEvent('test-connection', { connected, code: answer.code });
   return { lastTest, pairing: await getPairing() };
+});
+
+// --- Dry run on the settings page -----------------------------------------
+
+// The workspace of the settings page: its UUID is in the context; the page
+// address (passed by the UI) gives the slug for the audit log in Jira.
+const WORKSPACE_URL = /^https:\/\/bitbucket\.org\/([^/]+)\//;
+const workspaceOf = (context, payload) => {
+  const extension = context?.extension ?? {};
+  const slug = String(payload?.location ?? '').match(WORKSPACE_URL)?.[1] ?? null;
+  const uuid = extension.workspace?.uuid ?? null;
+  logEvent('workspace-of', { contextKeys: Object.keys(extension), slug: Boolean(slug), uuid: Boolean(uuid) });
+  const workspace = slug ?? uuid;
+  if (!workspace) throw new UserError('Lessonlock could not tell which workspace this is. Reload the page.', 'NO_CONTEXT');
+  return workspace;
+};
+
+const SLUG = /^[A-Za-z0-9_.-]{1,100}$/;
+
+define('listRepositories', async ({ payload, context }) => {
+  const workspace = workspaceOf(context, payload);
+  return listRepositories(workspace);
+});
+
+// What the merge check would report for the open pull requests of one
+// repository. Nothing is written in Bitbucket; the questions to Jira are in
+// its audit log like any other companion request.
+define('dryRun', async ({ payload, context }) => {
+  const workspace = workspaceOf(context, payload);
+  const repository = typeof payload.repository === 'string' && SLUG.test(payload.repository) ? payload.repository : null;
+  if (!repository) throw new UserError('Choose a repository first.', 'NO_REPOSITORY');
+  const listed = await listOpenPullRequests({ workspace, repository, limit: MAX_DRY_RUN_PULL_REQUESTS });
+  if (!listed) throw new UserError('Lessonlock could not list the pull requests of this repository.', 'NO_PULL_REQUESTS');
+  const rows = [];
+  for (const pr of listed.pullRequests) {
+    const outcome = await evaluatePullRequest({ workspace, repository, id: pr.id, as: 'user' });
+    rows.push({
+      id: pr.id,
+      title: pr.title,
+      link: pr.link,
+      keys: outcome.keys,
+      more: outcome.more ?? false,
+      items: outcome.results.map((result) => ({ key: result.key, code: result.code, pass: result.pass, words: wordsFor(result.code) })),
+      verdict: outcome.verdict,
+    });
+  }
+  const counts = summarizeDryRun(rows);
+  logEvent('dry-run', { repository, pullRequests: rows.length, ...counts });
+  return { repository, rows, counts, more: listed.more, line: dryRunLine({ rows, counts, more: listed.more }) };
 });
 
 // --- Pull request card and merge action ---------------------------------

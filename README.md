@@ -123,7 +123,9 @@ check or component names, at every privacy level; every request is in the Jira a
 1. **Pair it.** Lessonlock admin page in Jira → **Bitbucket** tab → **Generate pairing code**; copy the code and the
    address. In Bitbucket: **Workspace settings** → **Forge apps** → **Lessonlock** → paste both → **Test connection**.
    The Jira tab then shows the workspace as connected.
-2. **Add the merge check.** **Workspace settings** → **Workflow** → **Custom merge checks** → **Enable**; then in the
+2. **Try it first (optional).** On the companion's settings page, **Dry run**: pick a repository and see what the check
+   would say about its open pull requests. Nothing is added or written.
+3. **Add the merge check.** **Workspace settings** → **Workflow** → **Custom merge checks** → **Enable**; then in the
    repository → **Repository settings** → **Custom merge checks** → **Add check** → *Lessonlock clearance* → branch
    **Main branch** → **Save** (on Free and Standard the workspace-level *Add check* is disabled; the repository-level
    one works). The check runs on every push to a pull request and at merge time, and the pull request's checks panel
@@ -131,11 +133,11 @@ check or component names, at every privacy level; every request is in the Jira a
    branch, title, description or a commit message) is `CLEARED` or has no lessons; otherwise its message names each
    blocked item with its reason code. On Bitbucket Premium you can tick *Required*; on Free and Standard custom
    checks only warn.
-3. **A real gate on any plan.** **Repository settings** → **Branch restrictions** → the protected branch → *Merge
+4. **A real gate on any plan.** **Repository settings** → **Branch restrictions** → the protected branch → *Merge
    access via pull requests* → only **Lessonlock for Bitbucket**. The Merge button disappears for everyone; people
    merge through **Merge with Lessonlock** in the pull request's ⋯ menu, and the app merges only when every work item is
    cleared. Keep an admin in the list if you want a bypass.
-4. **See it.** The **Lessonlock** card on the pull request lists the work items with their codes and points to the
+5. **See it.** The **Lessonlock** card on the pull request lists the work items with their codes and points to the
    Lessonlock panel in Jira for the details. The whole walkthrough was followed on a fresh Free workspace with the
    production apps on 2026-11-07 (`docs/spikes/06-companion-channel.md`).
 

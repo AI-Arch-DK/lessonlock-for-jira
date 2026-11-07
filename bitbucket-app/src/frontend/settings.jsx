@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box,
   Button,
+  DynamicTable,
   Heading,
   Inline,
   Label,
@@ -31,6 +32,104 @@ const NO_KEYS = [
   { value: 'fail', label: 'Fail: every pull request must name a Jira work item' },
 ];
 const STRATEGY_WORDS = { merge_commit: 'Merge commit', squash: 'Squash', fast_forward: 'Fast-forward' };
+
+// What the merge check would say about the open pull requests of a
+// repository, before any check is set. Reads only; the questions to Jira show
+// up in its audit log like the check's own.
+const DryRun = ({ paired, location }) => {
+  const [repositories, setRepositories] = useState(null);
+  const [repository, setRepository] = useState(null);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!paired || repositories) return;
+    invoke('listRepositories', { location }).then((answer) => {
+      if (answer?.ok) setRepositories(answer.repositories);
+      else {
+        setRepositories([]);
+        setError(answer?.message ?? 'The repositories could not be listed.');
+      }
+    });
+  }, [paired, repositories, location]);
+
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const answer = await invoke('dryRun', { location, repository: repository.value });
+      if (answer?.ok) setResult(answer);
+      else setError(answer?.message ?? 'The dry run failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!paired) return <Text>Pair with Jira first; the dry run asks Jira about the work items the pull requests name.</Text>;
+  if (!repositories) return <Spinner label="Listing repositories" />;
+  return (
+    <Stack space="space.100">
+      <Text>
+        Pick a repository to see what <Strong>Lessonlock clearance</Strong> would report for its open pull requests. No check is
+        added, nothing is written in Bitbucket or Jira; the questions to Jira are in its audit log like any other.
+      </Text>
+      <Label labelFor="dry-run-repository">Repository</Label>
+      <Select
+        inputId="dry-run-repository"
+        placeholder={repositories.length ? 'Choose a repository' : 'No repositories visible to you'}
+        options={repositories.map((repo) => ({ value: repo.slug, label: repo.fullName ?? repo.slug }))}
+        value={repository}
+        isDisabled={busy || repositories.length === 0}
+        onChange={(option) => {
+          setRepository(option);
+          setResult(null);
+        }}
+      />
+      <Inline>
+        <LoadingButton appearance="primary" isDisabled={!repository || busy} isLoading={busy} onClick={run}>
+          Dry run
+        </LoadingButton>
+      </Inline>
+      {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
+      {result && (
+        <Stack space="space.100">
+          <Text><Strong>{result.line}</Strong></Text>
+          {result.rows.length > 0 && (
+            <DynamicTable
+              head={{
+                cells: [
+                  { key: 'pr', content: 'Pull request' },
+                  { key: 'check', content: 'Check would' },
+                  { key: 'items', content: 'Work items' },
+                ],
+              }}
+              rows={result.rows.map((row) => ({
+                key: String(row.id),
+                cells: [
+                  { key: 'pr', content: row.link ? <Link href={row.link}>{`#${row.id} ${row.title}`}</Link> : `#${row.id} ${row.title}` },
+                  {
+                    key: 'check',
+                    content: row.verdict.state === 'NO_KEYS'
+                      ? <Lozenge>{row.verdict.success ? 'pass: no work item' : 'fail: no work item'}</Lozenge>
+                      : row.verdict.success ? <Lozenge appearance="success">pass</Lozenge> : <Lozenge appearance="removed">fail</Lozenge>,
+                  },
+                  {
+                    key: 'items',
+                    content: row.items.length
+                      ? row.items.map((item) => `${item.key}: ${item.code}`).join('; ') + (row.more ? ' …' : '')
+                      : '—',
+                  },
+                ],
+              }))}
+            />
+          )}
+        </Stack>
+      )}
+    </Stack>
+  );
+};
 
 const App = () => {
   const context = useProductContext();
@@ -81,7 +180,8 @@ const App = () => {
           <List type="ordered">
             <ListItem><Text>In Jira: Atlassian Administration → Connected apps → Lessonlock for Jira → Configure → <Strong>Bitbucket</Strong> → Generate pairing code.</Text></ListItem>
             <ListItem><Text>Paste the address and the code here, then press <Strong>Test connection</Strong>.</Text></ListItem>
-            <ListItem><Text>Workspace settings → Custom merge checks: enable them, then add <Strong>Lessonlock clearance</Strong> to a repository (Required needs Bitbucket Premium).</Text></ListItem>
+            <ListItem><Text>Optional: <Strong>Dry run</Strong> below shows what the check would say about a repository&apos;s open pull requests before you add it.</Text></ListItem>
+            <ListItem><Text>Workspace settings → Workflow → Custom merge checks: enable them, then in the repository add <Strong>Lessonlock clearance</Strong> (Required needs Bitbucket Premium).</Text></ListItem>
             <ListItem><Text>Optional, for a real gate on any plan: Repository settings → Branch restrictions → the protected branch → merge access only for <Strong>Lessonlock for Bitbucket</Strong>; then people merge with <Strong>Merge with Lessonlock</Strong> in the pull request&apos;s ⋯ menu.</Text></ListItem>
           </List>
         </Stack>
@@ -150,6 +250,10 @@ const App = () => {
             isDisabled={Boolean(busy)}
             onChange={(option) => act('setOptions', { mergeStrategy: option.value }, 'Option saved.')}
           />
+        </Stack>
+        <Stack space="space.100">
+          <Heading as="h3">Dry run</Heading>
+          <DryRun paired={paired} location={context?.extension?.location ?? null} />
         </Stack>
         <Text>
           Source and documentation: <Link href="https://github.com/AI-Arch-DK/lessonlock-for-jira">Lessonlock for Jira</Link>.

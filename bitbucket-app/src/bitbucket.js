@@ -87,3 +87,32 @@ export const userRepositoryAccess = async (workspace, repoUuid) => {
   logEvent('repository-access', { status: 200, values: 0 });
   return null;
 };
+
+// Repositories of a workspace the user can see, for the dry run picker.
+export const listRepositories = async (workspace) => {
+  const response = await api.asUser().requestBitbucket(route`/2.0/repositories/${workspace}?role=member&pagelen=50&sort=-updated_on&fields=values.slug,values.name,values.full_name,values.uuid,next`);
+  if (!response.ok) {
+    logEvent('list-repositories', { status: response.status });
+    return { repositories: [], more: false };
+  }
+  const page = await response.json();
+  return {
+    repositories: (page.values ?? []).map((repo) => ({ slug: repo.slug, name: repo.name, fullName: repo.full_name, uuid: repo.uuid })),
+    more: Boolean(page.next),
+  };
+};
+
+// Open pull requests of a repository, newest first, for the dry run.
+export const listOpenPullRequests = async ({ workspace, repository, limit = 10 }) => {
+  const response = await api.asUser().requestBitbucket(route`/2.0/repositories/${workspace}/${repository}/pullrequests?state=OPEN&pagelen=${limit}&sort=-updated_on&fields=values.id,values.title,values.links.html.href,next`);
+  if (!response.ok) {
+    logEvent('list-pull-requests', { status: response.status });
+    return null;
+  }
+  const page = await response.json();
+  return {
+    pullRequests: (page.values ?? []).map((pr) => ({ id: pr.id, title: pr.title ?? '', link: pr.links?.html?.href ?? null })),
+    more: Boolean(page.next),
+  };
+};
+
