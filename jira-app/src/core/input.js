@@ -147,7 +147,15 @@ const cardInRun = (run) => {
 // kind: a stable code for the audit log; label: words for the person.
 // `valid` re-checks a match that the regular expression alone over-reports.
 export const SECRET_PATTERNS = Object.freeze([
-  { kind: 'AWS_ACCESS_KEY', label: 'an AWS access key ID', pattern: /\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b/ },
+  {
+    kind: 'AWS_ACCESS_KEY',
+    label: 'an AWS access key ID',
+    // A key has 16 characters after the prefix; a pasted one may be cut short
+    // or run on, so 12 or more count. At least one digit among them, so a word
+    // in capitals such as ASIAPACIFICREGION does not.
+    pattern: /\b(?:AKIA|ASIA|ABIA|ACCA)([0-9A-Z]{12,})\b/g,
+    valid: (match) => /\d/.test(match[1]),
+  },
   // The variable names below may carry a prefix such as MY_ or DB_: "_" is a
   // word character, so they start after anything but a letter or a digit.
   { kind: 'AWS_SECRET_KEY', label: 'an AWS secret access key', pattern: /(?<![A-Za-z0-9])aws_?secret_?access_?key\b\W{0,5}[A-Za-z0-9/+]{40}\b/i },

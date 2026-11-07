@@ -78,6 +78,24 @@ test('variable names with a prefix still count', () => {
   assert.deepEqual(scanText('the PASSWORD_HASH column and the DB_PASSWORD variable').secrets, [], 'no value, no secret');
 });
 
+test('an AWS access key ID counts cut short or run on, with a digit after the prefix', () => {
+  for (const text of [
+    `cut short: ${join('AKIA', 'Q7RT2MXP4KZB')}`,
+    `exact: ${join('ASIA', 'Q7RT2MXP4KZBW3NV')}`,
+    `run on: ${join('AKIA', 'Q7RT2MXP4KZBW3NVH')}`,
+    `pasted twice: ${join('AKIA', 'Q7RT2MXP4KZBW3NV', 'AKIA', 'Q7RT2MXP4KZBW3NV')}`,
+  ]) {
+    assert.deepEqual(scanText(text).secrets.map((hit) => hit.kind), ['AWS_ACCESS_KEY'], text);
+  }
+  for (const text of [
+    'The ASIAPACIFICREGIONAL team owns the replica.',
+    `too short: ${join('AKIA', 'Q7RT2MX')}`,
+    `inside a word: x${join('AKIA', 'Q7RT2MXP4KZBW3NV')}`,
+  ]) {
+    assert.deepEqual(scanText(text).secrets, [], text);
+  }
+});
+
 test('a license key is a whole token of hyphen-joined groups with letters and digits', () => {
   for (const text of [
     `key ${join('ZXCVB-', '2ASDF-', 'QWE9R-', 'TY5UI-', 'OPLK')}.`,

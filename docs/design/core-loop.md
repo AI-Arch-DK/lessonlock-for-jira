@@ -233,7 +233,8 @@ with its component, quoted in approvals and answers to AI clients, and kept for 
 anything is stored, on every path: **Propose lessons from description** (each proposal and the root cause), **Write a
 lesson**, **Edit**, **Replace…**, the quote of **Link an existing lesson…**, and the Rovo agent's `draft-lessons`.
 
-- **Secrets block.** 22 patterns of Lessonlock's own: AWS access key IDs and secret keys, GitHub, GitLab, Slack (tokens
+- **Secrets block.** 22 patterns of Lessonlock's own: AWS access key IDs (also cut short or run on: 12 or more characters
+  after the prefix, with a digit) and secret keys, GitHub, GitLab, Slack (tokens
   and webhook URLs), Atlassian, Google, Stripe, OpenAI, Anthropic, Hugging Face, npm and SendGrid keys, private key
   blocks, JSON Web Tokens, Azure account keys, bearer tokens, license or product keys (four to six hyphen-joined groups
   of four to six capital letters and digits, with both letters and digits, so a date or an uppercase UUID does not count), a password in a URL (`scheme://user:password@host`), a
