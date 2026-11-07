@@ -358,7 +358,8 @@ export const replacedLessonId = async (lessonId) => {
 
 // For each lesson an AI client drafted since v015: true when it was found in
 // the incident's text, false when not. Lessons by rules or by hand, and drafts
-// stored before v015, are left out. Map(lessonId → boolean); panel only.
+// stored before v015, are left out. Map(lessonId → boolean); for the panel and
+// the export.
 export const groundingOf = async (lessonIds) => {
   const grounding = new Map();
   if (!lessonIds.length) return grounding;

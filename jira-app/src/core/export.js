@@ -82,9 +82,11 @@ const step = (at, accountId, mcp = false) => (at ? { at, by: lessonRole(accountI
 
 // lessons: as the store returns them (with components and checks); sources:
 // Map(lessonId → further incidents); links: Map(lessonId → { predecessor,
-// successor }); versions: { component: knowledge version }. Returns the
-// export object; the resolver turns it into indented JSON.
-export const lessonsExport = (lessons, { sources = new Map(), links = new Map(), versions = {}, exportedAt = null, truncated = false, limit = EXPORT_LIMITS.lessons } = {}) => ({
+// successor }); grounding: Map(lessonId → whether an AI-drafted lesson was
+// found in the incident's text; absent for lessons by rules or by hand and
+// for drafts stored before v015); versions: { component: knowledge version }.
+// Returns the export object; the resolver turns it into indented JSON.
+export const lessonsExport = (lessons, { sources = new Map(), links = new Map(), grounding = new Map(), versions = {}, exportedAt = null, truncated = false, limit = EXPORT_LIMITS.lessons } = {}) => ({
   format: 'lessonlock-lessons',
   formatVersion: 1,
   exportedAt,
@@ -106,6 +108,7 @@ export const lessonsExport = (lessons, { sources = new Map(), links = new Map(),
       excerpt: lesson.source?.excerpt ?? null,
       extractor: lesson.extractor,
     },
+    grounded: grounding.has(lesson.id) ? grounding.get(lesson.id) : null,
     furtherIncidents: (sources.get(lesson.id) ?? []).map((source) => ({
       workItem: source.issueKey ?? null,
       excerpt: source.excerpt,

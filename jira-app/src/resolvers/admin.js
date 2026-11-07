@@ -11,7 +11,7 @@ import { createIssue, creatableIssueTypes, getProject, keysOf, listProjects, pro
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { aiAccessSince, aiRequestsSince, audit, auditSince, recentAudit } from '../store/audit';
-import { allKnowledgeVersions, allLessons, lessonSources, replacementLinks } from '../store/lessons';
+import { allKnowledgeVersions, allLessons, groundingOf, lessonSources, replacementLinks } from '../store/lessons';
 import { companionPairing, companionSecret, getSettings, privacyLevels, setCompanionSecret, setPrivacyLevel, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
@@ -156,8 +156,13 @@ define('exportData', async ({ payload, accountId }) => {
     const limit = EXPORT_LIMITS.lessons;
     const { rows, truncated } = cut(await allLessons(limit + 1), limit);
     const ids = rows.map((lesson) => lesson.id);
-    const [sources, links, versions] = await Promise.all([lessonSources(ids), replacementLinks(ids), allKnowledgeVersions()]);
-    const data = lessonsExport(rows, { sources, links, versions, exportedAt: now.toISOString(), truncated, limit });
+    const [sources, links, grounding, versions] = await Promise.all([
+      lessonSources(ids),
+      replacementLinks(ids),
+      groundingOf(ids),
+      allKnowledgeVersions(),
+    ]);
+    const data = lessonsExport(rows, { sources, links, grounding, versions, exportedAt: now.toISOString(), truncated, limit });
     result = { kind: 'lessons', days: null, format: 'json', text: JSON.stringify(data, null, 2), rows: rows.length, truncated, limit };
   }
   await audit({ actor: accountId, action: 'EXPORT', detail: exportAuditDetail(result) });

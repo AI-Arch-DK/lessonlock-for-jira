@@ -88,6 +88,7 @@ test('the lessons JSON keeps states, provenance and versions without accounts', 
   const data = lessonsExport(lessons, {
     sources: new Map([['L1', [{ issueId: '10005', issueKey: 'PAY-5', excerpt: 'lock_timeout was missing again', addedAt: '2026-11-07T08:00:00.000Z' }]]]),
     links: new Map([['L1', { predecessor: null, successor: { id: 'L3', title: 'x', state: 'CONFIRMED' } }]]),
+    grounding: new Map([['L2', false]]),
     versions: { 'payments-db': 3 },
     exportedAt: '2026-11-07T20:00:00.000Z',
   });
@@ -105,6 +106,9 @@ test('the lessons JSON keeps states, provenance and versions without accounts', 
   assert.equal(retired.rejected, null);
   assert.deepEqual(retired.checks, [{ kind: 'ATTESTATION', title: 'Migration sets lock_timeout', rule: null }]);
   assert.deepEqual(proposed.proposed, { at: '2026-11-07T19:47:44.000Z', by: 'an AI client' });
+  // Grounding: known only for AI drafts since v015; null for rules and hand.
+  assert.equal(proposed.grounded, false);
+  assert.equal(retired.grounded, null);
   assert.deepEqual(proposed.checks[0].rule, { type: 'label', label: 'rollback-plan' });
   assert.ok(!JSON.stringify(data).includes(ACCOUNT));
   // Check IDs are internal; the export names checks by kind, title and rule.
