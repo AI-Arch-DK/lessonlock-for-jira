@@ -156,7 +156,8 @@ const COMPONENTS_MISSING = 'The work item has no component, and a lesson without
 // agent with the description alone, and says so, rather than failing the call.
 const commentsFor = async (item) => {
   try {
-    return { ...commentsText(await readComments(item.id)), failed: false };
+    const { comments, total } = await readComments(item.id);
+    return { ...commentsText(comments, total), failed: false };
   } catch (error) {
     logError('ai-draft-comments-error', error, { issue: item.key });
     return { text: '', count: 0, truncated: false, failed: true };
@@ -174,13 +175,14 @@ export const getPostmortem = async (payload) => {
     if (refusal) return refusal;
     const [withText, comments] = await Promise.all([readItem(item.id, { as: 'user', extraFields: ['description'] }), commentsFor(item)]);
     const postmortem = postmortemText(adfToBlocks(withText?.fields?.description));
+    const summary = redactSecrets(item.summary);
     const description = redactSecrets(postmortem.text);
     const discussion = redactSecrets(comments.text);
-    const secretsRemoved = description.removed + discussion.removed;
+    const secretsRemoved = summary.removed + description.removed + discussion.removed;
     const hasText = Boolean(description.text || discussion.text);
     const answer = JSON.stringify({
       issueKey: item.key,
-      summary: item.summary,
+      summary: summary.text,
       components: item.components,
       componentsMissing: item.components.length === 0,
       postmortem: description.text,

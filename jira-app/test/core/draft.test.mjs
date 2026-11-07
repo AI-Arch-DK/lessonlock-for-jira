@@ -134,6 +134,9 @@ test('comments: the newest are kept when they exceed the limit; nothing from no 
   assert.equal(huge.count, 1);
   assert.ok(huge.truncated && huge.text.length <= MAX_COMMENTS_TEXT);
 
+  // Jira returned only the newest 50 of more: the agent is told.
+  assert.equal(commentsText([comment('2026-11-05T09:00:00.000+0000', 'Short one.')], 120).truncated, true);
+  assert.equal(commentsText([comment('2026-11-05T09:00:00.000+0000', 'Short one.')], 1).truncated, false);
   assert.deepEqual(commentsText([]), { text: '', count: 0, truncated: false });
   assert.deepEqual(commentsText(undefined), { text: '', count: 0, truncated: false });
   assert.deepEqual(commentsText([{ created: 'x', body: doc() }]), { text: '', count: 0, truncated: false });

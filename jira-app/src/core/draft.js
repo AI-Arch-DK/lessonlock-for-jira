@@ -79,8 +79,9 @@ export const postmortemText = (blocks) => {
 // out, and so is every author: the agent drafts lessons, not a who-said-what.
 // Mentions are "@someone" already (adf.js). When the comments exceed
 // MAX_COMMENTS_TEXT characters, the newest are kept: the conclusions of a
-// discussion come last. A single comment longer than that is cut.
-export const commentsText = (comments) => {
+// discussion come last. A single comment longer than that is cut. `total` is
+// how many comments the work item has, when Jira returned only the newest.
+export const commentsText = (comments, total = null) => {
   const written = (Array.isArray(comments) ? comments : [])
     .filter((comment) => comment && comment.author?.accountType !== 'app')
     .map((comment) => ({
@@ -101,5 +102,7 @@ export const commentsText = (comments) => {
     kept.unshift(shown);
     used += shown.length + 2;
   }
-  return { text: kept.join('\n\n'), count: kept.length, truncated: shortened || kept.length < written.length };
+  const given = Array.isArray(comments) ? comments.length : 0;
+  const more = Number.isInteger(total) && total > given;
+  return { text: kept.join('\n\n'), count: kept.length, truncated: shortened || more || kept.length < written.length };
 };

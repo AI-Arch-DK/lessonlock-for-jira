@@ -47,8 +47,9 @@ export const readItem = async (idOrKey, { as = 'user', extraFields = [] } = {}) 
 };
 
 // The newest comments of a work item, read as the calling user (P5: the Rovo
-// agent drafts lessons from them). Jira returns their bodies in ADF. An
-// unreadable answer is no comments; the caller still has the description.
+// agent drafts lessons from them), and how many there are in all. Jira
+// returns their bodies in ADF. Any failure throws; the caller still has the
+// description.
 const MAX_COMMENTS = 50;
 
 export const readComments = async (issueId) => {
@@ -58,7 +59,8 @@ export const readComments = async (issueId) => {
   });
   if (!response.ok) throw new Error(`Jira answered ${response.status} when reading comments`);
   const body = await response.json();
-  return Array.isArray(body?.comments) ? body.comments : [];
+  const comments = Array.isArray(body?.comments) ? body.comments : [];
+  return { comments, total: Number.isInteger(body?.total) ? body.total : comments.length };
 };
 
 // Whether the calling user may edit the work item. Writes (attest, approve,

@@ -76,6 +76,7 @@ test('variable names with a prefix still count', () => {
     `MY_${join('aws_secret_access', '_key = ', 'wJalrXUtnFEMI/K7MDENG/', 'bPxRfiCYEXAMPLEKEY')}`,
   ]) {
     assert.equal(scanText(text).secrets.length, 1, text);
+    assert.equal(redactSecrets(text).removed, 1, text);
   }
   assert.deepEqual(scanText('the PASSWORD_HASH column and the DB_PASSWORD variable').secrets, [], 'no value, no secret');
 });
@@ -124,6 +125,7 @@ test('card numbers need a card issuer prefix and the Luhn check', () => {
     assert.equal(scanText(text).secrets[0]?.kind, 'CARD_NUMBER', text);
   }
   assert.deepEqual(scanText('deployed 2026-11-07 2026-11-08 and 2026-11-09').secrets, [], 'dates are no card');
+  assert.equal(redactSecrets('Card 4111 1111 1111 1111 123 leaked').text, `Card ${REDACTED} leaked`);
   assert.equal(scanText('card 4111-1111-1111-1111').secrets[0]?.kind, 'CARD_NUMBER');
   assert.equal(scanText('amex 378282246310005').secrets[0]?.kind, 'CARD_NUMBER');
   assert.deepEqual(scanText('card 4111 1111 1111 1112').secrets, [], 'fails Luhn');
