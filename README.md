@@ -120,6 +120,10 @@ as their source *(drafted by the Rovo agent)*, and you **Edit**, **Confirm** or 
 proposal. Drafting is where the agent's power ends: it can propose, never attest, approve or confirm, and nothing it
 drafts is a check until you confirm it. The same lesson drafted twice on the same incident is stored once.
 
+Each drafted lesson is checked against the incident's own text. One found in the description or the comments (word
+for word, or most of its words in one sentence) shows **Found in the postmortem: "…"** with that sentence; one the AI
+wrote itself shows **Not in the postmortem**, so you know which ones to check against the incident before confirming.
+
 ## From ChatGPT, Claude or another MCP client (optional)
 
 Three tools are available to MCP clients: `get-lessonlock-status`, the same evaluation the gate enforces, and, for
@@ -143,7 +147,9 @@ example a terminal client over Ollama (`ollmcp`), LibreChat or Goose. The flow i
 teaches an agent: `read-incident-postmortem` with the incident key → the model writes at most five one-sentence lessons
 → `propose-lessons` with them one per line and the root cause as the rationale → the proposals appear in the
 incident's Lessonlock panel as **Proposed · not verified**, source *(drafted through an MCP client)*, and a person
-**Edits**, **Confirms** or **Rejects** them. Only OPEN projects: a FILTERED project keeps its text for the Rovo agent,
+**Edits**, **Confirms** or **Rejects** them. Each proposal is marked **Found in the postmortem** (with the sentence it
+came from) or **Not in the postmortem**, as for the Rovo agent: a small local model tends to add lessons of its own.
+Only OPEN projects: a FILTERED project keeps its text for the Rovo agent,
 which stays on Atlassian, and a SEALED project keeps it for people. Every call is in the audit log as an external AI
 client request, with the decision and the size, never the text.
 

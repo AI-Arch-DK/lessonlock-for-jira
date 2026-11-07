@@ -91,19 +91,26 @@ const addParts = async (lessonId, components, checks) => {
 // duplicate: true } when the same excerpt of the same incident is already
 // stored (in any state). `supersedes` is the confirmed lesson a replacement
 // replaces; only a replacement writes that column, so the rules and the Rovo
-// agent keep the statement they had before v014.
-export const createProposal = async ({ proposal, source, rationale, extractor, components, accountId, supersedes = null }) => {
+// agent keep the statement they had before v014. `grounded` (true or false)
+// is given for a lesson an AI client drafted (A7, v015) and written only
+// then; such a lesson is told apart from others by its statement, not by the
+// quote of the source (`dedupeOn`), so two lessons from one sentence both stay.
+export const createProposal = async ({ proposal, source, rationale, extractor, components, accountId, supersedes = null, grounded = null, dedupeOn = null }) => {
   const id = randomUUID();
-  const dedupeText = supersedes ? replacementDedupeText(supersedes, proposal.statement) : (proposal.excerpt ?? proposal.statement);
+  const dedupeText = supersedes ? replacementDedupeText(supersedes, proposal.statement) : (dedupeOn ?? proposal.excerpt ?? proposal.statement);
   const dedupeKey = source?.issueId ? dedupeKeyOf(source.issueId, dedupeText) : null;
+  const extra = [
+    ...(supersedes ? [['supersedes_lesson_id', supersedes]] : []),
+    ...(typeof grounded === 'boolean' ? [['source_grounded', grounded ? 1 : 0]] : []),
+  ];
   try {
     await run(
       `INSERT INTO lessons (id, state, title, statement, rationale, source_issue_id, source_issue_key, source_project_id,
-         source_field, source_excerpt, extractor, dedupe_key, proposed_by${supersedes ? ', supersedes_lesson_id' : ''})
-       VALUES (?, 'PROPOSED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${supersedes ? ', ?' : ''})`,
+         source_field, source_excerpt, extractor, dedupe_key, proposed_by${extra.map(([column]) => `, ${column}`).join('')})
+       VALUES (?, 'PROPOSED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${extra.map(() => ', ?').join('')})`,
       id, proposal.title, proposal.statement, rationale ?? null, source?.issueId ?? null, source?.issueKey ?? null,
       source?.projectId ?? null, source?.field ?? null, proposal.excerpt ?? null, extractor, dedupeKey, accountId ?? null,
-      ...(supersedes ? [supersedes] : []),
+      ...extra.map(([, value]) => value),
     );
   } catch (error) {
     if (isDuplicateEntry(error)) return { created: false, duplicate: true };
@@ -347,6 +354,20 @@ export const replacementLinks = async (lessonIds) => {
 export const replacedLessonId = async (lessonId) => {
   const rows = await run(`SELECT supersedes_lesson_id FROM lessons WHERE id = ?`, lessonId);
   return rows[0]?.supersedes_lesson_id ?? null;
+};
+
+// For each lesson an AI client drafted since v015: true when it was found in
+// the incident's text, false when not. Lessons by rules or by hand, and drafts
+// stored before v015, are left out. Map(lessonId → boolean); panel only.
+export const groundingOf = async (lessonIds) => {
+  const grounding = new Map();
+  if (!lessonIds.length) return grounding;
+  const rows = await run(
+    `SELECT id, source_grounded FROM lessons WHERE id IN (${placeholders(lessonIds.length)}) AND source_grounded IS NOT NULL`,
+    ...lessonIds,
+  );
+  for (const row of rows) grounding.set(row.id, Number(row.source_grounded) === 1);
+  return grounding;
 };
 
 // Whether a replacement of the lesson is waiting for a decision.

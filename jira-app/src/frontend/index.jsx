@@ -334,7 +334,16 @@ const LessonCard = ({ lesson, provenance, readOnly = false, busy, act, onEdit, o
           ? <User accountId={lesson.proposedBy} />
           : <Text>{lesson.source?.field === 'mcp' ? 'an AI client outside Atlassian (MCP calls name no user)' : 'a former user'}</Text>}
       </Inline>
-      <ProvenanceLines provenance={provenance} shown={[lesson.title, lesson.statement]} />
+      {lesson.grounded === true && lesson.source?.excerpt && (
+        <Text>Found in the postmortem: “{lesson.source.excerpt}”</Text>
+      )}
+      {lesson.grounded === false && (
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Lozenge appearance="moved">Not in the postmortem</Lozenge>
+          <Text>Written by the AI, not found in the incident's description or comments. Check it against the incident before confirming.</Text>
+        </Inline>
+      )}
+      <ProvenanceLines provenance={provenance} shown={[lesson.title, lesson.statement, ...(lesson.grounded ? [lesson.source?.excerpt] : [])]} />
       {lesson.personal?.length > 0 && (
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Lozenge appearance="moved">Possible personal data</Lozenge>

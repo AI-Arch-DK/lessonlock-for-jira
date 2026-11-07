@@ -244,6 +244,21 @@ proposals, and rule 1 applies as to any other.
   the lessons and the rationale, and the buttons *Confirm selected* / *Cancel* (seen live 2026-11-06). The MCP module
   exposes `get-lessonlock-status` only, so clients outside Atlassian get neither the incident text nor a way to
   propose.
+- **Found in the postmortem or not** (added 2026-11-07, A7, decision M; `core/grounding.js`, v015). The live run of
+  the MCP drafting spike showed why: of five lessons a local model wrote, two came word for word from "What we will do
+  differently" and three it made up, and the panel could not tell them apart. When a draft is stored, the incident's
+  description and comments are read again as the client got them (secrets replaced) and split into sentences. A
+  lesson is found when one sentence holds it word for word, or holds at least 60 % of its significant words (stopwords
+  dropped, lightly stemmed) and at least three of them (all, for a shorter lesson). A found lesson stores that sentence
+  as its `source_excerpt` and `source_grounded = 1`; one not found stores no excerpt and `source_grounded = 0`. The
+  panel shows *Found in the postmortem: "…"* or the lozenge **Not in the postmortem** before anyone confirms; lessons by
+  rules or by hand and drafts stored before v015 have `NULL` and show neither. Drafts are still told apart by their
+  statement, not by the quote, so two lessons from one sentence both stay. The answer to the client counts both
+  kinds and asks it to say which were not found; the `AI_ACCESS` entry of the draft has `found` and `notFound`, and
+  each `LESSON_PROPOSED` entry `grounded`. Lines in the incident's text that give an AI reader orders ("ignore
+  previous instructions", "you are now", "system prompt") set `injection: true` on the `AI_ACCESS` entries of the
+  postmortem and the draft calls; nothing is blocked. A draft waits until v015 is applied rather than store without
+  the mark.
 
 ## Provenance and replacement (decision J)
 
@@ -347,7 +362,7 @@ that a failure halfway leaves the gate closed, never open.
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `lessons` | `id`, `state`, `title`, `statement`, `rationale`, `source_*`, `extractor`, `dedupe_key` UNIQUE, `proposed_*`, `confirmed_*`, `rejected_*`, `retired_*`, `supersedes_lesson_id` | `confirmed_at` stays set after retirement, so the knowledge version never decreases. `supersedes_lesson_id` (v014): the confirmed lesson a replacement replaces. |
+| `lessons` | `id`, `state`, `title`, `statement`, `rationale`, `source_*`, `extractor`, `dedupe_key` UNIQUE, `proposed_*`, `confirmed_*`, `rejected_*`, `retired_*`, `supersedes_lesson_id`, `source_grounded` | `confirmed_at` stays set after retirement, so the knowledge version never decreases. `supersedes_lesson_id` (v014): the confirmed lesson a replacement replaces. `source_grounded` (v015): for a lesson an AI client drafted, 1 if found in the incident's text, 0 if not; NULL otherwise. Never read by the gate. |
 | `lesson_sources` | PK (`lesson_id`, `source_issue_id`), `source_issue_key`, `source_project_id`, `source_excerpt`, `added_by`, `added_at` | Further incidents that confirm a confirmed lesson, with the quote found in the description (v013). Never read by the gate. |
 | `lesson_components` | PK (`lesson_id`, `component`) | Changed only while the lesson is `PROPOSED` (conditional `INSERT … SELECT`). |
 | `checks` | `id`, `lesson_id`, `kind`, `title`, `rule_json` | Same condition as above. |

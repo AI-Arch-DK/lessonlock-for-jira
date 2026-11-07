@@ -84,7 +84,12 @@ const detailOf = (action, detail) => {
   const value = detail ?? {};
   switch (action) {
     case 'LESSON_PROPOSED':
-      return [EXTRACTORS[value.extractor] ?? '', value.replaces ? `to replace "${value.replaces}"` : '', personalNote(value)].filter(Boolean).join('; ');
+      return [
+        EXTRACTORS[value.extractor] ?? '',
+        value.grounded === true ? 'found in the postmortem' : value.grounded === false ? 'not in the postmortem' : '',
+        value.replaces ? `to replace "${value.replaces}"` : '',
+        personalNote(value),
+      ].filter(Boolean).join('; ');
     case 'LESSON_EDITED':
       return personalNote(value);
     case 'LESSON_BLOCKED':
@@ -160,6 +165,8 @@ const detailOf = (action, detail) => {
         value.failed ? 'the rest failed' : '',
         Number.isInteger(value.comments) ? `${value.comments} comment(s)` : '',
         value.secretsRemoved ? `${value.secretsRemoved} secret(s) removed before sending` : '',
+        Number.isInteger(value.found) ? `${value.found} found in the postmortem, ${value.notFound ?? 0} written by the AI` : '',
+        value.injection ? 'the incident text holds lines that give an AI orders' : '',
         Number.isInteger(value.bytes) ? `${value.bytes} characters` : '',
       ].filter(Boolean).join('; ');
     default:

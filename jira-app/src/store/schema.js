@@ -165,6 +165,12 @@ const V013_LESSON_SOURCES = `CREATE TABLE IF NOT EXISTS lesson_sources (
 // keeps working in the minute between a deploy and this migration.
 const V014_LESSON_SUPERSEDES = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS supersedes_lesson_id VARCHAR(36) NULL';
 
+// Whether a lesson an AI client drafted was found in the incident's own text
+// (A7, decision M): 1 found (source_excerpt holds the sentence), 0 not found
+// (source_excerpt is null), NULL for lessons by rules or by hand and for drafts
+// stored before this column. Read by the panel only, never on the gate path.
+const V015_LESSON_GROUNDED = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS source_grounded TINYINT NULL';
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -182,6 +188,7 @@ export const MIGRATION_NAMES = Object.freeze([
   'v012_lesson_source_project',
   'v013_lesson_sources',
   'v014_lesson_supersedes',
+  'v015_lesson_grounded',
 ]);
 
 export const migrations = migrationRunner
@@ -198,7 +205,8 @@ export const migrations = migrationRunner
   .enqueue('v011_personal_data_reports', V011_PERSONAL_DATA_REPORTS)
   .enqueue('v012_lesson_source_project', V012_LESSON_SOURCE_PROJECT)
   .enqueue('v013_lesson_sources', V013_LESSON_SOURCES)
-  .enqueue('v014_lesson_supersedes', V014_LESSON_SUPERSEDES);
+  .enqueue('v014_lesson_supersedes', V014_LESSON_SUPERSEDES)
+  .enqueue('v015_lesson_grounded', V015_LESSON_GROUNDED);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

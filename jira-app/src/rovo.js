@@ -2,9 +2,11 @@ import { adfToBlocks } from './core/adf.js';
 import { capVerdict, refusalText, switchVerdict, utcDayStart } from './core/aicontrols.js';
 import { answerFor, CALLERS, DECISIONS, disclosureFor } from './core/disclosure.js';
 import { commentsText, draftingAllowed, extractorFor, parseDraft, parseRationale, postmortemText, toolsFor } from './core/draft.js';
+import { groundLesson, looksLikeInjection, sourceSentences } from './core/grounding.js';
 import { describeFindings, redactSecrets, screenProposals } from './core/input.js';
 import { levelOf, responseLevel } from './core/privacy.js';
 import { readComments, readItem, userCanEdit } from './jira';
+import { ensureSchema } from './lifecycle';
 import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
 import { aiRequestsSince, audit, auditBlocked } from './store/audit';
@@ -226,6 +228,8 @@ const postmortemFor = async (payload, caller) => {
     const discussion = redactSecrets(comments.text);
     const secretsRemoved = summary.removed + description.removed + discussion.removed;
     const hasText = Boolean(description.text || discussion.text);
+    // Lines that try to give the AI reader orders are flagged, never removed.
+    const injection = looksLikeInjection(summary.text, description.text, discussion.text);
     const answer = JSON.stringify({
       issueKey: item.key,
       summary: summary.text,
@@ -256,6 +260,7 @@ const postmortemFor = async (payload, caller) => {
       bytes: answer.length,
       comments: comments.count,
       ...(secretsRemoved ? { secretsRemoved } : {}),
+      ...(injection ? { injection: true } : {}),
     }, caller);
     logEvent('ai-draft', {
       caller,
@@ -270,6 +275,7 @@ const postmortemFor = async (payload, caller) => {
       commentsTruncated: comments.truncated,
       commentsFailed: comments.failed,
       secretsRemoved,
+      injection,
       ms: Date.now() - started,
     });
     return answer;
@@ -282,6 +288,16 @@ const postmortemFor = async (payload, caller) => {
 export const getPostmortem = (payload) => postmortemFor(payload, CALLERS.ROVO);
 
 export const getPostmortemForMcp = (payload) => postmortemFor(payload, CALLERS.MCP);
+
+// The incident's description and comments as the client was given them
+// (secrets replaced), to tell a drafted lesson found in them from one the
+// client wrote itself (A7). Read as the calling user, like postmortemFor.
+const incidentSentences = async (item) => {
+  const [withText, comments] = await Promise.all([readItem(item.id, { as: 'user', extraFields: ['description'] }), commentsFor(item)]);
+  const description = redactSecrets(postmortemText(adfToBlocks(withText?.fields?.description)).text).text;
+  const discussion = redactSecrets(comments.text).text;
+  return { sentences: sourceSentences(description, discussion), injection: looksLikeInjection(description, discussion) };
+};
 
 // draft-lessons (agent) and propose-lessons (MCP): store the lessons the
 // client wrote as PROPOSED lessons of the incident, one per line, with the
@@ -303,6 +319,12 @@ const draftFor = async (payload, caller) => {
       return 'No lessons were given. Pass them in the "lessons" input, one lesson per line, each a short statement the team ' +
         'will follow next time. Nothing was stored.';
     }
+    // Whether each lesson is found in the incident's text is stored with it
+    // (v015), so a draft waits for that migration rather than store half.
+    if (!(await ensureSchema())) {
+      return 'Lessonlock is updating its database. Try again in a minute. Nothing was stored.';
+    }
+    const source = await incidentSentences(item);
     const actor = payload?.context?.accountId ?? null;
     // The draft is scanned like anything a person types (decision J): a lesson
     // with a secret is not stored, a root cause with one is stored as none,
@@ -323,25 +345,34 @@ const draftFor = async (payload, caller) => {
     const personal = new Map();
     let duplicates = 0;
     let failure = null;
+    let foundCount = 0;
+    let notFoundCount = 0;
     for (const { proposal, personal: found } of screened.kept) {
       try {
+        // A lesson found in the incident's text quotes the sentence it came
+        // from; one the client wrote itself has no quote and is marked so.
+        const { grounded, quote } = groundLesson(proposal.statement, source.sentences);
         const outcome = await createProposal({
-          proposal,
+          proposal: { ...proposal, excerpt: quote },
           source: { issueId: item.id, issueKey: item.key, projectId: item.projectId, field: extractor },
           rationale,
           extractor,
           components: item.components,
           accountId: actor,
+          grounded,
+          dedupeOn: proposal.statement,
         });
         if (outcome.created) {
           created.push(proposal.title);
+          if (grounded) foundCount += 1;
+          else notFoundCount += 1;
           for (const hit of found) personal.set(hit.kind, hit);
           await audit({
             actor,
             action: 'LESSON_PROPOSED',
             issueId: item.id,
             lessonId: outcome.id,
-            detail: { extractor, ...(found.length ? { personal: found.map((hit) => hit.kind) } : {}) },
+            detail: { extractor, grounded, ...(found.length ? { personal: found.map((hit) => hit.kind) } : {}) },
           });
         } else {
           duplicates += 1;
@@ -360,6 +391,8 @@ const draftFor = async (payload, caller) => {
       alreadyThere: duplicates,
       notStored: failure ? screened.kept.length - created.length - duplicates : 0,
       blockedForSecrets: screened.blocked,
+      foundInPostmortem: foundCount,
+      notInPostmortem: notFoundCount,
       truncated,
       shortened,
       components: item.components,
@@ -374,6 +407,10 @@ const draftFor = async (payload, caller) => {
         screened.rationaleBlocked
           ? 'The root cause was not stored because it looks like it contains a secret; say so without repeating it.'
           : '',
+        notFoundCount
+          ? `${notFoundCount} stored lesson(s) were not found in the incident's description or comments; the panel marks ` +
+            'them "Not in the postmortem — written by the AI". Say which, so the person checks them against the incident.'
+          : '',
         personalFound.length
           ? `The stored lessons look like they contain ${describeFindings(personalFound)}; they were stored, and the panel ` +
             'flags them for the person who confirms them. Suggest removing personal data before confirming.'
@@ -383,8 +420,19 @@ const draftFor = async (payload, caller) => {
         item.components.length === 0 ? COMPONENTS_MISSING : '',
       ].filter(Boolean).join(' '),
     });
-    await auditDraft(payload, item, { purpose: 'draft', level, decision: DECISIONS.SENT, created: created.length, duplicates, blocked: screened.blocked, failed: Boolean(failure) }, caller);
-    logEvent('ai-draft', { caller, purpose: 'draft', issue: item.key, level, given: proposals.length, created: created.length, duplicates, blocked: screened.blocked, shortened, truncated, failed: Boolean(failure), ms: Date.now() - started });
+    await auditDraft(payload, item, {
+      purpose: 'draft',
+      level,
+      decision: DECISIONS.SENT,
+      created: created.length,
+      duplicates,
+      blocked: screened.blocked,
+      failed: Boolean(failure),
+      found: foundCount,
+      notFound: notFoundCount,
+      ...(source.injection ? { injection: true } : {}),
+    }, caller);
+    logEvent('ai-draft', { caller, purpose: 'draft', issue: item.key, level, given: proposals.length, created: created.length, duplicates, blocked: screened.blocked, found: foundCount, notFound: notFoundCount, injection: source.injection, shortened, truncated, failed: Boolean(failure), ms: Date.now() - started });
     return answer;
   } catch (error) {
     logError('ai-draft-error', error, { caller, purpose: 'draft' });
