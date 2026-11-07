@@ -40,5 +40,7 @@ exposes the existing action `get-lessonlock-checks`; `jira-app/src/rovo.js` logs
   the agent, asked about a work item of a SEALED project, gave the reason code and the counts, said that names are
   withheld and sent the user to the panel (`docs/design/core-loop.md`, "Verified … 5.0.0–5.2.0").
 - The second test client ("Lessonlock privacy test client") also had its token deleted; its grant stays in the
+- A third test client ("Lessonlock stamp check client", 2026-11-07, `docs/design/core-loop.md`, "Verified: the stamp
+  hash end to end") had its token deleted the same way.
 - The spike's OAuth token was deleted after the test; the grant can be revoked in the Atlassian account under
   connected apps. The tools switch on the developer site stays enabled for further tests.
