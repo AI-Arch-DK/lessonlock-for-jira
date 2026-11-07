@@ -237,6 +237,24 @@ draft, how many lessons were stored and how many were already there. The app its
 version: lessons are proposed by rules from the postmortem text or, on a site with Rovo, drafted by the Lessonlock
 agent at the user's request. Nothing leaves Atlassian.
 
+### AI controls
+
+Before a privacy level applies, the administrator decides whether AI assistants may ask at all. Admin page →
+**Settings** → **AI controls**:
+
+- **AI assistants may use Lessonlock** — the main switch. Off: every request of the Rovo agent and of every external
+  MCP client is refused with *"AI assistants are disabled by the Jira administrator."*, before Lessonlock reads any
+  work item.
+- **The Lessonlock agent in Rovo** and **External AI clients (MCP)** — one switch each, for an organisation that allows
+  Atlassian's own AI but not ChatGPT or Claude, or the other way round.
+- **AI requests per day for this site** — a limit per UTC day, `0` for none. The page shows how many were made today;
+  above the limit, requests are refused until 00:00 UTC.
+
+All switches are on and there is no limit on a fresh installation. A refusal is an audit log entry like any other AI
+request (decision *denied*, reason *switched off by an admin* or *daily AI limit reached*), and every change of a
+control is a *Setting changed* entry. The panel, the rules and the workflow gate never use AI and keep working whatever
+the controls say.
+
 ## What the app stores, and where
 
 Everything lives in Forge SQL, one database per site, under your site's data residency. The app stores lessons, checks,

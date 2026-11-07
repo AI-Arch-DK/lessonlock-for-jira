@@ -1,5 +1,6 @@
 import { webTrigger } from '@forge/api';
 import Resolver from '@forge/resolver';
+import { AI_SETTINGS, MAX_DAILY_CAP, parseCap, utcDayStart } from '../core/aicontrols.js';
 import { describeAudit } from '../core/audit.js';
 import { fingerprintOf, newPairingCode } from '../core/companion.js';
 import { DEFAULT_PRIVACY_LEVEL, isPrivacyLevel, levelOf } from '../core/privacy.js';
@@ -7,7 +8,7 @@ import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
 import { createIssue, creatableIssueTypes, getProject, keysOf, listProjects, projectComponents, searchKeys, userIsJiraAdmin } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
-import { audit, recentAudit } from '../store/audit';
+import { aiRequestsSince, audit, recentAudit } from '../store/audit';
 import { companionPairing, companionSecret, getSettings, privacyLevels, setCompanionSecret, setPrivacyLevel, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
@@ -38,15 +39,18 @@ const existingSamples = () => searchKeys(`labels = "${SAMPLE_LABEL}" ORDER BY cr
 define('getAdmin', async () => {
   await requireAdmin();
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
-  const [settings, levels, { projects, more }, stats, samples] = await Promise.all([
+  const [settings, levels, { projects, more }, stats, samples, aiToday] = await Promise.all([
     getSettings(),
     privacyLevels(),
     listProjects(),
     counts(),
     existingSamples().catch(() => []),
+    aiRequestsSince(utcDayStart()),
   ]);
   return {
     settings,
+    aiToday,
+    maxDailyCap: MAX_DAILY_CAP,
     defaultPrivacyLevel: DEFAULT_PRIVACY_LEVEL,
     projects: projects.map((project) => ({ ...project, privacyLevel: levelOf(levels, project.id) })),
     moreProjects: more,
@@ -61,6 +65,24 @@ define('setSelfApproval', async ({ payload, accountId }) => {
   await setSetting('allowSelfApproval', value, accountId);
   await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'allowSelfApproval', value } });
   return { value };
+});
+
+// AI controls (core/aicontrols.js): the three switches and the daily limit.
+define('setAiControl', async ({ payload, accountId }) => {
+  await requireAdmin();
+  const kind = typeof payload.setting === 'string' && Object.hasOwn(AI_SETTINGS, payload.setting) ? AI_SETTINGS[payload.setting] : null;
+  if (!kind) throw new UserError('INVALID_INPUT', 'Unknown AI control.');
+  let value;
+  if (kind === 'boolean') {
+    if (typeof payload.value !== 'boolean') throw new UserError('INVALID_INPUT', 'A switch is on or off.');
+    value = payload.value;
+  } else {
+    value = parseCap(payload.value);
+    if (value === null) throw new UserError('INVALID_INPUT', `The daily limit is a whole number from 0 (no limit) to ${MAX_DAILY_CAP}.`);
+  }
+  await setSetting(payload.setting, value, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: payload.setting, value } });
+  return { setting: payload.setting, value };
 });
 
 define('setPrivacyLevel', async ({ payload, accountId }) => {
@@ -85,7 +107,9 @@ define('getAudit', async () => {
       id: entry.id,
       at: entry.at,
       actor: entry.actor,
-      issueKey: entry.issueId ? keys[entry.issueId] ?? entry.detail?.key ?? null : null,
+      // A request the AI controls refused names the key the client asked
+      // about; nobody looked it up, so it has no work item ID.
+      issueKey: entry.issueId ? keys[entry.issueId] ?? entry.detail?.key ?? null : entry.detail?.key ?? null,
       issueId: entry.issueId,
       ...describeAudit(entry),
     })),

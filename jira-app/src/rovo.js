@@ -1,4 +1,5 @@
 import { adfToBlocks } from './core/adf.js';
+import { capVerdict, refusalText, switchVerdict, utcDayStart } from './core/aicontrols.js';
 import { answerFor, CALLERS, DECISIONS, disclosureFor } from './core/disclosure.js';
 import { commentsText, draftingAllowed, extractorFor, parseDraft, parseRationale, postmortemText, toolsFor } from './core/draft.js';
 import { describeFindings, redactSecrets, screenProposals } from './core/input.js';
@@ -6,9 +7,9 @@ import { levelOf, responseLevel } from './core/privacy.js';
 import { readComments, readItem, userCanEdit } from './jira';
 import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
-import { audit, auditBlocked } from './store/audit';
+import { aiRequestsSince, audit, auditBlocked } from './store/audit';
 import { createProposal, setSourceProject } from './store/lessons';
-import { privacyLevels } from './store/settings';
+import { getSettings, privacyLevels } from './store/settings';
 
 // Actions behind AI clients. The status actions are read-only: they return
 // the same evaluation that the workflow validator enforces, so an assistant
@@ -41,6 +42,33 @@ const issueKeyOf = (payload, { fromContext = true } = {}) => {
   return ISSUE_KEY.test(key) ? key : null;
 };
 
+// The AI controls of the admin page (core/aicontrols.js), checked by every
+// entry point before anything is read: the switches, then the daily limit.
+// Returns null to go on, or the refusal text. A refusal is an AI_ACCESS entry
+// with decision DENIED and the reason (DISABLED or CAP); it names the key the
+// client asked about, which nobody has looked up.
+const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
+  const settings = await getSettings();
+  let verdict = switchVerdict(settings, caller);
+  if (verdict.allowed) verdict = capVerdict(settings, await aiRequestsSince(utcDayStart()));
+  if (verdict.allowed) return null;
+  const text = refusalText(verdict);
+  await audit({
+    actor: payload?.context?.accountId ?? null,
+    action: 'AI_ACCESS',
+    detail: {
+      key: issueKeyOf(payload),
+      client: caller,
+      ...(purpose ? { purpose } : {}),
+      decision: DECISIONS.DENIED,
+      reason: verdict.reason,
+      bytes: text.length,
+    },
+  });
+  logEvent('ai-refused', { caller, purpose, reason: verdict.reason });
+  return text;
+};
+
 // Project of the work item each applicable lesson was learned from. Lessons
 // stored before v012 have none yet: the source item is read once as the app
 // and the answer is stored. An unreadable source counts as unknown (SEALED).
@@ -66,8 +94,10 @@ const sourceProjectIds = async (lessons) => {
 const answer = async (payload, caller) => {
   const started = Date.now();
   const issueKey = issueKeyOf(payload);
-  if (!issueKey) return NO_KEY;
   try {
+    const refusal = await aiControlsRefusal({ payload, caller });
+    if (refusal) return refusal;
+    if (!issueKey) return NO_KEY;
     const result = await evaluateItem(issueKey, { as: 'user' });
     if (!result) {
       logEvent('ai-action', { caller, issue: issueKey, visible: false, ms: Date.now() - started });
@@ -142,6 +172,8 @@ const auditDraft = (payload, item, detail, caller) =>
 // text is read and the refusal is in the audit log; a work item the user
 // cannot see gets the same answer as the status actions.
 const incidentFor = async ({ payload, purpose, fromContext, caller }) => {
+  const controls = await aiControlsRefusal({ payload, caller, purpose });
+  if (controls) return { refusal: controls };
   const issueKey = issueKeyOf(payload, { fromContext });
   if (!issueKey) return { refusal: NO_KEY };
   const item = await readItem(issueKey, { as: 'user' });

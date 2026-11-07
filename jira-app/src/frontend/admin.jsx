@@ -22,13 +22,14 @@ import ForgeReconciler, {
   TabPanel,
   Tabs,
   Text,
+  Textfield,
   Toggle,
   User,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
 // The admin page: a getting-started checklist with sample data, the settings
-// (self-approval, privacy level per project) and the audit log. Every button
+// (self-approval, AI controls, privacy level per project) and the audit log. Every button
 // calls a resolver that checks again that the user is a Jira administrator.
 
 const formatTime = (iso) => (iso ? new Date(iso).toLocaleString() : '');
@@ -196,6 +197,69 @@ const GetStarted = ({ admin, act, busy, reload }) => {
   );
 };
 
+// The AI controls: whether AI clients may ask at all, per kind of client, and
+// how many requests per UTC day the site allows. The privacy levels below
+// then decide how much an allowed request is told.
+const AI_SWITCHES = [
+  { setting: 'aiRovoEnabled', label: 'The Lessonlock agent in Rovo', off: 'The Lessonlock agent in Rovo is switched off.', on: 'The Lessonlock agent in Rovo is allowed.' },
+  { setting: 'aiMcpEnabled', label: 'External AI clients (ChatGPT, Claude and others through MCP)', off: 'External AI clients are switched off.', on: 'External AI clients are allowed.' },
+];
+
+const AiControls = ({ admin, act, busy }) => {
+  const { settings } = admin;
+  const [cap, setCap] = useState(String(settings.aiDailyCap ?? 0));
+  const master = settings.aiEnabled !== false;
+  return (
+    <Stack space="space.100">
+      <Heading as="h3">AI controls</Heading>
+      <Text>
+        Whether AI assistants may ask Lessonlock anything at all. Switched off, every request of the agent in Rovo or of an
+        external AI client is refused before Lessonlock reads any work item, with a note that the administrator disabled
+        it; each refusal is in the audit log. The panel, the rules and the workflow gate never use AI and keep working.
+      </Text>
+      <Inline space="space.100" alignBlock="center">
+        <Toggle
+          id="ai-enabled"
+          isChecked={master}
+          isDisabled={Boolean(busy)}
+          onChange={() => act('setAiControl', { setting: 'aiEnabled', value: !master }, master ? 'AI assistants are switched off.' : 'AI assistants are allowed.')}
+        />
+        <Label labelFor="ai-enabled">AI assistants may use Lessonlock</Label>
+      </Inline>
+      {AI_SWITCHES.map((control) => {
+        const on = settings[control.setting] !== false;
+        return (
+          <Inline key={control.setting} space="space.100" alignBlock="center">
+            <Toggle
+              id={control.setting}
+              isChecked={on}
+              isDisabled={Boolean(busy) || !master}
+              onChange={() => act('setAiControl', { setting: control.setting, value: !on }, on ? control.off : control.on)}
+            />
+            <Label labelFor={control.setting}>{control.label}</Label>
+          </Inline>
+        );
+      })}
+      <Label labelFor="ai-daily-cap">AI requests per day for this site (0 = no limit; the day starts at 00:00 UTC)</Label>
+      <Inline space="space.100" alignBlock="center">
+        <Textfield id="ai-daily-cap" value={cap} onChange={(event) => setCap(event.target.value)} />
+        <LoadingButton
+          isLoading={busy === 'setAiControl'}
+          isDisabled={Boolean(busy)}
+          onClick={() => act('setAiControl', { setting: 'aiDailyCap', value: cap }, (result) =>
+            (result.value ? `At most ${result.value} AI requests per day from now on.` : 'No daily limit for AI requests.'))}
+        >
+          Save limit
+        </LoadingButton>
+      </Inline>
+      <Text>
+        AI requests today: {admin.aiToday}
+        {settings.aiDailyCap > 0 ? ` of ${settings.aiDailyCap}` : ''}. Above the limit, requests are refused until the next day.
+      </Text>
+    </Stack>
+  );
+};
+
 const Settings = ({ admin, act, busy }) => {
   const { settings, projects } = admin;
   return (
@@ -213,6 +277,7 @@ const Settings = ({ admin, act, busy }) => {
         </Inline>
         <Text>Needed on single-user trial sites. Every self-approval is marked in the approval and in the audit log.</Text>
       </Stack>
+      <AiControls admin={admin} act={act} busy={busy} />
       <Stack space="space.100">
         <Heading as="h3">Privacy level per project</Heading>
         <Text>

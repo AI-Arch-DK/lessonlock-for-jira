@@ -1,3 +1,4 @@
+import { AI_DEFAULTS } from '../core/aicontrols.js';
 import { parseJson, run } from './sql';
 
 // App-wide settings, edited on the admin page. Every key has a default here,
@@ -5,6 +6,8 @@ import { parseJson, run } from './sql';
 export const DEFAULT_SETTINGS = Object.freeze({
   // Single-user trial sites (and judges) need to approve their own work items.
   allowSelfApproval: false,
+  // AI controls (core/aicontrols.js): every AI client allowed, no daily limit.
+  ...AI_DEFAULTS,
 });
 
 export const getSettings = async () => {

@@ -93,7 +93,7 @@ page. Three tabs:
   not let an app do, self-approval, sample data, propose and confirm, the blocked transition, the expiry), each with a
   live status where the app can know it (counts of confirmed lessons, approvals and notices; sample work items found
   by the label `lessonlock-sample`).
-- **Settings**: self-approval; privacy level per project (`settings` rows `privacy.project.<projectId>`, default
+- **Settings**: self-approval; AI controls (below); privacy level per project (`settings` rows `privacy.project.<projectId>`, default
   `FILTERED`, the most restrictive level wins where projects meet). The page says plainly that no AI provider exists
   in this version, so the level changes nothing yet.
 - **Audit log**: the latest 50 entries, keys looked up as the admin. An entry without an actor is Lessonlock's own
@@ -139,6 +139,28 @@ work item the user cannot see get the same "not found or not visible" answer as 
 
 The gate path reads `source_project_id` too, so between an upgrade and migration v012 the validator fails closed
 (`CHECKS_UNVERIFIABLE`) for the seconds the migration takes.
+
+### AI controls (A1, A2, A4)
+
+Added 2026-11-07 (`core/aicontrols.js`, `rovo.js`, admin page). Settings rows `aiEnabled`, `aiRovoEnabled`,
+`aiMcpEnabled` (default on) and `aiDailyCap` (default 0 = no limit; 0 to 100000). One function in `rovo.js`,
+`aiControlsRefusal`, runs first in both shared entry points — `answer` (the status actions) and `incidentFor` (the
+drafting actions) — before any work item is read; a unit test checks that order and that every exported action goes
+through one of the two.
+
+1. The main switch off → every caller is refused; the caller's own switch off → that caller is refused. Only an
+   explicit `false` switches off.
+2. Otherwise the daily limit: the number of `AI_ACCESS` entries since 00:00 UTC, leaving out the refusals of the
+   controls themselves (`INSTR` on `detail_json`), so a day with AI switched off does not use up the limit. The count
+   uses the `logged_at` index. Two requests at the same moment may both take the last free slot.
+3. A refusal names no data: *"AI assistants are disabled by the Jira administrator[ for …]."* or *"Lessonlock's daily
+   limit of N AI requests for this site is used up; it resets at 00:00 UTC."*, plus a pointer to the panel. It is an
+   `AI_ACCESS` entry with decision `DENIED` and reason `DISABLED` or `CAP`, the client, the purpose for drafting, and
+   the key the client asked about (not looked up, so no work item ID; the audit tab shows the key from the entry).
+
+The privacy levels then decide how much an allowed request is told, as above. Each change on the admin page is a
+`SETTING_CHANGED` entry. A per-project limit was left out: the audit log does not record the project of a request, so
+counting per project would need a schema change.
 
 ### Drafting lessons with an AI client
 

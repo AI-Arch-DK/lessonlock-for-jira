@@ -49,7 +49,16 @@ const DRAFT_WORDS = Object.freeze({
   postmortem: { SENT: 'text sent', DENIED: 'refused' },
   draft: { SENT: 'proposals stored', DENIED: 'refused' },
 });
-const REASONS = Object.freeze({ NOT_ALLOWED: 'no permission to edit the work item' });
+const REASONS = Object.freeze({
+  NOT_ALLOWED: 'no permission to edit the work item',
+  DISABLED: 'AI assistants switched off by an admin',
+  CAP: 'daily AI limit reached',
+});
+const AI_SWITCHES = Object.freeze({
+  aiEnabled: 'AI assistants',
+  aiRovoEnabled: 'The Lessonlock agent in Rovo',
+  aiMcpEnabled: 'External AI clients (MCP)',
+});
 // Where a blocked text came from.
 const BLOCKED_PATHS = Object.freeze({
   'rules-v1': 'proposed from the description, by rules',
@@ -119,6 +128,8 @@ const detailOf = (action, detail) => {
     case 'SETTING_CHANGED':
       if (value.setting === 'allowSelfApproval') return `Self-approval ${value.value ? 'allowed' : 'not allowed'}`;
       if (value.setting === 'privacyLevel') return `Privacy level of project ${value.projectKey ?? value.projectId} set to ${value.value}`;
+      if (Object.hasOwn(AI_SWITCHES, value.setting ?? '')) return `${AI_SWITCHES[value.setting]} ${value.value ? 'allowed' : 'switched off'}`;
+      if (value.setting === 'aiDailyCap') return value.value ? `Daily AI limit set to ${value.value} requests` : 'Daily AI limit removed';
       if (value.setting === 'companionSecret') return value.value ? 'Bitbucket pairing code generated; earlier codes no longer work' : 'Bitbucket pairing revoked';
       return String(value.setting ?? '');
     case 'SAMPLE_DATA_LOADED':

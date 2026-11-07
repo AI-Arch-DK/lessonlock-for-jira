@@ -137,7 +137,9 @@ only as far as the project's privacy level allows.
 
 The app answers two kinds of AI assistant, through separate actions, about one work item at a time. It reads the
 work item as the person who asked, so it says nothing about work items that person cannot see, and it never sends
-account IDs or evidence text.
+account IDs or evidence text. A Jira administrator can switch AI assistants off on the admin page, all of them or
+each kind separately, and limit their requests per day; a refused request reads no work item and is recorded in the
+audit log.
 
 - **The Lessonlock agent in Rovo**, if your site uses Atlassian Rovo. Rovo is Atlassian's service; your conversation
   with it is handled by Atlassian under your agreement with Atlassian.
