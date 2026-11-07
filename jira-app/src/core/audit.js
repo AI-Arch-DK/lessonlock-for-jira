@@ -1,4 +1,5 @@
 import { stampHash } from './evaluate.js';
+import { FINDING_LABELS } from './input.js';
 
 // How the admin page shows an audit log entry. The log stores codes,
 // identifiers and the names of what was decided (components, checks, lessons);
@@ -24,6 +25,7 @@ const LABELS = Object.freeze({
   LESSON_REJECTED: 'Lesson rejected',
   LESSON_RETIRED: 'Lesson retired',
   LESSON_SOURCE_ADDED: 'Lesson confirmed by another incident',
+  LESSON_BLOCKED: 'Lesson not stored: it looked like it held a secret',
   CHECK_ATTESTED: 'Check attested',
   ATTESTATION_WITHDRAWN: 'Attestation withdrawn',
   CLEARANCE_APPROVED: 'Work item approved',
@@ -43,6 +45,18 @@ const DRAFT_WORDS = Object.freeze({
   draft: { SENT: 'proposals stored', DENIED: 'refused' },
 });
 const REASONS = Object.freeze({ NOT_ALLOWED: 'no permission to edit the work item' });
+// Where a blocked text came from.
+const BLOCKED_PATHS = Object.freeze({
+  'rules-v1': 'proposed from the description, by rules',
+  manual: 'written by hand',
+  edit: 'edit of a proposed lesson',
+  replace: 'replacement of a confirmed lesson',
+  link: 'quote of a further incident',
+  rovo: 'drafted by the Rovo agent',
+});
+
+const findings = (kinds) => (kinds ?? []).map((kind) => FINDING_LABELS[kind] ?? kind).join(', ');
+const personalNote = (value) => (value.personal?.length ? `possible personal data: ${findings(value.personal)}` : '');
 
 const versionList = (versions) =>
   Object.entries(versions ?? {})
@@ -54,7 +68,17 @@ const detailOf = (action, detail) => {
   const value = detail ?? {};
   switch (action) {
     case 'LESSON_PROPOSED':
-      return [EXTRACTORS[value.extractor] ?? '', value.replaces ? `to replace "${value.replaces}"` : ''].filter(Boolean).join('; ');
+      return [EXTRACTORS[value.extractor] ?? '', value.replaces ? `to replace "${value.replaces}"` : '', personalNote(value)].filter(Boolean).join('; ');
+    case 'LESSON_EDITED':
+      return personalNote(value);
+    case 'LESSON_BLOCKED':
+      return [
+        BLOCKED_PATHS[value.path] ?? value.path,
+        findings(value.kinds),
+        value.fields?.length ? `in ${value.fields.join(', ')}` : '',
+        value.count > 1 ? `${value.count} lessons not stored` : '',
+        value.rationale ? 'root cause not stored' : '',
+      ].filter(Boolean).join('; ');
     case 'LESSON_CONFIRMED':
       return value.versions ? `Knowledge version now ${versionList(value.versions)}` : (value.components ?? []).join(', ');
     case 'LESSON_REJECTED':
@@ -65,6 +89,7 @@ const detailOf = (action, detail) => {
       return [
         value.lesson ? `"${value.lesson}"` : '',
         Number.isInteger(value.incidents) ? `now confirmed by ${value.incidents} incidents` : '',
+        personalNote(value),
       ].filter(Boolean).join('; ');
     case 'CHECK_ATTESTED':
     case 'ATTESTATION_WITHDRAWN': {
@@ -106,6 +131,7 @@ const detailOf = (action, detail) => {
         DRAFT_WORDS[value.purpose]?.[value.decision] ?? DECISION_WORDS[value.decision] ?? value.decision,
         REASONS[value.reason] ?? '',
         Number.isInteger(value.created) ? `${value.created} proposed, ${value.duplicates ?? 0} already there` : '',
+        value.blocked ? `${value.blocked} not stored: secret found` : '',
         value.failed ? 'the rest failed' : '',
         Number.isInteger(value.bytes) ? `${value.bytes} characters` : '',
       ].filter(Boolean).join('; ');

@@ -51,6 +51,11 @@ const plainMessage = (message) => String(message ?? '').replace(/^Lessonlock: [A
 // How the panel names where a lesson came from.
 const SOURCE_WORDS = Object.freeze({ manual: '(written by hand)', rovo: '(drafted by the Rovo agent)' });
 
+// Appended to a success message when the saved text looks like it holds
+// personal data: it was stored, and the card flags it (decision J).
+const personalNote = (result) =>
+  (result?.personal ? ` It looks like it contains ${result.personal}: check it before confirming, because a lesson is shown on every work item with its component.` : '');
+
 const sameText = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
 // Where a lesson came from and what it replaced (decision J). `shown` lists
@@ -296,6 +301,15 @@ const LessonCard = ({ lesson, provenance, readOnly = false, busy, act, onEdit, o
         {lesson.proposedBy ? <User accountId={lesson.proposedBy} /> : <Text>a former user</Text>}
       </Inline>
       <ProvenanceLines provenance={provenance} shown={[lesson.title, lesson.statement]} />
+      {lesson.personal?.length > 0 && (
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Lozenge appearance="moved">Possible personal data</Lozenge>
+          <Text>
+            Looks like it contains {lesson.personal.join(', ')}.
+            {lesson.state === 'PROPOSED' ? ' Remove it before confirming, unless the team really needs it.' : ''}
+          </Text>
+        </Inline>
+      )}
       {!readOnly && lesson.state === 'PROPOSED' && (
         <ButtonGroup>
           <Button isDisabled={Boolean(busy)} onClick={() => onEdit(lesson)}>Edit</Button>
@@ -351,8 +365,10 @@ const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
     ];
     const fields = { lessonId: lesson.id, title, statement, components, checks };
     const result = replacing
-      ? await act('replaceLesson', fields, 'Replacement proposed. The current lesson keeps applying until someone confirms the replacement; confirming it retires the current one.')
-      : await act('updateLesson', fields, 'Lesson saved.');
+      ? await act('replaceLesson', fields, (outcome) =>
+        'Replacement proposed. The current lesson keeps applying until someone confirms the replacement; confirming it retires the current one.' +
+        personalNote(outcome))
+      : await act('updateLesson', fields, (outcome) => `Lesson saved.${personalNote(outcome)}`);
     if (result?.ok) onClose();
   };
 
@@ -412,7 +428,8 @@ const LinkLessonForm = ({ candidates, busy, act, onClose }) => {
           isLoading={busy === `linkLesson${choice?.value ?? ''}`}
           onClick={async () => {
             const result = await act('linkLesson', { lessonId: choice?.value, quote }, (outcome) =>
-              `Linked. The lesson is now confirmed by ${outcome.incidents} incidents. Its checks and every approval stay as they are.`);
+              `Linked. The lesson is now confirmed by ${outcome.incidents} incidents. Its checks and every approval stay as they are.` +
+              personalNote(outcome));
             if (result?.ok) onClose();
           }}
         >
@@ -452,8 +469,10 @@ const LessonsSection = ({ item, sourced, linked, candidates, provenance, busy, a
             if (!result.found) return 'No lesson sections found in the description.';
             const parts = [`${result.created} lesson(s) proposed`];
             if (result.duplicates) parts.push(`${result.duplicates} already proposed earlier`);
+            if (result.blocked) parts.push(`${result.blocked} not stored because it looks like it contains ${result.secrets}; remove it from the description`);
+            if (result.rationaleBlocked) parts.push(`the root cause was not stored because it looks like it contains ${result.secrets}`);
             if (result.componentsMissing) parts.push('add components before confirming');
-            return `${parts.join('; ')}.`;
+            return `${parts.join('; ')}.${personalNote(result)}`;
           })}
         >
           Propose lessons from description
@@ -473,7 +492,7 @@ const LessonsSection = ({ item, sourced, linked, candidates, provenance, busy, a
               appearance="primary"
               isLoading={busy === 'addLesson'}
               onClick={async () => {
-                const result = await act('addLesson', { statement: draft }, 'Lesson proposed. Review and confirm it below.');
+                const result = await act('addLesson', { statement: draft }, (outcome) => `Lesson proposed. Review and confirm it below.${personalNote(outcome)}`);
                 if (result?.ok) {
                   setDraft('');
                   setWriting(false);

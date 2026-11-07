@@ -53,9 +53,14 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
 - **Personal data reports**: for each account ID above, when the app last reported it to Atlassian and when Atlassian
   last said the account was updated (see "Account closure" below).
 
-The app does not store names, email addresses or avatars. It stores text from work items only as described above:
-the excerpts and statements of lessons, the sentences quoted as evidence that an incident confirms a lesson, and the
-evidence people type.
+Before it stores the text of a lesson or a quote, the app scans it for secrets (access keys, tokens, private keys,
+passwords, payment card numbers) and refuses to store text that holds one; the audit log then records what kind of
+secret was found and where, never the secret. Text that looks like it holds personal data (an email address, a phone
+number, an account ID) is stored, and the panel flags it for the person who confirms the lesson.
+
+The app does not store the names, email addresses or avatars of its users. It stores text from work items only as
+described above: the excerpts and statements of lessons, the sentences quoted as evidence that an incident confirms a
+lesson, and the evidence people type.
 
 ## What the app reads without storing it
 

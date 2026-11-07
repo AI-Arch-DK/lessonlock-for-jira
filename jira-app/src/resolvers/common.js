@@ -15,6 +15,7 @@ const MESSAGES = {
   NOT_LINKABLE: 'This lesson does not apply to this work item: it is not confirmed, shares no component with it, or was learned from it.',
   QUOTE_NOT_FOUND: 'Paste a sentence from the description of this work item, word for word (at least 12 characters). It is kept as the evidence that this incident confirms the lesson.',
   ALREADY_LINKED: 'This work item already confirms this lesson.',
+  SECRET_FOUND: 'This text looks like it contains a secret. Remove it and try again: Lessonlock never stores a secret.',
   NO_COMPONENTS: 'Add at least one component before confirming the lesson.',
   NO_CHECKS: 'Add at least one check before confirming the lesson.',
   STATE_CHANGED: 'Someone changed this lesson in the meantime. Reload the panel.',

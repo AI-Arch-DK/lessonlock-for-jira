@@ -15,6 +15,19 @@ export const audit = async ({ actor, action, issueId = null, lessonId = null, de
   }
 };
 
+// A save refused because its text holds a secret (decision J). The entry
+// names the path, the kinds found and the fields, never the value; `count` is
+// the number of proposals dropped when the rules or the Rovo agent proposed
+// several at once.
+export const auditBlocked = ({ actor, issueId = null, lessonId = null, path, secrets, fields = [], count = 1, rationale = false }) =>
+  audit({
+    actor,
+    action: 'LESSON_BLOCKED',
+    issueId,
+    lessonId,
+    detail: { path, kinds: secrets.map((hit) => hit.kind), fields, count, ...(rationale ? { rationale: true } : {}) },
+  });
+
 // Forge SQL rejects a bound parameter in LIMIT ("Incorrect arguments to
 // LIMIT", seen live 2026-11-06), so the clamped integer goes into the text.
 // Its AUTO_INCREMENT hands out IDs in batches that do not follow time, so the

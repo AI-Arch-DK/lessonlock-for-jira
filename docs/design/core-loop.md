@@ -226,6 +226,29 @@ the gate: `evaluate.js`, the validator, the reason codes and the AI answers are 
   schema is behind (`SCHEMA_PENDING` for about a minute); the gate keeps working meanwhile. Only a replacement writes
   `supersedes_lesson_id`, so the rules and the Rovo agent store proposals with the statement they had before v014.
 
+## Secrets and personal data in lessons (decision J)
+
+Added 2026-11-07 (`core/input.js`: `scanText`, `scanFields`, `screenProposals`). A lesson is shown on every work item
+with its component, quoted in approvals and answers to AI clients, and kept for good, so its text is scanned before
+anything is stored, on every path: **Propose lessons from description** (each proposal and the root cause), **Write a
+lesson**, **Edit**, **Replace…**, the quote of **Link an existing lesson…**, and the Rovo agent's `draft-lessons`.
+
+- **Secrets block.** 21 patterns of Lessonlock's own: AWS access key IDs and secret keys, GitHub, GitLab, Slack (tokens
+  and webhook URLs), Atlassian, Google, Stripe, OpenAI, Anthropic, Hugging Face, npm and SendGrid keys, private key
+  blocks, JSON Web Tokens, Azure account keys, bearer tokens, a password in a URL (`scheme://user:password@host`), a
+  password or key assigned in text (`password=…`, `api_key: …`; a placeholder such as `$DB_PASSWORD` or `<token>` and
+  plain words do not count), and payment card numbers (issuer prefix and the Luhn check, so a timestamp in
+  milliseconds is not one). A card number counts as a secret, not as personal data: storing one would put it on every
+  work item with the component. A person's save is refused with what was found (never the value); a proposal of the
+  rules or the agent that holds a secret is dropped and the others are stored; a root cause that holds one is stored as
+  none. Each refusal is an audit entry `LESSON_BLOCKED` with the path, the kinds and the fields, never the text.
+- **Personal data is flagged.** E-mail addresses, phone numbers, Atlassian account IDs, US social security numbers
+  and IBANs (with their checksum) do not stop the save: the panel says what it found right after the save, the lesson
+  card shows **Possible personal data** with the kinds (recomputed on every load, nothing stored), and the audit entry
+  of the save lists the kinds. The person who confirms the lesson decides; the agent's answer suggests removing it.
+- **What it is not.** It is a guard against the common accident — a key pasted into a postmortem — not a data loss
+  prevention system. It reads only what Lessonlock is about to store; the work item itself is Jira's.
+
 ## Incident intake (rule-based)
 
 The panel reads the incident's description (Atlassian Document Format) as the calling user and looks for sections:
@@ -283,5 +306,5 @@ the submission.
 
 - `jira-app/src/core/` — pure functions, no Forge imports, unit-tested with `node --test` (`npm test`):
   `components.js`, `adf.js`, `extract.js`, `draft.js`, `evaluate.js`, `input.js`, `notice.js`, `privacy.js`,
-  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`.
+  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js` (`input.js` also holds the secret and personal data scan).
 - Store, resolvers, validator and Rovo actions call `core/` and only add I/O.

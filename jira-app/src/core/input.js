@@ -83,3 +83,195 @@ export const parseStatement = (value) => text(value, 'The lesson', LIMITS.statem
 // Whether it really is in the description is checked against the description
 // itself (core/provenance.js).
 export const parseQuote = (value) => text(value, 'The quote', LIMITS.quote, { min: MIN_QUOTE });
+
+// --- Secrets and personal data in lesson text (decision J) ------------------
+// A lesson is shown on every work item that shares its component, quoted in
+// approvals and answers to AI clients, and kept for good. Before anything is
+// stored, its text is scanned: a secret blocks the save (it would be copied
+// everywhere and could never be taken back), personal data is only flagged
+// for the person who confirms the lesson. The patterns are Lessonlock's own
+// and aim at what turns up in postmortems: keys and tokens of common
+// services, private keys, credentials in URLs and assignments, card numbers,
+// e-mail addresses, phone numbers. They report what was found, never the value.
+
+// Card numbers pass the Luhn check, so order and invoice numbers do not count.
+const luhn = (digits) => {
+  let sum = 0;
+  for (let index = 0; index < digits.length; index += 1) {
+    let digit = Number(digits[digits.length - 1 - index]);
+    if (index % 2 === 1) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+  }
+  return sum % 10 === 0;
+};
+
+// IBANs pass the ISO 13616 check (mod 97 = 1).
+const ibanValid = (text) => {
+  const compact = text.replace(/\s+/g, '').toUpperCase();
+  const moved = compact.slice(4) + compact.slice(0, 4);
+  const numeric = moved.replace(/[A-Z]/g, (letter) => String(letter.charCodeAt(0) - 55));
+  let remainder = 0;
+  for (const digit of numeric) remainder = (remainder * 10 + Number(digit)) % 97;
+  return remainder === 1;
+};
+
+// A value assigned to a word like "password" counts when it looks like a real
+// value (letters and digits, or long), so "password: required" does not, nor
+// does a placeholder such as $DB_PASSWORD, <token>, {secret} or ********.
+const PLACEHOLDER = /^[$<{%*]/;
+const looksLikeValue = (value) =>
+  !PLACEHOLDER.test(value) && ((/\d/.test(value) && /[A-Za-z]/.test(value)) || value.length >= 16);
+
+// Issuer prefixes of the common card networks (Visa, Mastercard, American
+// Express, Discover, JCB, Diners), so a 13-digit timestamp in milliseconds is
+// not taken for a card even when it passes the Luhn check.
+const CARD_PREFIX = /^(?:4|5[1-5]|2[2-7]|3[47]|3[05689]|6(?:011|5))/;
+
+// kind: a stable code for the audit log; label: words for the person.
+// `valid` re-checks a match that the regular expression alone over-reports.
+export const SECRET_PATTERNS = Object.freeze([
+  { kind: 'AWS_ACCESS_KEY', label: 'an AWS access key ID', pattern: /\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b/ },
+  { kind: 'AWS_SECRET_KEY', label: 'an AWS secret access key', pattern: /\baws_?secret_?access_?key\b\W{0,5}[A-Za-z0-9/+]{40}\b/i },
+  { kind: 'GITHUB_TOKEN', label: 'a GitHub token', pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})\b/ },
+  { kind: 'GITLAB_TOKEN', label: 'a GitLab token', pattern: /\bglpat-[A-Za-z0-9_-]{20,}/ },
+  { kind: 'SLACK_TOKEN', label: 'a Slack token', pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}/ },
+  { kind: 'SLACK_WEBHOOK', label: 'a Slack webhook URL', pattern: /hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]+/ },
+  { kind: 'PRIVATE_KEY', label: 'a private key', pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/ },
+  { kind: 'JWT', label: 'a JSON Web Token', pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/ },
+  { kind: 'ATLASSIAN_TOKEN', label: 'an Atlassian API token', pattern: /\bATATT[A-Za-z0-9_=-]{20,}/ },
+  { kind: 'GOOGLE_API_KEY', label: 'a Google API key', pattern: /\bAIza[0-9A-Za-z_-]{35}\b/ },
+  { kind: 'STRIPE_KEY', label: 'a Stripe secret key', pattern: /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/ },
+  { kind: 'OPENAI_KEY', label: 'an OpenAI API key', pattern: /\bsk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{48}\b)/ },
+  { kind: 'ANTHROPIC_KEY', label: 'an Anthropic API key', pattern: /\bsk-ant-[A-Za-z0-9_-]{20,}/ },
+  { kind: 'HUGGING_FACE_TOKEN', label: 'a Hugging Face token', pattern: /\bhf_[A-Za-z0-9]{30,}\b/ },
+  { kind: 'NPM_TOKEN', label: 'an npm token', pattern: /\bnpm_[A-Za-z0-9]{36}\b/ },
+  { kind: 'SENDGRID_KEY', label: 'a SendGrid API key', pattern: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b/ },
+  { kind: 'AZURE_ACCOUNT_KEY', label: 'an Azure storage account key', pattern: /\bAccountKey=[A-Za-z0-9+/]{40,}={0,2}/ },
+  { kind: 'BEARER_TOKEN', label: 'a bearer token', pattern: /\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*/ },
+  { kind: 'URL_CREDENTIALS', label: 'a password in a URL', pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:(?![$<{%*])[^\s/@]{3,}@[^\s/]+/i },
+  {
+    kind: 'PASSWORD_ASSIGNMENT',
+    label: 'a password or key assigned in text',
+    pattern: /\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)\s*[:=]\s*["']?([^\s"']{8,})/gi,
+    valid: (match) => looksLikeValue(match[1]),
+  },
+  {
+    kind: 'CARD_NUMBER',
+    label: 'a payment card number',
+    pattern: /\b(?:\d[ -]?){12,18}\d\b/g,
+    valid: (match) => {
+      const digits = match[0].replace(/\D/g, '');
+      return digits.length >= 13 && digits.length <= 19 && CARD_PREFIX.test(digits) && luhn(digits);
+    },
+  },
+]);
+
+export const PERSONAL_PATTERNS = Object.freeze([
+  { kind: 'EMAIL', label: 'an e-mail address', pattern: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/ },
+  {
+    kind: 'PHONE',
+    label: 'a phone number',
+    pattern: /(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?\d{1,4}(?:[\s.-]?\d{2,4}){2,4}|\(\d{3}\)\s?\d{3}[\s.-]\d{4})(?!\d)/,
+  },
+  { kind: 'ACCOUNT_ID', label: 'an Atlassian account ID', pattern: /\b(?:\d{6}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24})\b/ },
+  { kind: 'US_SSN', label: 'a US social security number', pattern: /\b\d{3}-\d{2}-\d{4}\b/ },
+  {
+    kind: 'IBAN',
+    label: 'a bank account number (IBAN)',
+    pattern: /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?\b/g,
+    valid: (match) => ibanValid(match[0]),
+  },
+]);
+
+const matches = (pattern, text) => {
+  if (!pattern.valid) return pattern.pattern.test(text);
+  const global = pattern.pattern.global ? pattern.pattern : new RegExp(pattern.pattern.source, `${pattern.pattern.flags}g`);
+  for (const match of text.matchAll(global)) {
+    if (pattern.valid(match)) return true;
+  }
+  return false;
+};
+
+const found = (patterns, text) =>
+  patterns.filter((pattern) => matches(pattern, text)).map(({ kind, label }) => ({ kind, label }));
+
+// Scans one text. Returns { secrets: [{ kind, label }], personal: [...] },
+// each kind at most once; a card number is a secret, not personal data:
+// storing one would break the card rules wherever the lesson is shown.
+export const scanText = (value) => {
+  const text = typeof value === 'string' ? value : '';
+  if (!text) return { secrets: [], personal: [] };
+  return { secrets: found(SECRET_PATTERNS, text), personal: found(PERSONAL_PATTERNS, text) };
+};
+
+// Scans the fields of something about to be stored: { name: text }. Returns
+// the kinds found (each once) and the names of the fields they were found in.
+export const scanFields = (fields) => {
+  const secrets = new Map();
+  const personal = new Map();
+  const where = { secrets: [], personal: [] };
+  for (const [name, value] of Object.entries(fields ?? {})) {
+    const values = Array.isArray(value) ? value : [value];
+    for (const text of values) {
+      const result = scanText(text);
+      for (const hit of result.secrets) secrets.set(hit.kind, hit);
+      for (const hit of result.personal) personal.set(hit.kind, hit);
+      if (result.secrets.length && !where.secrets.includes(name)) where.secrets.push(name);
+      if (result.personal.length && !where.personal.includes(name)) where.personal.push(name);
+    }
+  }
+  return { secrets: [...secrets.values()], personal: [...personal.values()], fields: where };
+};
+
+// "an AWS access key ID and a GitHub token"
+export const describeFindings = (hits) => {
+  const labels = (hits ?? []).map((hit) => hit.label);
+  if (labels.length <= 1) return labels.join('');
+  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+};
+
+// Labels by kind, for the audit log, which stores only the kinds.
+export const FINDING_LABELS = Object.freeze(
+  Object.fromEntries([...SECRET_PATTERNS, ...PERSONAL_PATTERNS].map(({ kind, label }) => [kind, label])),
+);
+
+// The fields of a proposal that end up stored and shown.
+const proposalFields = (proposal) => ({
+  title: proposal?.title,
+  statement: proposal?.statement,
+  excerpt: proposal?.excerpt,
+  checks: (proposal?.checks ?? []).map((check) => check?.title),
+});
+
+// Splits extracted or drafted proposals into the ones that may be stored and
+// the ones that may not. A proposal with a secret is dropped whole; the
+// rationale, shared by all proposals of one incident, is scanned once and
+// dropped (stored as none) when it holds a secret. Kept proposals carry the
+// personal data found in them, for the flag.
+export const screenProposals = ({ proposals, rationale = null }) => {
+  const secrets = new Map();
+  const kept = [];
+  let blocked = 0;
+  const why = scanText(rationale ?? '');
+  for (const hit of why.secrets) secrets.set(hit.kind, hit);
+  for (const proposal of proposals ?? []) {
+    const scan = scanFields(proposalFields(proposal));
+    if (scan.secrets.length) {
+      blocked += 1;
+      for (const hit of scan.secrets) secrets.set(hit.kind, hit);
+      continue;
+    }
+    const personal = new Map([...scan.personal, ...(why.secrets.length ? [] : why.personal)].map((hit) => [hit.kind, hit]));
+    kept.push({ proposal, personal: [...personal.values()] });
+  }
+  return {
+    kept,
+    blocked,
+    rationale: why.secrets.length ? null : rationale,
+    rationaleBlocked: why.secrets.length > 0,
+    secrets: [...secrets.values()],
+  };
+};

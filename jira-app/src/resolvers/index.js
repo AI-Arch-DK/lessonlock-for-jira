@@ -3,14 +3,14 @@ import { adfToBlocks } from '../core/adf.js';
 import { intersects } from '../core/components.js';
 import { applicableLessons, approvalDecision, buildStamp, stampHash } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
-import { parseEvidence, parseLessonEdit, parseQuote, parseStatement } from '../core/input.js';
+import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, screenProposals } from '../core/input.js';
 import { findQuote, provenanceView } from '../core/provenance.js';
 import { queueExpiryNotices } from '../expiry';
 import { readItem, userCanEdit } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
-import { audit } from '../store/audit';
+import { audit, auditBlocked } from '../store/audit';
 import { approve, attest, endClearance, withdrawAttestation } from '../store/items';
 import {
   addLessonSource,
@@ -48,6 +48,33 @@ const requireEdit = async (issueId) => {
   if (!(await userCanEdit(issueId))) throw new UserError('NOT_ALLOWED');
 };
 
+// Scans what a person typed before it is stored (decision J). A secret stops
+// the save, and the attempt is in the audit log with the kinds and fields
+// found, never the value. Personal data is returned for the flag only.
+const refuseSecrets = async ({ fields, path, issueId = null, lessonId = null, accountId }) => {
+  const scan = scanFields(fields);
+  if (scan.secrets.length) {
+    await auditBlocked({ actor: accountId, issueId, lessonId, path, secrets: scan.secrets, fields: scan.fields.secrets });
+    logEvent('lesson-blocked', { path, kinds: scan.secrets.map((hit) => hit.kind) });
+    throw new UserError(
+      'SECRET_FOUND',
+      `This text looks like it contains ${describeFindings(scan.secrets)}. Remove it and try again: Lessonlock never ` +
+        'stores a secret, because a lesson is shown on every work item with its component.',
+    );
+  }
+  return scan.personal;
+};
+
+// The audit detail and the panel answer for personal data found in a save.
+const personalDetail = (personal) => (personal.length ? { personal: personal.map((hit) => hit.kind) } : {});
+const personalWords = (personal) => (personal.length ? describeFindings(personal) : null);
+
+// Personal data in a stored lesson, shown on its card for whoever confirms
+// it. Recomputed on every load, so nothing is stored for it.
+const personalIn = (lesson) =>
+  scanFields({ title: lesson.title, statement: lesson.statement, rationale: lesson.rationale, excerpt: lesson.source?.excerpt })
+    .personal.map((hit) => hit.label);
+
 // What the panel shows for a lesson proposed from (or written on) this item.
 const lessonView = (lesson) => ({
   id: lesson.id,
@@ -65,6 +92,7 @@ const lessonView = (lesson) => ({
   confirmedAt: lesson.confirmedAt,
   retiredAt: lesson.retiredAt,
   rejectedAt: lesson.rejectedAt,
+  personal: personalIn(lesson),
 });
 
 // Provenance of every lesson the panel shows (decision J): the incidents that
@@ -120,29 +148,48 @@ define('proposeLessons', async ({ context, accountId }) => {
   if (!item) throw new UserError('NOT_VISIBLE');
   await requireEdit(item.id);
   const extraction = extractLessons(adfToBlocks(item.fields.description));
+  // A proposal whose text holds a secret is not stored; a root cause that
+  // holds one is stored as none.
+  const screened = screenProposals({ proposals: extraction.proposals, rationale: extraction.rationale });
+  if (screened.blocked || screened.rationaleBlocked) {
+    await auditBlocked({
+      actor: accountId,
+      issueId: item.id,
+      path: extraction.extractor,
+      secrets: screened.secrets,
+      count: screened.blocked,
+      rationale: screened.rationaleBlocked,
+    });
+  }
   let created = 0;
   let duplicates = 0;
-  for (const proposal of extraction.proposals) {
+  const personal = new Map();
+  for (const { proposal, personal: found } of screened.kept) {
     const outcome = await createProposal({
       proposal,
       source: { issueId: item.id, issueKey: item.key, projectId: item.projectId, field: 'description' },
-      rationale: extraction.rationale,
+      rationale: screened.rationale,
       extractor: extraction.extractor,
       components: item.components,
       accountId,
     });
     if (outcome.created) {
       created += 1;
-      await audit({ actor: accountId, action: 'LESSON_PROPOSED', issueId: item.id, lessonId: outcome.id, detail: { extractor: extraction.extractor } });
+      for (const hit of found) personal.set(hit.kind, hit);
+      await audit({ actor: accountId, action: 'LESSON_PROPOSED', issueId: item.id, lessonId: outcome.id, detail: { extractor: extraction.extractor, ...personalDetail(found) } });
     } else {
       duplicates += 1;
     }
   }
-  logEvent('lessons-proposed', { issue: item.key, found: extraction.proposals.length, created, duplicates });
+  logEvent('lessons-proposed', { issue: item.key, found: extraction.proposals.length, created, duplicates, blocked: screened.blocked });
   return {
     found: extraction.proposals.length,
     created,
     duplicates,
+    blocked: screened.blocked,
+    rationaleBlocked: screened.rationaleBlocked,
+    secrets: screened.secrets.length ? describeFindings(screened.secrets) : null,
+    personal: personalWords([...personal.values()]),
     truncated: extraction.truncated,
     sections: extraction.sections,
     componentsMissing: item.components.length === 0,
@@ -156,6 +203,7 @@ define('addLesson', async ({ payload, context, accountId }) => {
   if (!item) throw new UserError('NOT_VISIBLE');
   await requireEdit(item.id);
   const statement = parseStatement(payload.statement);
+  const personal = await refuseSecrets({ fields: { statement }, path: 'manual', issueId: item.id, accountId });
   const proposal = { title: truncate(statement, 120), statement, excerpt: statement, checks: suggestChecks(statement) };
   const outcome = await createProposal({
     proposal,
@@ -165,8 +213,8 @@ define('addLesson', async ({ payload, context, accountId }) => {
     accountId,
   });
   if (!outcome.created) throw new UserError('DUPLICATE', 'This lesson was already written on this work item.');
-  await audit({ actor: accountId, action: 'LESSON_PROPOSED', issueId: item.id, lessonId: outcome.id, detail: { extractor: 'manual' } });
-  return { id: outcome.id };
+  await audit({ actor: accountId, action: 'LESSON_PROPOSED', issueId: item.id, lessonId: outcome.id, detail: { extractor: 'manual', ...personalDetail(personal) } });
+  return { id: outcome.id, personal: personalWords(personal) };
 });
 
 // Loads a lesson and checks that the user may edit its source work item:
@@ -185,9 +233,16 @@ define('updateLesson', async ({ payload, context, accountId }) => {
   const lesson = await lessonForEdit(payload.lessonId, context);
   if (lesson.state !== 'PROPOSED') throw new UserError('NOT_EDITABLE');
   const edit = parseLessonEdit(payload);
+  const personal = await refuseSecrets({
+    fields: { title: edit.title, statement: edit.statement, checks: edit.checks.map((check) => check.title) },
+    path: 'edit',
+    issueId: lesson.source?.issueId,
+    lessonId: lesson.id,
+    accountId,
+  });
   if (!(await updateProposal(lesson.id, edit))) throw new UserError('NOT_EDITABLE');
-  await audit({ actor: accountId, action: 'LESSON_EDITED', issueId: lesson.source?.issueId, lessonId: lesson.id });
-  return { id: lesson.id };
+  await audit({ actor: accountId, action: 'LESSON_EDITED', issueId: lesson.source?.issueId, lessonId: lesson.id, detail: personalDetail(personal) });
+  return { id: lesson.id, personal: personalWords(personal) };
 });
 
 // A confirmed lesson is frozen (rule 2). Replace proposes a new wording that
@@ -199,6 +254,13 @@ define('replaceLesson', async ({ payload, context, accountId }) => {
   const lesson = await lessonForEdit(payload.lessonId, context);
   if (lesson.state !== 'CONFIRMED') throw new UserError('NOT_REPLACEABLE');
   const edit = parseLessonEdit(payload);
+  const personal = await refuseSecrets({
+    fields: { title: edit.title, statement: edit.statement, checks: edit.checks.map((check) => check.title) },
+    path: 'replace',
+    issueId: lesson.source?.issueId,
+    lessonId: lesson.id,
+    accountId,
+  });
   if (await hasPendingReplacement(lesson.id)) throw new UserError('REPLACEMENT_PENDING');
   const outcome = await createProposal({
     proposal: { title: edit.title, statement: edit.statement, excerpt: lesson.source?.excerpt ?? edit.statement, checks: edit.checks },
@@ -217,10 +279,10 @@ define('replaceLesson', async ({ payload, context, accountId }) => {
     action: 'LESSON_PROPOSED',
     issueId: lesson.source?.issueId,
     lessonId: outcome.id,
-    detail: { extractor: 'manual', replaces: lesson.title, replacesId: lesson.id },
+    detail: { extractor: 'manual', replaces: lesson.title, replacesId: lesson.id, ...personalDetail(personal) },
   });
   logEvent('lesson-replacement-proposed', { components: edit.components.length });
-  return { id: outcome.id };
+  return { id: outcome.id, personal: personalWords(personal) };
 });
 
 // Retires the lesson a just-confirmed replacement replaces. It runs after the
@@ -284,6 +346,7 @@ define('linkLesson', async ({ payload, context, accountId }) => {
   if (!applicableLessons([lesson], item.components, item.id).length) throw new UserError('NOT_LINKABLE');
   const quote = findQuote(adfToBlocks(item.fields.description), parseQuote(payload.quote));
   if (!quote) throw new UserError('QUOTE_NOT_FOUND');
+  const personal = await refuseSecrets({ fields: { quote }, path: 'link', issueId: item.id, lessonId: lesson.id, accountId });
   const outcome = await addLessonSource({
     lessonId: lesson.id,
     source: { issueId: item.id, issueKey: item.key, projectId: item.projectId },
@@ -294,9 +357,9 @@ define('linkLesson', async ({ payload, context, accountId }) => {
   if (!outcome.added) throw new UserError('STATE_CHANGED');
   const further = (await lessonSources([lesson.id])).get(lesson.id)?.length ?? 0;
   const incidents = (lesson.source?.issueId ? 1 : 0) + further;
-  await audit({ actor: accountId, action: 'LESSON_SOURCE_ADDED', issueId: item.id, lessonId: lesson.id, detail: { lesson: lesson.title, incidents } });
+  await audit({ actor: accountId, action: 'LESSON_SOURCE_ADDED', issueId: item.id, lessonId: lesson.id, detail: { lesson: lesson.title, incidents, ...personalDetail(personal) } });
   logEvent('lesson-linked', { issue: item.key, incidents });
-  return { id: lesson.id, incidents };
+  return { id: lesson.id, incidents, personal: personalWords(personal) };
 });
 
 // Finds an attestation check that applies to the work item right now, with

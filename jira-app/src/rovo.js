@@ -1,11 +1,12 @@
 import { adfToBlocks } from './core/adf.js';
 import { answerFor, CALLERS, DECISIONS, disclosureFor } from './core/disclosure.js';
 import { draftingAllowed, EXTRACTOR as ROVO_EXTRACTOR, parseDraft, parseRationale, postmortemText } from './core/draft.js';
+import { describeFindings, screenProposals } from './core/input.js';
 import { levelOf, responseLevel } from './core/privacy.js';
 import { readItem, userCanEdit } from './jira';
 import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
-import { audit } from './store/audit';
+import { audit, auditBlocked } from './store/audit';
 import { createProposal, setSourceProject } from './store/lessons';
 import { privacyLevels } from './store/settings';
 
@@ -202,12 +203,27 @@ export const draftLessons = async (payload) => {
       return 'No lessons were given. Pass them in the "lessons" input, one lesson per line, each a short statement the team ' +
         'will follow next time. Nothing was stored.';
     }
-    const rationale = parseRationale(payload?.rationale);
     const actor = payload?.context?.accountId ?? null;
+    // The draft is scanned like anything a person types (decision J): a lesson
+    // with a secret is not stored, a root cause with one is stored as none,
+    // and the attempt is in the audit log without the value.
+    const screened = screenProposals({ proposals, rationale: parseRationale(payload?.rationale) });
+    if (screened.blocked || screened.rationaleBlocked) {
+      await auditBlocked({
+        actor,
+        issueId: item.id,
+        path: ROVO_EXTRACTOR,
+        secrets: screened.secrets,
+        count: screened.blocked,
+        rationale: screened.rationaleBlocked,
+      });
+    }
+    const rationale = screened.rationale;
     const created = [];
+    const personal = new Map();
     let duplicates = 0;
     let failure = null;
-    for (const proposal of proposals) {
+    for (const { proposal, personal: found } of screened.kept) {
       try {
         const outcome = await createProposal({
           proposal,
@@ -219,7 +235,14 @@ export const draftLessons = async (payload) => {
         });
         if (outcome.created) {
           created.push(proposal.title);
-          await audit({ actor, action: 'LESSON_PROPOSED', issueId: item.id, lessonId: outcome.id, detail: { extractor: ROVO_EXTRACTOR } });
+          for (const hit of found) personal.set(hit.kind, hit);
+          await audit({
+            actor,
+            action: 'LESSON_PROPOSED',
+            issueId: item.id,
+            lessonId: outcome.id,
+            detail: { extractor: ROVO_EXTRACTOR, ...(found.length ? { personal: found.map((hit) => hit.kind) } : {}) },
+          });
         } else {
           duplicates += 1;
         }
@@ -230,11 +253,13 @@ export const draftLessons = async (payload) => {
         break;
       }
     }
+    const personalFound = [...personal.values()];
     const answer = JSON.stringify({
       issueKey: item.key,
       proposed: created,
       alreadyThere: duplicates,
-      notStored: failure ? proposals.length - created.length - duplicates : 0,
+      notStored: failure ? screened.kept.length - created.length - duplicates : 0,
+      blockedForSecrets: screened.blocked,
       truncated,
       shortened,
       components: item.components,
@@ -242,13 +267,24 @@ export const draftLessons = async (payload) => {
       note: [
         `These are proposals, not checks. A person reviews, edits and confirms them in the Lessonlock panel on ${item.key}; ` +
           'nothing was confirmed and the agent cannot confirm anything.',
+        screened.blocked
+          ? `${screened.blocked} lesson(s) were not stored because they look like they contain ${describeFindings(screened.secrets)}; ` +
+            'say so, and never repeat or rewrite the secret.'
+          : '',
+        screened.rationaleBlocked
+          ? 'The root cause was not stored because it looks like it contains a secret; say so without repeating it.'
+          : '',
+        personalFound.length
+          ? `The stored lessons look like they contain ${describeFindings(personalFound)}; they were stored, and the panel ` +
+            'flags them for the person who confirms them. Suggest removing personal data before confirming.'
+          : '',
         failure ? 'Lessonlock could not store the rest; tell the user to write the remaining lessons in the panel.' : '',
         shortened ? `${shortened} lesson(s) were longer than 2000 characters and were cut; say so.` : '',
         item.components.length === 0 ? COMPONENTS_MISSING : '',
       ].filter(Boolean).join(' '),
     });
-    await auditDraft(payload, item, { purpose: 'draft', level, decision: DECISIONS.SENT, created: created.length, duplicates, failed: Boolean(failure) });
-    logEvent('ai-draft', { purpose: 'draft', issue: item.key, level, given: proposals.length, created: created.length, duplicates, shortened, truncated, failed: Boolean(failure), ms: Date.now() - started });
+    await auditDraft(payload, item, { purpose: 'draft', level, decision: DECISIONS.SENT, created: created.length, duplicates, blocked: screened.blocked, failed: Boolean(failure) });
+    logEvent('ai-draft', { purpose: 'draft', issue: item.key, level, given: proposals.length, created: created.length, duplicates, blocked: screened.blocked, shortened, truncated, failed: Boolean(failure), ms: Date.now() - started });
     return answer;
   } catch (error) {
     logError('ai-draft-error', error, { purpose: 'draft' });
