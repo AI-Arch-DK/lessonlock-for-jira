@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CODES, evaluate } from '../../src/core/evaluate.js';
-import { applyTransition, fieldOptions, isEmptyValue } from '../../src/core/fieldrule.js';
+import { applyTransition, fieldOptions, isEmptyValue, modifiedFieldsOf } from '../../src/core/fieldrule.js';
 import { doc, paragraph, rollbackPlan } from './fixtures.mjs';
 
 // The workflow validator gets what the transition screen set as
@@ -106,4 +106,24 @@ test('fields Jira or an app fills in are not offered for a rule', () => {
     field('customfield_6', 'float'),
   ]).map((option) => option.id);
   assert.deepEqual(offered, ['customfield_6']);
+});
+
+test('the screen\'s fields are read where Jira sends them: at the top of the event, or inside transition as documented', () => {
+  // The event as the validator got it on the development site (2026-11-08), key names as logged.
+  const live = {
+    context: { cloudId: 'x', moduleKey: 'lessonlock-gate', userAccess: {} },
+    issue: { id: '10048', key: 'PAY-48' },
+    modifiedFields: { customfield_10015: '2026-11-20', labels: [] },
+    transition: { from: { id: '10003' }, to: { id: '10005' } },
+  };
+  assert.deepEqual(modifiedFieldsOf(live), { customfield_10015: '2026-11-20', labels: [] });
+  const documented = { issue: { key: 'PAY-48' }, transition: { from: { id: '1' }, to: { id: '2' }, modifiedFields: { labels: null } } };
+  assert.deepEqual(modifiedFieldsOf(documented), { labels: null });
+  for (const none of [undefined, null, {}, { transition: {} }, { modifiedFields: [] }, { modifiedFields: 'x' }]) {
+    assert.equal(modifiedFieldsOf(none), null, JSON.stringify(none));
+  }
+  // What the gate then decides: the start date set on the screen counts.
+  const after = applyTransition(stored({ fields: { customfield_10050: null, customfield_10015: null } }), modifiedFieldsOf(live));
+  assert.equal(after.fields.customfield_10015, '2026-11-20');
+  assert.deepEqual(after.labels, []);
 });

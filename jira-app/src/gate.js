@@ -1,4 +1,5 @@
 import { CODES, unverifiableMessage } from './core/evaluate.js';
+import { modifiedFieldsOf } from './core/fieldrule.js';
 import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
 
@@ -6,13 +7,14 @@ import { evaluateItem } from './service';
 // attached to; returning { result: false, errorMessage } blocks the
 // transition and shows the message to the user. It fails closed: when the
 // work item or the checks cannot be read, the transition is blocked.
-export const gate = async ({ issue, transition }) => {
+export const gate = async (event) => {
+  const { issue, transition } = event ?? {};
   const started = Date.now();
   const ref = issue?.id ?? issue?.key;
   try {
     // The values set on the transition screen count over the stored ones
-    // (core/fieldrule.js applyTransition).
-    const modifiedFields = transition?.modifiedFields ?? null;
+    // (core/fieldrule.js modifiedFieldsOf, applyTransition).
+    const modifiedFields = modifiedFieldsOf(event);
     const result = ref ? await evaluateItem(ref, { as: 'app', modifiedFields }) : null;
     if (!result) {
       logEvent('gate', { issue: issue?.key, code: CODES.CHECKS_UNVERIFIABLE, reason: 'item-unreadable', ms: Date.now() - started });

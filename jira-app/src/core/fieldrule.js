@@ -129,9 +129,19 @@ export const fieldRuleIds = (lessons) => [
 export const needsAvailability = (fieldIds, fields) =>
   fieldIds.some((fieldId) => !fields || !Object.hasOwn(fields, fieldId) || isEmptyValue(fields[fieldId]));
 
-// The work item as the transition will leave it (the workflow validator gets
-// the fields changed on the transition screen as transition.modifiedFields,
-// in the REST API's format): those values over the ones read from Jira, for
+// The fields the transition screen changed, from the validator's event, in
+// the REST API's format. Jira sends them at the top of the event, next to
+// `transition` (seen live on 2026-11-08, from the transition screen and
+// through REST alike); the module's documentation puts them inside
+// `transition`, so both places are read. Only the fields that changed are
+// there. Null when none.
+export const modifiedFieldsOf = (event) => {
+  const found = event?.modifiedFields ?? event?.transition?.modifiedFields;
+  return found && typeof found === 'object' && !Array.isArray(found) ? found : null;
+};
+
+// The work item as the transition will leave it (modifiedFieldsOf): the
+// values the transition screen set over the ones read from Jira, for
 // fields, labels and components alike, since the gate decides about the state
 // the transition produces. A cleared list arrives as null and counts as empty.
 // Fields some screens cannot report (Summary, Due date, Environment …) are
