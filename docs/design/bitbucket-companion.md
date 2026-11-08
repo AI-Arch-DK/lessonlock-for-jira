@@ -36,9 +36,12 @@ companion receives exactly one of these bodies and nothing else:
 
 Consequences, all intended:
 
-- **Only the reason code leaves Jira.** No lesson, check or component names, no evidence, no account IDs. The code is what
-  anyone who tries the transition in Jira sees anyway. This holds at every privacy level, so the privacy levels
-  (`core/privacy.js`) do not apply to the companion; the admin page and the README say so.
+- **Only the reason code leaves Jira.** No lesson, check or component names, no evidence, no account IDs. The Jira app
+  reads the work item as the app (web triggers carry no user), so the code reaches everyone who can see the pull
+  request in Bitbucket, whether or not they may see the work item in Jira: a key in a pull request tells the
+  repository's readers that work item's reason code, or that it was not found. Nothing else about it leaves Jira. This
+  holds at every privacy level, so the privacy levels (`core/privacy.js`) do not apply to the companion; the admin page
+  and the README say so.
 - **Runs on Atlassian stays** for the Jira app: a static web trigger is a minor version and no egress. The companion
   itself declares egress to `*.webtrigger.atlassian.app` and is therefore not eligible; that is acceptable for a companion.
 - **One work item per request.** A pull request with several keys costs several calls (the companion caps them at 20).

@@ -101,8 +101,9 @@ page. Five tabs (the Bitbucket tab is described in `docs/design/bitbucket-compan
 - **Settings**: self-confirmation and self-approval (one switch, D1); AI controls (below); privacy level per project (`settings` rows `privacy.project.<projectId>`,
   the most restrictive level wins where projects meet). Projects without a row follow the setting
   `defaultPrivacyLevel` (decision M, A3, added 2026-11-07; resolver `setDefaultPrivacyLevel`, audited as
-  `SETTING_CHANGED`), `FILTERED` while none is stored; an unknown stored value reads as `SEALED`, like a project's. The page says plainly that no AI provider exists
-  in this version, so the level changes nothing yet.
+  `SETTING_CHANGED`), `FILTERED` while none is stored; an unknown stored value reads as `SEALED`, like a project's. The page says that
+  Lessonlock itself calls no AI provider in this version; the level decides what the Rovo agent and MCP clients
+  receive (below).
 - **Audit log**: the latest 50 entries, keys looked up as the admin. An entry without an actor is Lessonlock's own
   (expiries) or belongs to a closed account erased by the personal data job.
   **Export** (added 2026-11-07, decision M, A6; `core/export.js`, resolver `exportData`): the audit log of the last
@@ -120,7 +121,8 @@ page. Five tabs (the Bitbucket tab is described in `docs/design/bitbucket-compan
 - **AI usage** (added 2026-11-07, A5; `core/aiusage.js`, resolver `getAiUsage`): the `AI_ACCESS` entries of the last
   30 UTC days, counted on the server by day, client, project (from the work item key), purpose (status, incident text,
   drafted lessons) and decision (`SENT`, `MINIMIZED`, `DENIED`), with the characters sent and today apart; denials by
-  reason (the privacy level when the entry names none). Read only, at most 2000 entries (newest first, with a note
+  reason (the privacy level when the entry names none); requests widened by the admin's trust switches (decision N)
+  counted apart, by kind. Read only, at most 2000 entries (newest first, with a note
   when more exist), never the actor. Nothing new is recorded.
 - **Estimated tokens and cost** (added 2026-11-08, N3; `core/aicost.js`, the same resolver): the `AI_ACCESS` entries of
   MCP clients in the current UTC month (the resolver reads back to the 1st when that is older than 30 days). Per
@@ -146,16 +148,16 @@ exist in the project, it returns them instead of creating more.
 Two actions run the same evaluation for AI assistants, so the caller is known from the manifest, not guessed from the
 request (spike 05 could tell them apart only by a missing `context.agentId`, which is not documented). Two more pairs
 let an AI client draft lessons from an incident (below): the Rovo agent at OPEN and FILTERED, an MCP client at OPEN
-only (decision M, 2026-11-07):
+only (decision M, 2026-11-07), or more where the admin trusts a declared internal model (decision N, below):
 
 | Action | Reached by | Caller | Returns |
 |---|---|---|---|
 | `get-lessonlock-checks` | the `rovo:agent` only | `rovo` — AI on Atlassian | the evaluation of a work item |
 | `get-lessonlock-status` | the `rovo:mcp` tools only | `mcp` — ChatGPT, Claude and other clients outside Atlassian | the evaluation of a work item |
-| `get-incident-postmortem` | the `rovo:agent` only | `rovo` | the incident's description as text, for drafting |
+| `get-incident-postmortem` | the `rovo:agent` only | `rovo` | the incident's description and comments as text, for drafting |
 | `draft-lessons` | the `rovo:agent` only | `rovo` | the titles stored as `PROPOSED` lessons, and how many were already there |
-| `read-incident-postmortem` | the `rovo:mcp` tools only | `mcp` | the incident's description and comments as text, for drafting; OPEN projects only |
-| `propose-lessons` | the `rovo:mcp` tools only | `mcp` | the titles stored as `PROPOSED` lessons with extractor `mcp`; OPEN projects only |
+| `read-incident-postmortem` | the `rovo:mcp` tools only | `mcp` | the incident's description and comments as text, for drafting; OPEN projects only, unless widened (decision N) |
+| `propose-lessons` | the `rovo:mcp` tools only | `mcp` | the titles stored as `PROPOSED` lessons with extractor `mcp`; OPEN projects only, unless widened (decision N) |
 
 The level of an answer is the most restrictive of the work item's project and the source projects of the lessons that
 apply (`lessons.source_project_id`, v012; lessons stored earlier get it from their source work item, read as the app,
@@ -168,7 +170,8 @@ the first time an AI client asks; an unreadable source counts as SEALED, a work 
 | SEALED | MINIMIZED | DENIED |
 
 SENT is the full evaluation (lessons, checks, components, versions, approval). MINIMIZED is whether the transition is
-allowed, the reason code, a status sentence without names, the approval status with its stamp hash and three counts;
+allowed, the reason code, a status sentence without names, the approval status with its expiry reason and stamp hash
+and three counts;
 its `withheld` note says that the hash is not withheld, because it names nothing. DENIED names only the
 key and the level. Every answer to a visible work item is an `AI_ACCESS` entry in the audit log (client, level,
 decision, reason code, size; the actor when the platform names one — MCP calls carry no account ID). Requests about a
@@ -235,7 +238,8 @@ proposals, and rule 1 applies as to any other.
   level allowed it. The refusal names the level and points to **Propose lessons from description** in the panel,
   which uses rules only; it is an `AI_ACCESS` entry with purpose `postmortem` or `draft` and decision `DENIED`. This
   follows the disclosure matrix, where `rovo` gets the full status at `OPEN` and `FILTERED`. An MCP client (caller
-  `mcp`, 2026-11-07) gets both actions at `OPEN` only (`draftingAllowed(level, caller)`); at `FILTERED` its refusal
+  `mcp`, 2026-11-07) gets both actions at `OPEN` only (`draftingAllowed(level, caller)`), unless the admin's trust
+  switches widen it (decision N); at `FILTERED` its refusal
   says that the text may reach the Rovo agent, which stays on Atlassian, but not a client outside it, and names the
   two ways left (the agent, or the rules in the panel).
 - **Who proposed, through MCP.** Lessons drafted through an MCP client carry the extractor `mcp` and
@@ -272,11 +276,11 @@ proposals, and rule 1 applies as to any other.
   statement, plus a `FIELD_RULE` when the statement names a label. The optional `rationale` input (the root cause) is
   trimmed, cut at 2000 characters and stored on every lesson. If storing fails halfway, what was stored stays stored
   and audited, the answer counts it as `notStored`, and the audit entry says the rest failed.
-- **Provenance.** Source = the incident (ID, key, project), field `rovo`, excerpt = the statement, extractor `rovo`,
-  components = the incident's components, `proposed_by` = the asking user (Rovo passes the account ID). The same
-  UNIQUE key as the rules, `sha256(source item + excerpt)`: the same wording drafted twice on the same incident is
-  counted as already there and not stored again, and a line equal to a list item the rules already proposed is a
-  duplicate too.
+- **Provenance.** Source = the incident (ID, key, project), field and extractor `rovo` (`mcp` for an MCP client),
+  components = the incident's components, `proposed_by` = the asking user (Rovo passes the account ID; MCP calls name
+  no user). The excerpt is the sentence of the description or of a comment that the lesson was found in (below), or
+  none when it was not found or not checked. The UNIQUE key is taken on the statement (`dedupeOn`), not on the
+  excerpt: the same wording drafted twice on the same incident is counted as already there and not stored again.
 - **Audit.** Every stored lesson is a `LESSON_PROPOSED` entry with the user as actor, shown as "drafted by the Rovo
   agent"; the call is one `AI_ACCESS` entry, purpose `draft`, shown as "proposals stored" with the counts stored and
   already there (the postmortem call shows "text sent", a refusal "refused"). The panel shows such a lesson as
@@ -285,8 +289,8 @@ proposals, and rule 1 applies as to any other.
   `draft-lessons` says so, and the agent prompt repeats it to the user. `draft-lessons` has `actionVerb: CREATE`,
   which Rovo asks the user to confirm before the action runs: a "Please review" card with the action name, the key,
   the lessons and the rationale, and the buttons *Confirm selected* / *Cancel* (seen live 2026-11-06). The MCP module
-  exposes `get-lessonlock-status` only, so clients outside Atlassian get neither the incident text nor a way to
-  propose.
+  exposes three tools: `get-lessonlock-status`, and `read-incident-postmortem` and `propose-lessons` for drafting at
+  `OPEN` (decision M, B1), or where the admin's trust switches widen it (decision N).
 - **Found in the postmortem or not** (added 2026-11-07, A7, decision M; `core/grounding.js`, v015). The live run of
   the MCP drafting spike showed why: of five lessons a local model wrote, two came word for word from "What we will do
   differently" and three it made up, and the panel could not tell them apart. When a draft is stored, the incident's
@@ -453,9 +457,11 @@ A heading is a real heading or a paragraph whose whole text is a section name. E
 proposed scope. The reviewer edits all of this before confirming.
 
 Provenance stored with every lesson: source work item, field (`description` for the rules, `manual` for a lesson
-written by hand in the panel, `rovo` for the agent's draft), the excerpt as found (for `manual` and `rovo` the
-statement itself), extractor (`rules-v1`, `manual`, `rovo`), who proposed it and when. Running the extraction again
-does not duplicate a lesson: a UNIQUE key on `sha256(source item + excerpt)`, shared by all three extractors.
+written by hand in the panel, `rovo` or `mcp` for an AI client's draft), the excerpt (the sentence the rules read; the
+statement itself for `manual`; for an AI draft the sentence of the description or a comment it was found in, or none),
+extractor (`rules-v1`, `manual`, `rovo`, `mcp`), who proposed it and when. Running the extraction again does not
+duplicate a lesson: a UNIQUE key on `sha256(source item + excerpt)` for the rules and `manual`, and on the statement
+for AI drafts.
 
 ## Tables (Forge SQL)
 
@@ -464,16 +470,16 @@ that a failure halfway leaves the gate closed, never open.
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `lessons` | `id`, `state`, `title`, `statement`, `rationale`, `source_*`, `extractor`, `dedupe_key` UNIQUE, `proposed_*`, `confirmed_*`, `rejected_*`, `retired_*`, `supersedes_lesson_id`, `source_grounded`, `source_declared` | `confirmed_at` stays set after retirement, so the knowledge version never decreases. `supersedes_lesson_id` (v014): the confirmed lesson a replacement replaces. `source_grounded` (v015): for a lesson an AI client drafted, 1 if found in the incident's text, 0 if not; NULL otherwise. Never read by the gate. `source_declared` (v016): for a lesson an MCP client drafted, the declared `{model, route}` as JSON. Never read by the gate. |
+| `lessons` | `id`, `state`, `title`, `statement`, `rationale`, `source_*`, `extractor`, `dedupe_key` UNIQUE, `proposed_*`, `confirmed_*`, `rejected_*`, `retired_*`, `supersedes_lesson_id`, `source_grounded`, `source_declared` | `confirmed_at` stays set after retirement, so the knowledge version never decreases. `supersedes_lesson_id` (v014): the confirmed lesson a replacement replaces. `source_grounded` (v015): for a lesson an AI client drafted, 1 if found in the incident's text, 0 if not, 2 if it could not be checked; NULL otherwise. Never read by the gate. `source_declared` (v016): for a lesson an MCP client drafted, the declared `{model, route}` as JSON. Never read by the gate. |
 | `lesson_sources` | PK (`lesson_id`, `source_issue_id`), `source_issue_key`, `source_project_id`, `source_excerpt`, `added_by`, `added_at` | Further incidents that confirm a confirmed lesson, with the quote found in the description (v013). Never read by the gate. |
 | `lesson_components` | PK (`lesson_id`, `component`) | Changed only while the lesson is `PROPOSED` (conditional `INSERT … SELECT`). |
 | `checks` | `id`, `lesson_id`, `kind`, `title`, `rule_json` | Same condition as above. |
 | `attestations` | `id`, `issue_id`, `check_id`, `evidence`, `attested_*`, `active`, `withdrawn_*` | UNIQUE (`issue_id`, `check_id`, `active`): `active` is 1 or NULL, so one active row per check and any number of withdrawn ones. |
 | `clearances` | `id`, `issue_id`, `reviewer`, `self_approved`, `stamp_json`, `approved_at`, `active`, `ended_*` | UNIQUE (`issue_id`, `active`). A new approval first ends the active one; if the second statement fails, the item has no clearance and the gate stays closed. |
-| `audit_log` | `id`, `at`, `actor`, `action`, `issue_id`, `lesson_id`, `detail_json` | Append-only. |
+| `audit_log` | `id`, `logged_at`, `actor`, `action`, `issue_id`, `lesson_id`, `detail_json` | Append-only: no entry is deleted or changed, except `actor` set to NULL when the personal data job erases a closed account. `detail_json` holds text (attestation evidence, lesson and check titles, component names, declared model names, companion workspace and repository). |
 | `expiry_notices` | `clearance_id` PK, `issue_id`, `lesson_id`, `state`, `comment_id`, `claimed_at`, `sent_at` | One notice per approval; no account IDs. |
 | `personal_data_reports` | `account_id` PK, `reported_at`, `refreshed_at` | The personal data job's own record (`docs/personal-data.md`). |
-| `settings` | `setting_key`, `value_json`, `updated_by` | Self-approval, privacy level per project (`privacy.project.<id>`), later provider toggles. |
+| `settings` | `setting_key`, `value_json`, `updated_by`, `updated_at` | `allowSelfApproval`; AI controls `aiEnabled`, `aiRovoEnabled`, `aiMcpEnabled`, `aiDailyCap`; `defaultPrivacyLevel` and `privacy.project.<id>`; trust switches `trust.internal.project.<id>` and `trust.hostlocal.project.<id>` (decision N); `aiPrices`, `aiMonthlyBudget` (N3); `companion.secret`, `companion.pairing`. |
 | `ai_daily_usage` | `usage_day` PK (UTC `YYYY-MM-DD`), `used` | The daily AI limit as a counter, raised by one conditional `UPDATE` per request (K3, v017); counts only. |
 
 Work items are referenced by ID (stable when a work item moves between projects); keys are looked up for display.
@@ -486,7 +492,7 @@ keep the records (`docs/personal-data.md`). Account IDs are never logged.
 |---|---|
 | `read:jira-work` | Description, components, labels, fields, assignee; the user-visibility check. |
 | `write:jira-work` | Expiry comments (SCOPE item 7). |
-| `report:personal-data` | Weekly personal data reporting. |
+| `report:personal-data` | Personal data reporting: a daily job, each account once every 7 days. |
 
 Adding a scope later is a major version that every admin has to approve, so all three go into the first
 production deploy of the core loop. All three are in the manifest since 2026-11-06; from here on, no new scope before

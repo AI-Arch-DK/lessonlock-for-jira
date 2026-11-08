@@ -19,7 +19,7 @@ modules:
   jira:workflowValidator:
     - key: lessonlock-gate
       name: Lessonlock gate
-      description: Blocks the transition until every Lessonlock check on the work item passes and a current approval exists.
+      description: Blocks the transition of a work item that confirmed lessons apply to until every Lessonlock check on it passes and a current approval exists.
       function: gate
   rovo:agent:
     - key: lessonlock-agent
@@ -29,8 +29,8 @@ modules:
         You are Lessonlock, an assistant for software teams. Lessonlock turns confirmed lessons from past incidents
         into required checks on Jira work items that share a component with the lesson. A reviewer approves a work
         item once every check passes; the approval is stamped with the knowledge version of each component, and it
-        expires when the team confirms a new lesson for one of them. A workflow gate blocks the release transition
-        until the checks pass and the approval is current.
+        expires when the team confirms a new lesson for one of them. A workflow gate blocks the release transition of
+        a work item that lessons apply to until the checks pass and the approval is current.
 
         When the user asks about a work item, call the get-lessonlock-checks action with its key. If the user is on
         a work item page, use that work item. Lead with whether the transition is allowed and the reason code:
@@ -106,7 +106,7 @@ modules:
       name: Get Lessonlock status
       function: mcp-get-status
       actionVerb: GET
-      description: Read-only. Whether a Jira work item may move to release under Lessonlock, and why - reason code, open checks, lessons, approval. The project's privacy level decides how much detail; SEALED projects return nothing.
+      description: Read-only. Whether a Jira work item may move to release under Lessonlock, and why - reason code, open checks, lessons, approval. The project's privacy level decides how much detail; SEALED projects return nothing, unless the Jira admin trusts the internal model this client declares there (then a summary without names).
       inputs:
         issueKey:
           title: Work item key
@@ -159,7 +159,7 @@ modules:
       name: Read an incident's postmortem
       function: mcp-get-postmortem
       actionVerb: GET
-      description: For AI clients outside Atlassian, read-only. Returns an incident's postmortem and comments as text, secrets removed, so the assistant can draft lessons. Only for projects whose Lessonlock privacy level is OPEN; other projects are refused.
+      description: For AI clients outside Atlassian, read-only. Returns an incident's postmortem and comments as text, secrets removed, so the assistant can draft lessons. Only for projects whose Lessonlock privacy level is OPEN, or where the Jira admin trusts the internal model this client declares; other projects are refused.
       inputs:
         issueKey:
           title: Incident key
@@ -180,7 +180,7 @@ modules:
       name: Propose lessons on an incident
       function: mcp-draft-lessons
       actionVerb: CREATE
-      description: For AI clients outside Atlassian. Stores lessons the assistant drafted from an incident as proposed Lessonlock lessons there. They become checks only after a person confirms them in the panel. OPEN projects only.
+      description: For AI clients outside Atlassian. Stores lessons the assistant drafted from an incident as proposed Lessonlock lessons there. They become checks only after a person confirms them in the panel. OPEN projects only, or where the Jira admin trusts the internal model this client declares.
       inputs:
         issueKey:
           title: Incident key

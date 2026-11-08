@@ -28,7 +28,7 @@ The core loop replaced this schema; what it stores now is in `PRIVACY.md` and `d
 | [Forge user privacy guide](https://developer.atlassian.com/platform/forge/user-privacy-guidelines/) (2024-10-30) and the [Jira Cloud version](https://developer.atlassian.com/cloud/jira/platform/user-privacy-developer-guide/) (2026-11-06) | Atlassian recommends not storing personal data. An app that does must report every stored account ID through the **Personal data reporting API** once per cycle (7 days by default, or the `Cycle-Period` header, and not more often), then erase data of `closed` accounts and erase or refresh data of `updated` ones. It must send the age of the data (`updatedAt` = the oldest time it was retrieved), keep a single copy that can be queried by account ID, not use entity properties for it, erase it on uninstall, and never report the account `unknown`. Test IDs: active `5be24ad8b1653240376955d2`, closed `5be24ba3f91c106033269289`; Atlassian watches for apps that keep reporting closed accounts. | **Yes, if our rows are personal data** (see below). |
 | [Forge Privacy API](https://developer.atlassian.com/platform/forge/runtime-reference/privacy-api/) (2024-11-08), [Forge scopes](https://developer.atlassian.com/platform/forge/manifest-reference/scopes-forge/) (2025-10-20) | `privacy.reportPersonalData([{ accountId, updatedAt }])` from `@forge/api` returns `[{ accountId, status: 'closed' \| 'updated' }]`. Needs the scope `report:personal-data`. Our `@forge/api` 8.4.0 has it: it POSTs to `/app/report-accounts` through the Forge runtime in batches of 90; 204 means nothing to do. | The tool to use. |
 | [App versions](https://developer.atlassian.com/platform/forge/versions/) (2026-10-06) | Adding a scope is a **major version** upgrade: admins must consent. | The scope must be in before the scope freeze. |
-| [Scheduled trigger](https://developer.atlassian.com/platform/forge/manifest-reference/modules/scheduled-trigger/) (2026-06-17) | Intervals `fiveMinute`, `hour`, `day`, `week`; first run about 5 minutes after deployment. | `week` fits the 7-day cycle. |
+| [Scheduled trigger](https://developer.atlassian.com/platform/forge/manifest-reference/modules/scheduled-trigger/) (2026-06-17) | Intervals `fiveMinute`, `hour`, `day`, `week`; first run about 5 minutes after deployment. | `week` fits the 7-day cycle (superseded below: the trigger runs daily and keeps the 7 days per account). |
 | Developer Console → Distribution (seen 2026-11-06) | Sharing needs Company, a support contact (email or URL), a privacy policy URL and the personal data declaration; Terms of service is optional. The declaration help text says to select Yes when you copy and store personal data associated with user references, naming AccountID as the example, or cache data for more than 24 hours. | We declared **Yes**. |
 | [Logging guidelines](https://developer.atlassian.com/platform/forge/logging-guidelines/) (2026-05-22) | Lists the Atlassian account ID as an **indirect identifier** ("log with caution"). The privacy policy should explain logging data. | Keep account IDs out of logs; describe logs in the policy. |
 | [View app logs](https://developer.atlassian.com/platform/forge/view-app-logs/) (2026-08-30) | Logs are available for the past 30 days; site admins can turn off log access for the developer. | For the policy. |
@@ -79,7 +79,9 @@ Design for item 4 (implemented 2026-11-06):
   when a VARCHAR(128) column in the schema is missing from it) and calls `privacy.reportPersonalData` one batch of 90
   at a time. The helper itself would send all batches at once and rejects with the raw response, so on 429 the run
   stops and the next one continues.
-- `closed`: erase the account ID from every row but keep the attestation, shown as "former user", as Jira does.
+- `closed`: erase the account ID from every row but keep the attestation, shown as "former user", as Jira does. Only
+  the account ID columns are cleared: text the person wrote (evidence, lesson wording, and their copies in the audit
+  log's details) stays, no longer linked to the account.
   Deleting the attestation would silently reopen the gate. So `attested_by` must be nullable in the real schema.
 - `updated`: the app keeps no profile data, so there is nothing to refresh. Table `personal_data_reports` keeps, per
   account, when it was last reported and when Atlassian last said "updated"; the next report sends that time as
@@ -91,4 +93,4 @@ Design for item 4 (implemented 2026-11-06):
   existing test installation then needs its admin's consent to upgrade.
 - The call goes to Atlassian's own API through the Forge runtime, without an egress permission, so it should not change
   Runs on Atlassian eligibility. Check with `forge eligibility` after adding it.
-- Cost: one invocation per installation per week, inside the free allowance.
+- Cost: one invocation per installation per day, inside the free allowance.

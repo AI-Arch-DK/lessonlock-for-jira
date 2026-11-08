@@ -1,6 +1,6 @@
 # Lessonlock for Jira — Terms of Use
 
-Last updated: 2026-11-06
+Last updated: 2026-11-08
 
 These terms apply to **Lessonlock for Jira** ("the app"), provided by AI-Arch-DK ("we", "us"). By installing or using
 the app you agree to them. If you install the app for an organisation, you confirm that you may accept these terms on
@@ -22,10 +22,10 @@ responsible for the content of your Jira site and for deciding who on your site 
 
 ## The workflow gate
 
-The Lessonlock gate blocks a workflow transition until every Lessonlock check on the work item passes and a current
-approval exists. When the checks cannot be read, it blocks the transition rather than letting it through. If you uninstall the app while its
-gate is still in a workflow, Jira treats the gate as failed and blocks that transition: remove the gate from the
-workflow first.
+The Lessonlock gate blocks a workflow transition of a work item that confirmed lessons apply to until every Lessonlock
+check on it passes and a current approval exists; a work item that no lesson applies to passes. When the checks cannot
+be read, it blocks the transition rather than letting it through. If you uninstall the app while its gate is still in a
+workflow, Jira treats the gate as failed and blocks that transition: remove the gate from the workflow first.
 
 Lessonlock helps a team follow its own checks. It does not tell you that a change is safe, and it does not replace your
 own review.

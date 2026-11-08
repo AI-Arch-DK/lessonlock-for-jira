@@ -1,6 +1,6 @@
 # Lessonlock for Jira — Privacy Policy
 
-Last updated: 2026-11-06 (companion app added the same day)
+Last updated: 2026-11-08 (what the audit log holds, who may read an incident's text, the companion's permissions)
 
 This policy covers **Lessonlock for Jira** ("the app"), an app for Jira Cloud built on Atlassian Forge, and its
 companion app **Lessonlock for Bitbucket** ("the companion") for Bitbucket Cloud. Both run entirely on Atlassian's cloud.
@@ -20,8 +20,11 @@ opens).
 The app stores what its users enter or confirm in the Lessonlock panel of a Jira work item:
 
 - **Lessons**: title, statement, the reason ("root cause") if one was found, the components the lesson applies to and
-  its checks; where it came from (the work item ID, key and project ID, the field, and the excerpt of the description it was
-  proposed from, when a person asked the app to read the description); its state; and the Atlassian account IDs of the
+  its checks; where it came from (the work item ID, key and project ID, the field, and the excerpt it was proposed
+  from: the sentence of the description the rules read, the sentence of the description or of a comment that an
+  AI-drafted lesson was found in, or the statement itself for a lesson typed by hand); for an AI-drafted lesson,
+  whether it was found in the incident's text, and, if an MCP client drafted it, the model and route the client
+  declared; its state; and the Atlassian account IDs of the
   people who proposed, confirmed, rejected or retired it, with the times; and, for a lesson written to replace another
   one, which lesson it replaces. When the app reads a description, a mention of a person is stored as "@someone", not
   as the person's name.
@@ -37,13 +40,19 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
 - **Expiry notices**: when the app comments on a work item because its approval expired (see below), the identifiers
   of the approval, the work item, the lesson and the comment, with the times. No account IDs.
 - **Audit log**: one entry per action above — the account ID of the person, the action, the time, the work item ID
-  and lesson identifier, and technical details such as the stamp. Entries for expired approvals are made by the app
-  and hold no account ID. Each request from an AI client (below) is an entry too: which client, the privacy level,
-  what was sent and its size, and the account ID of the person when the platform names one. The audit log holds no
-  free text.
+  and lesson identifier, and the details of the action. The details hold text: the evidence of an attestation as the
+  person typed it, the titles of the lesson and check concerned (and of the lesson a replacement replaces), component
+  names with their knowledge versions and the approval stamp, project keys and model names in setting changes, and
+  the Bitbucket workspace and repository that a companion request named. Entries for expired approvals are made by
+  the app and hold no account ID. A request from an AI client (below) about a work item the person can see is an
+  entry too: which client, the privacy level, what was sent and its size, the model the client declared, and the
+  account ID of the person when the platform names one. A request that names no work item or one the person cannot
+  see, and one that ends in an error, leaves no entry (at most an operational log line, see "Logs"); it still counts
+  against the daily limit.
 - **Settings** chosen by an admin — whether self-approval is allowed, the privacy level of each Jira project (by
-  project ID), the AI controls, and the model prices and monthly budget for the AI cost estimate — with the account ID
-  of the person who last changed each one.
+  project ID) and the level of projects without one, the two switches per project for MCP clients that declare an
+  internal model, the AI controls, and the model prices and monthly budget for the AI cost estimate — with the account
+  ID of the person who last changed each one and the time.
 - **Bitbucket pairing**, if an admin pairs the companion: the random pairing code the admin generated, the account ID
   of that admin, and what the companion said about itself on its requests (workspace and repository names, times and
   a count). Each accepted request of the companion is an audit log entry: the work item key, the workspace, repository
@@ -57,20 +66,23 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
 Before it stores the text of a lesson or a quote, the app scans it for secrets (access keys, tokens, private keys,
 passwords, payment card numbers) and refuses to store text that holds one; the audit log then records what kind of
 secret was found and where, never the secret. Text that looks like it holds personal data (an email address, a phone
-number, an account ID) is stored, and the panel flags it for the person who confirms the lesson.
+number, an account ID) is stored, and the panel flags it for the person who confirms the lesson. The evidence typed
+for an attestation is not scanned: it is stored as typed, in the attestation and in its audit entry, so it should
+hold a link or a short note, never a secret.
 
 The app does not store the names, email addresses or avatars of its users. It stores text from work items only as
 described above: the excerpts and statements of lessons, the sentences quoted as evidence that an incident confirms a
-lesson, and the evidence people type.
+lesson, and the evidence people type, with the copies of titles and evidence that the audit log keeps.
 
 ## What the app reads without storing it
 
 - The work item on which the Lessonlock panel is open: summary, type, project, components, labels and assignee, to
   decide which lessons apply; its description only when a person presses **Propose lessons from description** or
   **Link an existing lesson…** (to find the quoted sentence in it), or asks the Lessonlock agent in Rovo or an
-  external AI client to draft lessons from it, and in those cases also its comments (without their authors; secrets
-  are replaced before the text goes to the AI client) (see "AI assistants and privacy levels"); and any field that
-  a check of a confirmed lesson names.
+  external AI client for its text to draft lessons from, and in those cases also its comments (without their authors;
+  secrets are replaced before the text goes to the AI client; the sentence an AI-drafted lesson was found in is stored
+  with that lesson, see above) (see "AI assistants and privacy levels"); and any field that a check of a confirmed
+  lesson names.
 - Whether the person using the panel may edit the work item: changes in the panel require that permission.
 - When the Lessonlock gate runs on a workflow transition: the same fields of the work item, read by the app itself,
   to allow or block the transition.
@@ -78,14 +90,16 @@ lesson, and the evidence people type.
   the project of the work item a lesson was learned from, read by the app itself.
 - When a person confirms a lesson: the work items with a current approval for the lesson's components, read by the
   app itself (the same fields as above, plus the status), to find the approvals that the new lesson expired.
+- When the companion asks about a work item (see "Who receives the data"): the work item named by a key that the
+  companion found in a pull request, read by the app itself, to evaluate it as the gate does.
 - On the Lessonlock admin page, shown only to Jira administrators and read as that administrator: whether the person
   is a Jira administrator, the list of projects, the components and work item types of a project chosen for sample
   data, and the keys of the work items named in the audit log.
 
 ## What the app writes to Jira
 
-The app's Jira permissions are to read and write work item data (`read:jira-work`, `write:jira-work`). It writes two
-things:
+The app's Jira permissions are to read and write work item data (`read:jira-work`, `write:jira-work`) and to report
+the account IDs it stores (`report:personal-data`). It writes two things to Jira:
 
 - When an administrator presses **Load sample data** on the admin page, the app creates two sample work items in the
   project the administrator chose — an incident and a change, labelled `lessonlock-sample` — as that administrator,
@@ -95,6 +109,18 @@ things:
 their components and knowledge versions, and their checks with their status. It names no person and no incident and
 contains no evidence text: everyone who can see the work item sees the same lessons in the Lessonlock panel. The
 comment is an ordinary Jira comment, kept and deleted by Jira like any other.
+
+## What the companion reads and writes in Bitbucket
+
+The companion's Bitbucket permissions are to read pull requests and repositories and to write pull requests
+(`read:pullrequest:bitbucket`, `read:repository:bitbucket`, `write:pullrequest:bitbucket`) and to keep its own
+storage (`storage:app`); the only address it calls outside Bitbucket is the Jira app's web trigger
+(`*.webtrigger.atlassian.app`). The merge check reads the pull request as the app; the pull request card, the
+**Merge with Lessonlock** action and the dry run on the settings page read as the person using them. It writes one
+thing: when a person chooses **Merge with Lessonlock** and every work item the pull request names is cleared, the
+companion merges the pull request as the app, so Bitbucket shows the app as the one who merged; it first checks that
+the person has write access to the repository. The dry run writes nothing in Bitbucket; in Jira, each work item it
+asks about is a companion request in the audit log, as for the merge check.
 
 ## Logs
 
@@ -125,14 +151,15 @@ only as far as the project's privacy level allows.
 - We do not sell or share the data.
 - We do not read, copy or export the records stored on your site. The Forge developer console shows us the structure
   and size of each site's database, not its contents.
-- Once a day the app sends the account IDs it stores, and nothing else, to Atlassian's personal data reporting API
-  (see "Account closure").
+- Once a day the app sends Atlassian's personal data reporting API the account IDs it stores that are due (each at
+  most once every 7 days), each with the age of the app's data about it, and nothing else (see "Account closure").
 - AI assistants receive only what the privacy level of the project allows (see "AI assistants and privacy levels").
   The app does not send anything to them on its own: they receive an answer when a person asks them.
 - The companion, if an admin pairs it, asks the app about one work item at a time over Atlassian's platform and
   receives only the reason code of that work item (or that it was not found): never lesson, check or component
-  names, evidence or account IDs, whatever the project's privacy level. The companion shows that code on the pull
-  request to people who can see the pull request in Bitbucket.
+  names, evidence or account IDs, whatever the project's privacy level. The app reads that work item itself, not as a
+  person, so the companion shows its code on the pull request to everyone who can see the pull request in Bitbucket,
+  whether or not they may see the work item in Jira.
 
 ## AI assistants and privacy levels
 
@@ -156,22 +183,29 @@ lessons were learned from.
 | Level | Rovo agent | External AI client |
 |---|---|---|
 | OPEN | the full status: lessons, checks, components, the approval | the full status |
-| FILTERED | the full status | only whether the transition is allowed, the reason code and counts |
-| SEALED | only whether the transition is allowed, the reason code and counts | nothing |
+| FILTERED | the full status | a summary without names (below) |
+| SEALED | a summary without names | nothing, unless an administrator widened it (below) |
+
+The summary without names says whether the transition is allowed, the reason code, the approval's state, the reason
+it expired and its stamp hash, and three counts (lessons, open checks, lessons new since the approval). It names no
+lesson, check, component or person.
 
 When a person asks the Lessonlock agent in Rovo to draft lessons from an incident, the app additionally gives the
 agent that incident's summary, components, description and comments as text (secrets replaced, no comment authors),
 and stores the lessons the agent drafted as *proposed* lessons of that incident, with the person who asked recorded as
-the proposer (as for a lesson typed in the panel). This happens only for projects at OPEN or FILTERED, only for a
-person who may edit the incident, and only on that person's request in the chat; for a project at SEALED, or without
-those permissions, the request is refused.
+the proposer (as for a lesson typed in the panel). The incident text goes to the agent only for projects at OPEN or
+FILTERED and only on the request of a person who can see the incident; storing the drafted lessons also needs that
+person's permission to edit the incident. For a project at SEALED both are refused, and without the permission to
+edit the drafted lessons are not stored.
 
 An external AI client may do the same only for projects at OPEN, through its own two tools; the incident text then
 goes to that client and its AI provider (or to a model on the person's own machine), outside Atlassian. Atlassian's
-MCP endpoint names no person for these calls, so such a lesson has no recorded proposer; the permission to edit the
-incident is still checked for the person who connected the client. For a project at FILTERED or SEALED the request is
-refused, unless an administrator widened it as described below. Every drafted lesson is compared with the incident's own text and marked as found in it or not; nothing
-else is derived from it. Every such request, including a refusal, is an audit log entry.
+MCP endpoint names no person for these calls, so such a lesson has no recorded proposer; reading the text needs only
+that the person who connected the client can see the incident, and storing the drafts also needs that person's
+permission to edit it. For a project at FILTERED or SEALED the request is refused, unless an administrator widened it
+as described below. Every drafted lesson is compared with the incident's own text and marked as found in it, not
+found, or not checked (when the text gives nothing to compare with); nothing else is derived from it. Every such
+request about an incident the person can see, including a refusal, is an audit log entry.
 
 An external AI client may also say which model does the work and where it runs (the user's machine, inside the
 organisation, OpenRouter, Hugging Face or a vendor's API). The app keeps that statement with the request in the audit
@@ -179,7 +213,7 @@ log and with each lesson the client drafts, and shows it as declared, not verifi
 statement changes nothing. An administrator can, per project, switch on *MCP clients that declare an internal model*:
 a client that says its model runs inside the organisation or on the user's machine then receives what the Rovo agent
 receives in that project — the full status at OPEN and FILTERED, and at FILTERED also the incident text for drafting;
-at SEALED the reason code and counts. Only with a second switch, *Drafts by a model on the user's machine*, may a
+at SEALED the summary without names. Only with a second switch, *Drafts by a model on the user's machine*, may a
 client that says its model runs on the user's machine also receive the incident text of a SEALED project to draft
 lessons. Both switches are off by default. Because the app cannot verify where the model runs, with a switch on this
 data may in fact reach a model outside the organisation if the client's statement is wrong; every such request is an
@@ -198,7 +232,10 @@ transition. The audit log exists so that a team can see who decided what.
 
 - Records stay until the app is uninstalled. Withdrawing an attestation, revoking an approval, rejecting or retiring a
   lesson does not delete the record: it marks it as no longer in force, so that the history and the audit log stay
-  complete.
+  complete. Some things are changed in place: a proposed lesson edited before it is confirmed keeps only its latest
+  wording (the audit log records that it was edited, not the earlier text); a setting keeps only its current value
+  (each change is an audit log entry); and the expiry notice job drops a claim it could not finish, so that the notice
+  is tried again.
 - **Uninstall**: when a site admin uninstalls the app, Atlassian deletes the app's data. It is first soft-deleted and
   then destroyed at the end of Atlassian's retention period, as described in
   [Data lifecycle for Forge-hosted storage](https://developer.atlassian.com/platform/forge/storage-reference/hosted-storage-data-lifecycle/).
@@ -206,12 +243,14 @@ transition. The audit log exists so that a team can see who decided what.
   uninstallation.
 - Data that the app deletes is gone for the app at once. Atlassian keeps a soft-deleted copy, only to recover from
   accidental deletion, until the end of the same retention period.
-- **Account closure**: once a day the app reports the account IDs it stores to Atlassian's personal data reporting
-  API, each account at most once every 7 days. When Atlassian answers that an account was closed, the app erases that
-  account ID from every record and from its report list. The records themselves stay — a lesson, attestation or
-  approval of a closed account is shown as made by "a former user", as Jira does — so that the history and the
-  workflow gate keep working. When Atlassian answers that an account was updated, there is nothing to refresh: the app
-  keeps no names or other profile data. The report contains only account IDs and the age of the app's data.
+- **Account closure**: once a day the app reports the account IDs it stores to Atlassian's personal data reporting API,
+  each account at most once every 7 days. When Atlassian answers that an account was closed, the app erases that account
+  ID from every record, the audit log included, and from its report list. The records themselves stay — a lesson,
+  attestation or approval of a closed account is shown as made by "a former user", as Jira does — so that the history
+  and the workflow gate keep working. Text the person wrote stays as it is, no longer linked to the account: the
+  evidence of an attestation, the wording of a lesson, and their copies in the audit log. When Atlassian answers that an
+  account was updated, there is nothing to refresh: the app keeps no names or other profile data. The report contains
+  only account IDs and the age of the app's data.
 
 ## Your choices and rights
 

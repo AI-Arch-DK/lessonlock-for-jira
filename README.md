@@ -31,7 +31,8 @@ What makes it different from decision logs and release gates:
 - **Knowledge-versioned approvals.** An approval is a statement about what was known at the time; new knowledge
   invalidates it, not a timer.
 - **Lessons come from incidents**, with provenance, and turn into concrete checks — not into a document nobody reads
-  before the next change. Each lesson quotes its incident word for word; when another incident teaches the same
+  before the next change. A lesson the rules or an AI client found in an incident quotes it word for word (one typed
+  by hand carries its own words); when another incident teaches the same
   thing, **Link an existing lesson…** on it adds a quote, and the lesson reads *Confirmed by 2 incidents*. A confirmed
   lesson never changes: **Replace…** proposes a better wording, the old one applies until the replacement is
   confirmed, and the panel then shows *Previously: …* — the history stays.
@@ -97,10 +98,11 @@ not needed.
    approval stays on record as what the team knew then. Attest the new check, **Approve again**, move to Done:
    allowed.
 10. **Audit log.** Admin page → **Audit log** (press **Refresh** if the tab was already open): every proposal,
-    confirmation, attestation, approval, expiry, setting change and AI request, with who and when. Nothing is ever
-    removed. **Export** below the table gives the audit log of the last 7, 30, 90 or 365 days as CSV, or every lesson
-    as JSON (state, components, checks, sources, replacements, knowledge versions), as text to copy into a file — for
-    an auditor or a move to another site. People appear as roles (a person, the app, an AI client), never as
+    confirmation, attestation (with its evidence), approval, expiry, setting change and AI request about a work item the
+    asker can see, with who and when. Entries are never deleted; when Atlassian reports an account closed, its ID is
+    erased from them. **Export** below the table gives the audit log of the last 7, 30, 90 or 365 days as CSV, or every
+    lesson as JSON (state, components, checks, sources, replacements, knowledge versions), as text to copy into a file —
+    for an auditor or a move to another site. People appear as roles (a person, the app, an AI client), never as
     accounts. An export holds at most 2000 audit entries or 500 lessons and says so when it is cut; each export is
     itself an audit entry.
 
@@ -156,8 +158,9 @@ against the postmortem** instead: a check that did not run is never reported as 
 ## From ChatGPT, Claude or another MCP client (optional)
 
 Three tools are available to MCP clients: `get-lessonlock-status`, the same evaluation the gate enforces, and, for
-projects whose privacy level is **OPEN**, `read-incident-postmortem` and `propose-lessons`: the incident's postmortem
-and comments as text, and the lessons your assistant drafts from them, stored as proposals for a person to confirm.
+projects whose privacy level is **OPEN** (or more where the admin trusts a declared internal model, see *Privacy
+levels*), `read-incident-postmortem` and `propose-lessons`: the incident's postmortem and comments as text, and the
+lessons your assistant drafts from them, stored as proposals for a person to confirm.
 
 - First, the project's privacy level: the two drafting tools answer only for **OPEN** projects, and a project starts at
   the default level, `FILTERED` unless the admin changed it. Admin page → **Settings** → **Privacy level per project**
@@ -190,15 +193,17 @@ incident's Lessonlock panel as **Proposed · not verified**, source *(drafted th
 the user's machine — declared, not verified)* or *(… · model not declared)*, and a person
 **Edits**, **Confirms** or **Rejects** them. Each proposal is marked **Found in the postmortem** (with the sentence it
 came from) or **Not in the postmortem**, as for the Rovo agent: a small local model tends to add lessons of its own.
-Only OPEN projects: a FILTERED project keeps its text for the Rovo agent,
-which stays on Atlassian, and a SEALED project keeps it for people. Every call is in the audit log as an external AI
-client request, with the decision and the size, never the text.
+Only OPEN projects, unless the admin's switches for a declared internal model allow more (see *Privacy levels*): a
+FILTERED project keeps its text for the Rovo agent, which stays on Atlassian, and a SEALED project keeps it for
+people. Every call about an incident you can see is in the audit log as an external AI client request, with the
+decision and the size, never the text.
 
 ## With Bitbucket (optional)
 
 **Lessonlock for Bitbucket** is a companion Forge app for Bitbucket Cloud with its own [installation link][install-bitbucket].
 It brings the same gate to pull requests and learns from Jira only the **reason code** of a work item, never lesson,
-check or component names, at every privacy level; every request is in the Jira audit log.
+check or component names, at every privacy level, and shows that code to everyone who can see the pull request, whether
+or not they may see the work item in Jira; every request Jira accepts is in the Jira audit log.
 
 1. **Install it.** Open the companion's [installation link][install-bitbucket], choose your Bitbucket workspace and
    install it. The installation page lists the app's scopes and one domain outside Atlassian it shares data with: the
@@ -207,7 +212,8 @@ check or component names, at every privacy level; every request is in the Jira a
    address. In Bitbucket: **Workspace settings** → **Forge apps** → **Lessonlock** → paste both → **Save pairing** →
    **Test connection**. The Jira tab then shows the workspace as connected.
 3. **Try it first (optional).** On the companion's settings page, **Dry run**: pick a repository and see what the check
-   would say about its open pull requests. Nothing is added or written.
+   would say about its open pull requests. Nothing is written in Bitbucket; in Jira, each work item it asks about is
+   a companion request in the audit log.
 4. **Add the merge check.** **Workspace settings** → **Workflow** → **Custom merge checks** → **Enable**; then in the
    repository → **Repository settings** → **Custom merge checks** → **Add check** → *Lessonlock clearance* → branch
    **Main branch** → **Save** (on Free and Standard the workspace-level *Add check* is disabled; the repository-level
@@ -280,13 +286,17 @@ most restrictive of the work item's project and the projects of the incidents it
 | Level | Rovo agent (AI on Atlassian) | External MCP client (AI outside Atlassian) | MCP client that declares an internal model, admin's switch on |
 |---|---|---|---|
 | `OPEN` | full status: lessons, checks, components, approval | full status | full status |
-| `FILTERED` | full status | only whether the transition is allowed, the reason code and counts | full status |
-| `SEALED` | only the reason code and counts | nothing | only the reason code and counts |
+| `FILTERED` | full status | a summary without names | full status |
+| `SEALED` | a summary without names | nothing | a summary without names |
 
-Drafting follows the same line. The Rovo agent may read an incident's description and comments and draft lessons on
-it at `OPEN` and `FILTERED`; an external MCP client only at `OPEN`, through its own two tools. At `SEALED`, and for an
-MCP client at `FILTERED`, the drafting tools are refused, the refusal is in the audit log, and the panel's **Propose
-lessons from description** (rules only) is the way to propose.
+A summary without names says whether the transition is allowed, the reason code, the approval's state, the reason it
+expired and its stamp hash, and three counts (lessons, open checks, new since the approval); it names no lesson,
+check, component or person.
+
+Drafting follows the same line. The Rovo agent may read an incident's description and comments and draft lessons on it
+at `OPEN` and `FILTERED`; an external MCP client only at `OPEN`, through its own two tools, unless the switches below
+allow more. At `SEALED`, and for an MCP client at `FILTERED`, the drafting tools are refused, the refusal is in the
+audit log, and the panel's **Propose lessons from description** (rules only) is the way to propose.
 
 **Declared internal model.** An MCP client may declare that its model runs inside your organisation (`org-internal`)
 or on the user's machine (`host-local`; see the `route` input below). Lessonlock cannot check this, so on its own a
@@ -295,7 +305,7 @@ declaration changes nothing. Per project, the admin page has two switches, both 
 
 - *MCP clients that declare an internal model* — such a client gets the right-hand column above, which is what the
   Rovo agent gets: the full status and drafting at `OPEN` and `FILTERED`. At `SEALED` this switch alone already gives it
-  the reason code and counts (without it: nothing), but never the incident text.
+  the summary without names (without it: nothing), but never the incident text.
 - *Drafts by a model on the user's machine* (`SEALED` projects only, and only with the first switch on) — a client
   that declares `host-local` may then read the incident text and draft lessons on a `SEALED` project.
 
@@ -309,11 +319,13 @@ The Bitbucket companion is not an AI client and is outside this table: it receiv
 (or that the item was not found), at every level, and each of its requests is an audit log entry with the workspace,
 repository and pull request it named.
 
-Every request from an AI client is an audit log entry with the client, the level, what was sent and its size — for a
-draft, how many lessons were stored, how many were already there and how many were found in the postmortem. The app
-itself calls no AI model and makes no call outside Atlassian: lessons are proposed by rules from the postmortem text,
-or drafted by the Lessonlock agent in Rovo or by an MCP client at a person's request. What an MCP client receives
-leaves Atlassian with that client, which is why it gets less than the Rovo agent at every level.
+Every request from an AI client about a work item the asker can see is an audit log entry with the client, the level,
+what was sent and its size — for a draft, how many lessons were stored, how many were already there and how many were
+found in the postmortem. The app itself calls no AI model and makes no call outside Atlassian: lessons are proposed by
+rules from the postmortem text, or drafted by the Lessonlock agent in Rovo or by an MCP client at a person's request.
+What an MCP client receives leaves Atlassian with that client, which is why by default it gets the same as the Rovo
+agent at `OPEN` and less at `FILTERED` and `SEALED`; only the admin's switches for a declared internal model change
+that.
 
 The admin page's **AI usage** tab counts these requests for the last 30 days (UTC days): by day, by client, by
 project and by purpose, each split into full status, code and counts, and denied, with the characters sent, and
@@ -401,9 +413,9 @@ License: [Apache License 2.0](LICENSE).
 - Lessons are scoped by Jira component *names*; renaming a component in Jira detaches it from its lessons.
 - Two kinds of check: attestation with evidence, and a field rule (label present, field not empty).
 - The validator must be added to the workflow by hand; Jira offers no API for it.
-- Lessons are proposed by rules from postmortem headings, or drafted by the Rovo agent on a site with Rovo or by an
-  MCP client for OPEN projects; an in-app AI provider for proposals (your own model server) is designed but not
-  shipped.
+- Lessons are proposed by rules from postmortem headings, or drafted by the Rovo agent on a site with Rovo or by an MCP
+  client for OPEN projects (more where the admin trusts a declared internal model); an in-app AI provider for proposals
+  (your own model server) is designed but not shipped.
 - The Bitbucket companion finds work items by their keys in the pull request's text, as Bitbucket does; on Free and
   Standard workspaces its merge check can only warn, and the gate comes from branch restrictions plus *Merge with
   Lessonlock*. A knowledge change in Jira reaches an open pull request at the next push or merge attempt.
