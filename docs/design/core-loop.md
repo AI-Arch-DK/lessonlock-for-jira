@@ -296,8 +296,8 @@ proposals, and rule 1 applies as to any other.
   affirmation and *no more than* as a bound) and every number, version and identifier of the lesson (*30*, *v2*,
   *lock_timeout*, *payments-db*, words in capitals, Latin words in a lesson in another script); otherwise it is
   another lesson and is not found. There are three outcomes: **found**, **not in the postmortem**, and **not
-  checked**: when the incident's text is empty, could not be read, or its comments failed to load and the lesson is
-  not in the rest, the lesson is stored with `source_grounded = 2` and the panel shows the lozenge **Not checked
+  checked**: when the incident's text is empty, could not be read, holds no sentence at all (only headings or lines of
+  one or two characters), or its comments failed to load and the lesson is not in the rest, the lesson is stored with `source_grounded = 2` and the panel shows the lozenge **Not checked
   against the postmortem**; a failed check is never shown as *not in the postmortem*. The answer to the client
   counts the three; the `AI_ACCESS` entry of the draft adds `unchecked`, and a `LESSON_PROPOSED` entry has
   `grounding: 'not-checked'` instead of `grounded`. The quote a person pastes to link a lesson to another incident

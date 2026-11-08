@@ -108,6 +108,7 @@ const bestSentence = (statement, sentences) => {
     const spread = matched.length ? Math.max(...matched.map((word) => word.end)) - Math.min(...matched.map((word) => word.start)) : 0;
     if (!best || hits > best.hits || (hits === best.hits && spread < best.spread)) best = { sentence, hits, spread };
   }
+  if (!best) return null;
   const enough = best.hits / words.size >= GROUNDED_SHARE && best.hits >= MIN_HITS;
   return enough && best.spread <= limit ? best.sentence : null;
 };
@@ -117,7 +118,9 @@ const bestSentence = (statement, sentences) => {
 // by its anchors or by most of its words is found only if it agrees in
 // polarity and keeps the lesson's numbers and identifiers. `partial` says the
 // source is incomplete (the comments could not be read): a lesson not found
-// in it is then not checked rather than not found.
+// in it is then not checked rather than not found. So is a lesson not found in
+// a source without a single sentence (only headings, or lines too short):
+// there was nothing to check it against.
 export const groundLesson = (statement, source, { partial = false } = {}) => {
   if (!source?.text?.trim()) return { status: GROUNDING.NOT_CHECKED, quote: null };
   if (!normalizeWithMap(statement).norm) return { status: GROUNDING.NOT_FOUND, quote: null };
@@ -127,7 +130,8 @@ export const groundLesson = (statement, source, { partial = false } = {}) => {
   if (anchored && agrees(statement, anchored.text)) return { status: GROUNDING.FOUND, quote: quoteOf(enclosing(source, anchored)) };
   const best = bestSentence(statement, source.sentences);
   if (best && agrees(statement, best.text)) return { status: GROUNDING.FOUND, quote: quoteOf(best.text) };
-  return { status: partial ? GROUNDING.NOT_CHECKED : GROUNDING.NOT_FOUND, quote: null };
+  const unchecked = partial || !source.sentences?.length;
+  return { status: unchecked ? GROUNDING.NOT_CHECKED : GROUNDING.NOT_FOUND, quote: null };
 };
 
 // Lines that try to give an AI reader orders. Only flagged in the audit log:

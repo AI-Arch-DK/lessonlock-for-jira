@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { adfToBlocks } from '../../src/core/adf.js';
 import { describeAudit } from '../../src/core/audit.js';
+import { commentsText, postmortemText } from '../../src/core/draft.js';
 import { groundLesson, looksLikeInjection, MAX_QUOTE, sourceOf, sourceSentences } from '../../src/core/grounding.js';
 
 // The sample incident's postmortem as postmortemText returns it, and two
@@ -102,6 +104,28 @@ test('grounding: an empty or unreadable source is not checked, never "not found"
   assert.deepEqual(groundLesson('Rotate database credentials monthly.', sourceOf(POSTMORTEM), { partial: true }), NOT_CHECKED);
   assert.equal(groundLesson('Every migration on payments-db sets lock_timeout.', sourceOf(POSTMORTEM), { partial: true }).status, 'found');
   assert.deepEqual(groundLesson('', SOURCE), NOT_FOUND);
+});
+
+test('grounding: a source without a single sentence does not throw, and its lessons are not checked', () => {
+  assert.deepEqual(groundLesson('Set lock_timeout in every payments-db migration.', sourceOf('## Summary')), NOT_CHECKED);
+  assert.deepEqual(groundLesson('Set lock_timeout in every payments-db migration.', sourceOf('ok', '-', '+1')), NOT_CHECKED);
+  // A whole draft on an incident built as the draft action builds it: a description of headings and short lines, and
+  // a comment of two characters. No lesson throws, none is called "not in the postmortem".
+  const heading = (text) => ({ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text }] });
+  const paragraph = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const description = { type: 'doc', version: 1, content: [heading('Summary'), heading('Root cause'), paragraph('ok'), { type: 'rule' }] };
+  const comments = [{ body: { type: 'doc', version: 1, content: [paragraph('+1')] }, created: '2026-11-07T10:00:00.000Z', author: { accountType: 'atlassian' } }];
+  const bare = sourceOf(postmortemText(adfToBlocks(description)).text, commentsText(comments).text);
+  assert.equal(bare.sentences.length, 0, JSON.stringify(bare));
+  const batch = [
+    'Set lock_timeout in every payments-db migration.',
+    'Before release, schema changes carry the rollback-plan label.',
+    'Page the payments on-call before any production deploy.',
+    'Lock',
+  ].map((lesson) => groundLesson(lesson, bare));
+  assert.deepEqual(batch, [NOT_CHECKED, NOT_CHECKED, NOT_CHECKED, NOT_CHECKED]);
+  // A lesson that stands word for word in such a source is still found.
+  assert.equal(groundLesson('Every migration on payments-db sets lock_timeout.', sourceOf('## Every migration on payments-db sets lock_timeout.')).status, 'found');
 });
 
 test('grounding: the A7 run on the sample incident stays two found, three not', () => {
