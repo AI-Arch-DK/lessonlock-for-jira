@@ -190,9 +190,14 @@ const App = () => {
         <Stack space="space.100">
           <Inline space="space.100" alignBlock="center">
             <Heading as="h3">Pairing with Lessonlock for Jira</Heading>
-            {paired ? <Lozenge appearance="success">Paired</Lozenge> : <Lozenge>Not paired</Lozenge>}
-            {pairing.lastTest && (pairing.lastTest.connected ? <Lozenge appearance="inprogress">Connected</Lozenge> : <Lozenge appearance="removed">Test failed</Lozenge>)}
+            {pairing.state === 'NOT_PAIRED' && <Lozenge>Not paired</Lozenge>}
+            {pairing.state === 'KEY_READY' && <Lozenge appearance="moved">Key pair ready</Lozenge>}
+            {pairing.state === 'PAIRED' && <Lozenge appearance="success">Paired</Lozenge>}
+            {pairing.state === 'TEST_FAILED' && <Lozenge appearance="removed">Test failed</Lozenge>}
           </Inline>
+          {pairing.state === 'KEY_READY' && (
+            <Text>Add the public key below on the Lessonlock admin page in Jira, then press Test connection: the pairing counts once Jira accepts this key.</Text>
+          )}
           <Text>
             This companion signs every question to Jira with its own private key, which never leaves Bitbucket. Jira keeps
             only the public key below, so no secret is shared between the two sites.

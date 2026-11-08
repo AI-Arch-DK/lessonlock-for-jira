@@ -100,3 +100,27 @@ function log, with the reason (`unsigned`, `stale`, `signature`, …) and never 
 - The user's write permission is read through the role-filtered repository list (`role=contributor`, then `admin`),
   because the per-user permissions endpoint is gone and its successor needs the `account` scope.
 - Still open: web trigger rate limits for pull requests naming many work items (capped at 20 per pull request).
+
+## Verified on the development site: pairing by public key (2026-11-08)
+
+Both apps deployed to development from main `a714f90` (about 18:07 UTC); the development workspace was paired again,
+as the hard switch requires. Times UTC.
+
+| Time | Step | Result |
+|---|---|---|
+| 18:08 | First open of the Jira admin page | Once *setting up or updating its database*; migrations `v020_companion_keys`, `v021_companion_nonces` and `v022_drop_companion_secret` applied at 18:08:11. |
+| 18:10 | Companion: *Create key pair*; Jira: *Add companion key* | *Added. Fingerprint …: the companion's settings page shows the same one* — the same fingerprint on both pages. |
+| 18:11 | *Test connection* | *connected: Jira accepted this companion's key*; the Jira function log shows the probe answered `not-found`. |
+| 18:12 | *Dry run* on a repository | 1 open pull request, 1 would be blocked: the work item it names reads `KNOWLEDGE_CHANGED`, as in Jira. |
+| 18:12 | Jira: *Revoke*; then *Test connection* | The key's row reads *Revoked …*; the test answers *Jira did not accept the companion's key (pair it again from the Jira admin page)*. |
+| 18:13 | Companion: *Replace key pair* (the warning names the old fingerprint and asks to revoke it in Jira), confirm; Jira: *Add*; *Test connection* | A new fingerprint on both pages; *connected*. The revoked key stays in the Jira list. |
+
+Not run live, covered by unit tests on both sides (`jira-app/test/core/companion.test.mjs`,
+`bitbucket-app/test/protocol.test.mjs`): the merge check and *Merge with Lessonlock* on a pull request (the same request
+path as the dry run), a replayed nonce, a request outside the five-minute window, a version 1 (shared code) signature.
+
+Found and fixed after this run: right after the upgrade, before a key pair existed, the settings page still showed the
+last connection test of the shared code (*connected: Jira accepted the pairing code*) next to *Not paired*; and right
+after *Create key pair* it said *Paired* although Jira did not know the key yet. A connection test now counts only for
+the key it was made with, and the page reads *Not paired* → *Key pair ready* (add the key in Jira, then test) →
+*Paired* once Jira accepted the current key, or *Test failed* (`bitbucket-app/src/core/pairing.js`).

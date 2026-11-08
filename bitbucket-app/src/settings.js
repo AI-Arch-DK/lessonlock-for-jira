@@ -1,5 +1,6 @@
 import { kvs } from '@forge/kvs';
-import { fingerprintOf, newKeyPair } from './core/protocol.js';
+import { currentLastTest, pairingState } from './core/pairing.js';
+import { fingerprintOf, keyIdOf, newKeyPair } from './core/protocol.js';
 
 // Workspace settings in Forge KVS (one store per installation, that is per
 // workspace). The private key is a KVS secret and never leaves this app: no
@@ -23,14 +24,16 @@ export const MERGE_STRATEGIES = Object.freeze(['merge_commit', 'squash', 'fast_f
 
 export const getPairing = async () => {
   const stored = (await kvs.get(PAIRING)) ?? {};
-  return {
+  const pairing = {
     url: stored.url ?? null,
     publicKey: stored.publicKey ?? null,
     fingerprint: stored.publicKey ? fingerprintOf(stored.publicKey) : null,
     keyCreatedAt: stored.keyCreatedAt ?? null,
-    lastTest: stored.lastTest ?? null,
+    // Only a test made with the current key (core/pairing.js).
+    lastTest: currentLastTest(stored),
     options: { ...DEFAULT_OPTIONS, ...(stored.options ?? {}) },
   };
+  return { ...pairing, state: pairingState(pairing) };
 };
 
 // The key the requests are signed with: { privateJwk, publicKey } or null.
@@ -63,13 +66,14 @@ export const clearPairing = async () => {
 };
 
 export const setOptions = async (options) => {
-  const current = await getPairing();
-  await kvs.set(PAIRING, { ...current, options: { ...current.options, ...options } });
+  const current = (await kvs.get(PAIRING)) ?? {};
+  await kvs.set(PAIRING, { ...current, options: { ...DEFAULT_OPTIONS, ...(current.options ?? {}), ...options } });
 };
 
+// The result of a connection test, marked with the key it was made with.
 export const setLastTest = async (lastTest) => {
-  const current = await getPairing();
-  await kvs.set(PAIRING, { ...current, lastTest });
+  const current = (await kvs.get(PAIRING)) ?? {};
+  await kvs.set(PAIRING, { ...current, lastTest: { ...lastTest, keyId: current.publicKey ? keyIdOf(current.publicKey) : null } });
 };
 
 // The merge check learns the workspace of each repository from its event;
