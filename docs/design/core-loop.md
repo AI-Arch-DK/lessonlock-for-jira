@@ -17,7 +17,12 @@ tables.
 ## Rules
 
 1. Only a person confirms a lesson. Nothing becomes a check while a lesson is `PROPOSED`, whatever proposed it
-   (rules, Rovo, a provider).
+   pressed **Propose**, **Write a lesson** or **Propose replacement**, or asked the Rovo agent to draft it — just as an
+   assignee does not approve their own work item (`confirmationDecision`, checked in `decideLesson` before the state
+   changes; the panel greys **Confirm** out with the reason). The self-approval switch allows both on single-user
+   sites, and a self-confirmation is marked in its `LESSON_CONFIRMED` entry. A proposal with no known proposer (an MCP
+   draft, whose call names no user, or an erased account) may be confirmed by anyone who may edit the incident.
+   Rejecting one's own proposal is always allowed: it is a withdrawal.
 2. A confirmed lesson is immutable: title, statement, components and checks are frozen at confirmation. To change it,
    **Replace** it: the new wording is proposed and linked to it, and confirming the replacement retires it. This is
    what makes a stamp meaningful. Only its provenance may grow: further incidents that confirm it are added, each with
@@ -93,7 +98,7 @@ page. Five tabs (the Bitbucket tab is described in `docs/design/bitbucket-compan
   not let an app do, self-approval, sample data, propose and confirm, the blocked transition, the expiry), each with a
   live status where the app can know it (counts of confirmed lessons, approvals and notices; sample work items found
   by the label `lessonlock-sample`).
-- **Settings**: self-approval; AI controls (below); privacy level per project (`settings` rows `privacy.project.<projectId>`,
+- **Settings**: self-confirmation and self-approval (one switch, D1); AI controls (below); privacy level per project (`settings` rows `privacy.project.<projectId>`,
   the most restrictive level wins where projects meet). Projects without a row follow the setting
   `defaultPrivacyLevel` (decision M, A3, added 2026-11-07; resolver `setDefaultPrivacyLevel`, audited as
   `SETTING_CHANGED`), `FILTERED` while none is stored; an unknown stored value reads as `SEALED`, like a project's. The page says plainly that no AI provider exists

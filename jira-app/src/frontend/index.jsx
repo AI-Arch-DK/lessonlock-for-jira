@@ -328,7 +328,9 @@ const ApprovalSection = ({ item, evaluation, reviewer, settings, busy, act }) =>
 
 // readOnly: a lesson learned elsewhere that this work item confirms; it is
 // decided on in the panel of the work item it was learned from.
-const LessonCard = ({ lesson, provenance, readOnly = false, busy, act, onEdit, onReplace }) => {
+const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = false, busy, act, onEdit, onReplace }) => {
+  // The proposer does not confirm their own lesson unless an admin allows it (D1).
+  const ownProposal = lesson.mine === true && !allowSelfApproval;
   const state = LESSON_STATES[lesson.state] ?? { appearance: 'default', text: lesson.state };
   const replacementPending = provenance?.replacement?.state === 'PROPOSED';
   const sourceWords = provenance?.previously
@@ -389,7 +391,7 @@ const LessonCard = ({ lesson, provenance, readOnly = false, busy, act, onEdit, o
           <Button isDisabled={Boolean(busy)} onClick={() => onEdit(lesson)}>Edit</Button>
           <LoadingButton
             appearance="primary"
-            isDisabled={Boolean(busy)}
+            isDisabled={Boolean(busy) || ownProposal}
             isLoading={busy === `decideLesson${lesson.id}`}
             onClick={() => act('decideLesson', { lessonId: lesson.id, action: 'confirm' }, (result) =>
               `Lesson confirmed. Knowledge versions now: ${Object.entries(result.versions ?? {}).map(([name, version]) => `${name} v${version}`).join(', ')}.` +
@@ -402,6 +404,9 @@ const LessonCard = ({ lesson, provenance, readOnly = false, busy, act, onEdit, o
             Reject
           </Button>
         </ButtonGroup>
+      )}
+      {!readOnly && lesson.state === 'PROPOSED' && ownProposal && (
+        <Em>You proposed this lesson, so another person confirms it. You can still edit or reject it.</Em>
       )}
       {!readOnly && lesson.state === 'CONFIRMED' && (
         <ButtonGroup>
@@ -515,7 +520,7 @@ const LinkLessonForm = ({ candidates, busy, act, onClose }) => {
   );
 };
 
-const LessonsSection = ({ item, sourced, linked, candidates, provenance, busy, act }) => {
+const LessonsSection = ({ item, sourced, linked, candidates, provenance, allowSelfApproval, busy, act }) => {
   const [editing, setEditing] = useState(null);
   const [replacing, setReplacing] = useState(null);
   const [writing, setWriting] = useState(false);
@@ -584,6 +589,7 @@ const LessonsSection = ({ item, sourced, linked, candidates, provenance, busy, a
           key={lesson.id}
           lesson={lesson}
           provenance={provenance[lesson.id]}
+          allowSelfApproval={allowSelfApproval}
           busy={busy}
           act={act}
           onEdit={setEditing}
@@ -684,6 +690,7 @@ const App = () => {
         linked={linked}
         candidates={candidates}
         provenance={provenance}
+        allowSelfApproval={panel.settings?.allowSelfApproval === true}
         busy={busy}
         act={act}
       />

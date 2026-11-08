@@ -71,8 +71,9 @@ not needed.
    workflow → **Text** view → the transition to **Done** → **Rules** → **Validate details** → **+** →
    **Lessonlock gate** → **Select** → **Add** → **Update workflow**, the same path as on the admin page's checklist.
    The default *Software Simplified Workflow* works as it is.
-5. **Testing alone?** Admin page → **Settings** → *Allow the assignee to approve their own work item*. Normally the
-   assignee cannot approve their own change; the switch exists for single-user sites, and every self-approval is
+5. **Testing alone?** Admin page → **Settings** → *Allow one person to confirm their own proposals and approve their
+   own work items (single-user sites)*. Normally the person who proposed a lesson cannot confirm it, and the assignee
+   cannot approve their own change; alone, you need both in steps 7 to 9. Every self-confirmation and self-approval is
    marked in the audit log.
 6. **Load sample data.** Admin page → **Get started** → choose the project and the component → **Load sample data**.
    Lessonlock creates an incident with a postmortem and a change, both with your component, labelled

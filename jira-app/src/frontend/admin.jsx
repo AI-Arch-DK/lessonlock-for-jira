@@ -159,7 +159,7 @@ const GetStarted = ({ admin, act, busy, reload }) => {
         </ListItem>
         <ListItem>
           <Inline space="space.100" alignBlock="center">
-            <Text><Strong>Testing alone?</Strong> Allow self-approval on the Settings tab: normally the assignee cannot approve their own work item.</Text>
+            <Text><Strong>Testing alone?</Strong> Allow self-approval on the Settings tab: normally the person who proposed a lesson cannot confirm it, and the assignee cannot approve their own work item.</Text>
             <Done done={settings.allowSelfApproval} todo="Not allowed" label="Allowed" />
           </Inline>
         </ListItem>
@@ -365,17 +365,17 @@ const Settings = ({ admin, act, busy }) => {
   return (
     <Stack space="space.400">
       <Stack space="space.100">
-        <Heading as="h3">Self-approval</Heading>
+        <Heading as="h3">Self-confirmation and self-approval</Heading>
         <Inline space="space.100" alignBlock="center">
           <Toggle
             id="self-approval"
             isChecked={settings.allowSelfApproval}
             isDisabled={Boolean(busy)}
-            onChange={() => act('setSelfApproval', { value: !settings.allowSelfApproval }, settings.allowSelfApproval ? 'Self-approval is no longer allowed.' : 'Self-approval is allowed.')}
+            onChange={() => act('setSelfApproval', { value: !settings.allowSelfApproval }, settings.allowSelfApproval ? 'Self-confirmation and self-approval are no longer allowed.' : 'Self-confirmation and self-approval are allowed.')}
           />
-          <Label labelFor="self-approval">Allow the assignee to approve their own work item</Label>
+          <Label labelFor="self-approval">Allow one person to confirm their own proposals and approve their own work items (single-user sites)</Label>
         </Inline>
-        <Text>Needed on single-user trial sites. Every self-approval is marked in the approval and in the audit log.</Text>
+        <Text>Needed on single-user trial sites. Every self-confirmation and self-approval is marked in the audit log, and a self-approval in the approval too.</Text>
       </Stack>
       <AiControls admin={admin} act={act} busy={busy} />
       <AiPrices admin={admin} act={act} busy={busy} />

@@ -134,7 +134,10 @@ const detailOf = (action, detail) => {
         value.rationale ? 'root cause not stored' : '',
       ].filter(Boolean).join('; ');
     case 'LESSON_CONFIRMED':
-      return value.versions ? `Knowledge version now ${versionList(value.versions)}` : (value.components ?? []).join(', ');
+      return [
+        value.versions ? `Knowledge version now ${versionList(value.versions)}` : (value.components ?? []).join(', '),
+        value.selfConfirmed ? 'self-confirmed by the proposer' : '',
+      ].filter(Boolean).join('; ');
     case 'LESSON_REJECTED':
       return (value.components ?? []).join(', ');
     case 'LESSON_RETIRED':
@@ -168,7 +171,7 @@ const detailOf = (action, detail) => {
         value.notice === 'COMMENTED' ? 'comment posted' : '',
       ].filter(Boolean).join('; ');
     case 'SETTING_CHANGED':
-      if (value.setting === 'allowSelfApproval') return `Self-approval ${value.value ? 'allowed' : 'not allowed'}`;
+      if (value.setting === 'allowSelfApproval') return `Self-confirmation and self-approval ${value.value ? 'allowed' : 'not allowed'}`;
       if (value.setting === 'privacyLevel') return `Privacy level of project ${value.projectKey ?? value.projectId} set to ${value.value}`;
       if (value.setting === 'defaultPrivacyLevel') return `Privacy level of projects without their own set to ${value.value}`;
       if (value.setting === 'trustInternal') return `MCP clients that declare an internal model ${value.value ? 'trusted' : 'no longer trusted'} in project ${value.projectKey ?? value.projectId}`;

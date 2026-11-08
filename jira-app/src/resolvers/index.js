@@ -1,7 +1,7 @@
 import Resolver from '@forge/resolver';
 import { adfToBlocks } from '../core/adf.js';
 import { intersects } from '../core/components.js';
-import { applicableLessons, approvalDecision, buildStamp, stampHash } from '../core/evaluate.js';
+import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, stampHash } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, scanText, screenProposals } from '../core/input.js';
 import { findQuote, pendingByComponent, provenanceView, redactSource } from '../core/provenance.js';
@@ -98,6 +98,9 @@ const lessonView = (lesson) => ({
   personal: personalIn(lesson),
 });
 
+// The panel greys Confirm out on a lesson the viewer proposed (D1).
+const withMine = (view, accountId) => ({ ...view, mine: Boolean(view.proposedBy) && view.proposedBy === accountId });
+
 // Provenance of every lesson the panel shows (decision J): the incidents that
 // confirm it with their quotes, the lesson it replaces, its replacement. The
 // source work items the viewer cannot see are checked once, as the user, for
@@ -160,7 +163,7 @@ define('getPanel', async ({ context, accountId }) => {
     evaluation: withEvidenceFlags(result.evaluation),
     reviewer: result.clearance?.reviewer ?? null,
     sourced: sourced.map((lesson) => ({
-      ...lessonView(lesson),
+      ...withMine(lessonView(lesson), accountId),
       grounding: grounding.get(lesson.id) ?? null,
       declared: declared.get(lesson.id) ?? null,
     })),
@@ -348,12 +351,27 @@ define('decideLesson', async ({ payload, context, accountId }) => {
   const lesson = await lessonForEdit(payload.lessonId, context);
   if (action === 'confirm' && !lesson.components.length) throw new UserError('NO_COMPONENTS');
   if (action === 'confirm' && !lesson.checks.length) throw new UserError('NO_CHECKS');
+  // The proposer does not confirm their own lesson (D1), unless an admin
+  // allows it; a replacement is confirmed through here too.
+  let selfConfirmed = false;
+  if (action === 'confirm') {
+    const settings = await getSettings();
+    const decision = confirmationDecision({ proposer: lesson.proposedBy, confirmer: accountId, allowSelfApproval: settings.allowSelfApproval === true });
+    if (!decision.ok) throw new UserError(decision.code);
+    selfConfirmed = decision.selfConfirmed;
+  }
   if (!(await transitionLesson(lesson.id, action, accountId))) throw new UserError('STATE_CHANGED');
   // After a confirmation the knowledge version of each component has grown;
   // the audit entry records the new numbers, and the expiry notice job
   // comments on open work items whose approval this lesson expired.
   const versions = action === 'confirm' ? await knowledgeVersions(lesson.components) : undefined;
-  await audit({ actor: accountId, action: DECISIONS[action], issueId: lesson.source?.issueId, lessonId: lesson.id, detail: { components: lesson.components, versions } });
+  await audit({
+    actor: accountId,
+    action: DECISIONS[action],
+    issueId: lesson.source?.issueId,
+    lessonId: lesson.id,
+    detail: { components: lesson.components, versions, ...(selfConfirmed ? { selfConfirmed: true } : {}) },
+  });
   const noticeQueued = action === 'confirm' ? await queueExpiryNotices(lesson.id) : undefined;
   const replaced = action === 'confirm' ? await retireReplaced(lesson, accountId) : null;
   logEvent('lesson-decided', { action, components: lesson.components.length, noticeQueued, replaced: Boolean(replaced) });

@@ -227,6 +227,20 @@ export const approvalDecision = ({ evaluation, reviewer, assignee, allowSelfAppr
   return { ok: true, code: null, selfApproved };
 };
 
+// Whether a person may confirm a proposed lesson (decision D1, 2026-11-08):
+// like an assignee and their own work item, the person who proposed a lesson
+// does not confirm it — whoever pressed Propose, Write a lesson or Propose
+// replacement, or asked the Rovo agent to draft it — unless an admin allows it
+// (the same switch as self-approval, for single-user sites). A proposal with
+// no known proposer (drafted through an MCP client, whose calls name no user,
+// or of an account closed since) may be confirmed by anyone who may edit the
+// incident. Rejecting one's own proposal is always allowed: it is a withdrawal.
+export const confirmationDecision = ({ proposer, confirmer, allowSelfApproval }) => {
+  const selfConfirmed = Boolean(proposer) && proposer === confirmer;
+  if (selfConfirmed && !allowSelfApproval) return { ok: false, code: 'SELF_CONFIRMATION_NOT_ALLOWED' };
+  return { ok: true, code: null, selfConfirmed };
+};
+
 // What the approval covers: every component of the item with its knowledge
 // version, the lessons that applied and the attestations that satisfied them.
 export const buildStamp = (evaluation) => ({

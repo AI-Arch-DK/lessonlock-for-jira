@@ -26,6 +26,7 @@ const MESSAGES = {
   ALREADY_CLEARED: 'This work item is already approved and the approval is current.',
   CHECKS_OPEN: 'Every check must pass before the work item can be approved.',
   SELF_APPROVAL_NOT_ALLOWED: 'You are the assignee. Another person has to approve, unless an admin allows self-approval.',
+  SELF_CONFIRMATION_NOT_ALLOWED: 'You proposed this lesson, so another person confirms it, unless an admin allows one person to confirm their own proposals. You can still reject it.',
   CONCURRENT_APPROVAL: 'Someone else approved at the same moment. Reload the panel.',
   NO_APPROVAL: 'There is no current approval to revoke.',
   SCHEMA_PENDING: 'Lessonlock is setting up or updating its database. Reload the page in a minute.',
