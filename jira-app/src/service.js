@@ -1,5 +1,6 @@
 import { evaluate } from './core/evaluate.js';
-import { readItem } from './jira';
+import { fieldRuleIds, needsAvailability } from './core/fieldrule.js';
+import { availableFieldIds, readItem } from './jira';
 import { activeAttestations, activeClearance } from './store/items';
 import { confirmedLessonsFor, knowledgeVersions } from './store/lessons';
 
@@ -29,6 +30,12 @@ export const evaluateItem = async (idOrKey, { as = 'user' } = {}) => {
   const extraFields = missingFieldIds(lessons, item);
   if (extraFields.length) {
     item = (await readItem(item.id, { as, extraFields })) ?? item;
+  }
+  // A field rule whose field looks empty: the edit metadata tells an empty
+  // field from one the work item does not have. Asked only then, as the app.
+  const ruleFields = fieldRuleIds(lessons);
+  if (ruleFields.length && needsAvailability(ruleFields, item.fields)) {
+    item = { ...item, availableFields: await availableFieldIds(item.id) };
   }
   const evaluation = evaluate({ item, lessons, attestations, clearance, versions });
   return { item, lessons, attestations, clearance, versions, evaluation };

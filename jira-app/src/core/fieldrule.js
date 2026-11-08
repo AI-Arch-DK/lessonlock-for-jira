@@ -1,0 +1,122 @@
+// "Field not empty" rules (2026-11-08, wave 1): a confirmed lesson can require
+// a Jira field to be filled in on every work item it applies to. This module
+// decides which fields a rule may name, what counts as empty, and whether a
+// field is on the work item at all. Pure: no Forge imports; jira.js reads the
+// field list and the work item, service.js passes them in.
+import { adfToBlocks } from './adf.js';
+
+// Empty: nothing, blank text, an empty list or object, a rich text document
+// without any text (an empty document or an empty paragraph). Not empty: a
+// number (0 included), a date, a chosen option, a person.
+export const isEmptyValue = (value) => {
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'string') return value.trim() === '';
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'object' && value.type === 'doc') return adfToBlocks(value).length === 0;
+  if (typeof value === 'object') return Object.keys(value).length === 0;
+  return false;
+};
+
+// Whether a field rule's field is FILLED, EMPTY or UNAVAILABLE on a work item.
+//   fields    — the work item's fields as Jira returned them;
+//   available — the IDs of the fields the work item has (from its edit
+//               metadata), or null when they were not asked for.
+// A field the work item does not have (not in its project or type, not on
+// its screens, or deleted) is UNAVAILABLE, not EMPTY: nobody can fill it in
+// there, so the rule reports that instead of an empty field.
+export const FIELD_STATES = Object.freeze({ FILLED: 'FILLED', EMPTY: 'EMPTY', UNAVAILABLE: 'UNAVAILABLE' });
+
+export const fieldState = ({ fields, fieldId, available = null }) => {
+  if (available && !available.has(fieldId)) return FIELD_STATES.UNAVAILABLE;
+  if (!fields || !Object.hasOwn(fields, fieldId)) return FIELD_STATES.UNAVAILABLE;
+  return isEmptyValue(fields[fieldId]) ? FIELD_STATES.EMPTY : FIELD_STATES.FILLED;
+};
+
+// The kinds of field a rule may name, as the panel shows them. Fields that
+// always have a value (summary, status, …), and labels and components, which
+// Lessonlock reads in other ways, are not offered.
+const EXCLUDED = new Set([
+  'summary', 'issuetype', 'status', 'project', 'reporter', 'creator', 'created', 'updated', 'lastViewed', 'labels',
+  'components', 'issuekey', 'thumbnail', 'watches', 'votes', 'timetracking', 'attachment', 'comment', 'worklog',
+  'issuelinks', 'subtasks', 'parent', 'statuscategorychangedate', 'resolutiondate', 'workratio', 'progress',
+  'aggregateprogress', 'aggregatetimespent', 'aggregatetimeestimate', 'aggregatetimeoriginalestimate', 'timespent',
+  'timeestimate', 'timeoriginalestimate', 'security', 'statusCategory', 'resolution', 'priority',
+]);
+
+const TEXTAREA = 'com.atlassian.jira.plugin.system.customfieldtypes:textarea';
+
+// "paragraph", "text", "number", … for a field of /rest/api/3/field, or null
+// when a rule cannot name it.
+export const fieldTypeOf = (field) => {
+  const schema = field?.schema ?? {};
+  if (!field?.id || EXCLUDED.has(field.id)) return null;
+  switch (schema.type) {
+    case 'string':
+      if (field.id === 'description' || schema.custom === TEXTAREA) return 'paragraph';
+      return 'text';
+    case 'number':
+      return 'number';
+    case 'date':
+      return 'date';
+    case 'datetime':
+      return 'date and time';
+    case 'option':
+      return 'single choice';
+    case 'user':
+      return 'person';
+    case 'array':
+      if (schema.items === 'option') return 'multiple choice';
+      if (schema.items === 'user') return 'people';
+      if (schema.items === 'version') return 'versions';
+      return null;
+    default:
+      return null;
+  }
+};
+
+// The fields a rule may name, by name, as the panel's picker offers them.
+export const fieldOptions = (fields) =>
+  (Array.isArray(fields) ? fields : [])
+    .map((field) => ({ field, fieldType: fieldTypeOf(field) }))
+    .filter(({ field, fieldType }) => fieldType && typeof field.name === 'string' && field.name.trim())
+    .map(({ field, fieldType }) => ({ id: field.id, name: field.name.trim(), fieldType }))
+    .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
+
+export const fieldRuleTitle = (name) => `${name} is filled in`;
+
+// Checks as the panel sent them, with every field rule matched against the
+// site's fields: its name and type come from Jira, never from the browser.
+// Returns { ok: true, checks } or { ok: false, message }.
+export const resolveFieldRules = (checks, fields) => {
+  const byId = new Map(fieldOptions(fields).map((option) => [option.id, option]));
+  const resolved = [];
+  for (const check of checks ?? []) {
+    if (check?.kind !== 'FIELD_RULE' || check.rule?.type !== 'field') {
+      resolved.push(check);
+      continue;
+    }
+    const option = byId.get(check.rule.fieldId);
+    if (!option) return { ok: false, message: 'Choose a field from the list: this one does not exist here or cannot be required.' };
+    resolved.push({
+      kind: 'FIELD_RULE',
+      title: fieldRuleTitle(option.name),
+      rule: { type: 'field', fieldId: option.id, name: option.name, fieldType: option.fieldType },
+    });
+  }
+  return { ok: true, checks: resolved };
+};
+
+// Whether any check of the lessons is a field rule, and the field IDs whose
+// value looks empty on the work item (the only case where the work item's
+// edit metadata is asked for, to tell an empty field from a missing one).
+export const fieldRuleIds = (lessons) => [
+  ...new Set(
+    (lessons ?? [])
+      .flatMap((lesson) => lesson.checks ?? [])
+      .filter((check) => check.kind === 'FIELD_RULE' && check.rule?.type === 'field' && check.rule.fieldId)
+      .map((check) => check.rule.fieldId),
+  ),
+];
+
+export const needsAvailability = (fieldIds, fields) =>
+  fieldIds.some((fieldId) => !fields || !Object.hasOwn(fields, fieldId) || isEmptyValue(fields[fieldId]));

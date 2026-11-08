@@ -10,7 +10,7 @@ tables.
 |---|---|
 | Component | A Jira component **name**, compared after normalisation (trim, single spaces, lower case). Names, not IDs, because incidents and changes usually live in different projects, and every project has its own component IDs. Renaming a component in Jira detaches it from its lessons. |
 | Lesson | A statement learned from an incident, scoped to one or more components. States: `PROPOSED → CONFIRMED → RETIRED`, or `PROPOSED → REJECTED`. |
-| Check | A concrete condition that a confirmed lesson puts on every work item with one of its components. `ATTESTATION`: a person states it is done and gives evidence. `FIELD_RULE`: a label is present, or a field is not empty — read live from Jira. |
+| Check | A concrete condition that a confirmed lesson puts on every work item with one of its components. `ATTESTATION`: a person states it is done and gives evidence. `FIELD_RULE`: a label is present, or a field is not empty — read live from Jira (`core/fieldrule.js`: what counts as empty per field type; a field the work item does not have, by its absence from the work item or from its edit metadata, is `FIELD_UNAVAILABLE`, still `CHECKS_OPEN`, with its own message). |
 | Knowledge version | Per component: the number of lessons ever confirmed for it. Shown as `payments-db v3`. It only grows. |
 | Clearance | A reviewer's approval of a work item, stamped with what was known and attested at that moment. |
 

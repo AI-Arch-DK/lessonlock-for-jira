@@ -2,7 +2,7 @@
 // issue panel and the Rovo action, so all three always say the same thing.
 // The rules and their order are documented in docs/design/core-loop.md.
 import { createHash } from 'node:crypto';
-import { adfToBlocks } from './adf.js';
+import { FIELD_STATES, fieldState, isEmptyValue } from './fieldrule.js';
 import { intersects } from './components.js';
 import { truncate } from './extract.js';
 
@@ -17,15 +17,9 @@ export const CODES = Object.freeze({
   CHECKS_UNVERIFIABLE: 'CHECKS_UNVERIFIABLE',
 });
 
-// A field counts as empty when Jira has no value, an empty string or list, or
-// a rich text document without any text.
-export const isEmptyValue = (value) => {
-  if (value === null || value === undefined) return true;
-  if (typeof value === 'string') return value.trim() === '';
-  if (Array.isArray(value)) return value.length === 0;
-  if (typeof value === 'object' && value.type === 'doc') return adfToBlocks(value).length === 0;
-  return false;
-};
+// What counts as an empty field, and a field the work item does not have:
+// core/fieldrule.js, in one place.
+export { isEmptyValue };
 
 // Field rules read the work item as it is now. An unknown rule fails, so a
 // rule this version does not understand blocks instead of passing silently.
@@ -36,8 +30,9 @@ const evaluateRule = (rule, item) => {
     return { passed, reason: passed ? null : 'LABEL_MISSING' };
   }
   if (rule?.type === 'field' && typeof rule.fieldId === 'string') {
-    const passed = !isEmptyValue(item.fields?.[rule.fieldId]);
-    return { passed, reason: passed ? null : 'FIELD_EMPTY' };
+    const state = fieldState({ fields: item.fields, fieldId: rule.fieldId, available: item.availableFields ?? null });
+    if (state === FIELD_STATES.FILLED) return { passed: true, reason: null };
+    return { passed: false, reason: state === FIELD_STATES.UNAVAILABLE ? 'FIELD_UNAVAILABLE' : 'FIELD_EMPTY' };
   }
   return { passed: false, reason: 'UNKNOWN_RULE' };
 };
@@ -106,6 +101,11 @@ const messageFor = (code, { key, lesson, check, component, stamp, versions, extr
     case CODES.SCOPE_CHANGED:
       return `Lessonlock: SCOPE_CHANGED. The approval of ${key} expired (stamp ${stampHash(stamp)}): component ${component} was added after it, and the lesson "${short(lesson.title)}" applies to it. Ask for a new review in the Lessonlock panel.`;
     case CODES.CHECKS_OPEN:
+      // A required field the work item does not have cannot be filled in: the
+      // message says so instead of sending people to an empty field.
+      if (check.reason === 'FIELD_UNAVAILABLE') {
+        return `Lessonlock: CHECKS_OPEN. "${short(check.title)}" from the lesson "${short(lesson.title)}" cannot be checked on ${key}${more}: the field ${short(check.rule?.name ?? check.rule?.fieldId)} is not available on this work item (not on its screens, or not in its project and type). An admin adds the field, or the lesson is replaced.`;
+      }
       return `Lessonlock: CHECKS_OPEN. "${short(check.title)}" from the lesson "${short(lesson.title)}" is not done on ${key}${more}. Complete it in the Lessonlock panel, then try again.`;
     case CODES.APPROVAL_MISSING:
       return `Lessonlock: APPROVAL_MISSING. Every check on ${key} passes, but nobody has approved it yet. A reviewer approves it in the Lessonlock panel.`;

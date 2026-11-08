@@ -16,7 +16,8 @@ no AI provider; Rovo, MCP clients and the Bitbucket companion app are optional e
    shows that as declared, not verified). A person edits and **confirms** them; nothing becomes a check while a lesson
    is only proposed.
 2. **A confirmed lesson becomes checks** on every work item that shares a Jira component with it: *attest with
-   evidence* ("Migration sets lock_timeout"), or a *field rule* read live from Jira ("label `rollback-plan` present").
+   evidence* ("Migration sets lock_timeout"), or a *field rule* read live from Jira ("label `rollback-plan` present",
+   "*Rollback plan* is filled in").
 3. **A reviewer approves** a change once every check passes. The approval is stamped with the *knowledge version* of
    each component — the number of lessons ever confirmed for it, shown as `payments-db v3` — and gets a short
    **stamp hash** (`stamp 3f9a1c2b4d5e`). The panel, the gate message, the expiry comment, the audit log and the
@@ -355,9 +356,11 @@ grounds, and it keeps that record honest over time.
   short note). Lessonlock does not verify the evidence. It shows it in the panel and the audit log, and it puts the
   attestation into the approval's stamp, so an approval can later be read as "these people said these things, at this
   point of the team's knowledge".
-- **A field rule is checked by the machine**, live, on every evaluation: the label is present. (The evaluation also
-  understands a *field is not empty* rule, but the panel of this version creates only label rules.)
-  It is a fact about the work item, not a judgement.
+- **A field rule is checked by the machine**, live, on every evaluation: the label is present, or a field is not empty
+  (in the lesson form, *Required field*: text, paragraph, number, date, single or multiple choice, person or people;
+  0 counts as filled, an empty paragraph as empty). It is a fact about the work item, not a judgement. A field the work
+  item does not have — not in its project and type, or not on its screens — is not taken for an empty one: the check
+  stays open and the panel and the gate message say that the field is not available there.
 - **An approval is a reviewer's judgement** over the checks as they were. It expires not because something changed,
   but because the team learned something: a person confirmed a lesson from an incident for one of its components
   after the approval. That one confirmation reaches every open work item on the component, not just one. An expired
@@ -526,8 +529,8 @@ License: [Apache License 2.0](LICENSE).
   (JRACLOUD-85534, fixed 2025-12-08), so this is a product choice, not a platform limit; see
   `docs/spikes/07-team-managed.md`.
 - Lessons are scoped by Jira component *names*; renaming a component in Jira detaches it from its lessons.
-- Two kinds of check: attestation with evidence, and a field rule (a label is present; a *field is not empty* rule is
-  evaluated but cannot be created in the panel of this version).
+- Two kinds of check: attestation with evidence, and a field rule (a label is present, or a field is not empty). Field
+  types such as checkboxes and the change management fields of Jira Service Management come in a later version.
 - The validator must be added to the workflow by hand; Jira offers no API for it.
 - Lessons are proposed by rules from postmortem headings, by a person from a sentence selected on a Confluence page, or
   drafted by the Rovo agent on a site with Rovo or by an MCP client where the AI access settings allow it (by default

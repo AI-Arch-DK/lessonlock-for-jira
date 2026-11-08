@@ -247,8 +247,14 @@ const CheckRow = ({ check, busy, attesting, setAttesting, act }) => {
       {check.kind === 'FIELD_RULE' && !check.passed && check.rule?.type === 'label' && (
         <Em>Add the label "{check.rule.label}" to this work item; the check reads it live.</Em>
       )}
-      {check.kind === 'FIELD_RULE' && !check.passed && check.rule?.type === 'field' && (
-        <Em>Fill in the field {check.rule.fieldId}; the check reads it live.</Em>
+      {check.kind === 'FIELD_RULE' && !check.passed && check.rule?.type === 'field' && check.reason !== 'FIELD_UNAVAILABLE' && (
+        <Em>Fill in the field {check.rule.name ?? check.rule.fieldId}; the check reads it live.</Em>
+      )}
+      {check.kind === 'FIELD_RULE' && check.reason === 'FIELD_UNAVAILABLE' && (
+        <Em>
+          The field {check.rule?.name ?? check.rule?.fieldId} is not available on this work item (not on its screens, or not in
+          its project and type), so this check cannot pass here. An admin adds the field, or the lesson is replaced.
+        </Em>
       )}
     </Stack>
   );
@@ -432,6 +438,18 @@ const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = 
 const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
   const attestation = lesson.checks.find((check) => check.kind === 'ATTESTATION');
   const labelRule = lesson.checks.find((check) => check.kind === 'FIELD_RULE' && check.rule?.type === 'label');
+  const fieldRule = lesson.checks.find((check) => check.kind === 'FIELD_RULE' && check.rule?.type === 'field');
+  // The required field: the site's fields that a rule may name, loaded when
+  // the form opens; the server matches the choice against Jira again.
+  const [fieldOptions, setFieldOptions] = useState(null);
+  const [field, setField] = useState(
+    fieldRule ? { value: fieldRule.rule.fieldId, label: fieldRule.rule.name ?? fieldRule.rule.fieldId } : null,
+  );
+  useEffect(() => {
+    invoke('listFields').then((result) => {
+      setFieldOptions(result?.ok ? result.fields.map((option) => ({ value: option.id, label: `${option.name} — ${option.fieldType}` })) : []);
+    }).catch(() => setFieldOptions([]));
+  }, []);
   const [title, setTitle] = useState(lesson.title);
   const [statement, setStatement] = useState(lesson.statement);
   const [components, setComponents] = useState(lesson.components.join(', '));
@@ -440,11 +458,12 @@ const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
 
   const save = async () => {
     const others = lesson.checks
-      .filter((check) => check !== attestation && check !== labelRule && check.rule?.type === 'field')
+      .filter((check) => check !== attestation && check !== labelRule && check !== fieldRule && check.rule?.type === 'field')
       .map((check) => ({ kind: 'FIELD_RULE', fieldId: check.rule.fieldId, title: check.title }));
     const checks = [
       ...(attestationTitle.trim() ? [{ kind: 'ATTESTATION', title: attestationTitle }] : []),
       ...(label.trim() ? [{ kind: 'FIELD_RULE', label }] : []),
+      ...(field ? [{ kind: 'FIELD_RULE', fieldId: field.value }] : []),
       ...others,
     ];
     const fields = { lessonId: lesson.id, title, statement, components, checks };
@@ -480,6 +499,17 @@ const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
           <Textfield id="lesson-attestation" value={attestationTitle} onChange={(event) => setAttestationTitle(event.target.value)} />
           <Label labelFor="lesson-label">Required label (leave empty for none)</Label>
           <Textfield id="lesson-label" value={label} onChange={(event) => setLabel(event.target.value)} />
+          <Label labelFor="lesson-field">Required field: must not be empty (leave empty for none)</Label>
+          <Select
+            inputId="lesson-field"
+            isClearable
+            isSearchable
+            isLoading={fieldOptions === null}
+            placeholder="Search the fields of this site"
+            options={fieldOptions ?? []}
+            value={field}
+            onChange={(option) => setField(option ?? null)}
+          />
         </Stack>
       </ModalBody>
       <ModalFooter>

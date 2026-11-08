@@ -63,6 +63,30 @@ export const readComments = async (issueId) => {
   return { comments, total: Number.isInteger(body?.total) ? body.total : comments.length };
 };
 
+// The fields of the site, for the panel's field picker (core/fieldrule.js
+// decides which ones a rule may name). Read as the calling user.
+export const listFields = async () => {
+  const response = await asUser().requestJira(route`/rest/api/3/field`, { headers: { Accept: 'application/json' } });
+  if (!response.ok) throw new Error(`Jira answered ${response.status} when listing fields`);
+  const body = await response.json();
+  return Array.isArray(body) ? body : [];
+};
+
+// The IDs of the fields a work item has, from its edit metadata, read as the
+// app: a field rule then tells a field that is empty from one the work item
+// does not have (core/fieldrule.js fieldState). null when Jira does not
+// answer; the rule then goes by the work item's own fields.
+export const availableFieldIds = async (issueId) => {
+  try {
+    const response = await asApp().requestJira(route`/rest/api/3/issue/${issueId}/editmeta`, { headers: { Accept: 'application/json' } });
+    if (!response.ok) return null;
+    const body = await response.json();
+    return new Set(Object.keys(body?.fields ?? {}));
+  } catch {
+    return null;
+  }
+};
+
 // Whether the calling user may edit the work item. Writes (attest, approve,
 // propose or decide lessons) require it; seeing the item is not enough.
 export const userCanEdit = async (issueId) => {

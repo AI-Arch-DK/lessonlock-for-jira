@@ -5,9 +5,10 @@ import { pageView } from '../core/confluence.js';
 import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, stampHash } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, scanText, screenProposals } from '../core/input.js';
+import { fieldOptions, resolveFieldRules } from '../core/fieldrule.js';
 import { findQuote, pendingByComponent, provenanceView, redactSource } from '../core/provenance.js';
 import { queueExpiryNotices } from '../expiry';
-import { readItem, userCanEdit, visibleIssueIds } from '../jira';
+import { listFields, readItem, userCanEdit, visibleIssueIds } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
@@ -260,10 +261,22 @@ const lessonForEdit = async (lessonId, context) => {
   return lesson;
 };
 
+// The fields a field rule may name, for the lesson form's picker.
+define('listFields', async () => ({ fields: fieldOptions(await listFields()) }));
+
+// A lesson edit with its field rules matched against the site's fields: the
+// name and type of a required field come from Jira, never from the browser.
+const withFieldRules = async (edit) => {
+  if (!edit.checks.some((check) => check.rule?.type === 'field')) return edit;
+  const resolved = resolveFieldRules(edit.checks, await listFields());
+  if (!resolved.ok) throw new UserError('INVALID_INPUT', resolved.message);
+  return { ...edit, checks: resolved.checks };
+};
+
 define('updateLesson', async ({ payload, context, accountId }) => {
   const lesson = await lessonForEdit(payload.lessonId, context);
   if (lesson.state !== 'PROPOSED') throw new UserError('NOT_EDITABLE');
-  const edit = parseLessonEdit(payload);
+  const edit = await withFieldRules(parseLessonEdit(payload));
   const personal = await refuseSecrets({
     fields: { title: edit.title, statement: edit.statement, checks: edit.checks.map((check) => check.title) },
     path: 'edit',
@@ -284,7 +297,7 @@ define('updateLesson', async ({ payload, context, accountId }) => {
 define('replaceLesson', async ({ payload, context, accountId }) => {
   const lesson = await lessonForEdit(payload.lessonId, context);
   if (lesson.state !== 'CONFIRMED') throw new UserError('NOT_REPLACEABLE');
-  const edit = parseLessonEdit(payload);
+  const edit = await withFieldRules(parseLessonEdit(payload));
   const personal = await refuseSecrets({
     fields: { title: edit.title, statement: edit.statement, checks: edit.checks.map((check) => check.title) },
     path: 'replace',
