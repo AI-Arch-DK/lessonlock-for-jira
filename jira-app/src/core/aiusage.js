@@ -76,7 +76,13 @@ export const summarizeAiUsage = (entries, { now = new Date(), days = USAGE_DAYS,
       const reason = denialOf(detail);
       perDenial.set(reason, (perDenial.get(reason) ?? 0) + 1);
     }
-    if (typeof detail.widened === 'string') perWidened.set(detail.widened, (perWidened.get(detail.widened) ?? 0) + 1);
+    if (typeof detail.widened === 'string') {
+      // An entry from before the AI access table (N2) has no row; its
+      // 'internal' meant any declared internal or local model, so it is kept
+      // apart from the row 'internal' of decision P.
+      const kind = detail.row === undefined && detail.widened === 'internal' ? 'n2-internal' : detail.widened;
+      perWidened.set(kind, (perWidened.get(kind) ?? 0) + 1);
+    }
   }
 
   return {

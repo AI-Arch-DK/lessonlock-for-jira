@@ -138,3 +138,30 @@ test('P: audit lines for the table and for a client switched off', () => {
   const old = describeAudit({ action: 'AI_ACCESS', actor: null, detail: { client: 'mcp', route: 'host-local', widened: 'host-local', purpose: 'postmortem', level: 'SEALED', decision: 'SENT' } });
   assert.match(old.detail, /widened by the admin's policy for a declared model on the user's machine/);
 });
+
+test('P: Set its own levels copies the external row and says so; nothing changes yet', () => {
+  const own = changeAccess(DEFAULT_ACCESS, { row: 'local', ownLevels: true });
+  assert.equal(own.ok, true);
+  assert.deepEqual(own.matrix.local, DEFAULT_ACCESS.external);
+  assert.deepEqual([own.from, own.to], ['same as external', 'own levels']);
+  for (const level of ACCESS_LEVELS) {
+    assert.equal(decideAccess({ matrix: own.matrix, caller: 'mcp', route: 'host-local', level }).widened, null, level);
+  }
+  assert.equal(changeAccess(DEFAULT_ACCESS, { row: 'external', ownLevels: true }).ok, false);
+  assert.equal(
+    describeAudit({ action: 'SETTING_CHANGED', actor: 'a', detail: { setting: 'aiAccess', row: 'local', ownLevels: true, from: 'same as external', to: 'own levels' } }).detail,
+    "AI access: Models on the user's machine now have levels of their own, starting from the external AI clients' ones",
+  );
+});
+
+test('P: AI usage keeps the N2 entries apart from the rows of the table', async () => {
+  const { summarizeAiUsage } = await import('../../src/core/aiusage.js');
+  const at = '2026-11-08T10:00:00.000Z';
+  const usage = summarizeAiUsage([
+    { at, detail: { client: 'mcp', route: 'host-local', widened: 'internal', level: 'SEALED', decision: 'MINIMIZED' } },
+    { at, detail: { client: 'mcp', route: 'host-local', widened: 'host-local', level: 'SEALED', decision: 'SENT' } },
+    { at, detail: { client: 'mcp', route: 'host-local', row: 'local', cell: 'DRAFTS', widened: 'local', level: 'FILTERED', decision: 'SENT' } },
+    { at, detail: { client: 'mcp', route: 'org-internal', row: 'internal', cell: 'FULL', widened: 'internal', level: 'SEALED', decision: 'SENT' } },
+  ], { now: new Date('2026-11-08T12:00:00Z') });
+  assert.deepEqual(Object.fromEntries(usage.widened.map((row) => [row.kind, row.total])), { 'n2-internal': 1, 'host-local': 1, local: 1, internal: 1 });
+});

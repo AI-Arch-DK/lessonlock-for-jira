@@ -112,11 +112,20 @@ export const decideAccess = ({ matrix, caller, route, level }) => {
   };
 };
 
-// One change from the admin page: a cell, or a declared row back to "same as
+// One change from the admin page: a cell, a declared row given levels of its
+// own (a copy of the external row), or a declared row back to "same as
 // external clients". Returns { ok: true, matrix, from, to } or { ok: false,
 // code, message } with the reason, checked as on reading.
-export const changeAccess = (matrix, { row, level = null, cell = null, sameAsExternal = false }) => {
+export const changeAccess = (matrix, { row, level = null, cell = null, sameAsExternal = false, ownLevels = false }) => {
   if (!ACCESS_ROWS.includes(row)) return { ok: false, code: 'INVALID_INPUT', message: 'Unknown kind of AI client.' };
+  // A declared row that follows the external row gets its own copy of it, to
+  // be changed cell by cell; nothing it receives changes yet.
+  if (ownLevels) {
+    if (!DECLARED_ROWS.includes(row)) return { ok: false, code: 'INVALID_INPUT', message: 'Only a declared model can have levels of its own.' };
+    const next = copy(matrix);
+    next[row] = { ...(matrix[row] ?? matrix.external) };
+    return { ok: true, matrix: next, from: matrix[row] ? 'own levels' : 'same as external', to: 'own levels' };
+  }
   if (sameAsExternal) {
     if (!DECLARED_ROWS.includes(row)) return { ok: false, code: 'INVALID_INPUT', message: 'Only a declared model can follow external clients.' };
     const next = copy(matrix);

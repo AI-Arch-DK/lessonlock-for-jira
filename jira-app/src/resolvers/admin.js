@@ -197,13 +197,20 @@ define('setAiAccess', async ({ payload, accountId }) => {
     level: payload.level ?? null,
     cell: payload.cell ?? null,
     sameAsExternal: payload.sameAsExternal === true,
+    ownLevels: payload.ownLevels === true,
   });
   if (!change.ok) throw new UserError(change.code, change.message);
   await setAiAccess(change.matrix, accountId);
   await audit({
     actor: accountId,
     action: 'SETTING_CHANGED',
-    detail: { setting: 'aiAccess', row: payload.row, ...(payload.sameAsExternal === true ? { sameAsExternal: true } : { level: payload.level }), from: change.from, to: change.to },
+    detail: {
+      setting: 'aiAccess',
+      row: payload.row,
+      ...(payload.sameAsExternal === true ? { sameAsExternal: true } : payload.ownLevels === true ? { ownLevels: true } : { level: payload.level }),
+      from: change.from,
+      to: change.to,
+    },
   });
   return { access: change.matrix };
 });

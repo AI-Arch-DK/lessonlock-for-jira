@@ -273,7 +273,7 @@ const AiAccess = ({ admin, act, busy }) => {
                     {(row === 'internal' || row === 'local') && (
                       <Inline>
                         {follows
-                          ? <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => set({ row, level: 'OPEN', cell: access.external.OPEN }, `${label} now have their own levels, starting from the external clients' ones.`)}>Set its own levels</Button>
+                          ? <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => set({ row, ownLevels: true }, `${label} now have their own levels, starting from the external clients' ones.`)}>Set its own levels</Button>
                           : <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => set({ row, sameAsExternal: true }, `${label} now get the same as external AI clients.`)}>Same as external AI clients</Button>}
                       </Inline>
                     )}
@@ -748,6 +748,7 @@ const WIDENED_WORDS = {
   internal: 'Models inside your organisation, beyond external clients',
   local: "Models on the user's machine, beyond external clients",
   'host-local': "Model on the user's machine, drafting at SEALED (before the AI access table)",
+  'n2-internal': 'Declared internal or local model, answered as the Rovo agent (before the AI access table)',
 };
 const CLIENT_WORDS = { rovo: 'Rovo agent', mcp: 'External AI client (MCP)', unknown: 'Unknown' };
 const PURPOSE_WORDS = { status: 'Status of a work item', postmortem: 'Incident text for drafting', draft: 'Lessons drafted by an AI client' };

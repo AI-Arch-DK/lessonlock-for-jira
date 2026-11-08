@@ -37,6 +37,7 @@ const accessChange = (value) => {
   if (value.reset) return 'AI access reset to the defaults';
   const row = ROW_LABELS[value.row] ?? value.row;
   if (value.sameAsExternal) return `AI access: ${row} now the same as external AI clients`;
+  if (value.ownLevels) return `AI access: ${row} now have levels of their own, starting from the external AI clients' ones`;
   return `AI access: ${row} at ${value.level}: ${CELL_LABELS[value.from] ?? value.from} → ${CELL_LABELS[value.to] ?? value.to}`;
 };
 
