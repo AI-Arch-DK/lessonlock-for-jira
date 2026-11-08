@@ -96,6 +96,12 @@ not needed.
     accounts. An export holds at most 2000 audit entries or 500 lessons and says so when it is cut; each export is
     itself an audit entry.
 
+No Lessonlock panel on a work item? An organization admin can block apps in chosen projects with a data security
+policy (Atlassian Administration → **Security** → **Data security policy** → app access). In the projects it covers,
+Lessonlock cannot read or change work items, its panel is hidden, and Jira says *Some apps are blocked by your admin
+in this project through a data security policy.* No such rule exists on a new site; use a project the policy does not
+cover.
+
 Cleaning up: delete the two sample work items in Jira like any others. If you uninstall the app (Atlassian
 Administration → **Connected apps** → *Lessonlock for Jira* → **View app details** → **Uninstall**), remove the
 *Lessonlock gate* from the workflow first — while the app is gone, the rule shows as *Unavailable rule* and blocks the
