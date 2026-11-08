@@ -106,3 +106,20 @@ test('declared: the lessons export carries the declaration, null for others', ()
   const data = lessonsExport(lessons, { declared: new Map([['L1', { model: 'qwen2.5:7b', route: 'host-local' }]]) });
   assert.deepEqual(data.lessons.map((lesson) => lesson.declared), [{ model: 'qwen2.5:7b', route: 'host-local' }, null]);
 });
+
+test('declared: a model name that looks like a secret or holds personal data is not kept', () => {
+  const join = (...parts) => parts.join('');
+  const secret = declarationOf({ model: join('AKIA', 'Q7RT2MXP4KZBW3NV'), route: 'host-local' });
+  assert.deepEqual(secret, { model: null, route: 'host-local', withheld: 'secret' });
+  const personal = declarationOf({ model: join('my-model-', 'ops@example', '.com'), route: 'openrouter' });
+  assert.deepEqual(personal, { model: null, route: 'openrouter', withheld: 'personal' });
+  assert.deepEqual(declarationOf({ model: 'qwen2.5:7b-instruct', route: 'host-local' }), { model: 'qwen2.5:7b-instruct', route: 'host-local', withheld: null });
+  for (const name of ['llama-3.1-70b-instruct', 'claude-opus-5-5', 'gpt-oss:20b', 'mistral-small-3.2-24b']) {
+    assert.equal(declarationOf({ model: name }).withheld, null, name);
+  }
+  const line = describeAudit({ action: 'AI_ACCESS', actor: null, detail: { key: 'PAY-4', client: 'mcp', route: 'host-local', modelWithheld: 'secret', decision: 'SENT' } });
+  assert.match(line.detail, /model name withheld: it looked like a secret, on the user's machine/);
+  assert.doesNotMatch(line.detail, /AKIA/);
+  const bare = describeAudit({ action: 'AI_ACCESS', actor: null, detail: { key: 'PAY-4', client: 'mcp', route: 'undeclared', modelWithheld: 'personal', decision: 'SENT' } });
+  assert.match(bare.detail, /model name withheld: it held personal data/);
+});

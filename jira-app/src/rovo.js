@@ -55,8 +55,8 @@ const issueKeyOf = (payload, { fromContext = true } = {}) => {
 // declared, never as verified, and it changes nothing about the answer.
 const declaredDetail = (payload, caller) => {
   if (caller !== CALLERS.MCP) return {};
-  const { model, route } = declarationOf(payload);
-  return { ...(model ? { model } : {}), route };
+  const { model, route, withheld } = declarationOf(payload);
+  return { ...(model ? { model } : {}), route, ...(withheld ? { modelWithheld: withheld } : {}) };
 };
 
 const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {

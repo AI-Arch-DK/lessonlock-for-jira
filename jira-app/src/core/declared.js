@@ -3,7 +3,7 @@
 // takes. Lessonlock cannot check either, so both are shown as declared, not
 // verified; this changes nothing about what the client receives (that is N2).
 
-import { textInput } from './input.js';
+import { scanText, textInput } from './input.js';
 
 // The routes a client may name. The route decides, not the model family: a
 // Qwen model reached through OpenRouter or Hugging Face leaves the
@@ -41,8 +41,19 @@ export const parseRoute = (input) => {
 // everything else, an undeclared route included.
 export const routeClass = (route) => (route === 'host-local' ? 'local' : route === 'org-internal' ? 'internal' : 'external');
 
-// { model: string|null, route } from an action's payload.
-export const declarationOf = (payload) => ({ model: parseModel(payload?.model), route: parseRoute(payload?.route) });
+// { model, route, withheld } from an action's payload. The model name is free
+// text a model wrote and is shown wherever the lesson is, so it is scanned
+// like a lesson (decision J): a name that looks like a secret or holds
+// personal data is not kept (model null) and `withheld` says why, never what.
+export const declarationOf = (payload) => {
+  const route = parseRoute(payload?.route);
+  const model = parseModel(payload?.model);
+  if (!model) return { model: null, route, withheld: null };
+  const { secrets, personal } = scanText(model);
+  if (secrets.length) return { model: null, route, withheld: 'secret' };
+  if (personal.length) return { model: null, route, withheld: 'personal' };
+  return { model, route, withheld: null };
+};
 
 // The declaration as stored with a lesson (v016) and kept in audit details.
 export const declaredJson = (declared) => {

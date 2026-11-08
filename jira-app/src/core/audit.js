@@ -27,8 +27,10 @@ const declaredNote = (value) => {
   if (value.route === undefined) return '';
   const model = parseModel(value.model);
   const route = parseRoute(value.route);
-  if (!model && route === UNDECLARED_ROUTE) return 'model not declared';
-  return `${model ? `model ${model}` : 'model not named'}, ${routeWords(route)} (declared, not verified)`;
+  const withheld = value.modelWithheld === 'secret' ? 'model name withheld: it looked like a secret'
+    : value.modelWithheld === 'personal' ? 'model name withheld: it held personal data' : null;
+  if (!model && route === UNDECLARED_ROUTE) return withheld ?? 'model not declared';
+  return `${model ? `model ${model}` : withheld ?? 'model not named'}, ${routeWords(route)} (declared, not verified)`;
 };
 
 const LABELS = Object.freeze({
