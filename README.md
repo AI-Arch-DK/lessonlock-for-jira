@@ -12,8 +12,9 @@ no AI provider; Rovo, MCP clients and the Bitbucket companion app are optional e
 1. **An incident gets a postmortem.** On the incident, Lessonlock reads the postmortem sections of the description
    (*Root cause*, *What we will do differently*, *Action items*, …) and proposes lessons, each with its source
    excerpt; on a site with Rovo, the Lessonlock agent can draft them from the postmortem too, and so can your own AI
-   assistant through MCP, even a model on your own machine. A person edits and **confirms** them; nothing becomes a
-   check while a lesson is only proposed.
+   assistant through MCP, even a model on your own machine (the client says which model and where it runs; the panel
+   shows that as declared, not verified). A person edits and **confirms** them; nothing becomes a check while a lesson
+   is only proposed.
 2. **A confirmed lesson becomes checks** on every work item that shares a Jira component with it: *attest with
    evidence* ("Migration sets lock_timeout"), or a *field rule* read live from Jira ("label `rollback-plan` present").
 3. **A reviewer approves** a change once every check passes. The approval is stamped with the *knowledge version* of
@@ -145,6 +146,12 @@ and comments as text, and the lessons your assistant drafts from them, stored as
   by Atlassian's MCP server for every Forge app; two of the Lessonlock tools only read, and `propose-lessons` writes
   proposals, never checks. The tools answer only about work items you can see in Jira; `propose-lessons` also needs
   your permission to edit the incident.
+- Each tool also takes two optional inputs that the client fills in: `model`, the model doing the work as the client
+  names it (for example `qwen2.5:7b-instruct`), and `route`, where that model runs: `vendor-api`, `openrouter`,
+  `huggingface`, `org-internal` or `host-local`. The route decides, not the model family: an open model reached through
+  OpenRouter or Hugging Face leaves your organisation like any vendor's API. A missing or unknown route is recorded as
+  *undeclared* and counted as external. Lessonlock cannot check either input, so the audit log and the panel show them
+  as **declared, not verified**; in this version they change nothing about what the client receives.
 
 ### Draft lessons with your own model
 
@@ -154,7 +161,8 @@ your client, your client to the model. Any MCP client that connects to remote se
 example a terminal client over Ollama (`ollmcp`), LibreChat or Goose. The flow is the one `skills/lessonlock/SKILL.md`
 teaches an agent: `read-incident-postmortem` with the incident key → the model writes at most five one-sentence lessons
 → `propose-lessons` with them one per line and the root cause as the rationale → the proposals appear in the
-incident's Lessonlock panel as **Proposed · not verified**, source *(drafted through an MCP client)*, and a person
+incident's Lessonlock panel as **Proposed · not verified**, source *(drafted through an MCP client · qwen2.5:7b, on
+the user's machine — declared, not verified)* or *(… · model not declared)*, and a person
 **Edits**, **Confirms** or **Rejects** them. Each proposal is marked **Found in the postmortem** (with the sentence it
 came from) or **Not in the postmortem**, as for the Rovo agent: a small local model tends to add lessons of its own.
 Only OPEN projects: a FILTERED project keeps its text for the Rovo agent,

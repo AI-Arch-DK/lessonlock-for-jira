@@ -261,6 +261,17 @@ proposals, and rule 1 applies as to any other.
   postmortem and the draft calls; nothing is blocked. A draft waits until v015 is applied rather than store without
   the mark.
 
+- **Declared model and route** (added 2026-11-08, N1, decision N; `core/declared.js`, v016). The three MCP tools take
+  two optional inputs: `model` (as the client names it) and `route` (`vendor-api`, `openrouter`, `huggingface`,
+  `org-internal`, `host-local`; anything else is `undeclared` and counts as external). The name is trimmed, cleaned of
+  control and format characters, cut to 80 characters (so the stored JSON fits 255 even when escaped) and scanned like
+  a lesson: a secret or personal data keeps it out (`modelWithheld: secret | personal` in the audit detail, never the
+  value). Every `AI_ACCESS` entry of an MCP call and each `LESSON_PROPOSED` of an MCP draft carry `route` and, when
+  named, `model`; a lesson an MCP client drafts stores `{model, route}` in `source_declared`, read by the panel and the
+  export only. The panel says *(drafted through an MCP client · <model>, <route> — declared, not verified)* or
+  *(… · model not declared)*; the Rovo agent's lessons say *(drafted by the Lessonlock agent in Rovo, Atlassian-hosted
+  model)*. Nothing about what a client receives changes in N1.
+
 ## Provenance and replacement (decision J)
 
 Added 2026-11-07 (migrations v013, v014; `core/provenance.js`, `store/lessons.js`, the panel). Neither part changes
@@ -363,7 +374,7 @@ that a failure halfway leaves the gate closed, never open.
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `lessons` | `id`, `state`, `title`, `statement`, `rationale`, `source_*`, `extractor`, `dedupe_key` UNIQUE, `proposed_*`, `confirmed_*`, `rejected_*`, `retired_*`, `supersedes_lesson_id`, `source_grounded` | `confirmed_at` stays set after retirement, so the knowledge version never decreases. `supersedes_lesson_id` (v014): the confirmed lesson a replacement replaces. `source_grounded` (v015): for a lesson an AI client drafted, 1 if found in the incident's text, 0 if not; NULL otherwise. Never read by the gate. |
+| `lessons` | `id`, `state`, `title`, `statement`, `rationale`, `source_*`, `extractor`, `dedupe_key` UNIQUE, `proposed_*`, `confirmed_*`, `rejected_*`, `retired_*`, `supersedes_lesson_id`, `source_grounded`, `source_declared` | `confirmed_at` stays set after retirement, so the knowledge version never decreases. `supersedes_lesson_id` (v014): the confirmed lesson a replacement replaces. `source_grounded` (v015): for a lesson an AI client drafted, 1 if found in the incident's text, 0 if not; NULL otherwise. Never read by the gate. `source_declared` (v016): for a lesson an MCP client drafted, the declared `{model, route}` as JSON. Never read by the gate. |
 | `lesson_sources` | PK (`lesson_id`, `source_issue_id`), `source_issue_key`, `source_project_id`, `source_excerpt`, `added_by`, `added_at` | Further incidents that confirm a confirmed lesson, with the quote found in the description (v013). Never read by the gate. |
 | `lesson_components` | PK (`lesson_id`, `component`) | Changed only while the lesson is `PROPOSED` (conditional `INSERT … SELECT`). |
 | `checks` | `id`, `lesson_id`, `kind`, `title`, `rule_json` | Same condition as above. |

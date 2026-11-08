@@ -172,6 +172,12 @@ incident is still checked for the person who connected the client. For a project
 refused. Every drafted lesson is compared with the incident's own text and marked as found in it or not; nothing
 else is derived from it. Every such request, including a refusal, is an audit log entry.
 
+An external AI client may also say which model does the work and where it runs (the user's machine, inside the
+organisation, OpenRouter, Hugging Face or a vendor's API). The app keeps that statement with the request in the audit
+log and with each lesson the client drafts, and shows it as declared, not verified: it cannot check it, and in this
+version it does not change what the client receives. A model name is not personal data; account IDs are never kept
+with it.
+
 The app itself calls no AI model in this version.
 
 ## Why the data is used

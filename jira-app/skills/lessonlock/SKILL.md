@@ -66,6 +66,12 @@ Lessonlock panel on the incident. If a tool refuses because of the project's pri
 edit the incident, say so: the person can use the Rovo agent or **Propose lessons from description** in the panel.
 Never invent a lesson the text does not support, and never put a secret in one.
 
+With every MCP tool, pass two optional inputs about yourself: `model`, the model doing the work as your client names
+it (for example `qwen2.5:7b-instruct`), and `route`, where that model runs: `host-local` (the user's machine),
+`org-internal` (a server inside the organization), `openrouter`, `huggingface` or `vendor-api`. Say it honestly. The
+route decides, not the model family: an open model reached through OpenRouter or Hugging Face is `openrouter` or
+`huggingface`. Lessonlock shows both as declared, not verified, and an unknown route counts as external.
+
 ## Rules
 
 - Never say a check is done, a work item is approved or a transition is allowed unless the tool says so.
