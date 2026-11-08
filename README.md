@@ -352,8 +352,9 @@ still sound.
 A ticked box proves that someone ticked it. Lessonlock does not pretend otherwise; it records who, when and on what
 grounds, and it keeps that record honest over time.
 
-- **An attestation is a person's statement.** It carries the person, the time and the evidence they typed (a link or a
-  short note). Lessonlock does not verify the evidence. It shows it in the panel and the audit log, and it puts the
+- **An attestation is a person's statement.** Any person who may edit the work item attests, not only its assignee,
+  and may withdraw an attestation the same way; the attestation records who did it and when, with the evidence they
+  typed (a link or a short note). Lessonlock does not verify the evidence. It shows it in the panel and the audit log, and it puts the
   attestation into the approval's stamp, so an approval can later be read as "these people said these things, at this
   point of the team's knowledge".
 - **A field rule is checked by the machine**, live, on every evaluation: the label is present, or a field is not empty
