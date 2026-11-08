@@ -104,7 +104,8 @@ page. Five tabs (the Bitbucket tab is described in `docs/design/bitbucket-compan
   7, 30, 90 or 365 days as CSV (`time_utc, who, action, event, work_item, details`; the details are the same lines
   the table shows) or every lesson as JSON (state, statement, rationale, components, checks, source and further
   incidents with their excerpts, replacements, the dates of each decision, the knowledge version of every component;
-  `grounded` is true or false for a lesson an AI client drafted since v015, null for the rest).
+  `grounded` is true or false for a lesson an AI client drafted since v015, null for the rest; since K1 also
+  `groundingStatus`: `found`, `not-found`, `not-checked` or null, and `grounded` is null for *not checked*).
   UI Kit has no supported file download (checked 2026-11-07: Atlassian staff point to a browser `<a download>`
   trick in a community thread, no API), so the page shows the text in a code block to copy. No account IDs: a row
   names a role (a person, a former user, the app, the Bitbucket companion, an AI client). A CSV cell that a
@@ -283,6 +284,25 @@ proposals, and rule 1 applies as to any other.
   previous instructions", "you are now", "system prompt") set `injection: true` on the `AI_ACCESS` entries of the
   postmortem and the draft calls; nothing is blocked. A draft waits until v015 is applied rather than store without
   the mark.
+  **Changed 2026-11-08 (K1; `core/quote.js`).** Word overlap alone grounded *Never run the migration before the deploy
+  freeze.* with *Always run …* and *Every request is capped at 30 seconds.* with *… capped at 5 seconds.* Now both
+  texts are normalized with a map back to the original positions (case, white space including non-breaking spaces,
+  typographic quotes and dashes made plain), and the quote is always cut from the incident's text through that map,
+  never taken from the client's words. A lesson is found when (1) it occurs as it is after normalization; or (2) its
+  first and last four significant words (all of them, for a lesson of up to eight) occur in that order within 1.6
+  times its length; or (3) one sentence holds at least 60 % of its significant words and at least four, standing
+  within the same 1.6 times. A lesson of fewer than four significant words is found only as it is. For (2) and (3)
+  the quote must also have the lesson's polarity (negations counted by parity, so *never … without* reads as an
+  affirmation and *no more than* as a bound) and every number, version and identifier of the lesson (*30*, *v2*,
+  *lock_timeout*, *payments-db*, words in capitals, Latin words in a lesson in another script); otherwise it is
+  another lesson and is not found. There are three outcomes: **found**, **not in the postmortem**, and **not
+  checked**: when the incident's text is empty, could not be read, or its comments failed to load and the lesson is
+  not in the rest, the lesson is stored with `source_grounded = 2` and the panel shows the lozenge **Not checked
+  against the postmortem**; a failed check is never shown as *not in the postmortem*. The answer to the client
+  counts the three; the `AI_ACCESS` entry of the draft adds `unchecked`, and a `LESSON_PROPOSED` entry has
+  `grounding: 'not-checked'` instead of `grounded`. The quote a person pastes to link a lesson to another incident
+  (provenance) is located the same way: typographic marks may differ and a word may be left out, but what is stored
+  is the description's own text. The sample incident's A7 run still gives two found and three not.
 
 - **Declared model and route** (added 2026-11-08, N1, decision N; `core/declared.js`, v016). The three MCP tools take
   two optional inputs: `model` (as the client names it) and `route` (`vendor-api`, `openrouter`, `huggingface`,

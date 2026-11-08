@@ -352,16 +352,22 @@ const LessonCard = ({ lesson, provenance, readOnly = false, busy, act, onEdit, o
           ? <User accountId={lesson.proposedBy} />
           : <Text>{lesson.source?.field === 'mcp' ? 'an AI client outside Atlassian (MCP calls name no user)' : 'a former user'}</Text>}
       </Inline>
-      {lesson.grounded === true && lesson.source?.excerpt && (
+      {lesson.grounding === 'found' && lesson.source?.excerpt && (
         <Text>Found in the postmortem: “{lesson.source.excerpt}”</Text>
       )}
-      {lesson.grounded === false && (
+      {lesson.grounding === 'not-found' && (
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Lozenge appearance="moved">Not in the postmortem</Lozenge>
           <Text>Written by the AI, not found in the incident's description or comments. Check it against the incident before confirming.</Text>
         </Inline>
       )}
-      <ProvenanceLines provenance={provenance} shown={[lesson.title, lesson.statement, ...(lesson.grounded ? [lesson.source?.excerpt] : [])]} />
+      {lesson.grounding === 'not-checked' && (
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Lozenge>Not checked against the postmortem</Lozenge>
+          <Text>Lessonlock could not read the incident's text when this was drafted. Check it against the incident before confirming.</Text>
+        </Inline>
+      )}
+      <ProvenanceLines provenance={provenance} shown={[lesson.title, lesson.statement, ...(lesson.grounding === 'found' ? [lesson.source?.excerpt] : [])]} />
       {lesson.personal?.length > 0 && (
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Lozenge appearance="moved">Possible personal data</Lozenge>

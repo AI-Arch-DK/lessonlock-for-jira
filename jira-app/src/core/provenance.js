@@ -5,6 +5,7 @@
 // provenance, and a replacement is an ordinary proposal until a person
 // confirms it. Pure: no Forge imports.
 import { truncate } from './extract.js';
+import { locate } from './quote.js';
 
 // A quote shorter than this is not evidence of anything ("the", "lock").
 export const MIN_QUOTE = 12;
@@ -23,24 +24,18 @@ const unwrap = (text) =>
     .trim();
 
 // Finds a quote in a description (blocks from adf.js) and returns it as it
-// stands there, or null. It must appear word for word; only whitespace and
-// letter case may differ. Blocks are joined with a space, so a quote may run
-// across a paragraph or list item boundary, as it does when copied from the
-// page. The stored quote is always text of the description, never what was
-// typed.
+// stands there, or null (core/quote.js, K1). Word for word, where letter
+// case, white space and typographic quotes and dashes may differ; or, for a
+// quote of at least four significant words, by its first and last words in
+// order within a span not much longer than the quote. Blocks are joined with a
+// space, so a quote may run across a paragraph or list item boundary, as it
+// does when copied from the page. The stored quote is always text of the
+// description, never what was typed.
 export const findQuote = (blocks, quote) => {
   const wanted = unwrap(quote);
   if (wanted.length < MIN_QUOTE) return null;
   const text = (Array.isArray(blocks) ? blocks : []).map((block) => block?.text ?? '').filter(Boolean).join(' ');
-  const exact = text.indexOf(wanted);
-  if (exact >= 0) return text.slice(exact, exact + wanted.length);
-  // Lower-casing changes the length of a few characters (for example "İ");
-  // then only the exact match counts, so the slice below stays aligned.
-  const lowerText = text.toLowerCase();
-  const lowerWanted = wanted.toLowerCase();
-  if (lowerText.length !== text.length || lowerWanted.length !== wanted.length) return null;
-  const at = lowerText.indexOf(lowerWanted);
-  return at >= 0 ? text.slice(at, at + wanted.length) : null;
+  return locate(text, wanted, { minChars: MIN_QUOTE })?.text ?? null;
 };
 
 // The proposal that replaces a confirmed lesson quotes the same excerpt as the

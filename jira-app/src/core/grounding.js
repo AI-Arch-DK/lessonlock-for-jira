@@ -1,103 +1,133 @@
 // Whether a lesson an AI client drafted can be found in the incident's own
-// text (A7, decision M). The live run of the MCP drafting spike showed why: of
-// five lessons a local model wrote, two came word for word from "What we will
-// do differently" and three it made up, and the panel could not tell them
-// apart. A lesson counts as found when a sentence of the description or the
-// comments holds it, or most of its words; the person who confirms it then
-// sees that sentence, or that the AI wrote the lesson itself.
+// text (A7, decision M; K1). The live run of the MCP drafting spike showed why:
+// of five lessons a local model wrote, two came from "What we will do
+// differently" and three it made up, and the panel could not tell them apart.
+// Three outcomes: found (with the sentence it came from, cut from the source),
+// not found, and not checked: an empty or unreadable source is never taken
+// for "not in the postmortem".
+import { locate, MAX_SPREAD, normalizeWithMap, significantWords, wordsOf } from './quote.js';
 
-// Function words, modal verbs and words every lesson has; they say nothing
-// about whether two sentences are about the same thing.
-const STOPWORDS = new Set([
-  'a', 'about', 'above', 'after', 'again', 'all', 'also', 'always', 'an', 'and', 'any', 'are', 'as', 'at', 'be',
-  'been', 'before', 'being', 'both', 'but', 'by', 'can', 'could', 'did', 'do', 'does', 'each', 'every', 'for', 'from',
-  'had', 'has', 'have', 'here', 'how', 'if', 'in', 'into', 'is', 'it', 'its', 'least', 'less', 'make', 'may', 'might',
-  'more', 'most', 'must', 'need', 'never', 'next', 'no', 'not', 'now', 'of', 'on', 'once', 'only', 'or', 'our', 'out',
-  'over', 'same', 'shall', 'should', 'so', 'some', 'such', 'than', 'that', 'the', 'their', 'them', 'then', 'there',
-  'these', 'they', 'this', 'those', 'time', 'to', 'under', 'until', 'up', 'us', 'was', 'we', 'were', 'what', 'when',
-  'where', 'which', 'while', 'who', 'will', 'with', 'would', 'you', 'your',
-]);
+export const GROUNDING = Object.freeze({ FOUND: 'found', NOT_FOUND: 'not-found', NOT_CHECKED: 'not-checked' });
 
 // A share of the lesson's significant words found in one sentence of the
-// source, and at least this many of them (or all, for a shorter lesson).
+// source, and at least this many of them. A lesson with fewer significant
+// words is found only word for word: three words prove nothing.
 export const GROUNDED_SHARE = 0.6;
-const MIN_HITS = 3;
+const MIN_HITS = 4;
+// A lesson shorter than this is not matched word for word ("lock").
+const MIN_EXACT = 12;
 // The quote stored with the lesson and shown in the panel.
 export const MAX_QUOTE = 500;
 
-const normalize = (text) =>
-  String(text ?? '')
-    .toLowerCase()
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/[–—]/g, '-')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[.!?;:,]+$/, '');
-
-// A light English stemmer, enough for "batches"/"batch" and "locked"/"lock".
-const stem = (word) => {
-  if (word.length > 5 && word.endsWith('ing')) return word.slice(0, -3);
-  if (word.length > 4 && word.endsWith('ied')) return `${word.slice(0, -3)}y`;
-  if (word.length > 4 && word.endsWith('ed')) return word.slice(0, -2);
-  if (word.length > 4 && /(?:ches|shes|sses|xes)$/.test(word)) return word.slice(0, -2);
-  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
-  return word;
-};
-
-// The significant words of a text, stemmed, each once. Words of one or two
-// letters count only when they hold a digit ("5s", "v2").
-export const significantWords = (text) =>
-  new Set(
-    normalize(text)
-      .split(/[^\p{L}\p{N}_]+/u)
-      .filter((word) => word && !STOPWORDS.has(word) && (word.length >= 3 || /\d/.test(word)))
-      .map(stem),
-  );
-
-const unbullet = (line) => line.replace(/^\s*(?:[-*•–—]\s+|\d+[.)]\s+)(?:\[[ xX]\]\s*)?/, '').trim();
-
-// The sentences of the source texts, in order: one per line, and a line split
-// after ".", "!" or "?" followed by a capital or a digit.
-export const sourceSentences = (...texts) => {
-  const sentences = [];
-  for (const text of texts) {
-    for (const line of String(text ?? '').split(/\r?\n/)) {
-      // "### Comment of 2026-11-07" heads each comment (commentsText); not text.
-      if (/^\s*#{1,6}\s/.test(line)) continue;
-      const clean = unbullet(line).replace(/\s+/g, ' ');
-      if (!clean) continue;
-      for (const part of clean.split(/(?<=[.!?])\s+(?=["'“(]?[A-Z0-9])/)) {
-        const sentence = part.trim();
-        if (sentence.length >= 3) sentences.push(sentence);
-      }
-    }
-  }
-  return sentences;
-};
-
 const quoteOf = (sentence) => (sentence.length > MAX_QUOTE ? `${sentence.slice(0, MAX_QUOTE - 1)}…` : sentence);
 
-// { grounded, quote }: the source sentence that holds the lesson, or the one
-// with the largest share of its significant words when that share and the
-// number of words found are high enough; otherwise not grounded, no quote.
-export const groundLesson = (statement, sentences) => {
-  const lesson = normalize(statement);
-  if (!lesson || !sentences?.length) return { grounded: false, quote: null };
-  // Word for word: the lesson is one sentence of the source, or inside one.
-  const verbatim = lesson.length >= 12 ? sentences.find((sentence) => normalize(sentence).includes(lesson)) : null;
-  if (verbatim) return { grounded: true, quote: quoteOf(verbatim) };
-  const words = significantWords(statement);
-  if (!words.size) return { grounded: false, quote: null };
+const pushSentence = (sentences, part, at) => {
+  const trimmed = part.trim();
+  if (trimmed.length < 3) return;
+  const lead = part.indexOf(trimmed);
+  sentences.push({ text: trimmed, start: at + lead, end: at + lead + trimmed.length });
+};
+
+// The incident's text as one source: the given texts joined by line breaks,
+// and its sentences as spans of that text, one per line and a line split after
+// ".", "!" or "?" followed by a capital or a digit. List bullets and the
+// "### Comment of 2026-11-07" heading of each comment (commentsText) are not
+// part of any sentence.
+export const sourceOf = (...texts) => {
+  const text = texts.map((part) => String(part ?? '')).filter((part) => part.trim()).join('\n');
+  const sentences = [];
+  let offset = 0;
+  for (const line of text.split('\n')) {
+    const lineStart = offset;
+    offset += line.length + 1;
+    if (/^\s*#{1,6}\s/.test(line)) continue;
+    const bullet = line.match(/^\s*(?:[-*•–—]\s+|\d+[.)]\s+)(?:\[[ xX]\]\s*)?/);
+    const bodyStart = lineStart + (bullet ? bullet[0].length : 0);
+    const body = text.slice(bodyStart, lineStart + line.length);
+    const boundary = /(?<=[.!?])\s+(?=["'“(]?[A-Z0-9])/g;
+    let last = 0;
+    for (let match = boundary.exec(body); match; match = boundary.exec(body)) {
+      pushSentence(sentences, body.slice(last, match.index), bodyStart + last);
+      last = match.index + match[0].length;
+    }
+    pushSentence(sentences, body.slice(last), bodyStart + last);
+  }
+  return { text, sentences };
+};
+
+export const sourceSentences = (...texts) => sourceOf(...texts).sentences.map((sentence) => sentence.text);
+
+// The sentences a found span lies in, cut from the source.
+const enclosing = (source, span) => {
+  const inside = source.sentences.filter((sentence) => sentence.end > span.from && sentence.start < span.to);
+  return inside.length ? source.text.slice(inside[0].start, inside.at(-1).end) : span.text;
+};
+
+// Negation counted by parity, so "never … without" reads as an affirmation.
+// "No more than 1000 rows" is a bound, not a negation.
+const NEGATIONS = new Set(['no', 'not', 'never', 'none', 'nobody', 'nothing', 'nowhere', 'neither', 'nor', 'without', 'cannot']);
+const negations = (text) => {
+  const norm = normalizeWithMap(text).norm.replace(/\b(?:no|not) (?:more|less|fewer|later|earlier|longer|shorter|greater|higher|lower) than\b/g, ' ');
+  return (norm.match(/[\p{L}\p{N}']+/gu) ?? []).filter((word) => NEGATIONS.has(word) || word.endsWith("n't")).length;
+};
+
+// Words of a lesson that a paraphrase must keep as they are: numbers,
+// versions and identifiers ("30", "v2", "lock_timeout", "payments-db"),
+// capitals ("CVV"), and Latin words in a lesson written in another script.
+const specials = (statement) => {
+  const text = String(statement ?? '');
+  const otherScript = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(text.replace(/[^\p{L}]/gu, ''));
+  const words = [...text.matchAll(/[\p{L}\p{N}]+(?:[_:./'-][\p{L}\p{N}]+)*/gu)].map((match) => match[0]);
+  return words
+    .filter((word) => /\d/.test(word) || /[_:./-]/.test(word) || /^\p{Lu}{2,}$/u.test(word) || (otherScript && /^\p{Script=Latin}/u.test(word)))
+    .map((word) => normalizeWithMap(word).norm);
+};
+
+// A paraphrase supports a lesson only with the same polarity and with every
+// number, version and identifier of the lesson in it: "never" against
+// "always", or "30 seconds" against "5 seconds", is another lesson.
+export const agrees = (statement, quote) => {
+  if (negations(statement) % 2 !== negations(quote) % 2) return false;
+  const kept = new Set(wordsOf(normalizeWithMap(quote).norm).map((word) => word.text));
+  return specials(statement).every((word) => kept.has(word));
+};
+
+// The source sentence with the most of the lesson's significant words, when
+// enough of them are there and they stand close together: the words found
+// span at most MAX_SPREAD times the lesson's length, as for anchors, so a long
+// sentence that only happens to hold the words does not count.
+const bestSentence = (statement, sentences) => {
+  const lesson = normalizeWithMap(statement).norm;
+  const words = new Set(significantWords(lesson).map((word) => word.stem));
+  if (words.size < MIN_HITS) return null;
+  const limit = Math.ceil(lesson.length * MAX_SPREAD);
   let best = null;
   for (const sentence of sentences) {
-    const found = significantWords(sentence);
-    let hits = 0;
-    for (const word of words) if (found.has(word)) hits += 1;
-    if (!best || hits > best.hits) best = { sentence, hits };
+    const matched = significantWords(normalizeWithMap(sentence.text).norm).filter((word) => words.has(word.stem));
+    const hits = new Set(matched.map((word) => word.stem)).size;
+    const spread = matched.length ? Math.max(...matched.map((word) => word.end)) - Math.min(...matched.map((word) => word.start)) : 0;
+    if (!best || hits > best.hits || (hits === best.hits && spread < best.spread)) best = { sentence, hits, spread };
   }
-  const grounded = best.hits / words.size >= GROUNDED_SHARE && best.hits >= Math.min(MIN_HITS, words.size);
-  return grounded ? { grounded: true, quote: quoteOf(best.sentence) } : { grounded: false, quote: null };
+  const enough = best.hits / words.size >= GROUNDED_SHARE && best.hits >= MIN_HITS;
+  return enough && best.spread <= limit ? best.sentence : null;
+};
+
+// { status, quote } for one lesson against the source from sourceOf. Word for
+// word (after normalization) is found as it is. Otherwise a paraphrase found
+// by its anchors or by most of its words is found only if it agrees in
+// polarity and keeps the lesson's numbers and identifiers. `partial` says the
+// source is incomplete (the comments could not be read): a lesson not found
+// in it is then not checked rather than not found.
+export const groundLesson = (statement, source, { partial = false } = {}) => {
+  if (!source?.text?.trim()) return { status: GROUNDING.NOT_CHECKED, quote: null };
+  if (!normalizeWithMap(statement).norm) return { status: GROUNDING.NOT_FOUND, quote: null };
+  const exact = locate(source.text, statement, { minChars: MIN_EXACT, anchors: false });
+  if (exact) return { status: GROUNDING.FOUND, quote: quoteOf(enclosing(source, exact)) };
+  const anchored = locate(source.text, statement);
+  if (anchored && agrees(statement, anchored.text)) return { status: GROUNDING.FOUND, quote: quoteOf(enclosing(source, anchored)) };
+  const best = bestSentence(statement, source.sentences);
+  if (best && agrees(statement, best.text)) return { status: GROUNDING.FOUND, quote: quoteOf(best.text) };
+  return { status: partial ? GROUNDING.NOT_CHECKED : GROUNDING.NOT_FOUND, quote: null };
 };
 
 // Lines that try to give an AI reader orders. Only flagged in the audit log:

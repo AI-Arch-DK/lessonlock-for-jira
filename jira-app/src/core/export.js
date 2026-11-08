@@ -108,7 +108,9 @@ export const lessonsExport = (lessons, { sources = new Map(), links = new Map(),
       excerpt: lesson.source?.excerpt ?? null,
       extractor: lesson.extractor,
     },
-    grounded: grounding.has(lesson.id) ? grounding.get(lesson.id) : null,
+    // 'found' → true, 'not-found' → false; not checked and unknown → null.
+    grounded: grounding.get(lesson.id) === 'found' ? true : grounding.get(lesson.id) === 'not-found' ? false : null,
+    groundingStatus: grounding.get(lesson.id) ?? null,
     // What an MCP client declared about its model (N1): declared, not verified.
     declared: declared.get(lesson.id) ?? null,
     furtherIncidents: (sources.get(lesson.id) ?? []).map((source) => ({

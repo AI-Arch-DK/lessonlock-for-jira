@@ -147,3 +147,14 @@ test('proposals never reach the gate or an AI answer', () => {
   assert.match(gatePath, /l\.state = 'CONFIRMED'/);
   assert.doesNotMatch(gatePath, /PROPOSED/);
 });
+
+test('a pasted quote: typographic marks may differ, four words anchor it, fewer do not', () => {
+  // Typographic quotes and dashes in the description match plain ones typed.
+  const typographic = [{ type: 'paragraph', text: 'Don’t run a backfill — page the on-call first.' }];
+  assert.equal(findQuote(typographic, "Don't run a backfill - page the on-call first."), 'Don’t run a backfill — page the on-call first.');
+  // A quote with a word left out is anchored by its first and last words, and the description's text is stored.
+  assert.equal(findQuote(blocks, 'A migration added an index without lock_timeout and locked orders table.'), 'migration added an index without lock_timeout and locked the orders table');
+  // Anchors too far apart, or a quote of fewer than four significant words, are not a quote.
+  assert.equal(findQuote(blocks, 'Checkout migration index orders'), null);
+  assert.equal(findQuote(blocks, 'migration added index'), null);
+});

@@ -108,7 +108,8 @@ const detailOf = (action, detail) => {
     case 'LESSON_PROPOSED':
       return [
         EXTRACTORS[value.extractor] ?? '',
-        value.grounded === true ? 'found in the postmortem' : value.grounded === false ? 'not in the postmortem' : '',
+        value.grounded === true ? 'found in the postmortem' : value.grounded === false ? 'not in the postmortem'
+          : value.grounding === 'not-checked' ? 'not checked against the postmortem' : '',
         declaredNote(value),
         value.replaces ? `to replace "${value.replaces}"` : '',
         personalNote(value),
@@ -195,7 +196,9 @@ const detailOf = (action, detail) => {
         value.failed ? 'the rest failed' : '',
         Number.isInteger(value.comments) ? `${value.comments} comment(s)` : '',
         value.secretsRemoved ? `${value.secretsRemoved} secret(s) removed before sending` : '',
-        Number.isInteger(value.found) ? `${value.found} found in the postmortem, ${value.notFound ?? 0} written by the AI` : '',
+        Number.isInteger(value.found)
+          ? `${value.found} found in the postmortem, ${value.notFound ?? 0} written by the AI${value.unchecked ? `, ${value.unchecked} not checked` : ''}`
+          : '',
         value.injection ? 'the incident text holds lines that give an AI orders' : '',
         Number.isInteger(value.bytes) ? `${value.bytes} characters` : '',
       ].filter(Boolean).join('; ');

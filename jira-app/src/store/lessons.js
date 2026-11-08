@@ -88,12 +88,17 @@ const addParts = async (lessonId, components, checks) => {
   }
 };
 
+// source_grounded (v015): 1 found, 0 not found, 2 not checked (K1).
+const GROUNDED_VALUES = Object.freeze({ found: 1, 'not-found': 0, 'not-checked': 2 });
+const GROUNDED_STATUS = Object.freeze({ 1: 'found', 0: 'not-found', 2: 'not-checked' });
+
 // Stores one proposal. Returns { created: true, id } or { created: false,
 // duplicate: true } when the same excerpt of the same incident is already
 // stored (in any state). `supersedes` is the confirmed lesson a replacement
 // replaces; only a replacement writes that column, so the rules and the Rovo
-// agent keep the statement they had before v014. `grounded` (true or false)
-// is given for a lesson an AI client drafted (A7, v015) and written only
+// agent keep the statement they had before v014. `grounded` ('found',
+// 'not-found' or 'not-checked') is given for a lesson an AI client drafted
+// (A7, v015, K1) and written only
 // then; such a lesson is told apart from others by its statement, not by the
 // quote of the source (`dedupeOn`), so two lessons from one sentence both stay.
 export const createProposal = async ({ proposal, source, rationale, extractor, components, accountId, supersedes = null, grounded = null, dedupeOn = null, declared = null }) => {
@@ -102,7 +107,7 @@ export const createProposal = async ({ proposal, source, rationale, extractor, c
   const dedupeKey = source?.issueId ? dedupeKeyOf(source.issueId, dedupeText) : null;
   const extra = [
     ...(supersedes ? [['supersedes_lesson_id', supersedes]] : []),
-    ...(typeof grounded === 'boolean' ? [['source_grounded', grounded ? 1 : 0]] : []),
+    ...(Object.hasOwn(GROUNDED_VALUES, grounded) ? [['source_grounded', GROUNDED_VALUES[grounded]]] : []),
     // What an MCP client declared about its model (v016, N1).
     ...(declared ? [['source_declared', declaredJson(declared)]] : []),
   ];
@@ -359,10 +364,10 @@ export const replacedLessonId = async (lessonId) => {
   return rows[0]?.supersedes_lesson_id ?? null;
 };
 
-// For each lesson an AI client drafted since v015: true when it was found in
-// the incident's text, false when not. Lessons by rules or by hand, and drafts
-// stored before v015, are left out. Map(lessonId → boolean); for the panel and
-// the export.
+// For each lesson an AI client drafted since v015: 'found', 'not-found', or
+// 'not-checked' (K1: the incident's text was empty or could not be read).
+// Lessons by rules or by hand, and drafts stored before v015, are left out.
+// Map(lessonId → status); for the panel and the export.
 export const groundingOf = async (lessonIds) => {
   const grounding = new Map();
   if (!lessonIds.length) return grounding;
@@ -370,7 +375,10 @@ export const groundingOf = async (lessonIds) => {
     `SELECT id, source_grounded FROM lessons WHERE id IN (${placeholders(lessonIds.length)}) AND source_grounded IS NOT NULL`,
     ...lessonIds,
   );
-  for (const row of rows) grounding.set(row.id, Number(row.source_grounded) === 1);
+  for (const row of rows) {
+    const status = GROUNDED_STATUS[Number(row.source_grounded)];
+    if (status) grounding.set(row.id, status);
+  }
   return grounding;
 };
 

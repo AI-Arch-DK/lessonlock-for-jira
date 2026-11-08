@@ -132,6 +132,9 @@ drafts is a check until you confirm it. The same lesson drafted twice on the sam
 Each drafted lesson is checked against the incident's own text. One found in the description or the comments (word
 for word, or most of its words in one sentence) shows **Found in the postmortem: "…"** with that sentence; one the AI
 wrote itself shows **Not in the postmortem**, so you know which ones to check against the incident before confirming.
+A paraphrase counts only if it keeps the lesson's meaning: *never* against *always*, or *30 seconds* against
+*5 seconds*, is another lesson. When Lessonlock could not read the incident's text, the lesson shows **Not checked
+against the postmortem** instead: a check that did not run is never reported as "not found".
 
 ## From ChatGPT, Claude or another MCP client (optional)
 

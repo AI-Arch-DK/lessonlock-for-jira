@@ -149,7 +149,7 @@ define('getPanel', async ({ context, accountId }) => {
     reviewer: result.clearance?.reviewer ?? null,
     sourced: sourced.map((lesson) => ({
       ...lessonView(lesson),
-      grounded: grounding.has(lesson.id) ? grounding.get(lesson.id) : null,
+      grounding: grounding.get(lesson.id) ?? null,
       declared: declared.get(lesson.id) ?? null,
     })),
     linked: linked.map(lessonView),

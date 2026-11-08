@@ -3,7 +3,7 @@ import { capVerdict, refusalText, switchVerdict, utcDayStart } from './core/aico
 import { declarationOf } from './core/declared.js';
 import { answerFor, CALLERS, DECISIONS } from './core/disclosure.js';
 import { commentsText, extractorFor, parseDraft, parseRationale, postmortemText, toolsFor } from './core/draft.js';
-import { groundLesson, looksLikeInjection, sourceSentences } from './core/grounding.js';
+import { GROUNDING, groundLesson, looksLikeInjection, sourceOf } from './core/grounding.js';
 import { describeFindings, redactSecrets, screenProposals, textInput } from './core/input.js';
 import { levelOf, responseLevel } from './core/privacy.js';
 import { draftingDecision, statusDecision } from './core/trust.js';
@@ -325,11 +325,18 @@ export const getPostmortemForMcp = (payload) => postmortemFor(payload, CALLERS.M
 // The incident's description and comments as the client was given them
 // (secrets replaced), to tell a drafted lesson found in them from one the
 // client wrote itself (A7). Read as the calling user, like postmortemFor.
-const incidentSentences = async (item) => {
-  const [withText, comments] = await Promise.all([readItem(item.id, { as: 'user', extraFields: ['description'] }), commentsFor(item)]);
-  const description = redactSecrets(postmortemText(adfToBlocks(withText?.fields?.description)).text).text;
-  const discussion = redactSecrets(comments.text).text;
-  return { sentences: sourceSentences(description, discussion), injection: looksLikeInjection(description, discussion) };
+// A failure to read the text leaves every lesson not checked (K1), never "not
+// in the postmortem"; comments that could not be read leave the check partial.
+const incidentSource = async (item) => {
+  try {
+    const [withText, comments] = await Promise.all([readItem(item.id, { as: 'user', extraFields: ['description'] }), commentsFor(item)]);
+    const description = redactSecrets(postmortemText(adfToBlocks(withText?.fields?.description)).text).text;
+    const discussion = redactSecrets(comments.text).text;
+    return { source: sourceOf(description, discussion), partial: comments.failed, injection: looksLikeInjection(description, discussion) };
+  } catch (error) {
+    logError('ai-draft-grounding-error', error, { issue: item.key });
+    return { source: null, partial: true, injection: false };
+  }
 };
 
 // draft-lessons (agent) and propose-lessons (MCP): store the lessons the
@@ -357,7 +364,7 @@ const draftFor = async (payload, caller) => {
     if (!(await ensureSchema())) {
       return 'Lessonlock is updating its database. Try again in a minute. Nothing was stored.';
     }
-    const source = await incidentSentences(item);
+    const incident = await incidentSource(item);
     const actor = payload?.context?.accountId ?? null;
     // The draft is scanned like anything a person types (decision J): a lesson
     // with a secret is not stored, a root cause with one is stored as none,
@@ -380,11 +387,13 @@ const draftFor = async (payload, caller) => {
     let failure = null;
     let foundCount = 0;
     let notFoundCount = 0;
+    let uncheckedCount = 0;
     for (const { proposal, personal: found } of screened.kept) {
       try {
         // A lesson found in the incident's text quotes the sentence it came
-        // from; one the client wrote itself has no quote and is marked so.
-        const { grounded, quote } = groundLesson(proposal.statement, source.sentences);
+        // from; one the client wrote itself has no quote and is marked so;
+        // one that could not be checked is marked that way instead.
+        const { status: grounded, quote } = groundLesson(proposal.statement, incident.source, { partial: incident.partial });
         const outcome = await createProposal({
           proposal: { ...proposal, excerpt: quote },
           source: { issueId: item.id, issueKey: item.key, projectId: item.projectId, field: extractor },
@@ -398,15 +407,21 @@ const draftFor = async (payload, caller) => {
         });
         if (outcome.created) {
           created.push(proposal.title);
-          if (grounded) foundCount += 1;
-          else notFoundCount += 1;
+          if (grounded === GROUNDING.FOUND) foundCount += 1;
+          else if (grounded === GROUNDING.NOT_FOUND) notFoundCount += 1;
+          else uncheckedCount += 1;
           for (const hit of found) personal.set(hit.kind, hit);
           await audit({
             actor,
             action: 'LESSON_PROPOSED',
             issueId: item.id,
             lessonId: outcome.id,
-            detail: { extractor, grounded, ...declaredDetail(payload, caller), ...(found.length ? { personal: found.map((hit) => hit.kind) } : {}) },
+            detail: {
+              extractor,
+              ...(grounded === GROUNDING.NOT_CHECKED ? { grounding: grounded } : { grounded: grounded === GROUNDING.FOUND }),
+              ...declaredDetail(payload, caller),
+              ...(found.length ? { personal: found.map((hit) => hit.kind) } : {}),
+            },
           });
         } else {
           duplicates += 1;
@@ -427,6 +442,7 @@ const draftFor = async (payload, caller) => {
       blockedForSecrets: screened.blocked,
       foundInPostmortem: foundCount,
       notInPostmortem: notFoundCount,
+      ...(uncheckedCount ? { notChecked: uncheckedCount } : {}),
       truncated,
       shortened,
       components: item.components,
@@ -444,6 +460,10 @@ const draftFor = async (payload, caller) => {
         notFoundCount
           ? `${notFoundCount} stored lesson(s) were not found in the incident's description or comments; the panel marks ` +
             'them "Not in the postmortem — written by the AI". Say which, so the person checks them against the incident.'
+          : '',
+        uncheckedCount
+          ? `${uncheckedCount} stored lesson(s) could not be checked against the incident's text; the panel marks them ` +
+            '"Not checked against the postmortem". Say so; do not call them found or made up.'
           : '',
         personalFound.length
           ? `The stored lessons look like they contain ${describeFindings(personalFound)}; they were stored, and the panel ` +
@@ -468,9 +488,10 @@ const draftFor = async (payload, caller) => {
       failed: Boolean(failure),
       found: foundCount,
       notFound: notFoundCount,
-      ...(source.injection ? { injection: true } : {}),
+      ...(uncheckedCount ? { unchecked: uncheckedCount } : {}),
+      ...(incident.injection ? { injection: true } : {}),
     }, caller);
-    logEvent('ai-draft', { caller, purpose: 'draft', issue: item.key, level, given: proposals.length, created: created.length, duplicates, blocked: screened.blocked, found: foundCount, notFound: notFoundCount, injection: source.injection, shortened, truncated, failed: Boolean(failure), ms: Date.now() - started });
+    logEvent('ai-draft', { caller, purpose: 'draft', issue: item.key, level, given: proposals.length, created: created.length, duplicates, blocked: screened.blocked, found: foundCount, notFound: notFoundCount, unchecked: uncheckedCount, injection: incident.injection, shortened, truncated, failed: Boolean(failure), ms: Date.now() - started });
     return answer;
   } catch (error) {
     logError('ai-draft-error', error, { caller, purpose: 'draft' });

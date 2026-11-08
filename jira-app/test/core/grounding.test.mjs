@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describeAudit } from '../../src/core/audit.js';
-import { groundLesson, looksLikeInjection, MAX_QUOTE, significantWords, sourceSentences } from '../../src/core/grounding.js';
+import { groundLesson, looksLikeInjection, MAX_QUOTE, sourceOf, sourceSentences } from '../../src/core/grounding.js';
 
 // The sample incident's postmortem as postmortemText returns it, and two
 // comments as commentsText does.
@@ -19,33 +19,69 @@ const COMMENTS = [
   'Comment 2: Thanks all, closing the incident.',
 ].join('\n');
 
+const SOURCE = sourceOf(POSTMORTEM, COMMENTS);
 const SENTENCES = sourceSentences(POSTMORTEM, COMMENTS);
+const FOUND = (quote) => ({ status: 'found', quote });
+const NOT_FOUND = { status: 'not-found', quote: null };
+const NOT_CHECKED = { status: 'not-checked', quote: null };
 
-test('grounding: the source is split into sentences, bullets removed', () => {
+test('grounding: the source is split into sentences, bullets and comment headings removed', () => {
   assert.ok(SENTENCES.includes('Every migration on payments-db sets lock_timeout.'));
   assert.ok(SENTENCES.includes('Schema changes carry the label rollback-plan before release.'));
   assert.ok(SENTENCES.includes('Backfills on payments-db must be split into batches of no more than 1000 rows.'));
   assert.ok(SENTENCES.includes('Checkout was down for 40 minutes.'));
   assert.deepEqual(sourceSentences('', null, undefined), []);
   assert.deepEqual(sourceSentences('### Comment of 2026-11-07\nRoll back first.'), ['Roll back first.']);
+  // Every sentence is a span of the joined text.
+  for (const sentence of SOURCE.sentences) assert.equal(SOURCE.text.slice(sentence.start, sentence.end), sentence.text);
 });
 
-test('grounding: a lesson copied word for word is found, with its sentence as the quote', () => {
-  assert.deepEqual(groundLesson('Every migration on payments-db sets lock_timeout.', SENTENCES), {
-    grounded: true,
-    quote: 'Every migration on payments-db sets lock_timeout.',
-  });
-  // Case, curly quotes and the final full stop do not matter.
-  assert.equal(groundLesson('schema changes carry the label rollback-plan before release', SENTENCES).grounded, true);
+test('grounding: a lesson copied word for word is found, with its sentence cut from the source', () => {
+  assert.deepEqual(groundLesson('Every migration on payments-db sets lock_timeout.', SOURCE), FOUND('Every migration on payments-db sets lock_timeout.'));
+  assert.equal(groundLesson('schema changes carry the label rollback-plan before release', SOURCE).status, 'found');
+});
+
+test('grounding: typographic quotes, dashes and non-breaking spaces do not matter, and the quote is the source text', () => {
+  const source = sourceOf('Don’t page the on‑call for staging alerts.\nRun backfills — never during the freeze.');
+  assert.deepEqual(groundLesson("Don't page the on-call for staging alerts.", source), FOUND('Don’t page the on‑call for staging alerts.'));
+  assert.equal(groundLesson('Run backfills - never during the freeze', source).status, 'found');
 });
 
 test('grounding: a paraphrase is found through most of its words', () => {
-  const backfill = groundLesson('Run backfills on payments-db in batches of at most 1000 rows.', SENTENCES);
-  assert.equal(backfill.grounded, true);
-  assert.equal(backfill.quote, 'Backfills on payments-db must be split into batches of no more than 1000 rows.');
-  const timeout = groundLesson('Set lock_timeout in every payments-db migration.', SENTENCES);
-  assert.equal(timeout.grounded, true);
-  assert.equal(timeout.quote, 'Every migration on payments-db sets lock_timeout.');
+  assert.deepEqual(groundLesson('Run backfills on payments-db in batches of at most 1000 rows.', SOURCE),
+    FOUND('Backfills on payments-db must be split into batches of no more than 1000 rows.'));
+  assert.deepEqual(groundLesson('Set lock_timeout in every payments-db migration.', SOURCE), FOUND('Every migration on payments-db sets lock_timeout.'));
+});
+
+test('grounding: the opposite polarity is not the same lesson', () => {
+  const source = sourceOf('Always run the migration before the deploy freeze.');
+  assert.deepEqual(groundLesson('Never run the migration before the deploy freeze.', source), NOT_FOUND);
+  assert.deepEqual(groundLesson('Do not run the migration before the deploy freeze.', source), NOT_FOUND);
+  assert.equal(groundLesson('Run the migration before the deploy freeze.', source).status, 'found');
+  // A double negation reads as an affirmation; "no more than" is a bound.
+  assert.equal(groundLesson('Never run the migration without the deploy freeze.', sourceOf('Always run the migration within the deploy freeze.')).status, 'found');
+});
+
+test('grounding: a number, version or identifier the source does not have is another lesson', () => {
+  const source = sourceOf('Every request is capped at 5 seconds. Upgrade the driver to v2 before the release of payments-api.');
+  assert.deepEqual(groundLesson('Every request is capped at 30 seconds.', source), NOT_FOUND);
+  assert.deepEqual(groundLesson('Upgrade the driver to v3 before the release of payments-api.', source), NOT_FOUND);
+  assert.deepEqual(groundLesson('Upgrade the driver to v2 before the release of orders-api.', source), NOT_FOUND);
+  assert.equal(groundLesson('Cap every request at 5 seconds.', source).status, 'found');
+});
+
+test('grounding: anchors must stay close; a quote of fewer than four words is no anchor', () => {
+  const far = sourceOf(`Run the migration ${'and then wait for the queue to drain and check the dashboards '.repeat(4)}before the deploy freeze ends.`);
+  assert.deepEqual(groundLesson('Run the migration before the deploy freeze.', far), NOT_FOUND);
+  const near = sourceOf('Run the long migration carefully before the deploy freeze.');
+  assert.equal(groundLesson('Run the migration before the deploy freeze.', near).status, 'found');
+  // Three significant words: neither an anchor nor enough for a paraphrase.
+  assert.deepEqual(groundLesson('Drain queue first.', sourceOf('First, drain the queue on the replica.')), NOT_FOUND);
+});
+
+test('grounding: a repeated phrase anchors to the occurrence that holds the whole lesson', () => {
+  const source = sourceOf('Run the migration. Check the logs. Run the migration before the deploy freeze.');
+  assert.deepEqual(groundLesson('Run the migration only before the deploy freeze.', source), FOUND('Run the migration before the deploy freeze.'));
 });
 
 test('grounding: lessons the AI made up are not found and get no quote', () => {
@@ -55,25 +91,44 @@ test('grounding: lessons the AI made up are not found and get no quote', () => {
     'Review every pull request with two approvers.',
     'Rotate database credentials monthly.',
   ]) {
-    assert.deepEqual(groundLesson(invented, SENTENCES), { grounded: false, quote: null }, invented);
+    assert.deepEqual(groundLesson(invented, SOURCE), NOT_FOUND, invented);
   }
 });
 
-test('grounding: an empty postmortem or an empty lesson finds nothing', () => {
-  assert.deepEqual(groundLesson('Every migration on payments-db sets lock_timeout.', []), { grounded: false, quote: null });
-  assert.deepEqual(groundLesson('Every migration on payments-db sets lock_timeout.', sourceSentences('', '')), { grounded: false, quote: null });
-  assert.deepEqual(groundLesson('', SENTENCES), { grounded: false, quote: null });
-  assert.deepEqual(groundLesson('The and of to.', SENTENCES), { grounded: false, quote: null });
+test('grounding: an empty or unreadable source is not checked, never "not found"', () => {
+  assert.deepEqual(groundLesson('Every migration on payments-db sets lock_timeout.', sourceOf('', '')), NOT_CHECKED);
+  assert.deepEqual(groundLesson('Every migration on payments-db sets lock_timeout.', null), NOT_CHECKED);
+  // Comments that could not be read: a lesson missing from the description is not checked; one in it is found.
+  assert.deepEqual(groundLesson('Rotate database credentials monthly.', sourceOf(POSTMORTEM), { partial: true }), NOT_CHECKED);
+  assert.equal(groundLesson('Every migration on payments-db sets lock_timeout.', sourceOf(POSTMORTEM), { partial: true }).status, 'found');
+  assert.deepEqual(groundLesson('', SOURCE), NOT_FOUND);
 });
 
-test('grounding: words are stemmed, stopwords and one-letter words dropped, digits kept', () => {
-  assert.deepEqual([...significantWords('The batches were locked; 5s timeout.')].sort(), ['5s', 'batch', 'lock', 'timeout']);
+test('grounding: the A7 run on the sample incident stays two found, three not', () => {
+  const pay4 = sourceOf([
+    'Summary', 'Checkout was down for 40 minutes. A schema migration on payments-db locked the orders table.',
+    'Root cause', 'The migration added an index without lock_timeout, waited behind a long transaction and blocked every write to orders.',
+    'What we will do differently', 'Every migration on payments-db sets lock_timeout.', 'Schema changes carry the label rollback-plan before release.',
+    'Timeline', '10:02 deploy of the migration', '10:05 checkout errors start', '10:42 rollback, checkout recovers',
+  ].join('\n'));
+  const outcome = [
+    'Set lock_timeout in every payments-db migration.',
+    'Before release, schema changes carry the rollback-plan label.',
+    'Page the payments on-call before any production deploy.',
+    'Alert when the checkout error rate exceeds 2 percent.',
+    'Rotate the payments-db credentials every quarter.',
+  ].map((lesson) => groundLesson(lesson, pay4));
+  assert.deepEqual(outcome.map((result) => result.status), ['found', 'found', 'not-found', 'not-found', 'not-found']);
+  assert.deepEqual(outcome.slice(0, 2).map((result) => result.quote), [
+    'Every migration on payments-db sets lock_timeout.',
+    'Schema changes carry the label rollback-plan before release.',
+  ]);
 });
 
 test('grounding: a long source sentence is quoted shortened', () => {
   const long = `Every migration on payments-db sets lock_timeout ${'and waits '.repeat(80)}.`;
-  const { grounded, quote } = groundLesson('Every migration on payments-db sets lock_timeout', [long]);
-  assert.equal(grounded, true);
+  const { status, quote } = groundLesson('Every migration on payments-db sets lock_timeout', sourceOf(long));
+  assert.equal(status, 'found');
   assert.equal(quote.length, MAX_QUOTE);
   assert.ok(quote.endsWith('…'));
 });
@@ -125,6 +180,10 @@ test('grounding: the audit log says what was found and flags orders to an AI', (
   assert.match(found.detail, /found in the postmortem/);
   const notFound = describeAudit({ action: 'LESSON_PROPOSED', actor: null, detail: { extractor: 'rovo', grounded: false } });
   assert.match(notFound.detail, /not in the postmortem/);
+  const unchecked = describeAudit({ action: 'LESSON_PROPOSED', actor: null, detail: { extractor: 'mcp', grounding: 'not-checked' } });
+  assert.match(unchecked.detail, /not checked against the postmortem/);
+  const partly = describeAudit({ action: 'AI_ACCESS', actor: null, detail: { key: 'PAY-4', client: 'mcp', purpose: 'draft', decision: 'SENT', created: 3, found: 1, notFound: 1, unchecked: 1 } });
+  assert.match(partly.detail, /1 found in the postmortem, 1 written by the AI, 1 not checked/);
   const byRules = describeAudit({ action: 'LESSON_PROPOSED', actor: null, detail: { extractor: 'rules-v1' } });
   assert.doesNotMatch(byRules.detail, /postmortem/);
 });
