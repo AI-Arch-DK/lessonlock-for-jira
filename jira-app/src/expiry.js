@@ -53,7 +53,8 @@ const notifyOne = async (clearance, lesson) => {
     action: 'CLEARANCE_EXPIRED',
     issueId: item.id,
     lessonId: lesson.id,
-    detail: { key: item.key, reason: evaluation.clearance.reason, clearanceId: clearance.id, versions, notice: 'COMMENTED' },
+    // The stamp hash of the approval that expired, as the comment quotes it.
+    detail: { key: item.key, reason: evaluation.clearance.reason, clearanceId: clearance.id, stamp: evaluation.clearance.stampHash ?? null, versions, notice: 'COMMENTED' },
   });
   logEvent('expiry-notice-sent', { issue: item.key });
   return 'SENT';

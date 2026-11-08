@@ -168,6 +168,8 @@ const detailOf = (action, detail) => {
       return [
         value.reason,
         versionList(value.versions),
+        // Entries written before the stamp was recorded have none.
+        value.stamp ? `stamp ${value.stamp}` : '',
         value.notice === 'COMMENTED' ? 'comment posted' : '',
       ].filter(Boolean).join('; ');
     case 'SETTING_CHANGED':

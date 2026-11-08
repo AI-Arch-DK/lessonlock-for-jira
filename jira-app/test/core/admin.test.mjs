@@ -48,6 +48,14 @@ test('audit lines: app actions, former users and details', () => {
     detail: { reason: 'KNOWLEDGE_CHANGED', versions: { 'payments-db': { before: 2, after: 3 } }, notice: 'COMMENTED' },
   });
   assert.deepEqual(expired, { label: 'Approval expired', detail: 'KNOWLEDGE_CHANGED; payments-db v2 → v3; comment posted', by: 'app' });
+  // Since the judge walkthrough of 2026-11-08 the entry names the stamp that
+  // expired, as the comment on the work item does; older entries have none.
+  const stamped = describeAudit({
+    action: 'CLEARANCE_EXPIRED',
+    actor: null,
+    detail: { reason: 'KNOWLEDGE_CHANGED', versions: { 'payments-db': { before: 2, after: 3 } }, stamp: 'ac577a86ab4c', notice: 'COMMENTED' },
+  });
+  assert.equal(stamped.detail, 'KNOWLEDGE_CHANGED; payments-db v2 → v3; stamp ac577a86ab4c; comment posted');
 
   const stamp = { components: { 'payments-db': 2 }, lessons: ['L1'], attestations: [] };
   const erased = describeAudit({ action: 'CLEARANCE_APPROVED', actor: null, detail: { selfApproved: true, stamp } });
