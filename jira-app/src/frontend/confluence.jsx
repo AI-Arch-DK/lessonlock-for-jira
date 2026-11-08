@@ -35,7 +35,7 @@ const Note = ({ children, color = 'color.text.subtle' }) => <Text size="small" c
 // The popup's left edge can sit under Confluence's sidebar, which cut off the
 // first characters of every line (seen live 2026-11-08): the content keeps
 // clear of the edges.
-const Frame = ({ children }) => <Box paddingInline="space.200" paddingBlock="space.100">{children}</Box>;
+const Padded = ({ children }) => <Box paddingInline="space.200" paddingBlock="space.100">{children}</Box>;
 
 const App = () => {
   const context = useProductContext();
@@ -86,23 +86,23 @@ const App = () => {
 
   if (done) {
     return (
-      <Frame>
+      <Padded>
         <SectionMessage appearance="success" title={`Proposed on ${done.key}`}>
           <Text>A person confirms, edits or rejects it in the Lessonlock panel on {done.key}.</Text>
           {done.personal && <Note>It looks like it contains {done.personal}; the panel flags it.</Note>}
           {done.url && <Link href={done.url} openNewTab>Open {done.key} in Jira</Link>}
         </SectionMessage>
-      </Frame>
+      </Padded>
     );
   }
 
   if (selected.length < 3) {
-    return <Frame><Text>Select a sentence on the page first: the selection becomes the lesson&apos;s quote.</Text></Frame>;
+    return <Padded><Text>Select a sentence on the page first: the selection becomes the lesson&apos;s quote.</Text></Padded>;
   }
 
   const long = selected.length > FOLDED;
   return (
-    <Frame>
+    <Padded>
       <Stack space="space.075">
         <Inline space="space.050" alignBlock="center" shouldWrap>
           <Note>
@@ -161,7 +161,7 @@ const App = () => {
           </Stack>
         )}
       </Stack>
-    </Frame>
+    </Padded>
   );
 };
 
