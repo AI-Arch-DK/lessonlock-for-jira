@@ -24,7 +24,9 @@ no AI provider; Rovo, MCP clients and the Bitbucket companion app are optional e
 4. **The workflow gate** on the release transition re-checks everything live and fails closed with a reason code.
 5. **When the team confirms a new lesson** for a component, every approval stamped with an older version of it
    expires: Lessonlock comments on the work item, the panel lists what is new since the approval, and the transition
-   is blocked again until the new checks pass and someone re-approves.
+   is blocked again until the new checks pass and someone re-approves. The comment goes to at most the 500 most
+   recently approved work items on those components and skips done ones; the gate blocks every expired approval
+   either way.
 
 What makes it different from decision logs and release gates:
 
@@ -41,7 +43,8 @@ What makes it different from decision logs and release gates:
   becomes a check until a person confirms it. The agent and the MCP tools cannot
   attest, approve or confirm anything. On a change, proposals for its components show only as a hint — *2 proposed
   lessons for payments-db await confirmation* — and never block it.
-- **Privacy levels decide what an AI assistant may be told**, per project, and every AI request is in the audit log.
+- **Privacy levels decide what an AI assistant may be told**, per project, and every AI request about a work item the
+  asker can see is in the audit log.
   Nothing with a secret in it becomes a lesson: every save — by hand, by rules or by an AI client — is scanned
   for keys, tokens, passwords and card numbers and refused if it holds one; personal data such as an email address is
   flagged on the lesson for the person who confirms it.
@@ -352,7 +355,8 @@ grounds, and it keeps that record honest over time.
   short note). Lessonlock does not verify the evidence. It shows it in the panel and the audit log, and it puts the
   attestation into the approval's stamp, so an approval can later be read as "these people said these things, at this
   point of the team's knowledge".
-- **A field rule is checked by the machine**, live, on every evaluation: the label is present, the field is not empty.
+- **A field rule is checked by the machine**, live, on every evaluation: the label is present. (The evaluation also
+  understands a *field is not empty* rule, but the panel of this version creates only label rules.)
   It is a fact about the work item, not a judgement.
 - **An approval is a reviewer's judgement** over the checks as they were. It expires not because something changed,
   but because the team learned something: a person confirmed a lesson from an incident for one of its components
@@ -418,8 +422,8 @@ installation from before keeps what its older settings said: the first version o
 is a row of *Off*.
 
 The Bitbucket companion is not an AI client and is outside this table: it receives only the reason code of a work item
-(or that the item was not found), at every level, and each of its requests is an audit log entry with the workspace,
-repository and pull request it named.
+(or that the item was not found), at every level, and each of its requests that Jira accepts is an audit log entry with
+the workspace, repository and pull request it named.
 
 Every request from an AI client about a work item the asker can see is an audit log entry with the client, the level,
 what was sent and its size — for a draft, how many lessons were stored, how many were already there and how many were
@@ -522,7 +526,8 @@ License: [Apache License 2.0](LICENSE).
   (JRACLOUD-85534, fixed 2025-12-08), so this is a product choice, not a platform limit; see
   `docs/spikes/07-team-managed.md`.
 - Lessons are scoped by Jira component *names*; renaming a component in Jira detaches it from its lessons.
-- Two kinds of check: attestation with evidence, and a field rule (label present, field not empty).
+- Two kinds of check: attestation with evidence, and a field rule (a label is present; a *field is not empty* rule is
+  evaluated but cannot be created in the panel of this version).
 - The validator must be added to the workflow by hand; Jira offers no API for it.
 - Lessons are proposed by rules from postmortem headings, by a person from a sentence selected on a Confluence page, or
   drafted by the Rovo agent on a site with Rovo or by an MCP client where the AI access settings allow it (by default

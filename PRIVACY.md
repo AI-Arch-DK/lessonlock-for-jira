@@ -245,10 +245,10 @@ through a gateway the administrator registered; it does not prove where the hard
 this data goes wherever the administrator lets that gateway run, and anyone who holds the gateway's private key can
 sign.
 Every request that got more than its baseline (a gateway's kind more than an external client, a project's adjustments
-more than its level) is an audit log entry that names the gateway, every request without a valid signature says why,
-and every change of the table, of a project or of the gateways is recorded. An administrator may also switch any kind
-of client off, for every project or for one, the Rovo agent included, and revoke a gateway at once. A model name is not
-personal data; account IDs are never kept with it.
+more than its level) is an audit log entry that names the gateway, the audit entry of a request without a valid
+signature says why, and every change of the table, of a project or of the gateways is recorded. An administrator may
+also switch any kind of client off, for every project or for one, the Rovo agent included, and revoke a gateway at once.
+A model name is not personal data; account IDs are never kept with it.
 
 The app itself calls no AI model in this version.
 
