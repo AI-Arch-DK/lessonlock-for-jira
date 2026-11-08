@@ -49,6 +49,7 @@ const LABELS = Object.freeze({
   LESSON_SOURCE_ADDED: 'Lesson confirmed by another incident',
   LESSON_BLOCKED: 'Lesson not stored: it looked like it held a secret',
   CHECK_ATTESTED: 'Check attested',
+  ATTESTATION_BLOCKED: 'Attestation not stored: the evidence looked like it held a secret',
   ATTESTATION_WITHDRAWN: 'Attestation withdrawn',
   CLEARANCE_APPROVED: 'Work item approved',
   CLEARANCE_REVOKED: 'Approval revoked',
@@ -145,11 +146,14 @@ const detailOf = (action, detail) => {
         personalNote(value),
       ].filter(Boolean).join('; ');
     case 'CHECK_ATTESTED':
-    case 'ATTESTATION_WITHDRAWN': {
+    case 'ATTESTATION_WITHDRAWN':
+    case 'ATTESTATION_BLOCKED': {
       // Entries written before the names were recorded carry only the check ID.
       const what = [value.check ? `"${value.check}"` : '', value.lesson ? `from the lesson "${value.lesson}"` : ''].filter(Boolean).join(' ');
       const evidence = action === 'CHECK_ATTESTED' && value.evidence ? `evidence: ${value.evidence}` : '';
-      return [what, evidence].filter(Boolean).join('; ');
+      // A refused attestation names the kinds found; its text was never kept.
+      const blocked = action === 'ATTESTATION_BLOCKED' ? findings(value.kinds) : '';
+      return [what, evidence, blocked, personalNote(value)].filter(Boolean).join('; ');
     }
     case 'CLEARANCE_APPROVED':
       return [

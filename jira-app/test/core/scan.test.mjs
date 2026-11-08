@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describeAudit } from '../../src/core/audit.js';
 import { suggestChecks } from '../../src/core/extract.js';
 import {
@@ -244,4 +245,41 @@ test('secrets are replaced before text goes to an AI client; everything else sta
   assert.equal(redactSecrets(key).text, `before ${REDACTED} after`);
   assert.equal(redactSecrets(SECRETS.PRIVATE_KEY).text, REDACTED, 'no END line: to the end of the text');
   assert.deepEqual(redactSecrets(undefined), { text: '', removed: 0 });
+});
+
+test('evidence: a secret refuses the attestation and is audited by kind only; personal data is stored and flagged', () => {
+  // Ordinary evidence: a link and a note.
+  const plain = scanText('https://bitbucket.org/acme/payments/pull-requests/42 merged, lock_timeout set to 5s; see RUNBOOK-12');
+  assert.deepEqual([plain.secrets, plain.personal], [[], []]);
+  // A token pasted along with a CI link is a secret: the attestation is refused.
+  const pasted = scanText(`CI run https://ci.example.test/run/42?access=${join('gh', 'p_', 'b'.repeat(36))}`);
+  assert.deepEqual(pasted.secrets.map((hit) => hit.kind), ['GITHUB_TOKEN']);
+  // An e-mail address is personal data: stored, and flagged.
+  const person = scanText('Confirmed by oncall.payments@payments-team.corp on the call');
+  assert.deepEqual([person.secrets.length, person.personal.map((hit) => hit.kind)], [0, ['EMAIL']]);
+
+  const blocked = describeAudit({
+    action: 'ATTESTATION_BLOCKED',
+    actor: 'a',
+    detail: { checkId: 'C1', check: 'lock_timeout is set', lesson: 'Every migration sets lock_timeout.', kinds: ['GITHUB_TOKEN'] },
+  });
+  assert.equal(blocked.label, 'Attestation not stored: the evidence looked like it held a secret');
+  assert.equal(blocked.detail, `"lock_timeout is set" from the lesson "Every migration sets lock_timeout."; ${FINDING_LABELS.GITHUB_TOKEN}`);
+  const attested = describeAudit({
+    action: 'CHECK_ATTESTED',
+    actor: 'a',
+    detail: { checkId: 'C1', check: 'lock_timeout is set', evidence: 'Confirmed by oncall.payments@payments-team.corp on the call', personal: ['EMAIL'] },
+  });
+  assert.equal(attested.detail, `"lock_timeout is set"; evidence: Confirmed by oncall.payments@payments-team.corp on the call; possible personal data: ${FINDING_LABELS.EMAIL}`);
+  // Entries written before E1 read as before.
+  assert.equal(describeAudit({ action: 'CHECK_ATTESTED', actor: 'a', detail: { check: 'x', evidence: 'PR 42' } }).detail, '"x"; evidence: PR 42');
+
+  // The resolver scans before it stores, keeps no text of a refused attestation, and flags the panel's evidence.
+  const resolvers = readFileSync(new URL('../../src/resolvers/index.js', import.meta.url), 'utf8');
+  const attest = resolvers.slice(resolvers.indexOf("define('attest'"), resolvers.indexOf("define('withdraw'"));
+  assert.ok(attest.indexOf('refuseSecretEvidence(') > 0 && attest.indexOf('refuseSecretEvidence(') < attest.indexOf('await attest('), attest);
+  const refuse = resolvers.slice(resolvers.indexOf('const refuseSecretEvidence'), resolvers.indexOf('const withEvidenceFlags'));
+  const blockedDetail = refuse.match(/action: 'ATTESTATION_BLOCKED'[\s\S]*?detail: \{([^}]*)\}/)[1];
+  assert.doesNotMatch(blockedDetail, /evidence/);
+  assert.match(resolvers, /evaluation: withEvidenceFlags\(result\.evaluation\)/);
 });

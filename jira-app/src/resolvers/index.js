@@ -3,7 +3,7 @@ import { adfToBlocks } from '../core/adf.js';
 import { intersects } from '../core/components.js';
 import { applicableLessons, approvalDecision, buildStamp, stampHash } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
-import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, screenProposals } from '../core/input.js';
+import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, scanText, screenProposals } from '../core/input.js';
 import { findQuote, pendingByComponent, provenanceView } from '../core/provenance.js';
 import { queueExpiryNotices } from '../expiry';
 import { readItem, userCanEdit } from '../jira';
@@ -145,7 +145,7 @@ define('getPanel', async ({ context, accountId }) => {
       hasAssignee: Boolean(result.item.assignee),
       viewerIsAssignee: Boolean(result.item.assignee) && result.item.assignee === accountId,
     },
-    evaluation: result.evaluation,
+    evaluation: withEvidenceFlags(result.evaluation),
     reviewer: result.clearance?.reviewer ?? null,
     sourced: sourced.map((lesson) => ({
       ...lessonView(lesson),
@@ -399,10 +399,49 @@ const evaluated = async (context) => {
   return result;
 };
 
+// The evidence of an attestation is shown in the panel to everyone who can see
+// the work item and kept word for word in the audit log and its export, so it
+// is scanned like a lesson (decision J, E1): a secret refuses the attestation,
+// audited with the kinds found and never the text; personal data is stored
+// and flagged.
+const refuseSecretEvidence = async ({ evidence, item, lesson, check, accountId }) => {
+  const scan = scanText(evidence);
+  if (scan.secrets.length) {
+    await audit({
+      actor: accountId,
+      action: 'ATTESTATION_BLOCKED',
+      issueId: item.id,
+      lessonId: lesson.id,
+      detail: { checkId: check.id, check: check.title, lesson: lesson.title, kinds: scan.secrets.map((hit) => hit.kind) },
+    });
+    logEvent('attestation-blocked', { issue: item.key, kinds: scan.secrets.map((hit) => hit.kind) });
+    throw new UserError(
+      'SECRET_FOUND',
+      `This evidence looks like it contains ${describeFindings(scan.secrets)}. Remove it and try again: Lessonlock never ` +
+        'stores a secret, because the evidence is shown to everyone who can see this work item and kept in the audit log.',
+    );
+  }
+  return scan.personal;
+};
+
+// Personal data in the evidence of each attestation, flagged next to it in the
+// panel. Recomputed on every load, like a lesson's, so nothing is stored for it.
+const withEvidenceFlags = (evaluation) => ({
+  ...evaluation,
+  lessons: evaluation.lessons.map((lesson) => ({
+    ...lesson,
+    checks: lesson.checks.map((check) =>
+      (check.attestation
+        ? { ...check, attestation: { ...check.attestation, personal: scanText(check.attestation.evidence).personal.map((hit) => hit.label) } }
+        : check)),
+  })),
+});
+
 define('attest', async ({ payload, context, accountId }) => {
   const { item, evaluation } = await evaluated(context);
   const { lesson, check } = applicableCheck(evaluation, payload.checkId);
   const evidence = parseEvidence(payload.evidence);
+  const personal = await refuseSecretEvidence({ evidence, item, lesson, check, accountId });
   const outcome = await attest({ issueId: item.id, checkId: check.id, evidence, accountId });
   if (!outcome.ok) throw new UserError(outcome.code);
   await audit({
@@ -410,9 +449,9 @@ define('attest', async ({ payload, context, accountId }) => {
     action: 'CHECK_ATTESTED',
     issueId: item.id,
     lessonId: lesson.id,
-    detail: { checkId: check.id, check: check.title, lesson: lesson.title, evidence },
+    detail: { checkId: check.id, check: check.title, lesson: lesson.title, evidence, ...personalDetail(personal) },
   });
-  return { id: outcome.id };
+  return { id: outcome.id, personal: personalWords(personal) };
 });
 
 define('withdraw', async ({ payload, context, accountId }) => {

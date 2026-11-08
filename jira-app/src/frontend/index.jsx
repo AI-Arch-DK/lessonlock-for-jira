@@ -75,6 +75,8 @@ const mcpSourceWords = (declared) => {
 // personal data: it was stored, and the card flags it (decision J).
 const personalNote = (result) =>
   (result?.personal ? ` It looks like it contains ${result.personal}: check it before confirming, because a lesson is shown on every work item with its component.` : '');
+const evidenceNote = (result) =>
+  (result?.personal ? ` The evidence looks like it contains ${result.personal}: everyone who can see this work item sees it, and the audit log keeps it.` : '');
 
 const sameText = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
@@ -203,6 +205,7 @@ const CheckRow = ({ check, busy, attesting, setAttesting, act }) => {
           <Text>Attested by</Text>
           {check.attestation.attestedBy ? <User accountId={check.attestation.attestedBy} /> : <Text>a former user</Text>}
           <Text>· {check.attestation.evidence}</Text>
+          {check.attestation.personal?.length > 0 && <Lozenge appearance="moved">Possible personal data</Lozenge>}
           <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => act('withdraw', { checkId: check.id }, 'Attestation withdrawn.')}>
             Withdraw
           </Button>
@@ -222,7 +225,7 @@ const CheckRow = ({ check, busy, attesting, setAttesting, act }) => {
               appearance="primary"
               isLoading={busy === `attest${check.id}`}
               onClick={async () => {
-                const result = await act('attest', { checkId: check.id, evidence }, 'Check attested.');
+                const result = await act('attest', { checkId: check.id, evidence }, (outcome) => `Check attested.${evidenceNote(outcome)}`);
                 if (result?.ok) {
                   setAttesting(null);
                   setEvidence('');

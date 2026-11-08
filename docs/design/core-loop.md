@@ -407,6 +407,11 @@ lesson**, **Edit**, **Replace…**, the quote of **Link an existing lesson…**,
   save, the lesson card shows **Possible personal data** with the kinds (recomputed on every load, nothing stored), and
   the audit entry of the save lists the kinds. The person who confirms the lesson decides; the agent's answer suggests
   removing it.
+- **Evidence of an attestation** (added 2026-11-08, E1) is scanned the same way, because it is shown to everyone who
+  can see the work item and kept word for word in the audit log and its export: a secret refuses the attestation
+  (audit entry `ATTESTATION_BLOCKED` with the check, the lesson and the kinds, never the text), and personal data is
+  stored, named right after the save, flagged **Possible personal data** next to the evidence and listed in the
+  `CHECK_ATTESTED` entry.
 - **Linear time.** Every rule runs in time linear in the text (2026-11-08): the address and URL rules start only where a
   run of address characters starts and bound each part to the length the standards allow, so 80 KB of dots, hyphens
   or `scheme://` runs scan in milliseconds rather than seconds. The texts are short today (a postmortem is cut at 6000
