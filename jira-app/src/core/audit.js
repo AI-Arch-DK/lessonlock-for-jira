@@ -1,6 +1,7 @@
 import { changedFlags, FLAG_LABELS, FLAGS, FOLLOW, LEGACY_CELL_LABELS, ROW_LABELS, VARIANT_LABELS, VARIANTS, variantOf } from './access.js';
 import { parseModel, parseRoute, routeWords, UNDECLARED_ROUTE } from './declared.js';
 import { GATEWAY_KIND_LABELS } from './gateway.js';
+import { parsePage } from './confluence.js';
 import { stampHash } from './evaluate.js';
 import { FINDING_LABELS } from './input.js';
 
@@ -166,6 +167,7 @@ const EXTRACTORS = Object.freeze({
   manual: 'written by hand',
   rovo: 'drafted by the Rovo agent',
   mcp: 'drafted through an MCP client',
+  confluence: 'quoted from a Confluence page',
 });
 const PURPOSES = Object.freeze({ postmortem: 'incident text for drafting lessons', draft: 'lessons drafted by an AI client' });
 // For the drafting purposes the decision words differ from the status ones.
@@ -206,7 +208,20 @@ const BLOCKED_PATHS = Object.freeze({
   link: 'quote of a further incident',
   rovo: 'drafted by the Rovo agent',
   mcp: 'drafted through an MCP client',
+  confluence: 'quoted from a Confluence page',
 });
+
+// The Confluence page of a lesson proposed from one (decision R): "page 123
+// in space ENG; 161 characters quoted". The audit keeps no quote.
+const pageNote = (value) => {
+  if (value.extractor !== 'confluence' || !value.page) return '';
+  const page = parsePage(JSON.stringify(value.page));
+  const space = page?.personal ? ' in a personal space' : page?.spaceKey ? ` in space ${page.spaceKey}` : '';
+  return [
+    page ? `${page.contentType === 'blogpost' ? 'blog post' : 'page'} ${page.contentId}${space}` : '',
+    Number.isInteger(value.quoteLength) ? `${value.quoteLength} characters quoted` : '',
+  ].filter(Boolean).join('; ');
+};
 
 const findings = (kinds) => (kinds ?? []).map((kind) => FINDING_LABELS[kind] ?? kind).join(', ');
 const personalNote = (value) => (value.personal?.length ? `possible personal data: ${findings(value.personal)}` : '');
@@ -226,6 +241,7 @@ const detailOf = (action, detail) => {
         value.grounded === true ? 'found in the postmortem' : value.grounded === false ? 'not in the postmortem'
           : value.grounding === 'not-checked' ? 'not checked against the postmortem' : '',
         declaredNote(value),
+        pageNote(value),
         value.replaces ? `to replace "${value.replaces}"` : '',
         personalNote(value),
       ].filter(Boolean).join('; ');

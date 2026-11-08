@@ -1,6 +1,7 @@
 import Resolver from '@forge/resolver';
 import { adfToBlocks } from '../core/adf.js';
 import { intersects } from '../core/components.js';
+import { pageView } from '../core/confluence.js';
 import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, stampHash } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, scanText, screenProposals } from '../core/input.js';
@@ -23,6 +24,7 @@ import {
   lessonsConfirmedBy,
   lessonsFromSource,
   lessonSources,
+  pagesOf,
   proposedLessonsFor,
   replacedLessonId,
   replacementLinks,
@@ -31,6 +33,7 @@ import {
 } from '../store/lessons';
 import { getSettings } from '../store/settings';
 import { defineOn, UserError } from './common';
+import { personalDetail, personalWords, refuseSecrets } from './lessoninput';
 
 // Resolvers behind the issue panel. The work item comes from the server-side
 // context, never from the browser; the account ID too. Every write checks that
@@ -51,26 +54,8 @@ const requireEdit = async (issueId) => {
   if (!(await userCanEdit(issueId))) throw new UserError('NOT_ALLOWED');
 };
 
-// Scans what a person typed before it is stored (decision J). A secret stops
-// the save, and the attempt is in the audit log with the kinds and fields
-// found, never the value. Personal data is returned for the flag only.
-const refuseSecrets = async ({ fields, path, issueId = null, lessonId = null, accountId }) => {
-  const scan = scanFields(fields);
-  if (scan.secrets.length) {
-    await auditBlocked({ actor: accountId, issueId, lessonId, path, secrets: scan.secrets, fields: scan.fields.secrets });
-    logEvent('lesson-blocked', { path, kinds: scan.secrets.map((hit) => hit.kind) });
-    throw new UserError(
-      'SECRET_FOUND',
-      `This text looks like it contains ${describeFindings(scan.secrets)}. Remove it and try again: Lessonlock never ` +
-        'stores a secret, because a lesson is shown on every work item with its component.',
-    );
-  }
-  return scan.personal;
-};
-
-// The audit detail and the panel answer for personal data found in a save.
-const personalDetail = (personal) => (personal.length ? { personal: personal.map((hit) => hit.kind) } : {});
-const personalWords = (personal) => (personal.length ? describeFindings(personal) : null);
+// The scan of what a person typed (decision J) is shared with the Confluence
+// context menu (resolvers/lessoninput.js).
 
 // Personal data in a stored lesson, shown on its card for whoever confirms
 // it. Recomputed on every load, so nothing is stored for it.
@@ -97,6 +82,15 @@ const lessonView = (lesson) => ({
   rejectedAt: lesson.rejectedAt,
   personal: personalIn(lesson),
 });
+
+// The Confluence page a lesson was quoted from (decision R), named and linked
+// on the viewer's site; nothing for a lesson whose source the viewer cannot
+// see, since the page belongs to that incident's data.
+const withPage = (view, pages, siteUrl) => {
+  const page = pages.get(view.id);
+  if (!page || view.source?.hidden) return view;
+  return { ...view, page: pageView(page, siteUrl) };
+};
 
 // The panel greys Confirm out on a lesson the viewer proposed (D1).
 const withMine = (view, accountId) => ({ ...view, mine: Boolean(view.proposedBy) && view.proposedBy === accountId });
@@ -139,13 +133,15 @@ define('getPanel', async ({ context, accountId }) => {
     getSettings(),
     result.item.looksLikeIncident ? [] : proposedLessonsFor(result.item.components, result.item.id),
   ]);
-  const [{ provenance, visible }, grounding, declared] = await Promise.all([
+  const [{ provenance, visible }, grounding, declared, pages] = await Promise.all([
     provenanceOf([...result.lessons, ...sourced, ...linked], { itemId: result.item.id, proposed }),
     // Whether the lessons an AI client drafted on this incident were found in
     // its text (A7): the person sees it before confirming.
     groundingOf(sourced.map((lesson) => lesson.id)),
     // The model and route an MCP client declared for its drafts (N1).
     declaredOf(sourced.map((lesson) => lesson.id)),
+    // The Confluence pages lessons were quoted from (decision R).
+    pagesOf([...sourced, ...linked].map((lesson) => lesson.id)),
   ]);
   // Lessons learned from this very item never apply to it (core-loop rule 4).
   // The panel explains that instead of saying that no lesson names its components.
@@ -163,11 +159,11 @@ define('getPanel', async ({ context, accountId }) => {
     evaluation: withEvidenceFlags(result.evaluation),
     reviewer: result.clearance?.reviewer ?? null,
     sourced: sourced.map((lesson) => ({
-      ...withMine(lessonView(lesson), accountId),
+      ...withPage(withMine(lessonView(lesson), accountId), pages, context?.siteUrl),
       grounding: grounding.get(lesson.id) ?? null,
       declared: declared.get(lesson.id) ?? null,
     })),
-    linked: linked.map((lesson) => lessonView(redactSource(lesson, visible))),
+    linked: linked.map((lesson) => withPage(lessonView(redactSource(lesson, visible)), pages, context?.siteUrl)),
     pending: pendingByComponent(proposed, result.item.components, visible),
     provenance,
     // The panel needs only this setting; the rest is for the admin page (S2).

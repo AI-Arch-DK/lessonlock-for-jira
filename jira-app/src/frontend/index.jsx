@@ -7,6 +7,7 @@ import ForgeReconciler, {
   Heading,
   Inline,
   Label,
+  Link,
   LoadingButton,
   Lozenge,
   Modal,
@@ -53,6 +54,7 @@ const SOURCE_WORDS = Object.freeze({
   manual: '(written by hand)',
   rovo: '(drafted by the Lessonlock agent in Rovo, Atlassian-hosted model)',
   mcp: '(drafted through an MCP client)',
+  confluence: '(quoted from a Confluence page)',
 });
 
 // What an MCP client declared about its model (N1), shown as text and as
@@ -337,7 +339,9 @@ const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = 
     ? '(rewritten by hand to replace an earlier lesson)'
     : lesson.source?.field === 'mcp' && lesson.declared !== undefined
       ? mcpSourceWords(lesson.declared)
-      : SOURCE_WORDS[lesson.source?.field] ?? `${lesson.source?.field ?? ''} via ${lesson.extractor}`;
+      : lesson.source?.field === 'confluence' && lesson.page
+        ? `(quoted from ${lesson.page.words})`
+        : SOURCE_WORDS[lesson.source?.field] ?? `${lesson.source?.field ?? ''} via ${lesson.extractor}`;
   return (
     <Stack space="space.075">
       <Inline space="space.100" alignBlock="center" shouldWrap>
@@ -361,8 +365,9 @@ const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = 
           ? <User accountId={lesson.proposedBy} />
           : <Text>{lesson.source?.field === 'mcp' ? 'an AI client outside Atlassian (MCP calls name no user)' : 'a former user'}</Text>}
       </Inline>
+      {lesson.page?.url && <Link href={lesson.page.url} openNewTab>Open the page in Confluence</Link>}
       {lesson.grounding === 'found' && lesson.source?.excerpt && (
-        <Text>Found in the postmortem: “{lesson.source.excerpt}”</Text>
+        <Text>{lesson.source?.field === 'confluence' ? 'Quoted from the postmortem page' : 'Found in the postmortem'}: “{lesson.source.excerpt}”</Text>
       )}
       {lesson.grounding === 'not-found' && (
         <Inline space="space.100" alignBlock="center" shouldWrap>

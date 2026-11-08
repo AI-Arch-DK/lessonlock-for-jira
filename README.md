@@ -257,6 +257,28 @@ last signed a request. Anyone holding the private key file can sign: keep it lik
 gateway if it leaks; its signatures stop counting at once. A new key pair (`keygen --force`) needs a new gateway on the
 admin page, and the old one revoked.
 
+## From a Confluence postmortem (optional)
+
+If your team writes postmortems in Confluence, a sentence on the page can become a lesson without copying it by hand.
+Select the text on the page, open **⋯** in the toolbar that appears over the selection and choose **Propose as Lessonlock
+lesson**. Type the incident's key in Jira → **Find**, adjust the lesson's wording and its components → **Propose
+lesson**. The selection is stored verbatim as the lesson's quote, with the page as its source, and the lesson waits as
+**Proposed** in the Lessonlock panel on the incident, where another person confirms it as for any lesson. Lessonlock
+reads nothing of the page but the selection, needs no extra permission, and no AI is involved.
+
+- **Setup:** Confluence is an optional part of the same app. A site admin connects it once: Atlassian Administration →
+  your site → **Connected apps** → *Lessonlock for Jira* → **Connect** for Confluence. Until then the menu entry does not
+  appear, and nothing else changes.
+- **Who may propose:** a person who can edit the incident in Jira; anyone else is told so, and nothing is stored.
+- **Who sees the quote:** everyone who can see the incident in Jira and in its Lessonlock panel, whatever the page's own
+  restrictions — the dialog says so next to the button.
+- **With MCP clients on the same site:** while Confluence is connected, Atlassian's MCP endpoint may refuse Lessonlock's
+  tools (*"… is not allowed to expose its tools over the external MCP endpoint on this site"*), an issue Atlassian
+  acknowledged on 2026-11-05 and is fixing. Enable the tools before connecting Confluence, or, after connecting, switch
+  *Expose tools to MCP-compatible apps* off and on again.
+- **For judges:** Confluence is optional. Nothing in *Try it in ten minutes* needs it, and the app works the same on a
+  site without Confluence.
+
 ## With Bitbucket (optional)
 
 **Lessonlock for Bitbucket** is a companion Forge app for Bitbucket Cloud with its own [installation link][install-bitbucket].
@@ -459,7 +481,8 @@ the controls say.
 
 Everything lives in Forge SQL, one database per site, under your site's data residency. The app stores lessons, checks,
 attestations, approvals, settings (including the public keys of paired Bitbucket companions) and the audit log, with the
-Atlassian account IDs of the people who acted. It stores no names or emails, keeps account IDs out of its logs, reports
+Atlassian account IDs of the people who acted; for a lesson proposed from a Confluence page, the selected text as its
+quote and the page's ID, type and space key. It stores no names or emails, keeps account IDs out of its logs, reports
 stored IDs to Atlassian's personal data API once a day and erases the IDs of closed accounts. It makes no calls outside
 Atlassian. The Bitbucket companion keeps its pairing and options in Forge storage on the Bitbucket side. Details:
 [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
@@ -501,9 +524,10 @@ License: [Apache License 2.0](LICENSE).
 - Lessons are scoped by Jira component *names*; renaming a component in Jira detaches it from its lessons.
 - Two kinds of check: attestation with evidence, and a field rule (label present, field not empty).
 - The validator must be added to the workflow by hand; Jira offers no API for it.
-- Lessons are proposed by rules from postmortem headings, or drafted by the Rovo agent on a site with Rovo or by an MCP
-  client where the AI access settings allow it (by default OPEN projects); an in-app AI provider for proposals
-  (your own model server) is designed but not shipped.
+- Lessons are proposed by rules from postmortem headings, by a person from a sentence selected on a Confluence page, or
+  drafted by the Rovo agent on a site with Rovo or by an MCP client where the AI access settings allow it (by default
+  OPEN projects); a whole Confluence page is not imported, and an in-app AI provider for proposals (your own model
+  server) is designed but not shipped.
 - The Bitbucket companion finds work items by their keys in the pull request's text, as Bitbucket does; on Free and
   Standard workspaces its merge check can only warn, and the gate comes from branch restrictions plus *Merge with
   Lessonlock*. It checks at most 20 work items and reads at most 50 commits per pull request, and beyond that reports

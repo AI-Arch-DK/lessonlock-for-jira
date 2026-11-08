@@ -1,4 +1,15 @@
 modules:
+  # Decision R: propose a lesson from text selected on a Confluence page.
+  # Confluence is an optional app (app.compatibility); nothing of the page is
+  # read but the selection in the module's context.
+  confluence:contextMenu:
+    - key: lessonlock-propose-from-page
+      title: Propose as Lessonlock lesson
+      description: Proposes the selected text as a lesson on an incident in Jira, quoted verbatim; a person confirms it in the Lessonlock panel.
+      resource: confluence
+      render: native
+      resolver:
+        function: cf-propose
   jira:issuePanel:
     - key: lessonlock-issue-panel
       resource: main
@@ -325,6 +336,8 @@ modules:
       timeoutSeconds: 900
     - key: companion
       handler: index.companion
+    - key: cf-propose
+      handler: index.confluenceHandler
 permissions:
   scopes:
     - read:jira-work
@@ -335,9 +348,16 @@ resources:
     path: src/frontend/index.jsx
   - key: admin
     path: src/frontend/admin.jsx
+  - key: confluence
+    path: src/frontend/confluence.jsx
 app:
   runtime:
     name: nodejs24.x
     memoryMB: 256
     architecture: arm64
   id: ari:cloud:ecosystem::app/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false

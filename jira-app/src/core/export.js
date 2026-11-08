@@ -6,6 +6,11 @@
 // people wrote — lesson statements, excerpts, evidence — are included: the
 // admin sees them on the site anyway.
 import { describeAudit } from './audit.js';
+import { pageUrl } from './confluence.js';
+
+// A page as the export names it: its ID, type and space (null for a personal
+// space, whose key names a person).
+const pageFields = (page) => ({ contentId: page.contentId, contentType: page.contentType, spaceKey: page.spaceKey ?? null, personalSpace: Boolean(page.personal) });
 
 export const EXPORT_KINDS = Object.freeze(['audit', 'lessons']);
 export const EXPORT_DAYS = Object.freeze([7, 30, 90, 365]);
@@ -86,7 +91,7 @@ const step = (at, accountId, mcp = false) => (at ? { at, by: lessonRole(accountI
 // found in the incident's text; absent for lessons by rules or by hand and
 // for drafts stored before v015); versions: { component: knowledge version }.
 // Returns the export object; the resolver turns it into indented JSON.
-export const lessonsExport = (lessons, { sources = new Map(), links = new Map(), grounding = new Map(), declared = new Map(), versions = {}, exportedAt = null, truncated = false, limit = EXPORT_LIMITS.lessons } = {}) => ({
+export const lessonsExport = (lessons, { sources = new Map(), links = new Map(), grounding = new Map(), declared = new Map(), pages = new Map(), siteUrl = null, versions = {}, exportedAt = null, truncated = false, limit = EXPORT_LIMITS.lessons } = {}) => ({
   format: 'lessonlock-lessons',
   formatVersion: 1,
   exportedAt,
@@ -107,6 +112,8 @@ export const lessonsExport = (lessons, { sources = new Map(), links = new Map(),
       field: lesson.source?.field ?? null,
       excerpt: lesson.source?.excerpt ?? null,
       extractor: lesson.extractor,
+      // The Confluence page the quote was selected on (decision R).
+      page: pages.has(lesson.id) ? { ...pageFields(pages.get(lesson.id)), url: pageUrl(siteUrl, pages.get(lesson.id)) } : null,
     },
     // 'found' → true, 'not-found' → false; not checked and unknown → null.
     grounded: grounding.get(lesson.id) === 'found' ? true : grounding.get(lesson.id) === 'not-found' ? false : null,

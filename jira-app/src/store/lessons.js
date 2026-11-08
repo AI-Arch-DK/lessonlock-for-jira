@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { pageJson, parsePage } from '../core/confluence.js';
 import { declaredJson, parseDeclared } from '../core/declared.js';
 import { replacementDedupeText } from '../core/provenance.js';
 import { affected, isDuplicateEntry, isoTime, parseJson, placeholders, run } from './sql';
@@ -101,7 +102,7 @@ const GROUNDED_STATUS = Object.freeze({ 1: 'found', 0: 'not-found', 2: 'not-chec
 // (A7, v015, K1) and written only
 // then; such a lesson is told apart from others by its statement, not by the
 // quote of the source (`dedupeOn`), so two lessons from one sentence both stay.
-export const createProposal = async ({ proposal, source, rationale, extractor, components, accountId, supersedes = null, grounded = null, dedupeOn = null, declared = null }) => {
+export const createProposal = async ({ proposal, source, rationale, extractor, components, accountId, supersedes = null, grounded = null, dedupeOn = null, declared = null, page = null }) => {
   const id = randomUUID();
   const dedupeText = supersedes ? replacementDedupeText(supersedes, proposal.statement) : (dedupeOn ?? proposal.excerpt ?? proposal.statement);
   const dedupeKey = source?.issueId ? dedupeKeyOf(source.issueId, dedupeText) : null;
@@ -110,6 +111,8 @@ export const createProposal = async ({ proposal, source, rationale, extractor, c
     ...(Object.hasOwn(GROUNDED_VALUES, grounded) ? [['source_grounded', GROUNDED_VALUES[grounded]]] : []),
     // What an MCP client declared about its model (v016, N1).
     ...(declared ? [['source_declared', declaredJson(declared)]] : []),
+    // The Confluence page the quote was selected on (v023, decision R).
+    ...(page ? [['source_page', pageJson(page)]] : []),
   ];
   try {
     await run(
@@ -396,6 +399,23 @@ export const declaredOf = async (lessonIds) => {
     if (value) declared.set(row.id, value);
   }
   return declared;
+};
+
+// For each lesson quoted from a Confluence page (v023): the page.
+// Map(lessonId → { contentId, spaceKey, contentType, personal? }); panel and
+// export only.
+export const pagesOf = async (lessonIds) => {
+  const pages = new Map();
+  if (!lessonIds.length) return pages;
+  const rows = await run(
+    `SELECT id, source_page FROM lessons WHERE id IN (${placeholders(lessonIds.length)}) AND source_page IS NOT NULL`,
+    ...lessonIds,
+  );
+  for (const row of rows) {
+    const page = parsePage(row.source_page);
+    if (page) pages.set(row.id, page);
+  }
+  return pages;
 };
 
 // Whether a replacement of the lesson is waiting for a decision.

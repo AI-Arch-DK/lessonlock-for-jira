@@ -17,7 +17,7 @@ import { logError, logEvent } from '../log';
 import { aiUsedOn } from '../store/aicap';
 import { aiAccessSince, audit, auditSince, recentAudit } from '../store/audit';
 import { addGateway, listGateways, revokeGateway } from '../store/gateways';
-import { allKnowledgeVersions, allLessons, declaredOf, groundingOf, lessonSources, replacementLinks } from '../store/lessons';
+import { allKnowledgeVersions, allLessons, declaredOf, groundingOf, lessonSources, pagesOf, replacementLinks } from '../store/lessons';
 import { addCompanionKey, listCompanionKeys, revokeCompanionKey } from '../store/companionKeys';
 import { aiSettingsStored, defaultPrivacyLevel, getSettings, privacyLevels, projectAccessStored, setAiAccessLevels, setPrivacyLevel, setProjectAccess, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
@@ -384,7 +384,7 @@ define('getAudit', async () => {
 // lesson as JSON, returned as text for the page to show. Each export is an
 // audit entry with what and how many rows; the entry is written after the
 // read, so an export never lists itself.
-define('exportData', async ({ payload, accountId }) => {
+define('exportData', async ({ payload, context, accountId }) => {
   await requireAdmin();
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
   const request = parseExportRequest(payload);
@@ -401,14 +401,15 @@ define('exportData', async ({ payload, accountId }) => {
     const limit = EXPORT_LIMITS.lessons;
     const { rows, truncated } = cut(await allLessons(limit + 1), limit);
     const ids = rows.map((lesson) => lesson.id);
-    const [sources, links, grounding, declared, versions] = await Promise.all([
+    const [sources, links, grounding, declared, pages, versions] = await Promise.all([
       lessonSources(ids),
       replacementLinks(ids),
       groundingOf(ids),
       declaredOf(ids),
+      pagesOf(ids),
       allKnowledgeVersions(),
     ]);
-    const data = lessonsExport(rows, { sources, links, grounding, declared, versions, exportedAt: now.toISOString(), truncated, limit });
+    const data = lessonsExport(rows, { sources, links, grounding, declared, pages, siteUrl: context?.siteUrl, versions, exportedAt: now.toISOString(), truncated, limit });
     result = { kind: 'lessons', days: null, format: 'json', text: JSON.stringify(data, null, 2), rows: rows.length, truncated, limit };
   }
   await audit({ actor: accountId, action: 'EXPORT', detail: exportAuditDetail(result) });

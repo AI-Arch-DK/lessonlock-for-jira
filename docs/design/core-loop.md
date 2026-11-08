@@ -428,6 +428,41 @@ proposals, and rule 1 applies as to any other.
   *(… · model not declared)*; the Rovo agent's lessons say *(drafted by the Lessonlock agent in Rovo, Atlassian-hosted
   model)*. Nothing about what a client receives changes in N1.
 
+## Lessons from a Confluence page (decision R)
+
+Added 2026-11-08 (`core/confluence.js`, `resolvers/confluence.js`, `frontend/confluence.jsx`; spike 09,
+`docs/spikes/09-confluence.md`). Confluence is an optional app of the Jira app (`app.compatibility`: Jira required,
+Confluence optional): a site admin connects it in Atlassian Administration; the installation, its database and the
+installation link stay the same, and a site without Confluence sees no difference. No new scope; a minor version.
+
+- **Module.** `confluence:contextMenu` *Propose as Lessonlock lesson* (function `cf-propose`) appears in the ⋯ of the
+  toolbar over a selection on a page or blog post. The dialog shows the selection, finds the incident by key (read as
+  the person: summary, components, whether they may edit it), and takes the lesson's wording (prefilled with the
+  selection) and its components (the incident's, all by default).
+- **What is read.** The selection, the content ID and type and the space key come from the module's server-side
+  context, never from the browser; the page itself is not read (no Confluence scope). The context carries no page
+  address; the link is built when shown, from the viewer's `siteUrl` and the content ID
+  (`/wiki/pages/viewpage.action?pageId=…`). A personal space's key (`~` and the owner's account ID) is not kept.
+- **Rules** (`pageProposal`, in this order): a page and a selection of 3 to 2000 characters; the incident visible to
+  the person (`NOT_VISIBLE`); their `EDIT_ISSUES` on it (`NOT_ALLOWED`); a wording within the lesson limit; components
+  of the incident only. Then the secret and personal data scan of decision J on the wording and the quote (a secret
+  blocks with `LESSON_BLOCKED` path `confluence`; personal data is flagged), and the schema check (`SCHEMA_PENDING`
+  until v023).
+- **Stored.** A `PROPOSED` lesson with extractor and field `confluence`, the selection verbatim as its excerpt,
+  `source_grounded` found (the quote is what the person selected), the page as `source_page` (v023, JSON `{contentId,
+  spaceKey, contentType}`; read by the panel and the export only, never on the gate path), deduplicated per incident,
+  page and wording. Audit `LESSON_PROPOSED` with the page and the quote's length, never the text. Confirmation (rule
+  O: not by the proposer), replacement and provenance (decision J), the gate and the approvals are unchanged.
+- **Shown.** Panel: *Source: OPS-12 (quoted from a Confluence page in space ENG)*, **Open the page in Confluence**,
+  *Quoted from the postmortem page: "…"* — left out, like the source itself, for a viewer who cannot see the source
+  incident. Export: `source.page` with the ID, type, space key and address. The quote becomes visible to everyone who
+  can see the incident; the dialog says so next to the button.
+- **AI.** None. The answers of the Rovo agent and of MCP clients carry no lesson's source or quote (a unit test), so a
+  quote from a page reaches no AI client by any path; the privacy levels and the AI access settings are not involved
+  and widen nothing.
+- **`rovo:mcp`.** While Confluence is connected, Atlassian's external MCP endpoint may refuse the app's tools (thread
+  103670, acknowledged 2026-11-05, fix rolling out); the README gives the workaround.
+
 ## Provenance and replacement (decision J)
 
 Added 2026-11-07 (migrations v013, v014; `core/provenance.js`, `store/lessons.js`, the panel). Neither part changes

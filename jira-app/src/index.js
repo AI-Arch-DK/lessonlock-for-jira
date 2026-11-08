@@ -6,3 +6,4 @@ export { draftLessons, draftLessonsForMcp, getChecks, getPostmortem, getPostmort
 export { runExpiryNotices } from './expiry';
 export { reportPersonalData } from './personal';
 export { companion } from './companion';
+export { confluenceHandler } from './resolvers/confluence';

@@ -238,6 +238,12 @@ const V021_COMPANION_NONCES = `CREATE TABLE IF NOT EXISTS companion_nonces (
 // any more: its secret and its last-request note go.
 const V022_DROP_COMPANION_SECRET = `DELETE FROM settings WHERE setting_key IN ('companion.secret', 'companion.pairing')`;
 
+// The Confluence page a lesson was quoted from (decision R, core/confluence.js),
+// as JSON {contentId, spaceKey, contentType}; NULL for every other lesson. The
+// address is built from the viewer's site when shown. Read by the panel and
+// the export only, never on the gate path.
+const V023_LESSON_PAGE = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS source_page VARCHAR(255) NULL';
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -263,6 +269,7 @@ export const MIGRATION_NAMES = Object.freeze([
   'v020_companion_keys',
   'v021_companion_nonces',
   'v022_drop_companion_secret',
+  'v023_lesson_page',
 ]);
 
 export const migrations = migrationRunner
@@ -287,7 +294,8 @@ export const migrations = migrationRunner
   .enqueue('v019_ai_gateway_nonces', V019_AI_GATEWAY_NONCES)
   .enqueue('v020_companion_keys', V020_COMPANION_KEYS)
   .enqueue('v021_companion_nonces', V021_COMPANION_NONCES)
-  .enqueue('v022_drop_companion_secret', V022_DROP_COMPANION_SECRET);
+  .enqueue('v022_drop_companion_secret', V022_DROP_COMPANION_SECRET)
+  .enqueue('v023_lesson_page', V023_LESSON_PAGE);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

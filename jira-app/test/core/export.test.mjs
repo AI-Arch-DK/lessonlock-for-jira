@@ -98,7 +98,7 @@ test('the lessons JSON keeps states, provenance and versions without accounts', 
   assert.equal(data.limit, EXPORT_LIMITS.lessons);
   assert.deepEqual(data.knowledgeVersions, { 'payments-db': 3 });
   const [retired, proposed] = data.lessons;
-  assert.deepEqual(retired.source, { workItem: 'PAY-2', field: 'description', excerpt: 'Every migration sets lock_timeout.', extractor: 'rules-v1' });
+  assert.deepEqual(retired.source, { workItem: 'PAY-2', field: 'description', excerpt: 'Every migration sets lock_timeout.', extractor: 'rules-v1', page: null });
   assert.deepEqual(retired.furtherIncidents, [{ workItem: 'PAY-5', excerpt: 'lock_timeout was missing again', addedAt: '2026-11-07T08:00:00.000Z' }]);
   assert.equal(retired.replacedBy, 'L3');
   assert.deepEqual(retired.proposed, { at: '2026-11-06T14:19:14.000Z', by: 'a person' });

@@ -24,7 +24,9 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   from: the sentence of the description the rules read, the sentence of the description or of a comment that an
   AI-drafted lesson was found in, or the statement itself for a lesson typed by hand); for an AI-drafted lesson,
   whether it was found in the incident's text, and, if an MCP client drafted it, the model and route the client
-  declared; its state; and the Atlassian account IDs of the
+  declared; for a lesson proposed from a Confluence page, the text the person selected as its excerpt and the page's
+  ID, type and space key (no key for a personal space, whose key names a person); its state; and the Atlassian
+  account IDs of the
   people who proposed, confirmed, rejected or retired it, with the times; and, for a lesson written to replace another
   one, which lesson it replaces. When the app reads a description, a mention of a person is stored as "@someone", not
   as the person's name.
@@ -94,6 +96,11 @@ lesson, and the evidence people type, with the copies of titles and evidence tha
   with that lesson, see above) (see "AI assistants and privacy levels"); and any field that a check of a confirmed
   lesson names.
 - Whether the person using the panel may edit the work item: changes in the panel require that permission.
+- On a Confluence page, if an admin connected Confluence and a person chooses **Propose as Lessonlock lesson**: the
+  text they selected and the page's ID, type and space, as the context menu passes them; the app has no permission to
+  read anything else of the page and does not. The incident they name is read as that person, with whether they may
+  edit it. The selected text then becomes the lesson's quote, visible to everyone who can see the incident in Jira and
+  in its Lessonlock panel, whatever the page's own restrictions; it is never sent to an AI assistant.
 - When the Lessonlock gate runs on a workflow transition: the same fields of the work item, read by the app itself,
   to allow or block the transition.
 - When an AI assistant asks about a work item (below): the work item, read as the person who asked, and, if needed,
