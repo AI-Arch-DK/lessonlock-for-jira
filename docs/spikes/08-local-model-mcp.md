@@ -56,10 +56,10 @@ them and wait." then "Yes, store them with propose-lessons, one per line, with t
 development installation the tool names carry the `_development` suffix.
 
 
-Setup as above: `mcp-remote` 0.x via `npx`, `ollmcp` via `uvx`, Ollama with `qwen2.5:7b-instruct-q4_K_M` on an 8-core CPU
-without a GPU (a reply takes minutes; the tool calls themselves take under two seconds). The OAuth consent was given in
-with `mcp-remote` alone and the tokens in `~/.mcp-auth` were reused). The consent screen offered the sites where the tools
-are enabled; the developer site was chosen.
+Setup as above: `mcp-remote` 0.x via `npx`, `ollmcp` via `uvx`, Ollama with `qwen2.5:7b-instruct-q4_K_M` on a CPU
+with 4 cores and 8 threads, without a GPU (a reply takes minutes; the tool calls themselves take under two seconds). The
+so the consent was run once with `mcp-remote` alone and the tokens in `~/.mcp-auth` were reused). The consent screen
+offered the sites where the tools are enabled; the developer site was chosen.
 
 | # | Step | Result |
 |---|---|---|
