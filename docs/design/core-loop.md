@@ -268,7 +268,9 @@ the AI access table answer only requests signed by a gateway an admin registered
   Lines: *signed by gateway "…" (on the user's machine)*, *attestation missing: decided as an external client*,
   *attestation invalid (used before): decided as an external client*. `widened` keeps `local`/`internal`; a signed
   entry reads *the admin's AI access for a gateway on the user's machine*, older ones keep *declared model*. Adding and
-  revoking are `SETTING_CHANGED` (`aiGateway`) with the ID, name, kind and, on adding, the public key.
+  revoking are `SETTING_CHANGED` (`aiGateway`) with the ID, name, kind and, on adding, the public key. A validly signed
+  entry is labelled *AI client through MCP*, not *External AI client (MCP)*, and *AI usage* counts it apart, as *AI
+  client through a local gateway (MCP)*; the cost estimate covers all MCP requests (*AI clients through MCP*).
 - **Storage** (v018 `ai_gateways`: id, name, kind, `public_key CHAR(43)`, created, revoked, last used; v019
   `ai_gateway_nonces`). No secret and no account ID in either table; the audit log names who added or revoked a
   gateway.

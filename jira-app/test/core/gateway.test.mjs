@@ -185,7 +185,11 @@ test('Q: audit lines; the signature and the nonce never reach them', async () =>
   assert.deepEqual(detail, { attestation: 'valid', gatewayId: 'gw-test-1', gateway: GATEWAY.name, gatewayKind: 'local' });
   const line = (extra) => describeAudit({ action: 'AI_ACCESS', actor: null, detail: { key: 'PAY-4', client: 'mcp', route: 'host-local', model: 'qwen2.5:7b-instruct', level: 'SEALED', decision: 'SENT', purpose: 'postmortem', bytes: 1112, ...extra } }).detail;
   const signedLine = line({ ...detail, row: 'local', widened: 'local' });
-  assert.match(signedLine, /signed by gateway "Laptops of the payments team" \(on the user's machine\)/);
+  assert.match(signedLine, /^AI client through MCP; .*signed by gateway "Laptops of the payments team" \(on the user's machine\)/);
+  // External only without a valid signature.
+  assert.match(line(attestationDetail({ status: 'missing' })), /^External AI client \(MCP\); /);
+  assert.match(line(attestationDetail({ status: 'invalid', reason: 'bad_signature' })), /^External AI client \(MCP\); /);
+  assert.match(line({}), /^External AI client \(MCP\); /, 'entries from before decision Q');
   assert.match(signedLine, /more than an external client: the admin's AI access for a gateway on the user's machine/);
   assert.match(line(attestationDetail({ status: 'missing' })), /attestation missing: decided as an external client/);
   assert.match(line(attestationDetail({ status: 'invalid', reason: 'replayed', gatewayId: 'gw-test-1' })), /attestation invalid \(used before\): decided as an external client/);
@@ -255,4 +259,17 @@ test('Q: new gateways and their names', () => {
   const parsed = parseAttestation(signAttestation({ privateKey: pair.privateKey, ...fields }));
   assert.deepEqual(checkAttestation({ parsed, gateway: { ...GATEWAY, gatewayId: 'abc', publicKey }, tool: fields.tool, payload: { issueKey: 'PAY-5', route: 'host-local' }, now: NOW }), { status: 'valid' });
   assert.equal(checkAttestation({ parsed, gateway: { ...GATEWAY, gatewayId: 'abc' }, tool: fields.tool, payload: { issueKey: 'PAY-5', route: 'host-local' }, now: NOW }).reason, 'bad_signature');
+});
+
+test('Q: AI usage counts requests signed by a gateway apart from external clients', async () => {
+  const { summarizeAiUsage } = await import('../../src/core/aiusage.js');
+  const at = '2026-11-08T17:46:40.000Z';
+  const usage = summarizeAiUsage([
+    { at, detail: { client: 'mcp', attestation: 'valid', gateway: 'Workstation', decision: 'SENT', bytes: 2841 } },
+    { at, detail: { client: 'mcp', attestation: 'missing', decision: 'DENIED', bytes: 200 } },
+    { at, detail: { client: 'mcp', attestation: 'invalid:replayed', decision: 'DENIED', bytes: 200 } },
+    { at, detail: { client: 'mcp', decision: 'MINIMIZED', bytes: 700 } },
+    { at, detail: { client: 'rovo', decision: 'SENT', bytes: 900 } },
+  ], { now: new Date('2026-11-08T18:00:00Z') });
+  assert.deepEqual(Object.fromEntries(usage.byClient.map((row) => [row.key, row.total])), { mcp: 3, 'mcp-signed': 1, rovo: 1 });
 });

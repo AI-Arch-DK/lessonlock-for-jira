@@ -19,6 +19,10 @@ const UNNAMED_ACTIONS = new Set(['AI_ACCESS']);
 const COMPANION_ACTIONS = new Set(['COMPANION_REQUEST']);
 
 const CLIENTS = Object.freeze({ rovo: 'Rovo agent', mcp: 'External AI client (MCP)' });
+// An MCP request signed by a registered local AI gateway (decision Q) is not
+// an external client's: the entry names the gateway right after.
+const clientWords = (value) =>
+  (value.client === 'mcp' && value.attestation === 'valid' ? 'AI client through MCP' : CLIENTS[value.client] ?? value.client);
 const DECISION_WORDS = Object.freeze({ SENT: 'full status sent', MINIMIZED: 'status code and counts only', DENIED: 'denied' });
 
 // What an MCP client declared about its model (N1), for an entry that carries
@@ -313,7 +317,7 @@ const detailOf = (action, detail) => {
       ].filter(Boolean).join('; ');
     case 'AI_ACCESS':
       return [
-        CLIENTS[value.client] ?? value.client,
+        clientWords(value),
         declaredNote(value),
         attestationNote(value),
         PURPOSES[value.purpose] ?? '',

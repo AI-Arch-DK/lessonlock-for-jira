@@ -72,7 +72,10 @@ export const summarizeAiUsage = (entries, { now = new Date(), days = USAGE_DAYS,
     add(total, decision, bytes);
     if (day === today) add(todayCount, decision, bytes);
     bump(perDay, day, decision, bytes);
-    bump(perClient, typeof detail.client === 'string' ? detail.client : 'unknown', decision, bytes);
+    // MCP requests signed by a registered local AI gateway (decision Q) are
+    // counted apart from external clients.
+    const client = typeof detail.client === 'string' ? detail.client : 'unknown';
+    bump(perClient, client === 'mcp' && detail.attestation === 'valid' ? 'mcp-signed' : client, decision, bytes);
     bump(perProject, projectKeyOf(detail.key) ?? 'unknown', decision, bytes);
     bump(perPurpose, typeof detail.purpose === 'string' ? detail.purpose : 'status', decision, bytes);
     if (decision === 'DENIED') {

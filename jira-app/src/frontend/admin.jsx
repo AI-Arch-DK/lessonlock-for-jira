@@ -925,7 +925,7 @@ const WIDENED_WORDS = {
   'host-local': "Model on the user's machine, drafting at SEALED (before the AI access table)",
   'n2-internal': 'Declared internal or local model, answered as the Rovo agent (before the AI access table)',
 };
-const CLIENT_WORDS = { rovo: 'Rovo agent', mcp: 'External AI client (MCP)', unknown: 'Unknown' };
+const CLIENT_WORDS = { rovo: 'Rovo agent', mcp: 'External AI client (MCP)', 'mcp-signed': 'AI client through a local gateway (MCP)', unknown: 'Unknown' };
 const PURPOSE_WORDS = { status: 'Status of a work item', postmortem: 'Incident text for drafting', draft: 'Lessons drafted by an AI client' };
 const DENIAL_WORDS = {
   PRIVACY_LEVEL: 'Privacy level of the project',
@@ -965,7 +965,7 @@ const AiCost = ({ cost }) => {
     <Stack space="space.100">
       <Heading as="h4">Estimated tokens and cost, {cost.month} (UTC)</Heading>
       <Text>
-        External AI clients (MCP): {cost.calls} requests, about {cost.tokensIn.toLocaleString()} tokens in and{' '}
+        AI clients through MCP: {cost.calls} requests, about {cost.tokensIn.toLocaleString()} tokens in and{' '}
         {cost.tokensOut.toLocaleString()} tokens out
         {cost.priced ? `, about ${money(cost.cost)}` : ''}.
         {cost.priced && cost.callsAtMax ? ` Of that, ${money(cost.costAtMax)} for ${cost.callsAtMax} requests is priced at the highest price in the table (model not declared or not listed).` : ''}
