@@ -111,7 +111,9 @@ test('declared: a model name that looks like a secret or holds personal data is 
   const join = (...parts) => parts.join('');
   const secret = declarationOf({ model: join('AKIA', 'Q7RT2MXP4KZBW3NV'), route: 'host-local' });
   assert.deepEqual(secret, { model: null, route: 'host-local', withheld: 'secret' });
-  const personal = declarationOf({ model: join('my-model-', 'ops@example', '.com'), route: 'openrouter' });
+  // .corp is not a delegated top-level domain; example.com and the like are
+  // reserved and would not count as personal data.
+  const personal = declarationOf({ model: join('my-model-', 'ops@payments', '.corp'), route: 'openrouter' });
   assert.deepEqual(personal, { model: null, route: 'openrouter', withheld: 'personal' });
   assert.deepEqual(declarationOf({ model: 'qwen2.5:7b-instruct', route: 'host-local' }), { model: 'qwen2.5:7b-instruct', route: 'host-local', withheld: null });
   for (const name of ['llama-3.1-70b-instruct', 'claude-opus-5-5', 'gpt-oss:20b', 'mistral-small-3.2-24b']) {

@@ -41,6 +41,7 @@ const SECRETS = {
   PASSWORD_ASSIGNMENT: `the runbook said ${join('pass', 'word=', 'Summer2024!')}`,
   LICENSE_KEY: `activated with ${join('ABCDE-', '12345-', 'FGH6J-', 'K7LMN-', 'PQ8R')} on the build host`,
   CARD_NUMBER: `the test charge used 4111 1111 1111 1111 in production`,
+  TELEGRAM_BOT_TOKEN: `alerts bot ${join('12345678', '9:', 'AA', 'k3Lm9P'.repeat(5), 'Zq1')} posted to the channel`,
 };
 
 test('every secret pattern finds its kind', () => {
@@ -133,7 +134,9 @@ test('card numbers need a card issuer prefix and the Luhn check', () => {
 });
 
 const PERSONAL = {
-  EMAIL: 'escalate to oncall.payments@example.com first',
+  // .corp is not a delegated top-level domain: a made-up address that is
+  // still an address. example.com and the like are reserved (RFC 2606).
+  EMAIL: 'escalate to oncall.payments@payments-team.corp first',
   PHONE: 'call the vendor at +1 555 123 4567',
   ACCOUNT_ID: 'assigned to 5be24ba3f91c106033269289 at the time',
   US_SSN: 'the export held 078-05-1120 in clear text',
@@ -172,7 +175,7 @@ test('screening drops proposals with a secret and keeps the rest with their pers
     proposals: [
       proposalOf('Every migration on payments-db sets lock_timeout.'),
       proposalOf(`Never paste keys such as ${join('AKIA', 'IOSFODNN7', 'EXAMPLE')} into tickets.`),
-      proposalOf(`Page ${'oncall.payments@example.com'} before a backfill.`),
+      proposalOf(`Page ${'oncall.payments@payments-team.corp'} before a backfill.`),
     ],
     rationale: 'A migration locked the orders table.',
   });
@@ -230,7 +233,7 @@ test('secrets are replaced before text goes to an AI client; everything else sta
   assert.equal(clean.split(REDACTED).length - 1, 2);
   assert.match(clean, /Root cause: a migration without lock_timeout\./);
   assert.match(clean, /4111 1111 1111 1112 failed the Luhn check, order 1699999999999/, 'what only looks like a secret stays');
-  assert.match(clean, /oncall\.payments@example\.com/, 'personal data is not a secret');
+  assert.match(clean, /oncall\.payments@payments-team\.corp/, 'personal data is not a secret');
   for (const example of Object.values(SECRETS)) {
     const result = redactSecrets(example);
     assert.ok(result.removed >= 1, example);

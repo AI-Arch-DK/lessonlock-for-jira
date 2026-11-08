@@ -132,8 +132,16 @@ const ibanValid = (text) => {
 // value (letters and digits, or long), so "password: required" does not, nor
 // does a placeholder such as $DB_PASSWORD, <token>, {secret} or ********.
 const PLACEHOLDER = /^[$<{%*]/;
+// Words people write where a password goes in an example: "user:password@",
+// "secret: changeme". Compared whole, without letter case.
+const PLACEHOLDER_WORDS = /^(?:password|passwd|pass|pwd|secret|changeme|change[-_]me|example|placeholder|redacted|your[-_]?password|my[-_]?password|x{3,}|\*{3,}|\.{3})$/i;
+const isPlaceholder = (value) => PLACEHOLDER.test(value) || PLACEHOLDER_WORDS.test(value);
 const looksLikeValue = (value) =>
-  !PLACEHOLDER.test(value) && ((/\d/.test(value) && /[A-Za-z]/.test(value)) || value.length >= 16);
+  !isPlaceholder(value) && ((/\d/.test(value) && /[A-Za-z]/.test(value)) || value.length >= 16);
+
+// Domains reserved for documentation and testing (RFC 2606, RFC 6761): an
+// address there names nobody.
+const RESERVED_DOMAIN = /(?:^|\.)(?:example(?:\.[a-z]{2,})+|[^.]+\.(?:invalid|test|localhost|example))$|^(?:invalid|test|localhost|example)$/i;
 
 // Issuer prefixes of the common card networks (Visa, Mastercard, American
 // Express, Discover, JCB, Diners), so a 13-digit timestamp in milliseconds is
@@ -169,7 +177,8 @@ export const SECRET_PATTERNS = Object.freeze([
   // The variable names below may carry a prefix such as MY_ or DB_: "_" is a
   // word character, so they start after anything but a letter or a digit.
   { kind: 'AWS_SECRET_KEY', label: 'an AWS secret access key', pattern: /(?<![A-Za-z0-9])aws_?secret_?access_?key\b\W{0,5}[A-Za-z0-9/+]{40}\b/i },
-  { kind: 'GITHUB_TOKEN', label: 'a GitHub token', pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})\b/ },
+  // A pasted token may be cut short: 20 characters after the prefix count.
+  { kind: 'GITHUB_TOKEN', label: 'a GitHub token', pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{20,255}|github_pat_[A-Za-z0-9_]{20,255})\b/ },
   { kind: 'GITLAB_TOKEN', label: 'a GitLab token', pattern: /\bglpat-[A-Za-z0-9_-]{20,}/ },
   { kind: 'SLACK_TOKEN', label: 'a Slack token', pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}/ },
   { kind: 'SLACK_WEBHOOK', label: 'a Slack webhook URL', pattern: /hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]+/ },
@@ -185,18 +194,41 @@ export const SECRET_PATTERNS = Object.freeze([
   { kind: 'ATLASSIAN_TOKEN', label: 'an Atlassian API token', pattern: /\bATATT[A-Za-z0-9_=-]{20,}/ },
   { kind: 'GOOGLE_API_KEY', label: 'a Google API key', pattern: /\bAIza[0-9A-Za-z_-]{35}\b/ },
   { kind: 'STRIPE_KEY', label: 'a Stripe secret key', pattern: /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/ },
-  { kind: 'OPENAI_KEY', label: 'an OpenAI API key', pattern: /\bsk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{48}\b)/ },
+  {
+    kind: 'OPENAI_KEY',
+    label: 'an OpenAI-compatible API key',
+    // "sk-" keys of OpenAI and of the many servers that copy its API; with
+    // letters and digits, so a name such as sk-payments-migration-runbook does
+    // not count. Anthropic's "sk-ant-" keys have their own rule.
+    pattern: /\bsk-(?!ant-)([A-Za-z0-9_-]{20,200})/g,
+    valid: (match) => /\d/.test(match[1]) && /[A-Za-z]/.test(match[1]),
+  },
   { kind: 'ANTHROPIC_KEY', label: 'an Anthropic API key', pattern: /\bsk-ant-[A-Za-z0-9_-]{20,}/ },
   { kind: 'HUGGING_FACE_TOKEN', label: 'a Hugging Face token', pattern: /\bhf_[A-Za-z0-9]{30,}\b/ },
   { kind: 'NPM_TOKEN', label: 'an npm token', pattern: /\bnpm_[A-Za-z0-9]{36}\b/ },
   { kind: 'SENDGRID_KEY', label: 'a SendGrid API key', pattern: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b/ },
   { kind: 'AZURE_ACCOUNT_KEY', label: 'an Azure storage account key', pattern: /\bAccountKey=[A-Za-z0-9+/]{40,}={0,2}/ },
   { kind: 'BEARER_TOKEN', label: 'a bearer token', pattern: /\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*/ },
-  { kind: 'URL_CREDENTIALS', label: 'a password in a URL', pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:(?![$<{%*])[^\s/@]{3,}@[^\s/]+/i },
+  {
+    kind: 'TELEGRAM_BOT_TOKEN',
+    label: 'a Telegram bot token',
+    // The bot's numeric ID, a colon and 35 characters.
+    pattern: /\b\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/,
+  },
+  {
+    kind: 'URL_CREDENTIALS',
+    label: 'a password in a URL',
+    // scheme://user:password@host. Every part has a bound, so a long run of
+    // URL-like text costs linear time; a placeholder password such as
+    // user:password@localhost is an example, not a secret.
+    pattern: /\b[a-z][a-z0-9+.-]{0,14}:\/\/[^\s:/@]{1,64}:(?![$<{%*])([^\s/@]{3,128})@[^\s/]{1,253}/gi,
+    valid: (match) => !isPlaceholder(match[1]),
+  },
   {
     kind: 'PASSWORD_ASSIGNMENT',
     label: 'a password or key assigned in text',
-    pattern: /(?<![A-Za-z0-9])(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)\s*[:=]\s*["']?([^\s"']{8,})/gi,
+    // password=…, secret: …, and the JSON or YAML form "API_KEY": "…".
+    pattern: /(?<![A-Za-z0-9])(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)["']?\s{0,16}[:=]\s{0,16}["']?([^\s"']{8,})/gi,
     valid: (match) => looksLikeValue(match[1]),
   },
   {
@@ -219,7 +251,15 @@ export const SECRET_PATTERNS = Object.freeze([
 ]);
 
 export const PERSONAL_PATTERNS = Object.freeze([
-  { kind: 'EMAIL', label: 'an e-mail address', pattern: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/ },
+  {
+    kind: 'EMAIL',
+    label: 'an e-mail address',
+    // It starts where the run of address characters starts (the look-behind),
+    // and every part has the length the standard allows, so a long run of
+    // dots and letters costs linear time. Reserved test domains name nobody.
+    pattern: /(?<![\w.%+-])[\w.%+-]{1,64}@([A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24})\b/g,
+    valid: (match) => !RESERVED_DOMAIN.test(match[1]),
+  },
   {
     kind: 'PHONE',
     label: 'a phone number',

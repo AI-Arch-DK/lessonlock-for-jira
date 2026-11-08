@@ -353,21 +353,32 @@ with its component, quoted in approvals and answers to AI clients, and kept for 
 anything is stored, on every path: **Propose lessons from description** (each proposal and the root cause), **Write a
 lesson**, **Edit**, **Replace…**, the quote of **Link an existing lesson…**, and the Rovo agent's `draft-lessons`.
 
-- **Secrets block.** 22 patterns of Lessonlock's own: AWS access key IDs (also cut short or run on: 12 or more characters
-  after the prefix, with a digit) and secret keys, GitHub, GitLab, Slack (tokens
-  and webhook URLs), Atlassian, Google, Stripe, OpenAI, Anthropic, Hugging Face, npm and SendGrid keys, private key
-  blocks, JSON Web Tokens, Azure account keys, bearer tokens, license or product keys (four to six hyphen-joined groups
-  of four to six capital letters and digits, with both letters and digits, so a date or an uppercase UUID does not count), a password in a URL (`scheme://user:password@host`), a
-  password or key assigned in text (`password=…`, `api_key: …`; a placeholder such as `$DB_PASSWORD` or `<token>` and
-  plain words do not count), and payment card numbers (issuer prefix and the Luhn check, so a timestamp in
-  milliseconds is not one). A card number counts as a secret, not as personal data: storing one would put it on every
-  work item with the component. A person's save is refused with what was found (never the value); a proposal of the
-  rules or the agent that holds a secret is dropped and the others are stored; a root cause that holds one is stored as
-  none. Each refusal is an audit entry `LESSON_BLOCKED` with the path, the kinds and the fields, never the text.
-- **Personal data is flagged.** E-mail addresses, phone numbers, Atlassian account IDs, US social security numbers
-  and IBANs (with their checksum) do not stop the save: the panel says what it found right after the save, the lesson
-  card shows **Possible personal data** with the kinds (recomputed on every load, nothing stored), and the audit entry
-  of the save lists the kinds. The person who confirms the lesson decides; the agent's answer suggests removing it.
+- **Secrets block.** 23 patterns of Lessonlock's own: AWS access key IDs (also cut short or run on: 12 or more characters
+  after the prefix, with a digit) and secret keys, GitHub tokens (also cut short: 20 or more characters after the
+  prefix), GitLab, Slack (tokens and webhook URLs), Atlassian, Google, Stripe, Anthropic, Hugging Face, npm and SendGrid
+  keys, `sk-` keys of OpenAI and the servers that copy its API (with letters and digits, so a name such as
+  `sk-payments-migration-runbook` does not count), Telegram bot tokens, private key blocks, JSON Web Tokens, Azure
+  account keys, bearer tokens, license or product keys (four to six hyphen-joined groups of four to six capital letters
+  and digits, with both letters and digits, so a date or an uppercase UUID does not count), a password in a URL
+  (`scheme://user:password@host`; a placeholder password such as `user:password@localhost`, `changeme` or `example` does
+  not count), a password or key assigned in text (`password=…`, `api_key: …`, and the JSON or YAML form
+  `"API_KEY": "…"`; a placeholder such as `$DB_PASSWORD`, `<token>` or `changeme` and plain words do not count), and
+  payment card numbers (issuer prefix and the Luhn check, so a timestamp in milliseconds is not one). A card number
+  counts as a secret, not as personal data: storing one would put it on every work item with the component. A person's
+  save is refused with what was found (never the value); a proposal of the rules or the agent that holds a secret is
+  dropped and the others are stored; a root cause that holds one is stored as none. Each refusal is an audit entry
+  `LESSON_BLOCKED` with the path, the kinds and the fields, never the text.
+- **Personal data is flagged.** E-mail addresses (not on the domains reserved for documentation and testing, RFC 2606
+  and 6761: `example.*`, `.invalid`, `.test`, `.localhost`, `.example`), phone numbers, Atlassian account IDs, US social
+  security numbers and IBANs (with their checksum) do not stop the save: the panel says what it found right after the
+  save, the lesson card shows **Possible personal data** with the kinds (recomputed on every load, nothing stored), and
+  the audit entry of the save lists the kinds. The person who confirms the lesson decides; the agent's answer suggests
+  removing it.
+- **Linear time.** Every rule runs in time linear in the text (2026-11-08): the address and URL rules start only where a
+  run of address characters starts and bound each part to the length the standards allow, so 80 KB of dots, hyphens
+  or `scheme://` runs scan in milliseconds rather than seconds. The texts are short today (a postmortem is cut at 6000
+  characters), but the bound must not be what keeps the scan safe. Each rule has a unit test with a value it must find
+  and one it must leave alone (`test/core/scan-rules.test.mjs`).
 - **What it is not.** It is a guard against the common accident — a key pasted into a postmortem — not a data loss
   prevention system. It reads only what Lessonlock is about to store; the work item itself is Jira's.
 
