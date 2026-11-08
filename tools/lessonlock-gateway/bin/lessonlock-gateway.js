@@ -1,16 +1,32 @@
 #!/usr/bin/env node
+// lessonlock-gateway keygen --out <file> [--force]
+//   writes a new Ed25519 key pair: the private key to <file> (mode 600), the
+//   public key, for the admin page, to standard output.
 // lessonlock-gateway --config <file> -- <upstream command> [args…]
 //
 // Started by an MCP client in place of the upstream command (for example
 // `npx -y mcp-remote https://mcp.atlassian.com/forge/<appId>`), which it starts
 // itself. Messages go both ways unchanged except for the Lessonlock tools (see
 // src/proxy.js). Standard output is the protocol; the gateway writes only to
-// standard error, and never the key or an attestation.
+// standard error, and never the private key or an attestation.
 import { spawn } from 'node:child_process';
-import { ConfigError, loadConfig, parseArgs } from '../src/config.js';
+import { ConfigError, keygen, loadConfig, parseArgs, parseKeygenArgs } from '../src/config.js';
 import { createProxy, lineSplitter } from '../src/proxy.js';
 
 const say = (text) => process.stderr.write(`lessonlock-gateway: ${text}\n`);
+
+if (process.argv[2] === 'keygen') {
+  try {
+    const options = parseKeygenArgs(process.argv.slice(3));
+    const publicKey = keygen(options);
+    process.stdout.write(`${publicKey}\n`);
+    say(`private key written to ${options.out} (mode 600); add the public key above on the Lessonlock admin page`);
+    process.exit(0);
+  } catch (error) {
+    say(error instanceof ConfigError ? error.message : 'could not write the key');
+    process.exit(2);
+  }
+}
 
 let setup;
 try {

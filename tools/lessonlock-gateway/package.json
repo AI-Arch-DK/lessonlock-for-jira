@@ -1,7 +1,7 @@
 {
   "name": "lessonlock-gateway",
   "version": "1.0.0",
-  "description": "A local MCP gateway for Lessonlock for Jira: it sets the route and model of a self-hosted model and signs each request with a key the Jira admin registered.",
+  "description": "A local MCP gateway for Lessonlock for Jira: it sets the route and model of a self-hosted model and signs each request with its own Ed25519 key, whose public half the Jira admin registers.",
   "private": true,
   "type": "module",
   "bin": {

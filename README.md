@@ -204,24 +204,34 @@ machine* or *Models inside your organisation* row of **AI access**, run its clie
 `tools/lessonlock-gateway/` of this repository: a small MCP proxy (Node 24, no dependencies) that the client starts in
 place of `mcp-remote` and that starts `mcp-remote` itself. For the three Lessonlock tools it hides the inputs
 `attestation`, `route` and `model` from the model, fills route and model from its own configuration (whatever the
-model sends is replaced) and signs each call with a key the admin registered; every other message passes unchanged.
-A valid signature proves that the request passed through a gateway the admin registered, like an API key, not where
-the hardware stands. A call without a valid signature is answered as an external client's, never refused.
+model sends is replaced) and signs each call with its own Ed25519 private key; every other message passes unchanged.
+Lessonlock keeps only the public key, so it holds no secret of the gateway. A valid signature proves that the request
+passed through a gateway the admin registered, like an API key, not where the hardware stands. A call without a valid
+signature is answered as an external client's, never refused.
 
-1. Admin page → **Settings** → **Local AI gateways** (right after the **AI access** table): a **Name**, **Where it
-   runs** (*On the user's machine* or *Inside your organisation*), **Add gateway**. The key is shown only once, as
-   JSON: `{"gatewayId": "…", "key": "…"}`; copy it, then **I saved it — hide the key**.
-2. Save it as `gateway.json` with the route and the model added, readable by you only (`chmod 600 gateway.json`; the
-   gateway warns otherwise). The key is read from this file only, never from the command line, and never printed.
+1. Make the gateway's key pair, on the machine it will run on:
+
+   ```bash
+   node tools/lessonlock-gateway/bin/lessonlock-gateway.js keygen --out gateway-key.pem
+   ```
+
+   The private key goes into `gateway-key.pem`, readable by you only; it never leaves the machine and is never
+   printed. The command prints the public key (43 characters). An existing file is replaced only with `--force`.
+2. Admin page → **Settings** → **Local AI gateways** (right after the **AI access** table): a **Name**, **Where it
+   runs** (*On the user's machine* or *Inside your organisation*), the **Public key**, **Add gateway**. The list shows
+   the gateway's ID.
+3. Next to the key file, `gateway.json` with that ID, the key file, the route and the model:
 
    ```json
-   { "gatewayId": "<from the admin page>", "key": "<shown once>", "route": "host-local", "model": "qwen2.5:7b-instruct" }
+   { "gatewayId": "<from the admin page>", "privateKeyFile": "gateway-key.pem", "route": "host-local", "model": "qwen2.5:7b-instruct" }
    ```
 
    `route` matches **Where it runs**: `host-local` for *On the user's machine*, `org-internal` for *Inside your
    organisation*; `model` is the name the audit log and the panel show. The access follows how the admin registered
-   the gateway; the route only labels the request in the audit log.
-3. Point the client at the gateway, with the upstream command after `--`. For `ollmcp`, `servers.json`:
+   the gateway; the route only labels the request in the audit log. A relative `privateKeyFile` is taken from the
+   folder of `gateway.json`. The private key is read from its file only, never from the command line; the gateway
+   warns if others can read it (`chmod 600 gateway-key.pem`).
+4. Point the client at the gateway, with the upstream command after `--`. For `ollmcp`, `servers.json`:
 
    ```json
    { "mcpServers": { "lessonlock": { "command": "node",
@@ -242,8 +252,9 @@ model, so it cannot be moved to another call or replayed; Lessonlock accepts it 
 The audit log says which: *signed by gateway "<name>" (on the user's machine)*, *attestation missing: decided as an
 external client*, or *attestation invalid (…): decided as an external client* with the reason (unknown gateway,
 gateway revoked, older than 5 minutes, signature does not match, used before, …). The list of gateways shows when each
-last signed a request. Anyone holding the key can sign: keep the file like a password, and **Revoke** the gateway if
-it leaks; its signatures stop counting at once.
+last signed a request. Anyone holding the private key file can sign: keep it like a password, and **Revoke** the
+gateway if it leaks; its signatures stop counting at once. A new key pair (`keygen --force`) needs a new gateway on the
+admin page, and the old one revoked.
 
 ## With Bitbucket (optional)
 
@@ -461,7 +472,7 @@ docs/spikes/            platform experiments with their results
 docs/personal-data.md   what Atlassian requires from an app that stores account IDs
 docs/design/bitbucket-companion.md  the companion app and its channel to the Jira app
 bitbucket-app/          Lessonlock for Bitbucket: merge check, pull request card, "Merge with Lessonlock", pairing page
-tools/lessonlock-gateway/  the local MCP gateway that signs a self-hosted model's calls (Node 24, no dependencies)
+tools/lessonlock-gateway/  the local MCP gateway that signs a self-hosted model's calls (Ed25519; Node 24, no dependencies)
 ```
 
 Development: Node 24 and the Forge CLI; `cd jira-app && npm ci && npm test && npm run lint && forge lint`, the same in

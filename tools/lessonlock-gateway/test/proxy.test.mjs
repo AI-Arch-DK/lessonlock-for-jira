@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createProxy, lineSplitter } from '../src/proxy.js';
-import { signature } from '../src/sign.js';
-import { FIXED, GATEWAY, KEY, tokenOf, VECTORS } from './vectors.mjs';
+import { signatureValid } from '../src/sign.js';
+import { FIXED, GATEWAY, PRIVATE_KEY, PUBLIC_KEY, tokenOf, VECTORS } from './vectors.mjs';
 
-const CONFIG = { gatewayId: GATEWAY, key: KEY, route: 'host-local', model: 'qwen2.5:7b-instruct' };
+const CONFIG = { gatewayId: GATEWAY, privateKey: PRIVATE_KEY, route: 'host-local', model: 'qwen2.5:7b-instruct' };
 const line = (message) => JSON.stringify(message);
 
 const lessonlockTool = (name) => ({
@@ -49,7 +49,7 @@ test('proxy: tools/call of a Lessonlock tool gets the route and model of the gat
     method: 'tools/call',
     params: {
       name: 'propose-lessons_development',
-      arguments: { issueKey: { value: ' PAY-4 ' }, lessons: 'One\nTwo', route: 'vendor-api', model: 'gpt-x', attestation: 'v1.forged' },
+      arguments: { issueKey: { value: ' PAY-4 ' }, lessons: 'One\nTwo', route: 'vendor-api', model: 'gpt-x', attestation: 'v2.forged' },
     },
   });
   const out = JSON.parse(proxy.fromClient(call));
@@ -79,8 +79,8 @@ test('proxy: every attestation verifies over exactly the inputs it goes with', (
     const out = JSON.parse(proxy.fromClient(line({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { issueKey: 'OPS-12' } } })));
     const { issueKey, route, model, attestation } = out.params.arguments;
     const [version, gatewayId, ts, nonce, sig] = attestation.split('.');
-    assert.equal(version, 'v1');
-    assert.equal(sig, signature({ key: KEY, gatewayId, ts, nonce, tool: name.replace(/_development$/, ''), issueKey, route, model }), name);
+    assert.equal(version, 'v2');
+    assert.ok(signatureValid({ publicKey: PUBLIC_KEY, sig, gatewayId, ts, nonce, tool: name.replace(/_development$/, ''), issueKey, route, model }), name);
   }
 });
 

@@ -52,7 +52,7 @@ export const createProxy = (config, options = {}) => {
     args.route = config.route;
     if (config.model) args.model = config.model;
     args.attestation = attestation(
-      { key: config.key, gatewayId: config.gatewayId, tool, issueKey: issueKey ?? '', route: config.route, model: config.model },
+      { privateKey: config.privateKey, gatewayId: config.gatewayId, tool, issueKey: issueKey ?? '', route: config.route, model: config.model },
       options,
     );
     return { ...message, params: { ...message.params, arguments: args } };
