@@ -16,6 +16,7 @@ import {
 } from '../../src/core/confluence.js';
 import { answerFor, DECISIONS } from '../../src/core/disclosure.js';
 import { confirmationDecision, evaluate } from '../../src/core/evaluate.js';
+import { scanFields } from '../../src/core/input.js';
 import { lockTimeout, pay48 } from './fixtures.mjs';
 
 // The module's context as Confluence sends it (spike 09): no `location`.
@@ -150,4 +151,20 @@ test('R: the gate never reads the page column, so it works the same before migra
   // Proposing from a page waits for the migration, as the panel does.
   const confluence = read('resolvers/confluence.js');
   assert.ok(confluence.indexOf('ensureSchema()') < confluence.indexOf('createProposal('));
+});
+
+test('R: a secret in the selection blocks the proposal; the same lesson from the same page is refused as a duplicate', () => {
+  // The resolver scans the wording and the quote together (refuseSecrets): a
+  // key pasted into a postmortem page stops the save, whatever the wording.
+  // Built at run time, so the repository's own secret scan does not see a key.
+  const quote = `Rotate the key ${['AKIA', 'IOSFODNN7', 'EXAMPLE'].join('')} before the next deploy.`;
+  const decided = propose({ extension: extension({ selectedText: quote }), payload: { statement: 'Rotate leaked keys before deploying.' } });
+  assert.equal(decided.ok, true, 'the rules let it through to the scan');
+  const scan = scanFields({ statement: decided.statement, quote: decided.quote });
+  assert.ok(scan.secrets.length > 0);
+  assert.deepEqual(scan.fields.secrets, ['quote']);
+  const source = readFileSync(new URL('../../src/resolvers/confluence.js', import.meta.url), 'utf8');
+  assert.match(source, /refuseSecrets\(\{ fields: \{ statement: decided\.statement, quote: decided\.quote \}, path: 'confluence'/);
+  // createProposal answers { created: false } on the dedupe key; the person is told.
+  assert.match(source, /if \(!outcome\.created\) throw new UserError\('DUPLICATE'/);
 });

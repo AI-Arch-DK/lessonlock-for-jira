@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import ForgeReconciler, {
-  Box,
   Button,
   ButtonGroup,
-  Em,
   Inline,
   Label,
   Link,
@@ -11,7 +9,6 @@ import ForgeReconciler, {
   SectionMessage,
   Select,
   Stack,
-  Strong,
   Text,
   TextArea,
   Textfield,
@@ -24,8 +21,15 @@ import { invoke } from '@forge/bridge';
 // on an incident in Jira. A person confirms it in the Lessonlock panel there.
 // The selection shown here is only for the person; the server takes it from
 // the module's context.
+// The dialog opens in a popup tied to the selection that does not scroll, so
+// it stays compact (about 400 px): the quote folded to two lines (it is
+// highlighted on the page anyway), short notices, the button right after the
+// incident, the wording in two rows.
 
 const MAX_QUOTE = 2000;
+const FOLDED = 120;
+
+const Note = ({ children, color = 'color.text.subtle' }) => <Text size="small" color={color}>{children}</Text>;
 
 const App = () => {
   const context = useProductContext();
@@ -35,19 +39,20 @@ const App = () => {
   const [visibility, setVisibility] = useState(null);
   const [statement, setStatement] = useState(null);
   const [components, setComponents] = useState([]);
+  const [unfolded, setUnfolded] = useState(false);
   const [busy, setBusy] = useState(null);
-  const [notice, setNotice] = useState(null);
+  const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
   const lesson = statement ?? selected.slice(0, MAX_QUOTE);
 
   const find = async () => {
     setBusy('find');
-    setNotice(null);
+    setError(null);
     setIncident(null);
     try {
       const result = await invoke('getIncident', { issueKey });
       if (!result?.ok) {
-        setNotice({ appearance: 'error', text: result?.message ?? 'Something went wrong.' });
+        setError(result?.message ?? 'Something went wrong.');
         return;
       }
       setIncident(result.incident);
@@ -60,11 +65,11 @@ const App = () => {
 
   const propose = async () => {
     setBusy('propose');
-    setNotice(null);
+    setError(null);
     try {
       const result = await invoke('proposeFromPage', { issueKey: incident.key, statement: lesson, components });
       if (!result?.ok) {
-        setNotice({ appearance: 'error', text: result?.message ?? 'Something went wrong.' });
+        setError(result?.message ?? 'Something went wrong.');
         return;
       }
       setDone(result);
@@ -75,15 +80,11 @@ const App = () => {
 
   if (done) {
     return (
-      <Stack space="space.100">
-        <SectionMessage appearance="success" title={`Proposed on ${done.key}`}>
-          <Text>
-            The lesson is a proposal, not a check. A person confirms, edits or rejects it in the Lessonlock panel on {done.key}.
-          </Text>
-          {done.personal && <Text>It looks like it contains {done.personal}; the panel flags it for whoever confirms it.</Text>}
-          {done.url && <Link href={done.url} openNewTab>Open {done.key} in Jira</Link>}
-        </SectionMessage>
-      </Stack>
+      <SectionMessage appearance="success" title={`Proposed on ${done.key}`}>
+        <Text>A person confirms, edits or rejects it in the Lessonlock panel on {done.key}.</Text>
+        {done.personal && <Note>It looks like it contains {done.personal}; the panel flags it.</Note>}
+        {done.url && <Link href={done.url} openNewTab>Open {done.key} in Jira</Link>}
+      </SectionMessage>
     );
   }
 
@@ -91,62 +92,63 @@ const App = () => {
     return <Text>Select a sentence on the page first: the selection becomes the lesson&apos;s quote.</Text>;
   }
 
+  const long = selected.length > FOLDED;
   return (
-    <Stack space="space.100">
-      <Strong>Quote from this page</Strong>
-      <Em>“{selected.length > 300 ? `${selected.slice(0, 300)}…` : selected}”</Em>
+    <Stack space="space.075">
+      <Inline space="space.050" alignBlock="center" shouldWrap>
+        <Note>
+          Quote ({selected.length} characters): “{unfolded || !long ? selected : `${selected.slice(0, FOLDED)}…`}”
+        </Note>
+        {long && (
+          <Button appearance="subtle" spacing="compact" onClick={() => setUnfolded(!unfolded)}>
+            {unfolded ? 'Show less' : 'Show all'}
+          </Button>
+        )}
+      </Inline>
       {selected.length > MAX_QUOTE && (
-        <SectionMessage appearance="warning">
-          <Text>The selection has {selected.length} characters; select at most {MAX_QUOTE}, one or two sentences.</Text>
-        </SectionMessage>
+        <Note color="color.text.danger">Select at most {MAX_QUOTE} characters, one or two sentences.</Note>
       )}
       <Label labelFor="incident-key">Incident key in Jira</Label>
-      <Inline space="space.100" alignBlock="center">
-        <Textfield id="incident-key" value={issueKey} onChange={(event) => setIssueKey(event.target.value)} />
-        <LoadingButton isLoading={busy === 'find'} isDisabled={Boolean(busy) || !issueKey.trim()} onClick={find}>Find</LoadingButton>
+      <Inline space="space.050" alignBlock="center">
+        <Textfield id="incident-key" isCompact placeholder="OPS-12" value={issueKey} onChange={(event) => setIssueKey(event.target.value)} />
+        <LoadingButton spacing="compact" isLoading={busy === 'find'} isDisabled={Boolean(busy) || !issueKey.trim()} onClick={find}>Find</LoadingButton>
       </Inline>
-      {notice && (
-        <SectionMessage appearance={notice.appearance}>
-          <Text>{notice.text}</Text>
-        </SectionMessage>
-      )}
+      {error && <Note color="color.text.danger">{error}</Note>}
       {incident && (
-        <Stack space="space.100">
-          <Text><Strong>{incident.key}</Strong> {incident.summary}</Text>
-          {!incident.looksLikeIncident && <Em>This work item does not look like an incident; lessons usually come from one.</Em>}
-          {!incident.canEdit && (
-            <SectionMessage appearance="warning">
-              <Text>You need permission to edit {incident.key} in Jira to propose a lesson on it.</Text>
-            </SectionMessage>
-          )}
-          <Label labelFor="lesson-statement">Lesson</Label>
-          <TextArea id="lesson-statement" value={lesson} onChange={(event) => setStatement(event.target.value)} />
-          <Label labelFor="lesson-components">Components</Label>
-          {incident.components.length
-            ? (
-              <Select
-                inputId="lesson-components"
-                isMulti
-                options={incident.components.map((name) => ({ label: name, value: name }))}
-                value={components.map((name) => ({ label: name, value: name }))}
-                onChange={(options) => setComponents((options ?? []).map((option) => option.value))}
-              />
-            )
-            : <Text>{incident.key} has no component yet: add one in Jira before the lesson is confirmed.</Text>}
-          <Box>
-            <Text>{visibility}</Text>
-          </Box>
+        <Stack space="space.075">
+          <Text size="small" weight="semibold" maxLines={1}>{incident.key} · {incident.summary}</Text>
+          {!incident.canEdit && <Note color="color.text.danger">You need permission to edit {incident.key} in Jira to propose a lesson on it.</Note>}
+          {incident.canEdit && !incident.looksLikeIncident && <Note>This work item does not look like an incident.</Note>}
           <ButtonGroup>
             <LoadingButton
               appearance="primary"
+              spacing="compact"
               isLoading={busy === 'propose'}
               isDisabled={Boolean(busy) || !incident.canEdit || selected.length > MAX_QUOTE || !lesson.trim()}
               onClick={propose}
             >
               Propose lesson
             </LoadingButton>
-            <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => setIncident(null)}>Another incident</Button>
+            <Button appearance="subtle" spacing="compact" isDisabled={Boolean(busy)} onClick={() => setIncident(null)}>Another incident</Button>
           </ButtonGroup>
+          <Note>{visibility}</Note>
+          <Label labelFor="lesson-statement">Lesson (edit before proposing)</Label>
+          <TextArea id="lesson-statement" isCompact minimumRows={2} maxHeight="72px" resize="vertical" value={lesson} onChange={(event) => setStatement(event.target.value)} />
+          {incident.components.length
+            ? (
+              <Stack space="space.025">
+                <Label labelFor="lesson-components">Components</Label>
+                <Select
+                  inputId="lesson-components"
+                  isMulti
+                  spacing="compact"
+                  options={incident.components.map((name) => ({ label: name, value: name }))}
+                  value={components.map((name) => ({ label: name, value: name }))}
+                  onChange={(options) => setComponents((options ?? []).map((option) => option.value))}
+                />
+              </Stack>
+            )
+            : <Note>{incident.key} has no component yet: add one in Jira before the lesson is confirmed.</Note>}
         </Stack>
       )}
     </Stack>

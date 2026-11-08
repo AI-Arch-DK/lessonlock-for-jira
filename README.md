@@ -264,7 +264,7 @@ admin page, and the old one revoked.
 
 If your team writes postmortems in Confluence, a sentence on the page can become a lesson without copying it by hand.
 Select the text on the page, open **⋯** in the toolbar that appears over the selection and choose **Propose as Lessonlock
-lesson**. Type the incident's key in Jira → **Find**, adjust the lesson's wording and its components → **Propose
+lesson**. Select ordinary text of the page: inside a coloured panel (the panel macro) Confluence shows no selection menu. Type the incident's key in Jira → **Find**, adjust the lesson's wording and its components → **Propose
 lesson**. The selection is stored verbatim as the lesson's quote, with the page as its source, and the lesson waits as
 **Proposed** in the Lessonlock panel on the incident, where another person confirms it as for any lesson. Lessonlock
 reads nothing of the page but the selection, needs no extra permission, and no AI is involved.
