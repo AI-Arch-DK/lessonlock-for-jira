@@ -61,14 +61,16 @@ not needed.
    has moved* → **Take me there** → **Connected apps** → the row *Lessonlock for Jira* → **⋯** → **Get Started**
    (also offered as **Configure**). Shortcut: open
    `https://<your-site>.atlassian.net/jira/settings/apps/get-started/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6/5025cf97-9360-4619-ab60-69f08ff25165`.
-   The page is a checklist; it refreshes when you return to its **Get started** tab. Keep it open.
+   The page is a checklist: press **Refresh the checklist** after each step below (it also refreshes when you return
+   to its **Get started** tab). Keep it open.
 3. **A project with a component.** If the project has none: **Project settings** → **Components** → create one, for
    example `payments-db`. (No company-managed project yet? In the sidebar, **Spaces** → **+** (*Create space*) →
    *Software development* → *Kanban* → **Use template** → *How your space is managed:* **Company-managed**, then
    finish the steps.)
 4. **Add the gate to the workflow.** Jira does not let an app do this. **Project settings** → **Workflows** → edit the
-   workflow → **Text** view → the transition to **Done** → *Rules* → **Validate details +** → **Lessonlock gate** →
-   Select → Add → **Update workflow**. The default *Software Simplified Workflow* works as it is.
+   workflow → **Text** view → the transition to **Done** → **Rules** → **Validate details** → **+** →
+   **Lessonlock gate** → **Select** → **Add** → **Update workflow**, the same path as on the admin page's checklist.
+   The default *Software Simplified Workflow* works as it is.
 5. **Testing alone?** Admin page → **Settings** → *Allow the assignee to approve their own work item*. Normally the
    assignee cannot approve their own change; the switch exists for single-user sites, and every self-approval is
    marked in the audit log.
@@ -80,15 +82,19 @@ not needed.
    the description as its source. **Edit** one if you like, then **Confirm** both. The panel reports the knowledge
    version: `payments-db v2`.
 8. **See the gate block, then clear it.** Open the sample change. Its Lessonlock panel shows three open checks. Try to
-   move it to **Done**: Jira refuses with *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. In the
-   panel, **Attest…** the two attestation checks with a short note of evidence; add the label `rollback-plan` to the
-   work item (the third check reads it live). Press **Approve**: the panel shows **CLEARED**. Leave the work item
-   open for the next step.
-9. **Watch the approval expire.** Back on the incident, **Write a lesson**, for example *Check replica lag on
-   payments-db before running a backfill.*, and **Confirm** it: `payments-db v3`. Within seconds Lessonlock comments on
-   the change; its panel now shows the approval as **Expired** and the new lesson as **New since approval**, and
-   moving it to Done is refused with *"Lessonlock: KNOWLEDGE_CHANGED … (payments-db v2 → v3)"*. Attest the new check,
-   **Approve** again, move to Done: allowed.
+   move it to **Done**: Jira refuses with *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. First add
+   the label `rollback-plan` to the work item (the third check reads it live). Then, in the panel, **Attest…** the two
+   attestation checks with a short note of evidence: the panel reads the work item again after each of its own
+   actions, so the label check turns **Done** too (if the panel still shows it open, reload the work item). Press
+   **Approve**: the panel shows **CLEARED**, and the approval line ends with the knowledge version and a stamp hash,
+   for example `at payments-db v2 · stamp 3f9a1c2b4d5e`. Leave the work item open for the next step.
+9. **Watch the approval expire.** Back on the incident, **Write a lesson**, type for example *Check replica lag on
+   payments-db before running a backfill.*, press **Propose**, then **Confirm** it: `payments-db v3`. Within seconds
+   Lessonlock comments on the change; its panel now shows the approval as **Expired** and the new lesson as **New since
+   approval**, and moving it to Done is refused with *"Lessonlock: KNOWLEDGE_CHANGED … (payments-db v2 → v3)"*. The
+   comment names the expired approval by the stamp hash from step 8, and the audit log quotes the same hash: the old
+   approval stays on record as what the team knew then. Attest the new check, **Approve again**, move to Done:
+   allowed.
 10. **Audit log.** Admin page → **Audit log** (press **Refresh** if the tab was already open): every proposal,
     confirmation, attestation, approval, expiry, setting change and AI request, with who and when. Nothing is ever
     removed. **Export** below the table gives the audit log of the last 7, 30, 90 or 365 days as CSV, or every lesson
@@ -96,6 +102,16 @@ not needed.
     an auditor or a move to another site. People appear as roles (a person, the app, an AI client), never as
     accounts. An export holds at most 2000 audit entries or 500 lessons and says so when it is cut; each export is
     itself an audit entry.
+
+**More to try.**
+
+- `EVIDENCE_CHANGED`: on an approved change, **Withdraw** an attestation and **Attest…** it again; the approval no
+  longer covers the evidence, so a new approval is needed.
+- `SCOPE_CHANGED`: add to an approved change another component that has confirmed lessons.
+- On a second incident with the same component, **Link an existing lesson…** adds its quote (*Confirmed by 2
+  incidents*); **Replace…** proposes a new wording, and the old lesson keeps applying until you confirm the new one.
+- Admin page → **Settings** → **AI controls** → turn off *AI assistants may use Lessonlock*: the Rovo agent and MCP
+  clients are refused, and **AI usage** counts the denials.
 
 No Lessonlock panel on a work item? An organization admin can block apps in chosen projects with a data security
 policy (Atlassian Administration → **Security** → **Data security policy** → app access). In the projects it covers,
@@ -142,6 +158,10 @@ Three tools are available to MCP clients: `get-lessonlock-status`, the same eval
 projects whose privacy level is **OPEN**, `read-incident-postmortem` and `propose-lessons`: the incident's postmortem
 and comments as text, and the lessons your assistant drafts from them, stored as proposals for a person to confirm.
 
+- First, the project's privacy level: the two drafting tools answer only for **OPEN** projects, and a project starts at
+  the default level, `FILTERED` unless the admin changed it. Admin page → **Settings** → **Privacy level per project**
+  → the sample's project → `OPEN`. (A client that declares an internal model can get the same at `FILTERED` instead,
+  through the admin's switch *MCP clients that declare an internal model*; see *Privacy levels*.)
 - Site admin: **Atlassian Administration** → **Apps** → **Sites** → your site → **Connected apps** → *Lessonlock for
   Jira* → **Tools** → *Expose tools to MCP-compatible apps* → **Enable tools**.
 - In the client: add `https://mcp.atlassian.com/forge/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6` as a remote MCP server and
@@ -179,12 +199,15 @@ client request, with the decision and the size, never the text.
 It brings the same gate to pull requests and learns from Jira only the **reason code** of a work item, never lesson,
 check or component names, at every privacy level; every request is in the Jira audit log.
 
-1. **Pair it.** Lessonlock admin page in Jira → **Bitbucket** tab → **Generate pairing code**; copy the code and the
-   address. In Bitbucket: **Workspace settings** → **Forge apps** → **Lessonlock** → paste both → **Test connection**.
-   The Jira tab then shows the workspace as connected.
-2. **Try it first (optional).** On the companion's settings page, **Dry run**: pick a repository and see what the check
+1. **Install it.** Open the companion's [installation link][install-bitbucket], choose your Bitbucket workspace and
+   install it. The installation page lists the app's scopes and one domain outside Atlassian it shares data with: the
+   Jira app's web trigger (`*.webtrigger.atlassian.app`), the only address the companion calls.
+2. **Pair it.** Lessonlock admin page in Jira → **Bitbucket** tab → **Generate pairing code**; copy the code and the
+   address. In Bitbucket: **Workspace settings** → **Forge apps** → **Lessonlock** → paste both → **Save pairing** →
+   **Test connection**. The Jira tab then shows the workspace as connected.
+3. **Try it first (optional).** On the companion's settings page, **Dry run**: pick a repository and see what the check
    would say about its open pull requests. Nothing is added or written.
-3. **Add the merge check.** **Workspace settings** → **Workflow** → **Custom merge checks** → **Enable**; then in the
+4. **Add the merge check.** **Workspace settings** → **Workflow** → **Custom merge checks** → **Enable**; then in the
    repository → **Repository settings** → **Custom merge checks** → **Add check** → *Lessonlock clearance* → branch
    **Main branch** → **Save** (on Free and Standard the workspace-level *Add check* is disabled; the repository-level
    one works). The check runs on every push to a pull request and at merge time, and the pull request's checks panel
@@ -192,11 +215,16 @@ check or component names, at every privacy level; every request is in the Jira a
    branch, title, description or a commit message) is `CLEARED` or has no lessons; otherwise its message names each
    blocked item with its reason code. On Bitbucket Premium you can tick *Required*; on Free and Standard custom
    checks only warn.
-4. **A real gate on any plan.** **Repository settings** → **Branch restrictions** → the protected branch → *Merge
+5. **Open a pull request.** In a repository of the workspace (none yet? **Create** → **Repository**, with a README),
+   commit a change to a new branch and open a pull request whose title or source branch carries the key of the sample
+   change from step 6 of *Try it in ten minutes*, for example `PAY-5 Backfill payments`. The check and the card now
+   report that work item's code: the check fails while the work item is blocked in Jira and passes once it is
+   `CLEARED`.
+6. **A real gate on any plan.** **Repository settings** → **Branch restrictions** → the protected branch → *Merge
    access via pull requests* → only **Lessonlock for Bitbucket**. The Merge button disappears for everyone; people
    merge through **Merge with Lessonlock** in the pull request's ⋯ menu, and the app merges only when every work item is
    cleared. Keep an admin in the list if you want a bypass.
-5. **See it.** The **Lessonlock** card on the pull request lists the work items with their codes and points to the
+7. **See it.** The **Lessonlock** card on the pull request lists the work items with their codes and points to the
    Lessonlock panel in Jira for the details. The whole walkthrough was followed on a fresh Free workspace with the
    production apps on 2026-11-07 (`docs/spikes/06-companion-channel.md`).
 
