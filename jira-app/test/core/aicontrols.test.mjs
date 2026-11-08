@@ -16,7 +16,16 @@ import {
   utcDayStart,
 } from '../../src/core/aicontrols.js';
 import { describeAudit } from '../../src/core/audit.js';
-import { DEFAULT_ACCESS } from '../../src/core/access.js';
+import { DEFAULT_LEVELS } from '../../src/core/access.js';
+
+// The first AI access table of decision P (cells), as an older installation
+// stored it with its defaults.
+const FIRST_TABLE = {
+  rovo: { OPEN: 'DRAFTS', FILTERED: 'DRAFTS', SEALED: 'CODE' },
+  external: { OPEN: 'DRAFTS', FILTERED: 'CODE', SEALED: 'OFF' },
+  internal: null,
+  local: null,
+};
 
 // The store's reservation as the database runs it: one conditional update,
 // atomic per call. The await before it lets parallel calls interleave the way
@@ -41,7 +50,8 @@ test('defaults: every AI client allowed, no daily limit', () => {
   assert.deepEqual(AI_DEFAULTS, { aiEnabled: true, aiRovoEnabled: true, aiMcpEnabled: true, aiDailyCap: 0 });
   assert.deepEqual(fresh.settings, AI_DEFAULTS, 'a fresh installation: nothing stored');
   assert.deepEqual(fresh.invalid, []);
-  assert.deepEqual(fresh.access, DEFAULT_ACCESS);
+  assert.deepEqual(fresh.levels, DEFAULT_LEVELS);
+  assert.deepEqual([fresh.projectAccess, fresh.invalidProjects], [{}, []]);
   assert.deepEqual(switchVerdict(fresh, 'rovo'), { allowed: true, row: 'rovo' });
   assert.deepEqual(switchVerdict(fresh, 'mcp'), { allowed: true, row: 'external' });
   assert.deepEqual(switchVerdict(fresh, 'mcp', 'host-local'), { allowed: true, row: 'local' });
@@ -70,8 +80,11 @@ test('fail closed: a stored value that is not valid refuses every AI request (K3
   }
   // Once an AI access table is stored, the old switches are not read at all:
   // the page no longer shows them, so a stale bad value must not block AI.
-  assert.deepEqual(aiSettingsState({ aiMcpEnabled: 'no', aiAccess: DEFAULT_ACCESS }).invalid, []);
-  assert.deepEqual(aiSettingsState({ aiMcpEnabled: false, aiAccess: DEFAULT_ACCESS }).access, DEFAULT_ACCESS, 'the table, not the old switch, decides');
+  // The same holds for the first table once the level table is stored.
+  for (const table of [{ aiAccess: FIRST_TABLE }, { aiAccessLevels: DEFAULT_LEVELS }, { aiAccess: 'broken', aiAccessLevels: DEFAULT_LEVELS }]) {
+    assert.deepEqual(aiSettingsState({ aiMcpEnabled: 'no', ...table }).invalid, [], JSON.stringify(table));
+    assert.deepEqual(aiSettingsState({ aiMcpEnabled: false, ...table }).levels, DEFAULT_LEVELS, 'the table, not the old switch, decides');
+  }
   for (const bad of [-1, 2.5, '5', MAX_DAILY_CAP + 1, null, true, UNREADABLE]) {
     assert.deepEqual(aiSettingsState({ aiDailyCap: bad }).invalid, ['aiDailyCap'], String(bad));
   }

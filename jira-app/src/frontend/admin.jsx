@@ -36,10 +36,11 @@ import { invoke } from '@forge/bridge';
 
 const formatTime = (iso) => (iso ? new Date(iso).toLocaleString() : '');
 
+// What each level gives by default; the AI access table changes it.
 const LEVELS = [
-  { value: 'OPEN', label: 'OPEN — full status to Rovo and to external AI' },
-  { value: 'FILTERED', label: 'FILTERED — full status to Rovo, code only to external AI' },
-  { value: 'SEALED', label: 'SEALED — code only to Rovo, nothing to external AI' },
+  { value: 'OPEN', label: 'OPEN — by default everything to Rovo and to external AI' },
+  { value: 'FILTERED', label: 'FILTERED — by default everything to Rovo, code only to external AI' },
+  { value: 'SEALED', label: 'SEALED — by default code only to Rovo, nothing to external AI' },
 ];
 
 const Notice = ({ notice }) =>
@@ -208,41 +209,47 @@ const AI_SETTING_NAMES = {
   aiRovoEnabled: 'The Lessonlock agent in Rovo (before the AI access table)',
   aiMcpEnabled: 'External AI clients (before the AI access table)',
   aiDailyCap: 'Daily AI limit',
-  aiAccess: 'AI access table',
+  aiAccess: 'AI access table (its first version)',
+  aiAccessLevels: 'AI access table',
 };
 
 // The AI access table (decision P): one row per kind of AI client, one column
-// per privacy level. The declared rows rest on the client's word; null means
-// "same as external AI clients". The server offers only the cells allowed at
-// each level and checks them again.
+// per privacy level; each cell is what a project at that level gets by
+// default. The declared rows rest on the client's word; null means "same as
+// external AI clients". The server offers only the combinations allowed at
+// each level and checks them again. Projects adjust it in the table below.
 const ACCESS_ROWS = [
-  { row: 'rovo', label: 'Lessonlock agent in Rovo', basis: "Atlassian's AI, inside Atlassian. All cells Off switches it off." },
-  { row: 'external', label: 'External AI clients', basis: 'ChatGPT, Claude, OpenRouter, Hugging Face and the like — and every client that declares no route.' },
-  { row: 'internal', label: 'Models inside your organisation', basis: 'Route org-internal, declared by the client, not verified.' },
+  { row: 'rovo', label: 'Lessonlock agent in Rovo', short: 'Rovo agent', basis: "Atlassian's AI, inside Atlassian. Off everywhere switches it off." },
+  { row: 'external', label: 'External AI clients', short: 'External AI clients', basis: 'ChatGPT, Claude, OpenRouter, Hugging Face and the like — and every client that declares no route.' },
+  { row: 'internal', label: 'Models inside your organisation', short: 'Inside your organisation', basis: 'Route org-internal, declared by the client, not verified.' },
   {
     row: 'local',
     label: "Models on the user's machine",
+    short: "On the user's machine",
     basis: 'Route host-local, declared by the client, not verified. In a test run a model on the user\'s machine declared OpenRouter on its own: a declaration is the client\'s word.',
   },
 ];
 const ACCESS_LEVELS = ['OPEN', 'FILTERED', 'SEALED'];
-const CELL_LABELS = { OFF: 'Off', CODE: 'Code only', FULL: 'Full status', DRAFTS: 'Full + drafts' };
+const VARIANT_LABELS = { OFF: 'Off', CODE: 'Code only', NAMES: 'Code + names', TEXT: 'Code + text', ALL: 'Code + names + text' };
+const FOLLOW = 'FOLLOW';
 
 const AiAccess = ({ admin, act, busy }) => {
-  const access = admin.aiAccess;
-  if (!access) return null;
+  const levels = admin.aiAccessLevels;
+  if (!levels) return null;
   const set = (payload, done) => act('setAiAccess', payload, done);
   return (
     <Stack space="space.100">
       <Heading as="h3">AI access</Heading>
       <Text>
-        What each kind of AI client gets at each privacy level of a project: Off; Code only (whether the transition is
-        allowed, the reason code and counts); Full status (lessons, checks, components, the approval); Full + drafts (also
-        the incident text to draft lessons, which a person confirms). A row with every cell Off switches that client off.
-        At SEALED the Rovo agent and external clients get the code at most, only declared models the full status, and only
-        a model on the user&apos;s machine may draft. Every request is in the audit log with the cell that decided it.
+        What each kind of AI client gets from a project at each privacy level, by default: Off; Code only (whether the
+        transition is allowed, the reason code and counts); + names (the names of lessons, checks and components: the full
+        status); + text (the incident text, to draft lessons a person confirms). A project can be adjusted within its
+        level in the project table below. At SEALED the Rovo agent and external clients get the code at most, a model
+        declared inside the organisation also the names, and only a model on the user&apos;s machine the incident text.
+        When an answer draws on several projects, the client gets what every one of them allows. Every request is in the
+        audit log with what it got and from where.
       </Text>
-      {admin.aiProblems?.includes('aiAccess') && (
+      {(admin.aiProblems?.includes('aiAccessLevels') || admin.aiProblems?.includes('aiAccess')) && (
         <ButtonGroup>
           <Button appearance="warning" isDisabled={Boolean(busy)} onClick={() => set({ reset: true }, 'The AI access table is back to its defaults.')}>
             Reset the AI access table to its defaults
@@ -257,8 +264,8 @@ const AiAccess = ({ admin, act, busy }) => {
           ],
         }}
         rows={ACCESS_ROWS.map(({ row, label, basis }) => {
-          const own = access[row];
-          const cells = own ?? access.external;
+          const own = levels[row];
+          const cells = own ?? levels.external;
           const follows = own === null && row !== 'rovo' && row !== 'external';
           return {
             key: row,
@@ -281,7 +288,7 @@ const AiAccess = ({ admin, act, busy }) => {
                 ),
               },
               ...ACCESS_LEVELS.map((level) => {
-                const options = (admin.aiAccessAllowed?.[row]?.[level] ?? []).map((cell) => ({ value: cell, label: CELL_LABELS[cell] }));
+                const options = (admin.aiAccessAllowed?.[row]?.[level] ?? []).map((variant) => ({ value: variant, label: VARIANT_LABELS[variant] }));
                 return {
                   key: level,
                   content: (
@@ -290,7 +297,7 @@ const AiAccess = ({ admin, act, busy }) => {
                       options={options}
                       value={options.find((option) => option.value === cells[level])}
                       isDisabled={Boolean(busy) || follows}
-                      onChange={(option) => set({ row, level, cell: option.value }, `${label} at ${level}: ${option.label}.`)}
+                      onChange={(option) => set({ row, level, variant: option.value }, `${label} at ${level}: ${option.label}.`)}
                     />
                   ),
                 };
@@ -299,6 +306,52 @@ const AiAccess = ({ admin, act, busy }) => {
           };
         })}
       />
+    </Stack>
+  );
+};
+
+// A project's AI access within its level (decision P): one select per kind of
+// client, "Follows <LEVEL>: …" while the level table decides. A level change
+// resets the adjustments.
+const ProjectAiAccess = ({ project, act, busy }) => {
+  const access = project.aiAccess;
+  if (!access) return null;
+  const level = project.privacyLevel;
+  return (
+    <Stack space="space.050">
+      {access.invalid && (
+        <SectionMessage appearance="error">
+          <Text>The stored AI access of {project.key} is not valid, so AI requests about it are refused. Set it back to the level&apos;s defaults.</Text>
+        </SectionMessage>
+      )}
+      {ACCESS_ROWS.map(({ row, short }) => {
+        const client = access.clients[row];
+        const options = [
+          { value: FOLLOW, label: `Follows ${level}: ${VARIANT_LABELS[client.level] ?? client.level}` },
+          ...client.allowed.map((variant) => ({ value: variant, label: VARIANT_LABELS[variant] })),
+        ];
+        const id = `project-access-${project.id}-${row}`;
+        return (
+          <Box key={row}>
+            <Label labelFor={id}>{short}</Label>
+            <Select
+              inputId={id}
+              options={options}
+              value={options.find((option) => option.value === (client.adjusted ?? FOLLOW))}
+              isDisabled={Boolean(busy) || access.invalid}
+              onChange={(option) => act('setProjectAiAccess', { projectId: project.id, row, variant: option.value },
+                `${project.key}, ${short}: ${option.label}.`)}
+            />
+          </Box>
+        );
+      })}
+      {(access.adjusted || access.invalid) && (
+        <Inline>
+          <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => act('setProjectAiAccess', { projectId: project.id, reset: true }, `${project.key} follows the ${level} defaults again.`)}>
+            Back to the level&apos;s defaults
+          </Button>
+        </Inline>
+      )}
     </Stack>
   );
 };
@@ -459,12 +512,13 @@ const Settings = ({ admin, act, busy }) => {
       <Stack space="space.100">
         <Heading as="h3">Privacy level per project</Heading>
         <Text>
-          The level decides what Lessonlock tells AI assistants about a project&apos;s work items. The Lessonlock agent in
-          Rovo runs on Atlassian; external AI clients (ChatGPT, Claude and others connected through Atlassian&apos;s MCP
-          endpoint) run outside it. A code-only answer says whether the transition is allowed, the reason code and how
-          many checks are open, without lesson, check or component names. When a lesson from one project applies to a
-          work item in another, the more restrictive level wins. A project without a level of its own follows the
-          default below.
+          The level decides what Lessonlock tells AI assistants about a project&apos;s work items, by the AI access table
+          above. The Lessonlock agent in Rovo runs on Atlassian; external AI clients (ChatGPT, Claude and others connected
+          through Atlassian&apos;s MCP endpoint) run outside it. A code-only answer says whether the transition is allowed,
+          the reason code and how many checks are open, without lesson, check or component names. Within its level a
+          project&apos;s AI access can be adjusted client by client; changing the level resets that to the new level&apos;s
+          defaults. When a lesson from one project applies to a work item in another, the client gets what both allow. A
+          project without a level of its own follows the default below.
         </Text>
         <Box>
           <Label labelFor="privacy-default">Projects without a level</Label>
@@ -480,7 +534,7 @@ const Settings = ({ admin, act, busy }) => {
           <Text>
             Every AI request about a work item the person can see is in the audit log with what was sent. Lessonlock
             itself calls no AI provider in this version: it proposes lessons with rules; on a person&apos;s request an AI
-            client can draft them where the AI access table above says Full + drafts (by default the Rovo agent on OPEN and
+            client can draft them where its AI access includes the incident text (by default the Rovo agent on OPEN and
             FILTERED projects, an external AI client on OPEN ones). Each drafted lesson is marked as found in the
             postmortem, not found or not checked, and a person confirms every kind.
           </Text>
@@ -491,6 +545,7 @@ const Settings = ({ admin, act, busy }) => {
               { key: 'project', content: 'Project' },
               { key: 'type', content: 'Type' },
               { key: 'level', content: 'Privacy level' },
+              { key: 'access', content: 'AI access' },
             ],
           }}
           rows={projects.map((project) => ({
@@ -513,6 +568,7 @@ const Settings = ({ admin, act, busy }) => {
                   </Stack>
                 ),
               },
+              { key: 'access', content: <ProjectAiAccess project={project} act={act} busy={busy} /> },
             ],
           }))}
           emptyView="No projects are visible to you."
@@ -742,11 +798,13 @@ const AuditLog = ({ token }) => {
 
 // AI usage (A5): the AI client requests of the last 30 days, counted from the
 // audit log by day, client, project, purpose and decision.
-// Requests a declared row of the AI access table gave more than the external
-// row would have (decision P; 'host-local' in entries from N2), by kind.
+// Requests that got more than their baseline (decision P): a declared row of
+// the AI access table more than an external client, a project's adjustments
+// more than the level's defaults; 'host-local' in entries from N2. By kind.
 const WIDENED_WORDS = {
   internal: 'Models inside your organisation, beyond external clients',
   local: "Models on the user's machine, beyond external clients",
+  adjusted: "A project's adjustments, beyond the level's defaults",
   'host-local': "Model on the user's machine, drafting at SEALED (before the AI access table)",
   'n2-internal': 'Declared internal or local model, answered as the Rovo agent (before the AI access table)',
 };
@@ -758,6 +816,10 @@ const DENIAL_WORDS = {
   DISABLED: 'AI assistants switched off by an admin',
   CAP: 'Daily AI limit reached',
   SETTING_INVALID: 'An AI setting was not valid',
+  PROJECT_OFF: 'Client switched off for the project',
+  PROJECT_NO_TEXT: 'Incident text not granted in the project',
+  PROJECT_SETTING_INVALID: "A project's AI access was not valid",
+  SOURCE_UNKNOWN: 'A project of the answer could not be read',
 };
 const COUNT_HEAD = [
   { key: 'total', content: 'Requests' },
@@ -933,7 +995,7 @@ const AiUsage = ({ token }) => {
         />
       </Stack>
       <Stack space="space.100">
-        <Heading as="h4">More than external clients, by the AI access table</Heading>
+        <Heading as="h4">More than the defaults, by the AI access settings</Heading>
         <DynamicTable
           head={{ cells: [{ key: 'kind', content: 'Policy' }, { key: 'total', content: 'Requests' }] }}
           rows={(usage.widened ?? []).map((row) => ({

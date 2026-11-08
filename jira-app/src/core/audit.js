@@ -1,4 +1,4 @@
-import { CELL_LABELS, ROW_LABELS } from './access.js';
+import { changedFlags, FLAG_LABELS, FLAGS, FOLLOW, LEGACY_CELL_LABELS, ROW_LABELS, VARIANT_LABELS, VARIANTS, variantOf } from './access.js';
 import { parseModel, parseRoute, routeWords, UNDECLARED_ROUTE } from './declared.js';
 import { stampHash } from './evaluate.js';
 import { FINDING_LABELS } from './input.js';
@@ -24,21 +24,77 @@ const DECISION_WORDS = Object.freeze({ SENT: 'full status sent', MINIMIZED: 'sta
 // a route: "model qwen2.5:7b, on the user's machine (declared, not verified)",
 // "model not named, …" or "model not declared". Entries without a route
 // (the Rovo agent, older entries) say nothing.
-// A decision where a declared row of the AI access table gave more than the
-// external row would have (decision P; 'host-local' in entries written under
-// N2). The route it relied on is declared, never verified; declaredNote says so.
+// A decision where a client got more than its baseline (decision P): a
+// declared row of the level table more than an external client would have,
+// or a project's adjustments more than the level table ('host-local' in
+// entries written under N2). A declared route is never verified;
+// declaredNote says so.
 const WIDENED_WORDS = Object.freeze({
   internal: "more than an external client: the admin's AI access for a declared internal model",
   local: "more than an external client: the admin's AI access for a declared model on the user's machine",
+  adjusted: "more than the level's defaults: AI access adjusted for the project by an admin",
   'host-local': "widened by the admin's policy for a declared model on the user's machine",
 });
 
+// The first AI access table (cells), for its entries.
 const accessChange = (value) => {
   if (value.reset) return 'AI access reset to the defaults';
   const row = ROW_LABELS[value.row] ?? value.row;
   if (value.sameAsExternal) return `AI access: ${row} now the same as external AI clients`;
   if (value.ownLevels) return `AI access: ${row} now have levels of their own, starting from the external AI clients' ones`;
-  return `AI access: ${row} at ${value.level}: ${CELL_LABELS[value.from] ?? value.from} → ${CELL_LABELS[value.to] ?? value.to}`;
+  return `AI access: ${row} at ${value.level}: ${LEGACY_CELL_LABELS[value.from] ?? value.from} → ${LEGACY_CELL_LABELS[value.to] ?? value.to}`;
+};
+
+const variantWords = (variant) => VARIANT_LABELS[variant] ?? String(variant);
+// "names on, incident text off" for the flags that differ.
+const flagWords = (from, to) =>
+  changedFlags(from, to).map((flag) => `${FLAG_LABELS[flag]} ${VARIANTS[to]?.[flag] ? 'on' : 'off'}`).join(', ');
+
+// The level table (decision P, revised).
+const levelsChange = (value) => {
+  if (value.reset) return 'AI access reset to the defaults';
+  const row = ROW_LABELS[value.row] ?? value.row;
+  if (value.sameAsExternal) return `AI access: ${row} now the same as external AI clients`;
+  if (value.ownLevels) return `AI access: ${row} now have levels of their own, starting from the external AI clients' ones`;
+  const flags = flagWords(value.from, value.to);
+  return `AI access: ${row} at ${value.level}: ${variantWords(value.from)} → ${variantWords(value.to)}${flags ? ` (${flags})` : ''}`;
+};
+
+// A project's adjustments: one client changed, or all of them back to the
+// level's defaults (by the admin, or because the project's level changed).
+const RESET_CAUSES = Object.freeze({
+  privacyLevel: 'its privacy level changed',
+  defaultPrivacyLevel: 'the privacy level of projects without their own changed',
+});
+
+const projectAccessChange = (value) => {
+  const project = value.projectKey ?? value.projectId;
+  if (value.reset) {
+    const cause = RESET_CAUSES[value.cause];
+    return `AI access of ${project} reset to the ${value.level} defaults${cause ? `: ${cause}` : ''}`;
+  }
+  const row = ROW_LABELS[value.row] ?? value.row;
+  const side = (variant) => (variant === FOLLOW ? `Follows ${value.level} (${variantWords(value.levelVariant)})` : variantWords(variant));
+  const effective = (variant) => (variant === FOLLOW ? value.levelVariant : variant);
+  const flags = flagWords(effective(value.from), effective(value.to));
+  return `AI access of ${project} at ${value.level}: ${row}: ${side(value.from)} → ${side(value.to)}${flags ? ` (${flags})` : ''}`;
+};
+
+// What an AI request got and from where (decision P, revised): the flags,
+// then the level's defaults, the project's adjustments, or how many projects
+// the answer drew on.
+const accessNote = (value) => {
+  if (!Array.isArray(value.flags)) return '';
+  const variant = variantOf(Object.fromEntries(FLAGS.map((flag) => [flag, value.flags.includes(flag)])));
+  const projects = Array.isArray(value.projects) ? value.projects : [];
+  const count = (source) => projects.filter((project) => project?.source === source).length;
+  const total = projects.length + (Number.isInteger(value.moreProjects) ? value.moreProjects : 0);
+  const where = total > 1
+    ? [`${total} projects`, count('adjusted') ? `${count('adjusted')} adjusted by an admin` : '',
+      count('unknown') ? `${count('unknown')} could not be read` : '', count('invalid') ? `${count('invalid')} with adjustments that are not valid` : '']
+      .filter(Boolean).join(', ')
+    : value.source === 'adjusted' ? 'adjusted for the project by an admin' : "the level's defaults";
+  return `AI access ${variantWords(variant ?? value.flags.join(', '))} for ${ROW_LABELS[value.row] ?? value.row} (${where})`;
 };
 
 const declaredNote = (value) => {
@@ -89,6 +145,10 @@ const REASONS = Object.freeze({
   DISABLED: 'AI assistants switched off by an admin',
   CAP: 'daily AI limit reached',
   SETTING_INVALID: 'an AI setting is not valid, so every AI request is refused until an admin sets it again',
+  PROJECT_OFF: 'this AI client is switched off for the project by an admin',
+  PROJECT_NO_TEXT: 'the incident text is not granted to this AI client in the project by an admin',
+  PROJECT_SETTING_INVALID: "the project's AI access adjustments are not valid, so requests about it are refused until an admin resets them",
+  SOURCE_UNKNOWN: 'a project the answer draws on could not be read',
 });
 // The AI control settings by name, for a refusal that names invalid ones.
 const AI_SETTING_WORDS = Object.freeze({
@@ -96,6 +156,8 @@ const AI_SETTING_WORDS = Object.freeze({
   aiRovoEnabled: 'Rovo agent switch',
   aiMcpEnabled: 'external AI clients switch',
   aiDailyCap: 'daily AI limit',
+  aiAccess: 'first AI access table',
+  aiAccessLevels: 'AI access table',
 });
 const AI_SWITCHES = Object.freeze({
   aiEnabled: 'AI assistants',
@@ -188,6 +250,8 @@ const detailOf = (action, detail) => {
       if (value.setting === 'privacyLevel') return `Privacy level of project ${value.projectKey ?? value.projectId} set to ${value.value}`;
       if (value.setting === 'defaultPrivacyLevel') return `Privacy level of projects without their own set to ${value.value}`;
       if (value.setting === 'aiAccess') return accessChange(value);
+      if (value.setting === 'aiAccessLevels') return levelsChange(value);
+      if (value.setting === 'projectAiAccess') return projectAccessChange(value);
       // Entries written under N2, before the AI access table (P).
       if (value.setting === 'trustInternal') return `MCP clients that declare an internal model ${value.value ? 'trusted' : 'no longer trusted'} in project ${value.projectKey ?? value.projectId}`;
       if (value.setting === 'trustHostLocal') return `Drafts by a model on the user's machine ${value.value ? 'allowed' : 'no longer allowed'} in project ${value.projectKey ?? value.projectId}`;
@@ -219,6 +283,7 @@ const detailOf = (action, detail) => {
         PURPOSES[value.purpose] ?? '',
         value.level,
         DRAFT_WORDS[value.purpose]?.[value.decision] ?? DECISION_WORDS[value.decision] ?? value.decision,
+        accessNote(value),
         WIDENED_WORDS[value.widened] ?? '',
         REASONS[value.reason] ?? '',
         value.reason === 'DISABLED' && value.row ? `row ${ROW_LABELS[value.row] ?? value.row} switched off` : '',

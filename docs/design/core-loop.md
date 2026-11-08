@@ -180,29 +180,64 @@ work item the user cannot see get the same "not found or not visible" answer as 
 The gate path reads `source_project_id` too, so between an upgrade and migration v012 the validator fails closed
 (`CHECKS_UNVERIFIABLE`) for the seconds the migration takes.
 
-**AI access table** (decision P, 2026-11-08; `core/access.js`): what each kind of client gets at each level is one
-table, set by an admin, which replaces the two `rovo`/`mcp` rows above and the per-project trust switches of N2. Rows:
-`rovo` (by the action), and for an MCP request `routeClass(route)` of N1 — `external` (every non-internal route and an
-undeclared one), `internal` (`org-internal`), `local` (`host-local`); columns: the level of the answer (the most
-restrictive of the projects involved, as above); cells `OFF` → DENIED, `CODE` → MINIMIZED, `FULL` → SENT, `DRAFTS` →
-SENT and drafting. Defaults: `rovo` DRAFTS/DRAFTS/CODE and `external` DRAFTS/CODE/OFF — the two old rows cell for
-cell, pinned by a test — and the declared rows `null`, which follow `external`. Limits, offered by the page and checked
-both when a cell is saved (refused with the reason) and when the table is read (`SETTING_INVALID`, fail closed): at
-SEALED `rovo` and `external` CODE at most, `internal` FULL at most, DRAFTS only for `local`. A row with every cell Off
-is a client switched off, the Rovo agent included, refused before the limit and before any read (no slot taken); the
-cell itself is decided once the item is read. An `AI_ACCESS` entry carries `row` and `cell`, and `widened` (`internal`
-or `local`) when a declared row of its own gave more than `external` would. Stored as one `settings` row `aiAccess`
-(no migration); while it is missing the table is the defaults with the A2 switches translated (`aiRovoEnabled` false →
-`rovo` Off, `aiMcpEnabled` false → `external` Off, so the declared rows too), and those two keys are validated only
-until the first change, which stores the whole table. The N2 rows `trust.internal.project.<id>` and
-`trust.hostlocal.project.<id>` are no longer read or written and may stay in the table, unused; ignoring them can only
-narrow an MCP client back to the external row. Drafting refusals name the level, never a route to declare.
+**AI access by level, adjustable per project** (decision P, revised 2026-11-08; `core/access.js`): what each kind of
+client gets is decided by a level table and by adjustments per project, set by an admin; they replace the two
+`rovo`/`mcp` rows above and the per-project trust switches of N2.
+
+- **Clients.** `rovo` (by the action), and for an MCP request `routeClass(route)` of N1 — `external` (every
+  non-internal route and an undeclared one), `internal` (`org-internal`), `local` (`host-local`).
+- **Flags.** `allowed` (the client may ask; the reason code and counts), `names` (the names of lessons, checks and
+  components: the full status), `text` (the incident text and drafting); `names` and `text` need `allowed`, which
+  leaves five combinations: OFF, CODE, NAMES, TEXT, ALL. Status: no `allowed` → DENIED, `allowed` → MINIMIZED,
+  `allowed` + `names` → SENT; `get-incident-postmortem` / `read-incident-postmortem` and the two draft actions only with
+  `allowed` + `text`.
+- **Level table** (`settings` row `aiAccessLevels`): client × level → flags. Defaults: `rovo` ALL/ALL/CODE and
+  `external` ALL/CODE/OFF — the two old rows level for level, pinned by a test for every route — and the declared rows
+  `null`, which follow `external`.
+- **Adjustments per project** (`settings` row `aiAccess.project.<projectId>` = `{ level, projectKey, clients }`): flags
+  for some clients of one project; a client not listed follows the level table. `level` is the level the set was made
+  at: a set whose level is not the project's level now is not in force (the level table decides), which also covers a
+  change of the default level that a reset missed. `setPrivacyLevel` and `setDefaultPrivacyLevel` remove the sets of
+  every project whose level they moved, and every valid set left at another level, each with a `SETTING_CHANGED`
+  entry *AI access of PAY reset to the SEALED defaults: …* (`adjustmentsToReset`, unit-tested). A set that is not valid
+  stays while its project's level stays and keeps refusing that project's requests until **Back to the level's
+  defaults**.
+- **Limits** at SEALED, in the level table and in every adjustment, offered by the page and checked both when saved
+  (refused with the reason, `ACCESS_NOT_ALLOWED`) and when read: `rovo` and `external` CODE at most, `internal` NAMES
+  at most, `local` all. A level table that is not valid refuses every AI request (`SETTING_INVALID`, K3); a project
+  set that is not valid makes that project allow nothing (reason `PROJECT_SETTING_INVALID`), other projects untouched.
+- **Several projects.** For a status answer the projects are the work item's and those of the incidents its applicable
+  lessons came from; for drafting only the incident's. Each project gives its adjustment for the client, else the
+  level table at its level; the answer gets the AND of every flag. A project that cannot be read (no project, a source
+  item the app cannot read) gives no flag at all — stricter than before, when it counted as SEALED (the Rovo agent got
+  the code then; now it is denied, reason `SOURCE_UNKNOWN`). The level named in the answer and the audit log is still
+  the most restrictive of the projects involved.
+- **Order.** Main switch → a client Off at every level of the table and in every project's adjustments is switched
+  off (refused before the limit and before any read, no slot taken) → daily limit → the work item is read → the flags
+  of its projects. A refusal by an adjustment carries reason `PROJECT_OFF` (no `allowed`) or `PROJECT_NO_TEXT` (no
+  `text`); one by the level table carries none (counted as *privacy level*).
+- **Audit.** An `AI_ACCESS` entry carries `row`, `flags` (the ones on), `source` (`adjusted` when any project's
+  adjustments were used, else `level`), `projects` (`{ id, level, source }`, the first ten) and `widened` when the
+  client got more than its baseline — the declared row (`internal`, `local`) when the level table gave a declared
+  client more than `external` would, `adjusted` when a project's adjustments gave more than the level table; the
+  baseline of `rovo` is its own row. Each change of the table or of a project is a `SETTING_CHANGED` entry with the
+  combination before and after and the flags that changed (`aiAccessLevels`, `projectAiAccess`).
+- **Upgrade, no migration.** While `aiAccessLevels` is missing the level table is read from the first table of decision
+  P (`aiAccess`, cells OFF/CODE/FULL/DRAFTS → OFF/CODE/NAMES/ALL; its limits were the same, so a valid table stays
+  valid), and while that is missing too from the defaults with the A2 switches translated (`aiRovoEnabled` false →
+  `rovo` Off, `aiMcpEnabled` false → `external` Off, so the declared rows too). A replaced key is validated only until
+  its replacement is stored; the first change stores the whole level table. The N2 rows `trust.internal.project.<id>`
+  and `trust.hostlocal.project.<id>` are no longer read or written and may stay, unused.
+
+Drafting refusals name the level, never a route to declare or the project's adjustments; the status texts say the
+details are withheld, or nothing is shared, "by the AI access settings for the work item's data (privacy level L)".
 
 ### AI controls (A1, A2, A4; P)
 
 Added 2026-11-07 (`core/aicontrols.js`, `rovo.js`, admin page). Settings rows `aiEnabled` (default on), `aiDailyCap`
-(default 0 = no limit; 0 to 100000) and, since decision P, `aiAccess` (above); the A2 rows `aiRovoEnabled` and
-`aiMcpEnabled` count only until `aiAccess` is stored. One function in `rovo.js`,
+(default 0 = no limit; 0 to 100000) and, since decision P, `aiAccessLevels` and the rows `aiAccess.project.<id>`
+(above); the first table `aiAccess` counts only until `aiAccessLevels` is stored, and the A2 rows `aiRovoEnabled` and
+`aiMcpEnabled` only until either table is. One function in `rovo.js`,
 `aiControlsRefusal`, runs first in both shared entry points — `answer` (the status actions) and `incidentFor` (the
 drafting actions) — before any work item is read; a unit test checks that order and that every exported action goes
 through one of the two.
@@ -215,7 +250,8 @@ levels:
    switch or a whole-number limit from 0 to 100000 makes every AI request refused with reason `SETTING_INVALID`,
    listing the invalid settings in the entry. The admin page shows the defaults with a red note naming them; setting
    the control again ends it.
-2. The main switch off → every caller is refused; the caller's row of the AI access table all Off → that caller is refused (before the limit and any read, decision P).
+2. The main switch off → every caller is refused; a caller Off at every level of the AI access table and in every
+   project's adjustments → that caller is refused (before the limit and any read, decision P).
 3. The daily limit is a reservation, not a count of the audit log: table `ai_daily_usage` (v017, one row per UTC day,
    counts only) and `UPDATE ai_daily_usage SET used = used + 1 WHERE usage_day = ? AND used < ?` — one statement, so
    of several requests at the last free slot exactly one changes the row (an `INSERT … ON DUPLICATE KEY UPDATE` first
@@ -230,7 +266,7 @@ levels:
    the purpose for drafting, and the key the client asked about (not looked up, so no work item ID; the audit tab shows
    the key from the entry).
 
-The privacy levels then decide how much an allowed request is told, as above. Each change on the admin page is a
+The AI access settings for the projects involved then decide how much an allowed request is told, as above. Each change on the admin page is a
 `SETTING_CHANGED` entry. A per-project limit was left out: the audit log does not record the project of a request, so
 counting per project would need a schema change.
 
@@ -247,8 +283,8 @@ proposals, and rule 1 applies as to any other.
   level allowed it. The refusal names the level and points to **Propose lessons from description** in the panel,
   which uses rules only; it is an `AI_ACCESS` entry with purpose `postmortem` or `draft` and decision `DENIED`. This
   follows the disclosure matrix, where `rovo` gets the full status at `OPEN` and `FILTERED`. An MCP client (caller
-  `mcp`, 2026-11-07) gets both actions at `OPEN` only (`draftingAllowed(level, caller)`), unless the admin's trust
-  switches widen it (decision N); at `FILTERED` its refusal
+  `mcp`, 2026-11-07) gets both actions at `OPEN` only by default; since decision P the AI access settings decide for
+  each client and project (`text` flag, above); at `FILTERED` its refusal
   says that the text may reach the Rovo agent, which stays on Atlassian, but not a client outside it, and names the
   two ways left (the agent, or the rules in the panel).
 - **Who proposed, through MCP.** Lessons drafted through an MCP client carry the extractor `mcp` and

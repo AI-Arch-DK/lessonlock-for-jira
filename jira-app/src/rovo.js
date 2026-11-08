@@ -1,5 +1,5 @@
 import { adfToBlocks } from './core/adf.js';
-import { decideAccess } from './core/access.js';
+import { accessDetail, decideAccess } from './core/access.js';
 import { aiSettingsState, decideAiRequest, refusalText, REFUSAL_REASONS, utcDay } from './core/aicontrols.js';
 import { declarationOf } from './core/declared.js';
 import { answerFor, CALLERS, DECISIONS } from './core/disclosure.js';
@@ -14,7 +14,7 @@ import { evaluateItem } from './service';
 import { reserveAiRequest } from './store/aicap';
 import { audit, auditBlocked } from './store/audit';
 import { createProposal, setSourceProject } from './store/lessons';
-import { aiSettingsStored, defaultPrivacyLevel, privacyLevels } from './store/settings';
+import { aiSettingsStored, defaultPrivacyLevel, privacyLevels, projectAccessStored } from './store/settings';
 
 // Actions behind AI clients. The status actions are read-only: they return
 // the same evaluation that the workflow validator enforces, so an assistant
@@ -23,15 +23,16 @@ import { aiSettingsStored, defaultPrivacyLevel, privacyLevels } from './store/se
 //   get-lessonlock-status  → only MCP clients (rovo:mcp tools).
 // Two more pairs let an AI client draft lessons from an incident
 // (core/draft.js): the Rovo agent through get-incident-postmortem and
-// draft-lessons (OPEN and FILTERED projects), an MCP client through
-// read-incident-postmortem and propose-lessons (OPEN projects only). The
-// read action returns the text, the write action stores what the client
-// wrote as PROPOSED lessons. A person confirms them in the panel; no client
-// can confirm anything.
+// draft-lessons, an MCP client through read-incident-postmortem and
+// propose-lessons, where the AI access settings give that client the incident
+// text (by default the agent in OPEN and FILTERED projects, an MCP client in
+// OPEN ones). The read action returns the text, the write action stores what
+// the client wrote as PROPOSED lessons. A person confirms them in the panel;
+// no client can confirm anything.
 // Every work item is read as the calling user, so nothing is said about an
-// item the user cannot see (spike 02, 05). How much is said depends on the
-// privacy level (core/disclosure.js, core/draft.js), and every answer is in
-// the audit log. No account IDs or evidence text ever go to a client.
+// item the user cannot see (spike 02, 05). How much is said depends on the AI
+// access settings for the projects involved (core/access.js) and every answer
+// is in the audit log. No account IDs or evidence text ever go to a client.
 const ISSUE_KEY = /^[A-Z][A-Z0-9_]{0,63}-[1-9][0-9]{0,9}$/;
 
 const NO_KEY = 'No valid Jira work item key was given. Ask the user for the key, for example PAY-48.';
@@ -64,11 +65,12 @@ const declaredDetail = (payload, caller) => {
 // DISABLED or CAP); it names the key the client asked about, which nobody has
 // looked up.
 const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
-  const state = aiSettingsState(await aiSettingsStored());
+  const [stored, projects] = await Promise.all([aiSettingsStored(), projectAccessStored()]);
+  const state = aiSettingsState(stored, projects);
   const route = caller === CALLERS.MCP ? declarationOf(payload).route : null;
   const verdict = await decideAiRequest({ state, caller, route, reserve: (limit) => reserveAiRequest(utcDay(), limit) });
-  // Allowed: the AI access table goes on to the cell for the answer's level.
-  if (verdict.allowed) return { access: state.access };
+  // Allowed: the AI access settings go on to the projects of the answer.
+  if (verdict.allowed) return { state };
   const text = refusalText(verdict);
   await audit({
     actor: payload?.context?.accountId ?? null,
@@ -82,7 +84,7 @@ const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
       reason: verdict.reason,
       // Which stored AI settings are invalid, so the admin can set them again.
       ...(verdict.reason === REFUSAL_REASONS.SETTING_INVALID ? { settings: verdict.settings } : {}),
-      // The row of the AI access table that is switched off (decision P).
+      // The client that is switched off (decision P).
       ...(verdict.reason === REFUSAL_REASONS.DISABLED && verdict.scope !== 'all' ? { row: verdict.scope } : {}),
       bytes: text.length,
     },
@@ -133,17 +135,36 @@ const answer = async (payload, caller) => {
       sourceProjectIds(result.lessons.filter((lesson) => applying.has(lesson.id))),
     ]);
     const level = responseLevel({ itemProjectId: item.projectId, sourceProjectIds: sources, levels, fallback });
-    // The cell of the AI access table for this client at the answer's level
-    // (decision P): Off denies, Code sends the code and counts, Full and
-    // Full + drafts send the full status.
-    const { row, cell, decision, widened } = decideAccess({ matrix: gate.access, caller, route: declarationOf(payload).route, level });
+    // What this client gets from the work item's project and from every
+    // project a lesson was learned in (decision P), flag by flag what all of
+    // them allow: without access it is denied, with access it gets the code
+    // and counts, with the names the full status.
+    const projectLevel = (projectId) => (projectId ? levelOf(levels, projectId, fallback) : null);
+    const access = decideAccess({
+      levels: gate.state.levels,
+      projectAccess: gate.state.projectAccess,
+      caller,
+      route: declarationOf(payload).route,
+      projects: [item.projectId, ...sources].map((projectId) => ({ projectId, level: projectLevel(projectId) })),
+    });
+    const { decision, widened } = access;
     const text = answerFor({ decision, evaluation, level });
     const context = payload?.context ?? {};
     await audit({
       actor: context.accountId ?? null,
       action: 'AI_ACCESS',
       issueId: item.id,
-      detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), row, cell, ...(widened ? { widened } : {}), level, decision, code: evaluation.gate.code, bytes: text.length },
+      detail: {
+        key: item.key,
+        client: caller,
+        ...declaredDetail(payload, caller),
+        ...accessDetail(access),
+        level,
+        decision,
+        ...(access.denial ? { reason: access.denial } : {}),
+        code: evaluation.gate.code,
+        bytes: text.length,
+      },
     });
     // Spike 05 told the callers apart by the missing agentId. The manifest
     // decides now; the key names (never values) stay in the log to notice if
@@ -172,9 +193,9 @@ export const getStatusForMcp = (payload) => answer(payload, CALLERS.MCP);
 
 // --- Drafting lessons with an AI client -----------------------------------
 
-// Drafting refused by the AI access table (decision P). It names the level,
-// not the table's rows, and never hints at declaring a route: a model could
-// be talked into declaring one.
+// Drafting refused by the AI access settings (decision P). It names the
+// level, not the clients or the project's adjustments, and never hints at
+// declaring a route: a model could be talked into declaring one.
 const sealedText = (issueKey, level) =>
   `The privacy level of ${issueKey}'s project is ${level}, and Lessonlock's AI access settings do not let this AI ` +
   'assistant read its work items\' text or draft lessons there. The person can still press "Propose lessons from ' +
@@ -182,18 +203,14 @@ const sealedText = (issueKey, level) =>
 
 // A refusal or a draft call that is in the audit log. MCP calls carry no
 // account ID in their context, so the actor is empty for them. incidentFor
-// marks the work item with the AI access decision (row, cell, widened), and
-// every entry of the call records it.
-const accessDetail = (access) => (access
-  ? { row: access.row, cell: access.cell, ...(access.widened ? { widened: access.widened } : {}) }
-  : {});
-
+// marks the work item with the AI access decision (client, flags, where they
+// came from, widened), and every entry of the call records it.
 const auditDraft = (payload, item, detail, caller) =>
   audit({
     actor: payload?.context?.accountId ?? null,
     action: 'AI_ACCESS',
     issueId: item.id,
-    detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), ...accessDetail(item.access), ...detail },
+    detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), ...(item.access ? accessDetail(item.access) : {}), ...detail },
   });
 
 // The incident the agent is drafting from, read as the calling user without
@@ -213,14 +230,21 @@ const incidentFor = async ({ payload, purpose, fromContext, caller }) => {
   }
   const [levels, fallback] = await Promise.all([privacyLevels(), defaultPrivacyLevel()]);
   const level = item.projectId ? levelOf(levels, item.projectId, fallback) : 'SEALED';
-  // Drafting needs the cell Full + drafts for this client at this level in
-  // the AI access table (decision P).
-  const access = decideAccess({ matrix: gate.access, caller, route: declarationOf(payload).route, level });
+  // Drafting needs access and the incident text for this client in the
+  // incident's project (decision P): its adjustment for the client, else the
+  // level table at the project's level.
+  const access = decideAccess({
+    levels: gate.state.levels,
+    projectAccess: gate.state.projectAccess,
+    caller,
+    route: declarationOf(payload).route,
+    projects: [{ projectId: item.projectId, level: item.projectId ? level : null }],
+  });
   const marked = { ...item, access };
   if (!access.drafting) {
     const refusal = sealedText(item.key, level);
-    await auditDraft(payload, marked, { purpose, level, decision: DECISIONS.DENIED, bytes: refusal.length }, caller);
-    logEvent('ai-draft', { caller, purpose, issue: item.key, level, decision: DECISIONS.DENIED, cell: access.cell });
+    await auditDraft(payload, marked, { purpose, level, decision: DECISIONS.DENIED, ...(access.draftDenial ? { reason: access.draftDenial } : {}), bytes: refusal.length }, caller);
+    logEvent('ai-draft', { caller, purpose, issue: item.key, level, decision: DECISIONS.DENIED, ...(access.draftDenial ? { reason: access.draftDenial } : {}) });
     return { refusal };
   }
   if (access.widened) logEvent('ai-draft-widened', { caller, purpose, issue: item.key, level, widened: access.widened });
@@ -244,9 +268,9 @@ const commentsFor = async (item) => {
 
 // get-incident-postmortem (agent) and read-incident-postmortem (MCP): the
 // incident's description and comments as text, so the client can write
-// lessons from them. Both are read only once the AI access table lets this
-// client draft at the project's privacy level (cell Full + drafts, decision
-// P, core/access.js), and every secret in them is replaced before the text
+// lessons from them. Both are read only once the AI access settings give this
+// client access and the incident text in the incident's project (decision P,
+// core/access.js), and every secret in them is replaced before the text
 // leaves Lessonlock.
 const postmortemFor = async (payload, caller) => {
   const started = Date.now();

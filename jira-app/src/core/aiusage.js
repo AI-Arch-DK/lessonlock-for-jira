@@ -23,8 +23,10 @@ export const projectKeyOf = (issueKey) => {
   return match ? match[1] : null;
 };
 
-// A refusal for the privacy level carries no reason; the others name theirs
-// (NOT_ALLOWED, and the AI controls' DISABLED and CAP).
+// A refusal by the level table carries no reason; the others name theirs
+// (NOT_ALLOWED, the AI controls' DISABLED, CAP and SETTING_INVALID, and the
+// project's adjustments: PROJECT_OFF, PROJECT_NO_TEXT, PROJECT_SETTING_INVALID,
+// SOURCE_UNKNOWN).
 const denialOf = (detail) => (typeof detail.reason === 'string' && detail.reason ? detail.reason : 'PRIVACY_LEVEL');
 
 const emptyCount = (key) => ({ key, total: 0, sent: 0, minimized: 0, denied: 0, bytes: 0 });
@@ -56,8 +58,9 @@ export const summarizeAiUsage = (entries, { now = new Date(), days = USAGE_DAYS,
   const perProject = new Map();
   const perPurpose = new Map();
   const perDenial = new Map();
-  // Requests a declared row of the AI access table gave more than the
-  // external row would have (P; N2 entries say 'host-local'), by kind.
+  // Requests that got more than their baseline (decision P): a declared row of
+  // the level table more than an external client, or a project's adjustments
+  // more than the level table ('adjusted'); N2 entries say 'host-local'.
   const perWidened = new Map();
 
   for (const entry of entries ?? []) {

@@ -52,8 +52,9 @@ work item.
 
 ## Drafting lessons from an MCP client (where the admin's AI access allows it)
 
-Outside Rovo, two more tools exist for projects where the Jira admin's AI access table lets your kind of client draft:
-by default projects whose Lessonlock privacy level is OPEN (see the `route` input below for how your kind is told):
+Outside Rovo, two more tools exist for projects where the Jira admin's AI access settings give your kind of client the
+incident text: by default projects whose Lessonlock privacy level is OPEN; the admin may grant it or take it away for a
+single project (see the `route` input below for how your kind is told):
 
 - `read-incident-postmortem` (input `issueKey`): the incident's postmortem and comments as text, secrets removed,
   with the work item's components.
@@ -64,7 +65,7 @@ Steps: read the postmortem; write at most five lessons, one sentence each, in th
 checked before a release, naming the component when it matters; take from the comments only what the team agreed to
 do differently; show the lessons to the user and ask; on a yes call `propose-lessons` with the lessons one per line
 and the root cause as the rationale; then say that they are proposals a person confirms, edits or rejects in the
-Lessonlock panel on the incident. If a tool refuses because of the project's privacy level or because you may not
+Lessonlock panel on the incident. If a tool refuses because of the project's AI access settings or because you may not
 edit the incident, say so: the person can use the Rovo agent or **Propose lessons from description** in the panel.
 Never invent a lesson the text does not support, and never put a secret in one.
 
@@ -73,15 +74,17 @@ it (for example `qwen2.5:7b-instruct`), and `route`, where that model runs: `hos
 `org-internal` (a server inside the organization), `openrouter`, `huggingface` or `vendor-api`. Say it honestly. The
 route decides, not the model family: an open model reached through OpenRouter or Hugging Face is `openrouter` or
 `huggingface`. Lessonlock shows both as declared, not verified, and an unknown route counts as external. Only the
-admin's AI access table gives a declared `org-internal` or `host-local` route more than an external one; declaring a
+admin's AI access settings give a declared `org-internal` or `host-local` route more than an external one; declaring a
 route you are not on would send the team's text where the admin did not allow it.
 
 ## Rules
 
 - Never say a check is done, a work item is approved or a transition is allowed unless the tool says so.
 - You cannot attest, approve, confirm, edit or retire anything. If asked to, explain who can and where.
-- If the answer says that details are withheld by the project's privacy level, give the status, the reason code, the
-  approval's state and expiry reason, the counts and the stamp hash it contains (the hash names nothing, so it is never
-  withheld), say that the details are withheld, and send the user to the panel. Never guess what was withheld.
+- If the answer says that details are withheld by Lessonlock's AI access settings, give the status, the reason code,
+  the approval's state and expiry reason, the counts and the stamp hash it contains (the hash names nothing, so it is
+  never withheld), say that the details are withheld, and send the user to the panel. Never guess what was withheld.
+- If the answer says that Lessonlock shares nothing about the work item with this assistant, say so and send the user to
+  the panel; do not guess why beyond what the answer says.
 - Lessons never apply to the incident they were learned from; an incident is not blocked by its own lessons.
 - If the tool fails, say so plainly and point to the Lessonlock panel on the work item.

@@ -52,7 +52,8 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
 - **Settings** chosen by an admin — whether one person may confirm their own proposals and approve their own work
   items, the privacy level of each Jira project (by
   project ID) and the level of projects without one, the AI controls (the main switch, the AI access table of what each
-  kind of AI client may get at each level, the daily limit), and the model prices and monthly budget for the AI cost
+  kind of AI client may get at each level and its adjustments per project, by project ID and key, the daily limit),
+  and the model prices and monthly budget for the AI cost
   estimate — with the account
   ID of the person who last changed each one and the time.
 - **Bitbucket pairing**, if an admin pairs the companion: the random pairing code the admin generated, the account ID
@@ -179,8 +180,10 @@ audit log.
 
 A Jira administrator sets a privacy level for each project on the Lessonlock admin page; projects without their own
 level follow a default level the administrator chooses there, FILTERED unless changed.
-The level of an answer is the most restrictive of the work item's project and the projects of the incidents its
-lessons were learned from.
+The level gives a project a default set of AI access, which an administrator may adjust for that project, client by
+client, within the level (below). When an answer draws on several projects (the work item's own and those of the
+incidents its lessons were learned from), the AI client gets only what every one of them allows; a project that
+cannot be read allows nothing. By default:
 
 | Level | Rovo agent | External AI client |
 |---|---|---|
@@ -198,7 +201,8 @@ and stores the lessons the agent drafted as *proposed* lessons of that incident,
 the proposer (as for a lesson typed in the panel). The incident text goes to the agent only for projects at OPEN or
 FILTERED and only on the request of a person who can see the incident; storing the drafted lessons also needs that
 person's permission to edit the incident. For a project at SEALED both are refused, and without the permission to
-edit the drafted lessons are not stored.
+edit the drafted lessons are not stored. These are the defaults; an administrator may grant less for a project, or
+switch the agent off for it.
 
 An external AI client may do the same only for projects at OPEN, through its own two tools; the incident text then
 goes to that client and its AI provider (or to a model on the person's own machine), outside Atlassian. Atlassian's
@@ -213,16 +217,20 @@ An external AI client may also say which model does the work and where it runs (
 organisation, OpenRouter, Hugging Face or a vendor's API). The app keeps that statement with the request in the audit
 log and with each lesson the client drafts, and shows it as declared, not verified: it cannot check it. On its own the
 statement changes nothing. An administrator decides in the *AI access* table of the admin page what each kind of AI
-client may get at each privacy level: the Lessonlock agent in Rovo, external AI clients (and every client that declares
-no route), models a client declares inside the organisation, and models a client declares on the user's machine. On a
-fresh installation the two declared kinds get exactly what external clients get. An administrator may give them more —
-up to the full status at SEALED for a model declared inside the organisation, and the incident text of a SEALED project
-for drafting only for a model declared on the user's machine. Because the app cannot verify where the model runs, with
-such a setting this data may in fact reach a model outside the organisation if the client's statement is wrong; every
-request a declared kind answered with more than an external client would get is an audit log entry that says so, and
-every change of the table is recorded. An administrator may also switch any kind of client off, the Rovo agent
-included. A model name is
-not personal data; account IDs are never kept with it.
+client may get at each privacy level, and may adjust that for a single project without changing its level: the
+Lessonlock agent in Rovo, external AI clients (and every client that declares no route), models a client declares
+inside the organisation, and models a client declares on the user's machine. For each, access (the reason code and
+counts), the names of lessons, checks and components, and the incident text for drafting are granted separately.
+Changing a project's level resets its adjustments to the new level's defaults. On a fresh installation the two
+declared kinds get exactly what external clients get. An administrator may give them more — up to the names at SEALED
+for a model declared inside the organisation, and the incident text of a SEALED project only for a model declared on
+the user's machine; Rovo and external clients never get more than the summary without names at SEALED, in the table or
+in a project. Because the app cannot verify where the model runs, with such a setting this data may in fact reach a
+model outside the organisation if the client's statement is wrong; every request that got more than its baseline (a
+declared kind more than an external client, a project's adjustments more than its level) is an audit log entry that
+says so, and every change of the table or of a project is recorded. An administrator may also switch any kind of
+client off, for every project or for one, the Rovo agent included. A model name is not personal data; account IDs are
+never kept with it.
 
 The app itself calls no AI model in this version.
 

@@ -4,7 +4,8 @@
 //   rovo — the Lessonlock agent in Rovo chat: AI that stays on Atlassian;
 //   mcp  — ChatGPT, Claude or another client connected through Atlassian's
 //          MCP endpoint: AI outside Atlassian, chosen by the user.
-// The privacy level of the answer (core/privacy.js) then decides how much:
+// The AI access settings for the projects of the answer (core/access.js,
+// decision P) then decide how much:
 //   SENT      — lessons, checks, components and the approval;
 //   MINIMIZED — only whether the transition is allowed, the reason code and
 //               counts; no lesson, check or component names;
@@ -14,6 +15,8 @@ import { CODES } from './evaluate.js';
 export const CALLERS = Object.freeze({ ROVO: 'rovo', MCP: 'mcp' });
 export const DECISIONS = Object.freeze({ SENT: 'SENT', MINIMIZED: 'MINIMIZED', DENIED: 'DENIED' });
 
+// The decisions before decision P, by caller and privacy level: the level
+// table's defaults reproduce them (core/access.js DEFAULT_LEVELS).
 const MATRIX = Object.freeze({
   rovo: { OPEN: DECISIONS.SENT, FILTERED: DECISIONS.SENT, SEALED: DECISIONS.MINIMIZED },
   mcp: { OPEN: DECISIONS.SENT, FILTERED: DECISIONS.MINIMIZED, SEALED: DECISIONS.DENIED },
@@ -73,7 +76,8 @@ const plainStatus = (evaluation) => {
 // The agent reads the withheld note as covering everything that is not
 // named, so the note says outright that the stamp hash is not withheld.
 const withheldNote = (level, stamp) =>
-  `Lesson, check and component names are withheld: the privacy level of this work item's data is ${level}. ` +
+  'Lesson, check and component names are withheld by Lessonlock\'s AI access settings for this work item\'s data ' +
+  `(privacy level ${level}). ` +
   (stamp
     ? `The approval's stamp hash ${stamp} names nothing and is not withheld: quote it, so the user can match this ` +
       'approval with the panel, the comment on the work item and the audit log. '
@@ -94,8 +98,8 @@ export const minimalSummary = (evaluation, level) => ({
 });
 
 export const deniedText = (issueKey, level) =>
-  `Lessonlock does not share anything about ${issueKey} with AI clients outside Atlassian: the privacy level of its ` +
-  `data is ${level}. Open the Lessonlock panel on the work item in Jira.`;
+  `Lessonlock does not share anything about ${issueKey} with this AI assistant: the AI access settings for the ` +
+  `work item's data (privacy level ${level}) do not allow it. Open the Lessonlock panel on the work item in Jira.`;
 
 // The text the action returns for a decision.
 export const answerFor = ({ decision, evaluation, level }) => {

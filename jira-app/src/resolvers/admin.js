@@ -1,6 +1,6 @@
 import { webTrigger } from '@forge/api';
 import Resolver from '@forge/resolver';
-import { ACCESS_LEVELS, ACCESS_ROWS, allowedCells, changeAccess, DEFAULT_ACCESS } from '../core/access.js';
+import { ACCESS_LEVELS, ACCESS_ROWS, adjustmentsAt, adjustmentsToReset, allowedVariants, changeLevels, changeProjectAccess, defaultLevels, FOLLOW, rowLevels, variantOf } from '../core/access.js';
 import { aiSettingsState, EDITABLE_AI_SETTINGS, MAX_DAILY_CAP, parseCap, utcDay } from '../core/aicontrols.js';
 import { MAX_PRICE, MAX_PRICED_MODELS, monthStart, parsePrice, priceKey, pricesOf, summarizeAiCost } from '../core/aicost.js';
 import { parseModel } from '../core/declared.js';
@@ -16,7 +16,7 @@ import { logError, logEvent } from '../log';
 import { aiUsedOn } from '../store/aicap';
 import { aiAccessSince, audit, auditSince, recentAudit } from '../store/audit';
 import { allKnowledgeVersions, allLessons, declaredOf, groundingOf, lessonSources, replacementLinks } from '../store/lessons';
-import { aiSettingsStored, companionPairing, companionSecret, getSettings, privacyLevels, setAiAccess, setCompanionSecret, setPrivacyLevel, setSetting } from '../store/settings';
+import { aiSettingsStored, companionPairing, companionSecret, defaultPrivacyLevel, getSettings, privacyLevels, projectAccessStored, setAiAccessLevels, setCompanionSecret, setPrivacyLevel, setProjectAccess, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
 
@@ -43,38 +43,65 @@ const projectOf = async (projectId) => {
 // Sample work items that already exist, in any project the admin can see.
 const existingSamples = () => searchKeys(`labels = "${SAMPLE_LABEL}" ORDER BY created ASC`);
 
+// A project's AI access as the page shows it (decision P): for each client,
+// the level table's combination at the project's level, the adjustment when
+// there is one, and the combinations its level allows.
+const projectAiAccess = (ai, projectId, level) => {
+  const adjusted = adjustmentsAt(ai.projectAccess, projectId, level);
+  return {
+    invalid: Boolean(adjusted && !adjusted.ok),
+    adjusted: Boolean(adjusted?.ok && Object.keys(adjusted.clients).length),
+    clients: Object.fromEntries(ACCESS_ROWS.map((row) => [row, {
+      level: variantOf(rowLevels(ai.levels, row)[level]),
+      adjusted: adjusted?.ok && adjusted.clients[row] ? variantOf(adjusted.clients[row]) : null,
+      allowed: allowedVariants(row, level),
+    }])),
+  };
+};
+
+const aiStateNow = async () => {
+  const [stored, projects] = await Promise.all([aiSettingsStored(), projectAccessStored()]);
+  return aiSettingsState(stored, projects);
+};
+
 define('getAdmin', async () => {
   await requireAdmin();
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
-  const [settings, levels, { projects, more }, stats, samples, aiToday, aiStored] = await Promise.all([
+  const [settings, levels, { projects, more }, stats, samples, aiToday, ai] = await Promise.all([
     getSettings(),
     privacyLevels(),
     listProjects(),
     counts(),
     existingSamples().catch(() => []),
     aiUsedOn(utcDay()),
-    aiSettingsStored(),
+    aiStateNow(),
   ]);
   // The AI controls as the gate reads them (K3): an invalid stored value is
   // listed and refuses every AI request; the page shows the defaults in force.
-  const ai = aiSettingsState(aiStored);
   const fallback = fallbackLevel(settings.defaultPrivacyLevel);
   return {
     settings: { ...settings, ...ai.settings },
     aiProblems: ai.invalid,
-    // The AI access table in force (decision P), and which cells each row may
-    // take at each level, so the page offers only those.
-    aiAccess: ai.access,
-    aiAccessAllowed: Object.fromEntries(ACCESS_ROWS.map((row) => [row, Object.fromEntries(ACCESS_LEVELS.map((level) => [level, allowedCells(row, level)]))])),
+    // The level table in force (decision P), and which combinations each
+    // client may take at each level, so the page offers only those.
+    aiAccessLevels: Object.fromEntries(ACCESS_ROWS.map((row) => [
+      row,
+      ai.levels[row] ? Object.fromEntries(ACCESS_LEVELS.map((level) => [level, variantOf(ai.levels[row][level])])) : null,
+    ])),
+    aiAccessAllowed: Object.fromEntries(ACCESS_ROWS.map((row) => [row, Object.fromEntries(ACCESS_LEVELS.map((level) => [level, allowedVariants(row, level)]))])),
     aiToday,
     maxDailyCap: MAX_DAILY_CAP,
     defaultPrivacyLevel: fallback,
-    projects: projects.map((project) => ({
-      ...project,
-      privacyLevel: levelOf(levels, project.id, fallback),
-      // No level of its own: the project follows the default above.
-      privacyInherited: levels[project.id] === undefined || levels[project.id] === null,
-    })),
+    projects: projects.map((project) => {
+      const level = levelOf(levels, project.id, fallback);
+      return {
+        ...project,
+        privacyLevel: level,
+        // No level of its own: the project follows the default above.
+        privacyInherited: levels[project.id] === undefined || levels[project.id] === null,
+        aiAccess: projectAiAccess(ai, project.id, level),
+      };
+    }),
     moreProjects: more,
     stats,
     samples,
@@ -152,67 +179,144 @@ define('setAiBudget', async ({ payload, accountId }) => {
   return { value };
 });
 
+// A level change resets a project's AI access adjustments to the new level's
+// defaults (decision P, core/access.js adjustmentsToReset): each set is
+// removed and audited with the level and the cause.
+const resetAdjustments = async ({ stored, levelBefore, levelNow, accountId, cause, projectKeys = {} }) => {
+  for (const { projectId, projectKey, level } of adjustmentsToReset(stored, { levelBefore, levelNow })) {
+    await setProjectAccess(projectId, null, accountId);
+    const key = projectKeys[projectId] ?? projectKey;
+    await audit({
+      actor: accountId,
+      action: 'SETTING_CHANGED',
+      detail: { setting: 'projectAiAccess', projectId, ...(key ? { projectKey: key } : {}), reset: true, level, cause },
+    });
+  }
+};
+
 define('setPrivacyLevel', async ({ payload, accountId }) => {
   await requireAdmin();
   if (!isPrivacyLevel(payload.level)) throw new UserError('INVALID_INPUT', 'Unknown privacy level.');
   const project = await projectOf(payload.projectId);
+  const [levels, fallback, stored] = await Promise.all([privacyLevels(), defaultPrivacyLevel(), projectAccessStored()]);
   await setPrivacyLevel(project.id, payload.level, accountId);
   await audit({
     actor: accountId,
     action: 'SETTING_CHANGED',
     detail: { setting: 'privacyLevel', projectId: project.id, projectKey: project.key, value: payload.level },
   });
+  await resetAdjustments({
+    stored: Object.hasOwn(stored, project.id) ? { [project.id]: stored[project.id] } : {},
+    levelBefore: () => levelOf(levels, project.id, fallback),
+    levelNow: () => payload.level,
+    accountId,
+    cause: 'privacyLevel',
+    projectKeys: { [project.id]: project.key },
+  });
   return { projectId: project.id, level: payload.level };
 });
 
 // The level of projects without their own (decision M, A3). Every reader
-// picks it up on its next call.
+// picks it up on its next call; the adjustments of the projects whose level
+// it changes are reset.
 define('setDefaultPrivacyLevel', async ({ payload, accountId }) => {
   await requireAdmin();
   if (!isPrivacyLevel(payload.level)) throw new UserError('INVALID_INPUT', 'Unknown privacy level.');
+  const [levels, before, stored] = await Promise.all([privacyLevels(), defaultPrivacyLevel(), projectAccessStored()]);
   await setSetting('defaultPrivacyLevel', payload.level, accountId);
   await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'defaultPrivacyLevel', value: payload.level } });
+  await resetAdjustments({
+    stored,
+    levelBefore: (projectId) => levelOf(levels, projectId, before),
+    levelNow: (projectId) => levelOf(levels, projectId, payload.level),
+    accountId,
+    cause: 'defaultPrivacyLevel',
+  });
   return { level: payload.level };
 });
 
-// One change of the AI access table (decision P, core/access.js): a cell,
-// or a declared row back to "same as external clients". The whole table in
-// force is read, changed and stored, so the first change also stores the A2
-// switches of an older installation as rows. A cell outside the SEALED limits
-// is refused with the reason; reading checks the same and fails closed.
+// One change of the AI access level table (decision P, core/access.js): a
+// client's combination at a level, or a declared row given levels of its own
+// or back to "same as external clients". The whole table in force is read,
+// changed and stored, so the first change also stores an older
+// installation's choices (the first table, the A2 switches) as the level
+// table. A combination outside the SEALED limits is refused with the reason;
+// reading checks the same and fails closed.
 define('setAiAccess', async ({ payload, accountId }) => {
   await requireAdmin();
   // The way out of an invalid stored table: back to the defaults (the
   // behaviour before decision P), audited like any other change.
   if (payload.reset === true) {
-    const matrix = JSON.parse(JSON.stringify(DEFAULT_ACCESS));
-    await setAiAccess(matrix, accountId);
-    await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'aiAccess', reset: true } });
-    return { access: matrix };
+    await setAiAccessLevels(defaultLevels(), accountId);
+    await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'aiAccessLevels', reset: true } });
+    return { reset: true };
   }
-  const state = aiSettingsState(await aiSettingsStored());
-  if (state.invalid.includes('aiAccess')) throw new UserError('SETTING_INVALID', 'The stored AI access table is not valid; reset it below before changing a cell.');
-  const change = changeAccess(state.access, {
+  const state = await aiStateNow();
+  if (state.invalid.some((key) => key === 'aiAccessLevels' || key === 'aiAccess')) {
+    throw new UserError('SETTING_INVALID', 'The stored AI access table is not valid; reset it below before changing it.');
+  }
+  const change = changeLevels(state.levels, {
     row: payload.row,
     level: payload.level ?? null,
-    cell: payload.cell ?? null,
+    variant: payload.variant ?? null,
     sameAsExternal: payload.sameAsExternal === true,
     ownLevels: payload.ownLevels === true,
   });
   if (!change.ok) throw new UserError(change.code, change.message);
-  await setAiAccess(change.matrix, accountId);
+  await setAiAccessLevels(change.levels, accountId);
   await audit({
     actor: accountId,
     action: 'SETTING_CHANGED',
     detail: {
-      setting: 'aiAccess',
+      setting: 'aiAccessLevels',
       row: payload.row,
       ...(payload.sameAsExternal === true ? { sameAsExternal: true } : payload.ownLevels === true ? { ownLevels: true } : { level: payload.level }),
       from: change.from,
       to: change.to,
     },
   });
-  return { access: change.matrix };
+  return { from: change.from, to: change.to };
+});
+
+// One change of a project's AI access adjustments (decision P), at the
+// project's level now: a client's combination, FOLLOW to let the level table
+// decide again, or reset to drop them all. Checked against the SEALED limits
+// as the level table is; the gate checks the stored set again on every read.
+define('setProjectAiAccess', async ({ payload, accountId }) => {
+  await requireAdmin();
+  const project = await projectOf(payload.projectId);
+  const [levels, fallback, state] = await Promise.all([privacyLevels(), defaultPrivacyLevel(), aiStateNow()]);
+  const level = levelOf(levels, project.id, fallback);
+  if (payload.reset === true) {
+    await setProjectAccess(project.id, null, accountId);
+    await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'projectAiAccess', projectId: project.id, projectKey: project.key, reset: true, level } });
+    return { projectId: project.id, reset: true };
+  }
+  if (state.invalid.some((key) => key === 'aiAccessLevels' || key === 'aiAccess')) {
+    throw new UserError('SETTING_INVALID', 'The stored AI access table is not valid; reset it before adjusting a project.');
+  }
+  const current = adjustmentsAt(state.projectAccess, project.id, level);
+  if (current && !current.ok) {
+    throw new UserError('SETTING_INVALID', `The stored AI access of ${project.key} is not valid; set it back to the level's defaults first.`);
+  }
+  const change = changeProjectAccess(current, { levels: state.levels, row: payload.row, level, variant: payload.variant, projectKey: project.key });
+  if (!change.ok) throw new UserError(change.code, change.message);
+  await setProjectAccess(project.id, change.value, accountId);
+  await audit({
+    actor: accountId,
+    action: 'SETTING_CHANGED',
+    detail: {
+      setting: 'projectAiAccess',
+      projectId: project.id,
+      projectKey: project.key,
+      level,
+      row: payload.row,
+      from: change.from,
+      to: change.to,
+      levelVariant: change.levelVariant,
+    },
+  });
+  return { projectId: project.id, from: change.from, to: change.to, follows: change.to === FOLLOW };
 });
 
 define('getAudit', async () => {

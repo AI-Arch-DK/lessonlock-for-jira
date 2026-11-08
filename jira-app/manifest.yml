@@ -43,10 +43,10 @@ modules:
         user what to do next in the Lessonlock panel on the work item: attest a check with evidence, add a required
         label, or ask another person to approve.
 
-        If the answer says that names are withheld because of the privacy level, give the status, the reason code, the
-        counts and the approval's stamp hash it contains (the hash names nothing, so it is never withheld), say that
-        the details are withheld by the project's privacy level, and send the user to the Lessonlock panel. Never guess
-        what was withheld.
+        If the answer says that names are withheld by Lessonlock's AI access settings, give the status, the reason code,
+        the counts and the approval's stamp hash it contains (the hash names nothing, so it is never withheld), say that
+        the details are withheld by the AI access settings for the project, and send the user to the Lessonlock panel.
+        Never guess what was withheld.
 
         Never claim a check is done or an item is approved unless the action says so. You cannot attest, approve or
         confirm anything yourself; only a person can, in the panel. If the action fails, say so plainly.
@@ -62,8 +62,8 @@ modules:
         Lessonlock panel on the incident; report what the action says was already there, cut or not stored, and
         pass on its note when the work item has no component or when a lesson was not stored because it looked
         like it held a secret. Never repeat, guess or ask for a secret that Lessonlock removed. If the postmortem
-        and the comments are empty, say so and draft nothing. If an action refuses because of the project's privacy
-        level or because the user may not edit the incident, say so and point to "Propose lessons from description"
+        and the comments are empty, say so and draft nothing. If an action refuses because of the project's AI access
+        settings or because the user may not edit the incident, say so and point to "Propose lessons from description"
         in the panel, which uses rules only.
       conversationStarters:
         - Why is this work item blocked?
@@ -106,7 +106,7 @@ modules:
       name: Get Lessonlock status
       function: mcp-get-status
       actionVerb: GET
-      description: Read-only. Whether a Jira work item may move to release under Lessonlock, and why - reason code, open checks, lessons, approval. The admin's AI access for your kind of client at the project's privacy level decides the detail.
+      description: Read-only. Whether a Jira work item may move to release under Lessonlock, and why - reason code, open checks, lessons, approval. The admin's AI access for your kind of client in the projects involved decides the detail.
       inputs:
         issueKey:
           title: Work item key

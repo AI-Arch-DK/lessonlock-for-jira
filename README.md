@@ -158,14 +158,15 @@ against the postmortem** instead: a check that did not run is never reported as 
 ## From ChatGPT, Claude or another MCP client (optional)
 
 Three tools are available to MCP clients: `get-lessonlock-status`, the same evaluation the gate enforces, and, for
-projects where the AI access table allows drafting (by default those at **OPEN**; see *Privacy levels*),
+projects where the AI access settings give your kind of client the incident text (by default those at **OPEN**; see
+*Privacy levels*),
 `read-incident-postmortem` and `propose-lessons`: the incident's postmortem and comments as text, and the
 lessons your assistant drafts from them, stored as proposals for a person to confirm.
 
 - First, the project's privacy level: the two drafting tools answer only for **OPEN** projects, and a project starts at
   the default level, `FILTERED` unless the admin changed it. Admin page → **Settings** → **Privacy level per project**
-  → the sample's project → `OPEN`. (Or give the kind of client you use more in the **AI access** table on the same
-  tab; see *Privacy levels*.)
+  → the sample's project → `OPEN`. (Or, without changing the level, give the kind of client you use *Code + names +
+  text* for that project in its **AI access** column; see *Privacy levels*.)
 - Site admin: **Atlassian Administration** → **Apps** → **Sites** → your site → **Connected apps** → *Lessonlock for
   Jira* → **Tools** → *Expose tools to MCP-compatible apps* → **Enable tools**.
 - In the client: add `https://mcp.atlassian.com/forge/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6` as a remote MCP server and
@@ -179,7 +180,7 @@ lessons your assistant drafts from them, stored as proposals for a person to con
   OpenRouter or Hugging Face leaves your organisation like any vendor's API. A missing or unknown route is recorded as
   *undeclared* and counted as external. Lessonlock cannot check either input, so the audit log and the panel show them
   as **declared, not verified**. On their own they change nothing about what the client receives; only the admin's
-  switches for a declared internal model do (see *Privacy levels*).
+  AI access settings for a declared model do (see *Privacy levels*).
 
 ### Draft lessons with your own model
 
@@ -193,7 +194,7 @@ incident's Lessonlock panel as **Proposed · not verified**, source *(drafted th
 the user's machine — declared, not verified)* or *(… · model not declared)*, and a person
 **Edits**, **Confirms** or **Rejects** them. Each proposal is marked **Found in the postmortem** (with the sentence it
 came from) or **Not in the postmortem**, as for the Rovo agent: a small local model tends to add lessons of its own.
-By default only OPEN projects (the **AI access** table may allow more or less; see *Privacy levels*): a FILTERED
+By default only OPEN projects (the AI access settings may allow more or less; see *Privacy levels*): a FILTERED
 project keeps its text for the Rovo agent, which stays on Atlassian, and a SEALED project keeps it for people. Every call about an incident you can see is in the audit log as an external AI client request, with the
 decision and the size, never the text.
 
@@ -285,34 +286,48 @@ own follows **Projects without a level**, which is `FILTERED` until the administ
 those projects *Follows the default*, and a change of the default is an audit log entry. The level of an answer is the
 most restrictive of the work item's project and the projects of the incidents its lessons came from.
 
-What an AI assistant gets at each level is set on the same tab in the **AI access** table: one row per kind of
-client, one column per level, and in each cell *Off*, *Code only* (a summary without names), *Full status* (lessons,
-checks, components, approval) or *Full + drafts* (also the incident text, to draft lessons a person confirms). On a
-fresh installation it reads:
+What an AI assistant gets from a project is set on the same tab, in two places. The **AI access** table gives each
+level its defaults: one row per kind of client, one column per level, and in each cell one of *Off*, *Code only* (a
+summary without names), *Code + names* (the full status: lessons, checks, components, approval), *Code + text* (the
+summary, and the incident text to draft lessons a person confirms) or *Code + names + text*. Names and text are
+granted separately, and both need access. On a fresh installation it reads:
 
 | AI client | `OPEN` | `FILTERED` | `SEALED` |
 |---|---|---|---|
-| **Lessonlock agent in Rovo** (AI on Atlassian) | Full + drafts | Full + drafts | Code only |
-| **External AI clients** (ChatGPT, Claude, OpenRouter, Hugging Face — and every client that declares no route) | Full + drafts | Code only | Off |
+| **Lessonlock agent in Rovo** (AI on Atlassian) | Code + names + text | Code + names + text | Code only |
+| **External AI clients** (ChatGPT, Claude, OpenRouter, Hugging Face — and every client that declares no route) | Code + names + text | Code only | Off |
 | **Models inside your organisation** (route `org-internal`, declared, not verified) | same as external | same as external | same as external |
 | **Models on the user's machine** (route `host-local`, declared, not verified) | same as external | same as external | same as external |
 
+Within its level a project can then be adjusted, client by client, without changing the level: the **AI access**
+column of **Privacy level per project** has one choice per kind of client, *Follows SEALED: Code only* (or whatever
+the level gives) until the administrator picks another combination for this project, and **Back to the level's
+defaults** drops the adjustments. Changing the project's level, or the default level it follows, resets them to the
+new level's defaults, with an audit log entry such as *AI access of PAY reset to the SEALED defaults*. When an answer
+draws on several projects (a lesson learned in one applies to a work item in another), the client gets, flag by flag,
+what every one of them allows; a project that cannot be read allows nothing.
+
 A summary without names says whether the transition is allowed, the reason code, the approval's state, the reason it
 expired and its stamp hash, and three counts (lessons, open checks, new since the approval); it names no lesson,
-check, component or person. Where drafting is not allowed the drafting tools are refused, the refusal is in the audit
-log, and the panel's **Propose lessons from description** (rules only) is the way to propose.
+check, component or person. Where the incident text is not granted the drafting tools are refused, the refusal is in
+the audit log, and the panel's **Propose lessons from description** (rules only) is the way to propose.
 
-An administrator may give each kind of client more or less, with three limits the page and the server both keep: at
-`SEALED` the Rovo agent and external clients get the code at most, only a declared model may get the full status, and
-only a model declared on the user's machine may draft. A row with every cell *Off* switches that client off — the Rovo
-agent too — before Lessonlock reads anything. The two declared rows follow the external row until the administrator
-gives them levels of their own (**Set its own levels**; **Same as external AI clients** goes back). They rest on the
-client's word: an MCP client may declare where its model runs (see the `route` input below), and Lessonlock cannot
-check it; text the model has read — a postmortem, a comment — can tell it what to declare, and in a test run a model on
-the user's machine declared OpenRouter on its own. That is why they start as external. A request a declared row
-answered with more than an external client would get is marked in the audit log, next to the declared model and route;
-every change of a cell is a *Setting changed* entry; **AI usage** counts such requests apart. An installation from
-before the table keeps what its old switches said: an AI client switched off there is a row of *Off* here.
+An administrator may give each kind of client more or less, with limits the page and the server both keep, in the
+table and in every project's adjustments: at `SEALED` the Rovo agent and external clients get the code at most, a
+model declared inside the organisation may also get the names, and only a model declared on the user's machine may get
+the incident text. A client that is *Off* at every level and in every project is switched off — the Rovo agent too —
+before Lessonlock reads anything; *Off* in one project refuses its requests about that project, with the reason in the
+audit log. The two declared rows follow the external row until the administrator gives them levels of their own
+(**Set its own levels**; **Same as external AI clients** goes back). They rest on the client's word: an MCP client may
+declare where its model runs (see the `route` input below), and Lessonlock cannot check it; text the model has read —
+a postmortem, a comment — can tell it what to declare, and in a test run a model on the user's machine declared
+OpenRouter on its own. That is why they start as external. Every request's audit entry names what the client got and
+where it came from (the level's defaults or the project's adjustments); a request that got more than its baseline — a
+declared row more than an external client, a project's adjustments more than the level — is marked, next to the
+declared model and route; every change is a *Setting changed* entry; **AI usage** counts such requests apart. An
+installation from before keeps what its older settings said: the first version of the table (cells *Full status* and
+*Full + drafts*) reads as *Code + names* and *Code + names + text*, and an AI client switched off by the old switches
+is a row of *Off*.
 
 The Bitbucket companion is not an AI client and is outside this table: it receives only the reason code of a work item
 (or that the item was not found), at every level, and each of its requests is an audit log entry with the workspace,
@@ -323,7 +338,7 @@ what was sent and its size — for a draft, how many lessons were stored, how ma
 found in the postmortem. The app itself calls no AI model and makes no call outside Atlassian: lessons are proposed by
 rules from the postmortem text, or drafted by the Lessonlock agent in Rovo or by an MCP client at a person's request.
 What an MCP client receives leaves Atlassian with that client, which is why by default it gets the same as the Rovo
-agent at `OPEN` and less at `FILTERED` and `SEALED`; only the AI access table changes that.
+agent at `OPEN` and less at `FILTERED` and `SEALED`; only the AI access settings change that.
 
 The admin page's **AI usage** tab counts these requests for the last 30 days (UTC days): by day, by client, by
 project and by purpose, each split into full status, code and counts, and denied, with the characters sent, and
@@ -351,19 +366,21 @@ Before a privacy level applies, the administrator decides whether AI assistants 
 - **AI assistants may use Lessonlock** — the main switch. Off: every request of the Rovo agent and of every external
   MCP client is refused with *"AI assistants are disabled by the Jira administrator."*, before Lessonlock reads any
   work item.
-- **AI access** — what each kind of AI client gets at each privacy level (see *Privacy levels*). A row of *Off* switches
-  that client off, for an organisation that allows Atlassian's own AI but not ChatGPT or Claude, or the other way
-  round.
+- **AI access** — what each kind of AI client gets at each privacy level, adjustable per project (see *Privacy
+  levels*). A row of *Off* switches that client off, for an organisation that allows Atlassian's own AI but not ChatGPT
+  or Claude, or the other way round; *Off* in one project's AI access keeps that project's data from that client.
 - **AI requests per day for this site** — a limit per UTC day, `0` for none. A request takes its place before
   Lessonlock reads anything, in one database step, so requests arriving at the same moment cannot exceed the limit; a
-  request the main switch or an *Off* row refuses takes no place. The page shows how many places were taken today (requests that then
+  request the main switch or a client switched off everywhere refuses takes no place. The page shows how many places were taken today (requests that then
   named a work item the client cannot see count too); above the limit, requests are refused until 00:00 UTC.
 
 The main switch is on, the AI access table has the defaults above and there is no limit on a fresh installation. If a
 stored switch, limit or AI access table cannot be read or is not a valid value (a cell outside the limits above
 included), Lessonlock refuses every AI request rather than guess, shows the admin page's AI controls with a red
 note naming the setting, and records each refusal with reason *an AI setting is not valid*; setting it again on the
-page ends it (for the table: **Reset the AI access table to its defaults**). A refusal is an audit log entry like any other AI request (decision *denied*, reason *switched off by an
+page ends it (for the table: **Reset the AI access table to its defaults**). A project's stored adjustments that are
+not valid refuse the requests about that project only, with a red note in its row, until **Back to the level's
+defaults**. A refusal is an audit log entry like any other AI request (decision *denied*, reason *switched off by an
 admin*, *daily AI limit reached* or *an AI setting is not valid*), and every change of a control is a *Setting
 changed* entry. The panel, the rules and the workflow gate never use AI and keep working whatever
 the controls say.
@@ -414,7 +431,7 @@ License: [Apache License 2.0](LICENSE).
 - Two kinds of check: attestation with evidence, and a field rule (label present, field not empty).
 - The validator must be added to the workflow by hand; Jira offers no API for it.
 - Lessons are proposed by rules from postmortem headings, or drafted by the Rovo agent on a site with Rovo or by an MCP
-  client where the AI access table allows it (by default OPEN projects); an in-app AI provider for proposals
+  client where the AI access settings allow it (by default OPEN projects); an in-app AI provider for proposals
   (your own model server) is designed but not shipped.
 - The Bitbucket companion finds work items by their keys in the pull request's text, as Bitbucket does; on Free and
   Standard workspaces its merge check can only warn, and the gate comes from branch restrictions plus *Merge with

@@ -1,17 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  accessDetail,
   ACCESS_LEVELS,
-  accessFromLegacy,
-  allowedCells,
-  changeAccess,
+  ACCESS_ROWS,
+  adjustmentsAt,
+  adjustmentsToReset,
+  allowedVariants,
+  changeLevels,
+  changeProjectAccess,
   decideAccess,
-  DEFAULT_ACCESS,
-  isValidAccess,
+  DEFAULT_LEVELS,
+  defaultLevels,
+  FOLLOW,
+  isValidLevels,
+  levelsFromCells,
+  levelsFromLegacy,
+  parseProjectAccess,
+  readProjectAccess,
   rowDisabled,
   rowFor,
+  VARIANTS,
+  variantOf,
 } from '../../src/core/access.js';
-import { aiSettingsState } from '../../src/core/aicontrols.js';
+import { aiSettingsState, decideAiRequest, UNREADABLE } from '../../src/core/aicontrols.js';
 import { describeAudit } from '../../src/core/audit.js';
 
 // The disclosure and drafting rules before decision P (core/disclosure.js
@@ -27,21 +39,51 @@ const OLD_DRAFTING = {
 };
 const ROUTES = ['vendor-api', 'openrouter', 'huggingface', 'org-internal', 'host-local', 'undeclared', undefined];
 
-test('P: the defaults reproduce the old matrix cell for cell, for every route', () => {
+// The first AI access table (cells), with its defaults.
+const FIRST_TABLE = {
+  rovo: { OPEN: 'DRAFTS', FILTERED: 'DRAFTS', SEALED: 'CODE' },
+  external: { OPEN: 'DRAFTS', FILTERED: 'CODE', SEALED: 'OFF' },
+  internal: null,
+  local: null,
+};
+
+const one = (level, projectId = '10') => [{ projectId, level }];
+const decide = ({ levels = DEFAULT_LEVELS, projectAccess = {}, caller = 'mcp', route = null, projects }) =>
+  decideAccess({ levels, projectAccess, caller, route, projects });
+// Projects' adjustments as the gate reads them.
+const adjusted = (sets) => readProjectAccess(sets);
+const adjust = (row, level, variant, levels = DEFAULT_LEVELS) => changeProjectAccess(null, { levels, row, level, variant }).value;
+
+test('P: the level defaults reproduce the old matrix level for level, for every route', () => {
   for (const level of ACCESS_LEVELS) {
-    const rovo = decideAccess({ matrix: DEFAULT_ACCESS, caller: 'rovo', route: null, level });
+    const rovo = decide({ caller: 'rovo', projects: one(level) });
     assert.equal(rovo.decision, OLD_STATUS.rovo[level], `rovo ${level}`);
     assert.equal(rovo.drafting, OLD_DRAFTING.rovo[level], `rovo drafting ${level}`);
+    assert.equal(rovo.widened, null);
     for (const route of ROUTES) {
-      const mcp = decideAccess({ matrix: DEFAULT_ACCESS, caller: 'mcp', route, level });
+      const mcp = decide({ route, projects: one(level) });
       assert.equal(mcp.decision, OLD_STATUS.mcp[level], `mcp ${route} ${level}`);
       assert.equal(mcp.drafting, OLD_DRAFTING.mcp[level], `mcp drafting ${route} ${level}`);
       assert.equal(mcp.widened, null, 'a fresh installation widens nothing');
+      assert.equal(mcp.source, 'level');
     }
   }
 });
 
-test('P: the row comes from the caller and the declared route', () => {
+test('P: the five combinations; names and text need access', () => {
+  assert.deepEqual(Object.keys(VARIANTS), ['OFF', 'CODE', 'NAMES', 'TEXT', 'ALL']);
+  assert.equal(variantOf({ allowed: true, names: false, text: true }), 'TEXT');
+  for (const bad of [{ allowed: false, names: true, text: false }, { allowed: false, names: false, text: true }, { allowed: 'yes', names: false, text: false },
+    { allowed: true, names: false }, { allowed: true, names: false, text: false, extra: true }, null, [], 'ALL']) {
+    assert.equal(variantOf(bad), null, JSON.stringify(bad));
+  }
+  // Code + text: drafting, without the names in a status answer.
+  const levels = changeLevels(DEFAULT_LEVELS, { row: 'external', level: 'FILTERED', variant: 'TEXT' }).levels;
+  const text = decide({ levels, projects: one('FILTERED') });
+  assert.deepEqual([text.decision, text.drafting], ['MINIMIZED', true]);
+});
+
+test('P: the client comes from the caller and the declared route', () => {
   assert.equal(rowFor('rovo', 'host-local'), 'rovo');
   assert.equal(rowFor('mcp', 'host-local'), 'local');
   assert.equal(rowFor('mcp', 'org-internal'), 'internal');
@@ -51,117 +93,258 @@ test('P: the row comes from the caller and the declared route', () => {
   }
 });
 
-test('P: a declared row that is null follows the external row', () => {
-  const matrix = { ...DEFAULT_ACCESS, external: { OPEN: 'FULL', FILTERED: 'OFF', SEALED: 'OFF' } };
-  assert.equal(decideAccess({ matrix, caller: 'mcp', route: 'host-local', level: 'OPEN' }).cell, 'FULL');
-  assert.equal(decideAccess({ matrix, caller: 'mcp', route: 'org-internal', level: 'FILTERED' }).cell, 'OFF');
+test('P: a declared row that is null follows the external row; one of its own may give more, and says so', () => {
+  const external = changeLevels(DEFAULT_LEVELS, { row: 'external', level: 'OPEN', variant: 'NAMES' }).levels;
+  assert.deepEqual(decide({ levels: external, route: 'host-local', projects: one('OPEN') }).flags, VARIANTS.NAMES);
+  const local = changeLevels(DEFAULT_LEVELS, { row: 'local', level: 'SEALED', variant: 'ALL' }).levels;
+  const sealed = decide({ levels: local, route: 'host-local', projects: one('SEALED') });
+  assert.deepEqual([sealed.decision, sealed.drafting, sealed.widened, sealed.source], ['SENT', true, 'local', 'level']);
+  assert.equal(decide({ levels: local, route: 'host-local', projects: one('OPEN') }).widened, null, 'the same as external at OPEN');
+  const plain = decide({ levels: local, route: 'openrouter', projects: one('SEALED') });
+  assert.deepEqual([plain.decision, plain.widened], ['DENIED', null]);
 });
 
-test('P: a declared row of its own may give more, and says so', () => {
-  const matrix = { ...DEFAULT_ACCESS, local: { OPEN: 'DRAFTS', FILTERED: 'DRAFTS', SEALED: 'DRAFTS' } };
-  const sealed = decideAccess({ matrix, caller: 'mcp', route: 'host-local', level: 'SEALED' });
-  assert.deepEqual(sealed, { row: 'local', cell: 'DRAFTS', decision: 'SENT', drafting: true, widened: 'local' });
-  const open = decideAccess({ matrix, caller: 'mcp', route: 'host-local', level: 'OPEN' });
-  assert.equal(open.widened, null, 'the same as external at OPEN: not widened');
-  const external = decideAccess({ matrix, caller: 'mcp', route: 'openrouter', level: 'SEALED' });
-  assert.deepEqual([external.decision, external.widened], ['DENIED', null]);
+test('P: a project adjusts its AI access within its level, client by client', () => {
+  // PAY is SEALED: a model on the user's machine may get everything there.
+  const pay = changeProjectAccess(null, { levels: DEFAULT_LEVELS, row: 'local', level: 'SEALED', variant: 'ALL', projectKey: 'PAY' });
+  assert.equal(pay.ok, true);
+  assert.deepEqual(pay.value, { level: 'SEALED', projectKey: 'PAY', clients: { local: { ...VARIANTS.ALL } } });
+  assert.deepEqual([pay.from, pay.to, pay.levelVariant], [FOLLOW, 'ALL', 'OFF']);
+  const projectAccess = adjusted({ 10: pay.value });
+  const local = decide({ projectAccess, route: 'host-local', projects: one('SEALED') });
+  assert.deepEqual([local.decision, local.drafting, local.source, local.widened], ['SENT', true, 'adjusted', 'adjusted']);
+  assert.deepEqual(local.projects, [{ projectId: '10', level: 'SEALED', source: 'adjusted' }]);
+  // Other clients of PAY and other projects still follow the level table.
+  assert.equal(decide({ projectAccess, route: 'openrouter', projects: one('SEALED') }).decision, 'DENIED');
+  assert.equal(decide({ projectAccess, route: 'host-local', projects: one('SEALED', '20') }).decision, 'DENIED');
+  // An OPEN project switches external clients off: refused with the reason.
+  const off = adjusted({ 30: adjust('external', 'OPEN', 'OFF') });
+  const refused = decide({ projectAccess: off, route: 'vendor-api', projects: one('OPEN', '30') });
+  assert.deepEqual([refused.decision, refused.denial, refused.draftDenial], ['DENIED', 'PROJECT_OFF', 'PROJECT_OFF']);
+  // A narrower adjustment is no widening; the text alone is refused with its reason.
+  const names = adjusted({ 30: adjust('rovo', 'OPEN', 'NAMES') });
+  const rovo = decide({ projectAccess: names, caller: 'rovo', projects: one('OPEN', '30') });
+  assert.deepEqual([rovo.decision, rovo.drafting, rovo.widened, rovo.draftDenial], ['SENT', false, null, 'PROJECT_NO_TEXT']);
+  // Back to the level: FOLLOW for the last adjusted client removes the row.
+  const back = changeProjectAccess(projectAccess[10], { levels: DEFAULT_LEVELS, row: 'local', level: 'SEALED', variant: FOLLOW });
+  assert.deepEqual([back.ok, back.value, back.from], [true, null, 'ALL']);
 });
 
-test('P: a row with every cell Off is a client switched off — Rovo too', () => {
-  const matrix = { ...DEFAULT_ACCESS, rovo: { OPEN: 'OFF', FILTERED: 'OFF', SEALED: 'OFF' } };
-  assert.equal(rowDisabled(matrix, 'rovo'), true);
-  assert.equal(rowDisabled(matrix, 'external'), false);
-  assert.equal(rowDisabled(DEFAULT_ACCESS, 'local'), false);
-  const state = aiSettingsState({ aiAccess: matrix });
-  assert.deepEqual(state.invalid, []);
-  assert.equal(rowDisabled(state.access, 'rovo'), true);
-});
+test('P: SEALED limits — offered, checked on saving and on reading, for the level table and for projects', () => {
+  assert.deepEqual(allowedVariants('rovo', 'SEALED'), ['OFF', 'CODE']);
+  assert.deepEqual(allowedVariants('external', 'SEALED'), ['OFF', 'CODE']);
+  assert.deepEqual(allowedVariants('internal', 'SEALED'), ['OFF', 'CODE', 'NAMES']);
+  assert.deepEqual(allowedVariants('local', 'SEALED'), ['OFF', 'CODE', 'NAMES', 'TEXT', 'ALL']);
+  assert.deepEqual(allowedVariants('external', 'FILTERED'), ['OFF', 'CODE', 'NAMES', 'TEXT', 'ALL']);
 
-test('P: SEALED limits — offered, checked on saving and on reading', () => {
-  assert.deepEqual(allowedCells('rovo', 'SEALED'), ['OFF', 'CODE']);
-  assert.deepEqual(allowedCells('external', 'SEALED'), ['OFF', 'CODE']);
-  assert.deepEqual(allowedCells('internal', 'SEALED'), ['OFF', 'CODE', 'FULL']);
-  assert.deepEqual(allowedCells('local', 'SEALED'), ['OFF', 'CODE', 'FULL', 'DRAFTS']);
-  assert.deepEqual(allowedCells('external', 'FILTERED'), ['OFF', 'CODE', 'FULL', 'DRAFTS']);
-
-  for (const [row, cell] of [['rovo', 'FULL'], ['external', 'DRAFTS'], ['internal', 'DRAFTS']]) {
-    const refused = changeAccess(DEFAULT_ACCESS, { row, level: 'SEALED', cell });
-    assert.equal(refused.ok, false, `${row} ${cell}`);
-    assert.equal(refused.code, 'ACCESS_NOT_ALLOWED');
-    assert.ok(refused.message.length > 20);
-    const stored = { ...DEFAULT_ACCESS, [row]: { ...(DEFAULT_ACCESS[row] ?? DEFAULT_ACCESS.external), SEALED: cell } };
-    assert.equal(isValidAccess(stored), false, `stored ${row} ${cell}`);
-    assert.deepEqual(aiSettingsState({ aiAccess: stored }).invalid, ['aiAccess'], 'fails closed on reading');
+  for (const [row, variant] of [['rovo', 'NAMES'], ['rovo', 'TEXT'], ['external', 'ALL'], ['external', 'NAMES'], ['internal', 'TEXT'], ['internal', 'ALL']]) {
+    const level = changeLevels(DEFAULT_LEVELS, { row, level: 'SEALED', variant });
+    assert.deepEqual([level.ok, level.code], [false, 'ACCESS_NOT_ALLOWED'], `level table ${row} ${variant}`);
+    assert.ok(level.message.length > 20);
+    const project = changeProjectAccess(null, { levels: DEFAULT_LEVELS, row, level: 'SEALED', variant });
+    assert.deepEqual([project.ok, project.code], [false, 'ACCESS_NOT_ALLOWED'], `project ${row} ${variant}`);
+    // Stored anyway (by hand, or an older bug): fails closed on reading.
+    const storedLevels = defaultLevels();
+    storedLevels[row] = { ...(storedLevels[row] ?? storedLevels.external), SEALED: { ...VARIANTS[variant] } };
+    assert.equal(isValidLevels(storedLevels), false);
+    assert.deepEqual(aiSettingsState({ aiAccessLevels: storedLevels }).invalid, ['aiAccessLevels'], 'the whole site refuses');
+    const storedProject = { level: 'SEALED', clients: { [row]: { ...VARIANTS[variant] } } };
+    assert.equal(parseProjectAccess(storedProject), null);
+    const state = aiSettingsState({}, { 10: storedProject });
+    assert.deepEqual([state.invalid, state.invalidProjects], [[], ['10']]);
+    // That project allows nothing, to anyone, with the reason; others are untouched.
+    for (const caller of ['rovo', 'mcp']) {
+      const refused = decide({ projectAccess: state.projectAccess, caller, route: 'host-local', projects: one('SEALED') });
+      assert.deepEqual([refused.decision, refused.denial], ['DENIED', 'PROJECT_SETTING_INVALID'], `${caller} ${row} ${variant}`);
+    }
+    assert.equal(decide({ projectAccess: state.projectAccess, caller: 'rovo', projects: one('SEALED', '20') }).decision, 'MINIMIZED');
   }
-  assert.equal(changeAccess(DEFAULT_ACCESS, { row: 'local', level: 'SEALED', cell: 'DRAFTS' }).ok, true);
-  for (const bad of [null, [], {}, { ...DEFAULT_ACCESS, extra: null }, { ...DEFAULT_ACCESS, rovo: null }, { ...DEFAULT_ACCESS, external: { OPEN: 'ALL', FILTERED: 'OFF', SEALED: 'OFF' } }]) {
-    assert.equal(isValidAccess(bad), false, JSON.stringify(bad));
+  assert.equal(changeProjectAccess(null, { levels: DEFAULT_LEVELS, row: 'internal', level: 'SEALED', variant: 'NAMES' }).ok, true);
+  for (const bad of [null, [], {}, { ...DEFAULT_LEVELS, extra: null }, { ...DEFAULT_LEVELS, rovo: null }, { ...DEFAULT_LEVELS, external: { OPEN: 'ALL', FILTERED: 'OFF', SEALED: 'OFF' } }]) {
+    assert.equal(isValidLevels(bad), false, JSON.stringify(bad));
   }
-  assert.equal(isValidAccess(DEFAULT_ACCESS), true);
+  assert.equal(isValidLevels(DEFAULT_LEVELS), true);
+  for (const bad of [UNREADABLE, null, 'SEALED', { level: 'PUBLIC', clients: {} }, { level: 'OPEN' }, { level: 'OPEN', clients: { robot: { ...VARIANTS.ALL } } },
+    { level: 'OPEN', clients: {}, extra: 1 }, { level: 'OPEN', projectKey: 7, clients: {} }]) {
+    assert.equal(readProjectAccess({ 10: bad })[10].ok, false, JSON.stringify(bad));
+  }
 });
 
-test('P: changing a cell; a null row gets its own copy first; back to the external row', () => {
-  const first = changeAccess(DEFAULT_ACCESS, { row: 'local', level: 'FILTERED', cell: 'DRAFTS' });
-  assert.equal(first.ok, true);
-  assert.deepEqual(first.matrix.local, { OPEN: 'DRAFTS', FILTERED: 'DRAFTS', SEALED: 'OFF' });
-  assert.deepEqual([first.from, first.to], ['CODE', 'DRAFTS']);
-  assert.equal(DEFAULT_ACCESS.local, null, 'the defaults are not touched');
-  const back = changeAccess(first.matrix, { row: 'local', sameAsExternal: true });
-  assert.equal(back.matrix.local, null);
-  assert.equal(changeAccess(DEFAULT_ACCESS, { row: 'rovo', sameAsExternal: true }).ok, false);
-  assert.equal(changeAccess(DEFAULT_ACCESS, { row: 'robot', level: 'OPEN', cell: 'OFF' }).ok, false);
-  assert.equal(changeAccess(DEFAULT_ACCESS, { row: 'rovo', level: 'PUBLIC', cell: 'OFF' }).ok, false);
+test('P: an answer that spans projects gets, flag by flag, what every one allows; a project that cannot be read allows nothing', () => {
+  // A lesson learned in OPEN project 20 applies to a work item of OPEN project 10.
+  const both = [{ projectId: '10', level: 'OPEN' }, { projectId: '20', level: 'OPEN' }];
+  assert.equal(decide({ projects: both }).decision, 'SENT');
+  // Project 20 withholds the names from external clients: code only for the answer.
+  const projectAccess = adjusted({ 20: adjust('external', 'OPEN', 'TEXT') });
+  const answer = decide({ projectAccess, projects: both });
+  assert.deepEqual(answer.flags, VARIANTS.TEXT);
+  assert.deepEqual([answer.decision, answer.source], ['MINIMIZED', 'adjusted']);
+  assert.deepEqual(answer.projects.map((project) => project.source), ['level', 'adjusted']);
+  // Levels mix as before: a SEALED source project withholds what SEALED withholds.
+  assert.equal(decide({ caller: 'rovo', projects: [{ projectId: '10', level: 'OPEN' }, { projectId: '30', level: 'SEALED' }] }).decision, 'MINIMIZED');
+  // A source that could not be read: no for every flag, with the reason.
+  const unknown = decide({ caller: 'rovo', projects: [{ projectId: '10', level: 'OPEN' }, { projectId: null, level: null }] });
+  assert.deepEqual([unknown.decision, unknown.denial], ['DENIED', 'SOURCE_UNKNOWN']);
+  // No project at all counts as unreadable; the same project twice counts once.
+  assert.equal(decide({ caller: 'rovo', projects: [] }).decision, 'DENIED');
+  assert.equal(decide({ projects: [...both, { projectId: '10', level: 'OPEN' }] }).projects.length, 2);
+  // An adjustment widens only its own project: AND keeps the stricter one.
+  const widened = adjusted({ 10: adjust('external', 'FILTERED', 'ALL') });
+  assert.deepEqual(decide({ projectAccess: widened, projects: one('FILTERED') }).widened, 'adjusted');
+  const mixed = decide({ projectAccess: widened, projects: [{ projectId: '10', level: 'FILTERED' }, { projectId: '20', level: 'FILTERED' }] });
+  assert.deepEqual([mixed.decision, mixed.widened], ['MINIMIZED', null]);
 });
 
-test('P: the old A2 switches are translated, so the upgrade opens nothing', () => {
-  assert.deepEqual(accessFromLegacy({}), DEFAULT_ACCESS);
-  assert.deepEqual(accessFromLegacy({ aiRovoEnabled: false }).rovo, { OPEN: 'OFF', FILTERED: 'OFF', SEALED: 'OFF' });
-  const noMcp = accessFromLegacy({ aiMcpEnabled: false });
-  assert.deepEqual(noMcp.external, { OPEN: 'OFF', FILTERED: 'OFF', SEALED: 'OFF' });
+test('P: adjustments are in force only at the level they were made at; a level change resets them', () => {
+  const set = changeProjectAccess(null, { levels: DEFAULT_LEVELS, row: 'local', level: 'SEALED', variant: 'ALL', projectKey: 'PAY' }).value;
+  const projectAccess = adjusted({ 10: set });
+  assert.ok(adjustmentsAt(projectAccess, '10', 'SEALED'));
+  assert.equal(adjustmentsAt(projectAccess, '10', 'FILTERED'), null, 'made at SEALED, not in force at FILTERED');
+  // The project moved to FILTERED without the reset (a race): the level table decides.
+  const moved = decide({ projectAccess, route: 'host-local', projects: one('FILTERED') });
+  assert.deepEqual([moved.decision, moved.drafting, moved.source], ['MINIMIZED', false, 'level']);
+
+  // PAY (10) moves from SEALED to OPEN: reset to the OPEN defaults.
+  assert.deepEqual(adjustmentsToReset({ 10: set }, { levelBefore: () => 'SEALED', levelNow: () => 'OPEN' }), [{ projectId: '10', projectKey: 'PAY', level: 'OPEN' }]);
+  assert.deepEqual(adjustmentsToReset({ 10: set }, { levelBefore: () => 'SEALED', levelNow: () => 'SEALED' }), [], 'the same level: kept');
+  // The default level moves from SEALED to FILTERED: 10 and 30 follow it,
+  // 20 and 40 have SEALED of their own. 30 and 40 hold sets that are not valid.
+  const invalid = { level: 'SEALED', clients: { external: { ...VARIANTS.ALL } } };
+  const stored = { 10: set, 20: set, 30: invalid, 40: UNREADABLE };
+  const levelsNow = { 10: 'FILTERED', 20: 'SEALED', 30: 'FILTERED', 40: 'SEALED' };
+  const reset = adjustmentsToReset(stored, { levelBefore: () => 'SEALED', levelNow: (id) => levelsNow[id] });
+  assert.deepEqual(reset.map((entry) => entry.projectId), ['10', '30'], 'moved projects reset; an unmoved one keeps even a set that is not valid');
+  // A valid set left over at another level is cleared too; it was not in force.
+  assert.deepEqual(adjustmentsToReset({ 20: set }, { levelBefore: () => 'OPEN', levelNow: () => 'OPEN' }).map((entry) => entry.projectId), ['20']);
+  const line = (detail) => describeAudit({ action: 'SETTING_CHANGED', actor: 'a', detail: { setting: 'projectAiAccess', projectId: '10', projectKey: 'PAY', reset: true, level: 'SEALED', ...detail } }).detail;
+  assert.equal(line({ cause: 'privacyLevel' }), 'AI access of PAY reset to the SEALED defaults: its privacy level changed');
+  assert.equal(line({}), 'AI access of PAY reset to the SEALED defaults');
+});
+
+test('P: a client Off everywhere is switched off before reading — unless a project switches it on', async () => {
+  let off = DEFAULT_LEVELS;
+  for (const level of ACCESS_LEVELS) off = changeLevels(off, { row: 'rovo', level, variant: 'OFF' }).levels;
+  assert.equal(rowDisabled(off, 'rovo'), true);
+  assert.equal(rowDisabled(off, 'external'), false);
+  assert.equal(rowDisabled(DEFAULT_LEVELS, 'local'), false);
+  const reserve = async () => true;
+  assert.deepEqual(await decideAiRequest({ state: aiSettingsState({ aiAccessLevels: off }), caller: 'rovo', reserve }), { allowed: false, reason: 'DISABLED', scope: 'rovo' });
+  const state = aiSettingsState({ aiAccessLevels: off }, { 10: adjust('rovo', 'OPEN', 'CODE', off) });
+  assert.equal(rowDisabled(state.levels, 'rovo', state.projectAccess), false);
+  assert.deepEqual(await decideAiRequest({ state, caller: 'rovo', reserve }), { allowed: true, row: 'rovo' });
+  assert.equal(decide({ levels: off, projectAccess: state.projectAccess, caller: 'rovo', projects: one('OPEN') }).decision, 'MINIMIZED');
+  assert.equal(decide({ levels: off, projectAccess: state.projectAccess, caller: 'rovo', projects: one('OPEN', '20') }).decision, 'DENIED');
+});
+
+test('P: the first table (cells) and the A2 switches are translated, so the upgrade opens nothing', () => {
+  assert.deepEqual(levelsFromCells(FIRST_TABLE), DEFAULT_LEVELS);
+  const cells = { ...FIRST_TABLE, internal: { OPEN: 'FULL', FILTERED: 'FULL', SEALED: 'FULL' }, local: { OPEN: 'DRAFTS', FILTERED: 'CODE', SEALED: 'DRAFTS' } };
+  const own = levelsFromCells(cells);
+  assert.deepEqual(own.internal, { OPEN: VARIANTS.NAMES, FILTERED: VARIANTS.NAMES, SEALED: VARIANTS.NAMES });
+  assert.deepEqual(own.local, { OPEN: VARIANTS.ALL, FILTERED: VARIANTS.CODE, SEALED: VARIANTS.ALL });
+  for (const bad of [null, {}, { ...FIRST_TABLE, rovo: { OPEN: 'ALL', FILTERED: 'DRAFTS', SEALED: 'CODE' } }, { ...FIRST_TABLE, rovo: { ...FIRST_TABLE.rovo, SEALED: 'FULL' } }, { ...FIRST_TABLE, extra: null }]) {
+    assert.equal(levelsFromCells(bad), null, JSON.stringify(bad));
+  }
+  // Read as the gate reads it: the first table while no level table is stored.
+  assert.deepEqual(aiSettingsState({ aiAccess: cells }).levels, own);
+  assert.deepEqual(aiSettingsState({ aiAccess: { ...FIRST_TABLE, rovo: { ...FIRST_TABLE.rovo, SEALED: 'FULL' } } }).invalid, ['aiAccess']);
+  // The decisions of the first table, cell for cell, for every client and level.
+  const CELL_STATUS = { OFF: 'DENIED', CODE: 'MINIMIZED', FULL: 'SENT', DRAFTS: 'SENT' };
+  const tables = [FIRST_TABLE, { ...FIRST_TABLE, external: { OPEN: 'FULL', FILTERED: 'OFF', SEALED: 'CODE' }, local: { OPEN: 'CODE', FILTERED: 'DRAFTS', SEALED: 'FULL' } }];
+  for (const table of tables) {
+    const levels = levelsFromCells(table);
+    for (const [caller, route, row] of [['rovo', null, 'rovo'], ['mcp', 'vendor-api', 'external'], ['mcp', 'org-internal', 'internal'], ['mcp', 'host-local', 'local']]) {
+      for (const level of ACCESS_LEVELS) {
+        const cell = (table[row] ?? table.external)[level];
+        const decision = decide({ levels, caller, route, projects: one(level) });
+        assert.deepEqual([decision.decision, decision.drafting], [CELL_STATUS[cell], cell === 'DRAFTS'], `${row} ${level} ${cell}`);
+      }
+    }
+  }
+  assert.deepEqual(levelsFromLegacy({}), DEFAULT_LEVELS);
+  assert.deepEqual(levelsFromLegacy({ aiRovoEnabled: false }).rovo, { OPEN: VARIANTS.OFF, FILTERED: VARIANTS.OFF, SEALED: VARIANTS.OFF });
+  const noMcp = levelsFromLegacy({ aiMcpEnabled: false });
   for (const route of ROUTES) {
     for (const level of ACCESS_LEVELS) {
-      assert.equal(decideAccess({ matrix: noMcp, caller: 'mcp', route, level }).decision, 'DENIED');
+      assert.equal(decide({ levels: noMcp, route, projects: one(level) }).decision, 'DENIED');
     }
   }
 });
 
-test('P: audit lines for the table and for a client switched off', () => {
-  const line = (detail) => describeAudit({ action: 'SETTING_CHANGED', actor: 'a', detail: { setting: 'aiAccess', ...detail } }).detail;
-  assert.equal(line({ row: 'local', level: 'SEALED', from: 'OFF', to: 'DRAFTS' }), "AI access: Models on the user's machine at SEALED: Off → Full + drafts");
-  assert.equal(line({ row: 'internal', sameAsExternal: true, from: 'own levels', to: 'same as external' }), 'AI access: Models inside your organisation now the same as external AI clients');
-  assert.equal(line({ reset: true }), 'AI access reset to the defaults');
-  const refused = describeAudit({ action: 'AI_ACCESS', actor: null, detail: { key: 'PAY-5', client: 'rovo', decision: 'DENIED', reason: 'DISABLED', row: 'rovo', bytes: 100 } });
-  assert.match(refused.detail, /AI assistants switched off by an admin; row Lessonlock agent in Rovo switched off/);
-  const widened = describeAudit({ action: 'AI_ACCESS', actor: null, detail: { key: 'PAY-4', client: 'mcp', route: 'host-local', row: 'local', cell: 'DRAFTS', widened: 'local', purpose: 'postmortem', level: 'SEALED', decision: 'SENT', bytes: 1112 } });
-  assert.match(widened.detail, /text sent; more than an external client: the admin's AI access for a declared model on the user's machine/);
-  // An entry written under N2 still reads.
-  const old = describeAudit({ action: 'AI_ACCESS', actor: null, detail: { client: 'mcp', route: 'host-local', widened: 'host-local', purpose: 'postmortem', level: 'SEALED', decision: 'SENT' } });
-  assert.match(old.detail, /widened by the admin's policy for a declared model on the user's machine/);
-});
-
-test('P: Set its own levels copies the external row and says so; nothing changes yet', () => {
-  const own = changeAccess(DEFAULT_ACCESS, { row: 'local', ownLevels: true });
-  assert.equal(own.ok, true);
-  assert.deepEqual(own.matrix.local, DEFAULT_ACCESS.external);
-  assert.deepEqual([own.from, own.to], ['same as external', 'own levels']);
-  for (const level of ACCESS_LEVELS) {
-    assert.equal(decideAccess({ matrix: own.matrix, caller: 'mcp', route: 'host-local', level }).widened, null, level);
+test('P: changing the level table; a null row gets its own copy first; back to the external row', () => {
+  const first = changeLevels(DEFAULT_LEVELS, { row: 'local', level: 'FILTERED', variant: 'ALL' });
+  assert.equal(first.ok, true);
+  assert.deepEqual(first.levels.local, { OPEN: VARIANTS.ALL, FILTERED: VARIANTS.ALL, SEALED: VARIANTS.OFF });
+  assert.deepEqual([first.from, first.to], ['CODE', 'ALL']);
+  assert.equal(DEFAULT_LEVELS.local, null, 'the defaults are not touched');
+  const own = changeLevels(DEFAULT_LEVELS, { row: 'internal', ownLevels: true });
+  assert.deepEqual([own.levels.internal, own.from, own.to], [DEFAULT_LEVELS.external, 'same as external', 'own levels']);
+  const back = changeLevels(first.levels, { row: 'local', sameAsExternal: true });
+  assert.equal(back.levels.local, null);
+  for (const change of [{ row: 'rovo', sameAsExternal: true }, { row: 'external', ownLevels: true }, { row: 'robot', level: 'OPEN', variant: 'OFF' },
+    { row: 'rovo', level: 'PUBLIC', variant: 'OFF' }, { row: 'rovo', level: 'OPEN', variant: 'DRAFTS' }]) {
+    assert.equal(changeLevels(DEFAULT_LEVELS, change).ok, false, JSON.stringify(change));
   }
-  assert.equal(changeAccess(DEFAULT_ACCESS, { row: 'external', ownLevels: true }).ok, false);
-  assert.equal(
-    describeAudit({ action: 'SETTING_CHANGED', actor: 'a', detail: { setting: 'aiAccess', row: 'local', ownLevels: true, from: 'same as external', to: 'own levels' } }).detail,
-    "AI access: Models on the user's machine now have levels of their own, starting from the external AI clients' ones",
-  );
+  assert.equal(changeProjectAccess(null, { levels: DEFAULT_LEVELS, row: 'rovo', level: 'OPEN', variant: 'FULL' }).ok, false);
 });
 
-test('P: AI usage keeps the N2 entries apart from the rows of the table', async () => {
+test('P: audit lines for the level table, the projects and the requests', () => {
+  const setting = (detail) => describeAudit({ action: 'SETTING_CHANGED', actor: 'a', detail }).detail;
+  assert.equal(setting({ setting: 'aiAccessLevels', row: 'external', level: 'FILTERED', from: 'CODE', to: 'NAMES' }),
+    'AI access: External AI clients at FILTERED: Code only → Code + names (names on)');
+  assert.equal(setting({ setting: 'aiAccessLevels', row: 'local', level: 'SEALED', from: 'OFF', to: 'ALL' }),
+    "AI access: Models on the user's machine at SEALED: Off → Code + names + text (access on, names on, incident text on)");
+  assert.equal(setting({ setting: 'aiAccessLevels', row: 'internal', sameAsExternal: true, from: 'own levels', to: 'same as external' }),
+    'AI access: Models inside your organisation now the same as external AI clients');
+  assert.equal(setting({ setting: 'aiAccessLevels', reset: true }), 'AI access reset to the defaults');
+  assert.equal(setting({ setting: 'projectAiAccess', projectId: '10', projectKey: 'PAY', level: 'SEALED', row: 'external', from: FOLLOW, to: 'CODE', levelVariant: 'OFF' }),
+    'AI access of PAY at SEALED: External AI clients: Follows SEALED (Off) → Code only (access on)');
+  assert.equal(setting({ setting: 'projectAiAccess', projectId: '10', projectKey: 'PAY', level: 'OPEN', row: 'rovo', from: 'TEXT', to: FOLLOW, levelVariant: 'ALL' }),
+    'AI access of PAY at OPEN: Lessonlock agent in Rovo: Code + text → Follows OPEN (Code + names + text) (names on)');
+  // Entries of the first table still read.
+  assert.equal(setting({ setting: 'aiAccess', row: 'local', level: 'SEALED', from: 'OFF', to: 'DRAFTS' }), "AI access: Models on the user's machine at SEALED: Off → Full + drafts");
+
+  const request = (detail) => describeAudit({ action: 'AI_ACCESS', actor: null, detail: { key: 'PAY-5', bytes: 100, ...detail } }).detail;
+  const detail = accessDetail(decide({ projectAccess: adjusted({ 10: adjust('external', 'FILTERED', 'NAMES') }), route: 'openrouter', projects: one('FILTERED') }));
+  assert.deepEqual(detail, { row: 'external', flags: ['allowed', 'names'], source: 'adjusted', projects: [{ id: '10', level: 'FILTERED', source: 'adjusted' }], widened: 'adjusted' });
+  assert.match(request({ client: 'mcp', route: 'openrouter', ...detail, level: 'FILTERED', decision: 'SENT' }),
+    /FILTERED; full status sent; AI access Code \+ names for External AI clients \(adjusted for the project by an admin\); more than the level's defaults: AI access adjusted for the project by an admin; 100 characters$/);
+  const spans = accessDetail(decide({ caller: 'rovo', projects: [{ projectId: '10', level: 'OPEN' }, { projectId: null, level: null }] }));
+  assert.match(request({ client: 'rovo', ...spans, level: 'SEALED', decision: 'DENIED', reason: 'SOURCE_UNKNOWN' }),
+    /denied; AI access Off for Lessonlock agent in Rovo \(2 projects, 1 could not be read\); a project the answer draws on could not be read/);
+  assert.match(request({ client: 'mcp', decision: 'DENIED', reason: 'PROJECT_OFF' }), /this AI client is switched off for the project by an admin/);
+  // Clients switched off before reading, and entries written under N2 and the first table, still read.
+  assert.match(request({ client: 'rovo', decision: 'DENIED', reason: 'DISABLED', row: 'rovo' }), /AI assistants switched off by an admin; row Lessonlock agent in Rovo switched off/);
+  assert.match(request({ client: 'mcp', route: 'host-local', row: 'local', cell: 'DRAFTS', widened: 'local', purpose: 'postmortem', level: 'SEALED', decision: 'SENT' }),
+    /text sent; more than an external client: the admin's AI access for a declared model on the user's machine/);
+  assert.match(request({ client: 'mcp', route: 'host-local', widened: 'host-local', purpose: 'postmortem', level: 'SEALED', decision: 'SENT' }),
+    /widened by the admin's policy for a declared model on the user's machine/);
+});
+
+test('P: AI usage counts the adjustments apart, and keeps the N2 entries apart from the rows', async () => {
   const { summarizeAiUsage } = await import('../../src/core/aiusage.js');
   const at = '2026-11-08T10:00:00.000Z';
   const usage = summarizeAiUsage([
     { at, detail: { client: 'mcp', route: 'host-local', widened: 'internal', level: 'SEALED', decision: 'MINIMIZED' } },
     { at, detail: { client: 'mcp', route: 'host-local', widened: 'host-local', level: 'SEALED', decision: 'SENT' } },
     { at, detail: { client: 'mcp', route: 'host-local', row: 'local', cell: 'DRAFTS', widened: 'local', level: 'FILTERED', decision: 'SENT' } },
-    { at, detail: { client: 'mcp', route: 'org-internal', row: 'internal', cell: 'FULL', widened: 'internal', level: 'SEALED', decision: 'SENT' } },
+    { at, detail: { client: 'mcp', route: 'org-internal', row: 'internal', flags: ['allowed', 'names'], widened: 'internal', level: 'SEALED', decision: 'SENT' } },
+    { at, detail: { client: 'mcp', row: 'external', flags: ['allowed', 'names'], source: 'adjusted', widened: 'adjusted', level: 'FILTERED', decision: 'SENT' } },
+    { at, detail: { client: 'mcp', row: 'external', flags: [], source: 'adjusted', level: 'OPEN', decision: 'DENIED', reason: 'PROJECT_OFF' } },
   ], { now: new Date('2026-11-08T12:00:00Z') });
-  assert.deepEqual(Object.fromEntries(usage.widened.map((row) => [row.kind, row.total])), { 'n2-internal': 1, 'host-local': 1, local: 1, internal: 1 });
+  assert.deepEqual(Object.fromEntries(usage.widened.map((row) => [row.kind, row.total])), { 'n2-internal': 1, 'host-local': 1, local: 1, internal: 1, adjusted: 1 });
+  assert.deepEqual(usage.denials, [{ reason: 'PROJECT_OFF', total: 1 }]);
+});
+
+test('P: every client, level and combination the page offers is accepted on saving and reads back', () => {
+  for (const row of ACCESS_ROWS) {
+    for (const level of ACCESS_LEVELS) {
+      for (const variant of allowedVariants(row, level)) {
+        assert.equal(changeLevels(DEFAULT_LEVELS, { row, level, variant }).ok, true, `${row} ${level} ${variant}`);
+        const project = changeProjectAccess(null, { levels: DEFAULT_LEVELS, row, level, variant });
+        assert.equal(project.ok, true);
+        assert.ok(parseProjectAccess(project.value), `${row} ${level} ${variant} reads back`);
+      }
+    }
+  }
 });

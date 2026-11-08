@@ -1,34 +1,41 @@
 // AI controls on the admin page (A1, A4, P). Before an AI client gets
-// anything, the main switch, the AI access table and a daily limit decide
+// anything, the main switch, the AI access settings and a daily limit decide
 // whether it may ask at all:
-//   aiEnabled   — every AI client (A1);
-//   aiAccess    — what each kind of client gets at each privacy level
-//                 (decision P, core/access.js); a row with every cell Off is
-//                 a client switched off;
-//   aiDailyCap  — AI requests per site per UTC day, 0 = no limit (A4).
-// aiRovoEnabled and aiMcpEnabled (A2) are read only while no aiAccess row is
-// stored, to translate an older installation's switches into the table.
-// Pure: no Forge imports.
+//   aiEnabled       — every AI client (A1);
+//   aiAccessLevels  — what each kind of client gets at each privacy level, and
+//                     the adjustments per project (decision P,
+//                     core/access.js); a client Off at every level and in
+//                     every project is switched off;
+//   aiDailyCap      — AI requests per site per UTC day, 0 = no limit (A4).
+// aiAccess (the first table of decision P, cells instead of flags) is read
+// only while no aiAccessLevels row is stored, and aiRovoEnabled and
+// aiMcpEnabled (A2) only while neither is: an older installation's choices
+// are translated, so an upgrade opens nothing. Pure: no Forge imports.
 //
-// Fail closed (K3): a stored switch or limit that cannot be read or is not a
-// valid value refuses every AI request (reason SETTING_INVALID) until an
+// Fail closed (K3): a stored switch, limit or table that cannot be read or is
+// not a valid value refuses every AI request (reason SETTING_INVALID) until an
 // admin sets it again; only a missing setting falls back to its default, so a
-// fresh installation works. The daily limit is a reservation: the store adds
-// one to the day's counter in a single conditional statement before the
-// request reads anything, so parallel requests cannot all take the last slot.
+// fresh installation works. A project's adjustments that are not valid refuse
+// the requests about that project only (core/access.js). The daily limit is a
+// reservation: the store adds one to the day's counter in a single
+// conditional statement before the request reads anything, so parallel
+// requests cannot all take the last slot.
 
-import { accessFromLegacy, isValidAccess, rowDisabled, rowFor } from './access.js';
+import { isValidLevels, levelsFromCells, levelsFromLegacy, readProjectAccess, rowDisabled, rowFor } from './access.js';
 
 export const AI_SETTINGS = Object.freeze({
   aiEnabled: 'boolean',
   aiRovoEnabled: 'boolean',
   aiMcpEnabled: 'boolean',
   aiDailyCap: 'cap',
-  aiAccess: 'access',
+  aiAccess: 'cells',
+  aiAccessLevels: 'levels',
 });
 
-// The A2 switches, replaced by the AI access table (decision P).
+// The A2 switches and the first AI access table, replaced by the level table
+// (decision P).
 export const LEGACY_SWITCHES = Object.freeze(['aiRovoEnabled', 'aiMcpEnabled']);
+export const LEGACY_TABLE = 'aiAccess';
 // What the admin page still sets through setAiControl.
 export const EDITABLE_AI_SETTINGS = Object.freeze({ aiEnabled: 'boolean', aiDailyCap: 'cap' });
 
@@ -54,55 +61,64 @@ export const parseCap = (value) => {
 
 // A stored value is valid only as the admin page writes it: a boolean for a
 // switch, a whole number from 0 to MAX_DAILY_CAP for the limit, a whole AI
-// access table within its SEALED limits.
+// level table within its SEALED limits, a first table that translates.
 const VALID = Object.freeze({
   boolean: (value) => typeof value === 'boolean',
   cap: (value) => Number.isInteger(value) && value >= 0 && value <= MAX_DAILY_CAP,
-  access: (value) => isValidAccess(value),
+  cells: (value) => levelsFromCells(value) !== null,
+  levels: (value) => isValidLevels(value),
 });
 
 // stored: the AI settings rows that exist, key → parsed value (or
-// UNREADABLE). Returns the settings in force, the AI access table in force and
-// the keys that are invalid; a missing key takes its default. The A2 switches
-// count only while no aiAccess row exists: after that the admin page no
-// longer shows them, so a stale bad value there must not block AI for good.
-export const aiSettingsState = (stored = {}) => {
+// UNREADABLE); projects: the projects' adjustment rows, project ID → parsed
+// value (or UNREADABLE). Returns the settings in force, the level table in
+// force, the adjustments by project (core/access.js readProjectAccess), the
+// keys that are invalid and the projects whose adjustments are; a missing key
+// takes its default. A replaced key counts only while its replacement is not
+// stored: the admin page no longer shows it, so a stale bad value there must
+// not block AI for good.
+export const aiSettingsState = (stored = {}, projects = {}) => {
   const settings = { ...AI_DEFAULTS };
   const invalid = [];
-  const hasAccess = Object.hasOwn(stored, 'aiAccess');
-  let access = null;
+  const hasLevels = Object.hasOwn(stored, 'aiAccessLevels');
+  const hasTable = hasLevels || Object.hasOwn(stored, LEGACY_TABLE);
+  let levels = null;
   for (const [key, kind] of Object.entries(AI_SETTINGS)) {
     if (!Object.hasOwn(stored, key)) continue;
-    if (hasAccess && LEGACY_SWITCHES.includes(key)) continue;
+    if (hasTable && LEGACY_SWITCHES.includes(key)) continue;
+    if (hasLevels && key === LEGACY_TABLE) continue;
     const value = stored[key];
     if (value === UNREADABLE || !VALID[kind](value)) invalid.push(key);
-    else if (key === 'aiAccess') access = value;
+    else if (key === 'aiAccessLevels') levels = value;
+    else if (key === LEGACY_TABLE) levels = levelsFromCells(value);
     else settings[key] = value;
   }
-  if (!access) access = accessFromLegacy(settings);
-  return { settings, access, invalid };
+  if (!levels) levels = levelsFromLegacy(settings);
+  const projectAccess = readProjectAccess(projects);
+  const invalidProjects = Object.keys(projectAccess).filter((projectId) => !projectAccess[projectId].ok);
+  return { settings, levels, projectAccess, invalid, invalidProjects };
 };
 
 // The limit for the reservation: the cap, or NO_LIMIT when there is none.
 export const reservationLimit = (settings) => (settings.aiDailyCap > 0 ? settings.aiDailyCap : NO_LIMIT);
 
 // Whether this client may ask at all: { allowed: true, row } or
-// { allowed: false, reason, scope }. The main switch first; then the client's
-// row of the AI access table (decision P): a row with every cell Off is a
-// client switched off. The row comes from the caller and, for an MCP client,
-// the route it declared (N1).
+// { allowed: false, reason, scope }. The main switch first; then the client:
+// Off at every level of the level table and in every project's adjustments
+// (decision P), it is switched off. The row comes from the caller and, for an
+// MCP client, the route it declared (N1).
 export const switchVerdict = (state, caller, route) => {
   if (state.settings?.aiEnabled === false) return { allowed: false, reason: REFUSAL_REASONS.DISABLED, scope: 'all' };
   const row = rowFor(caller, route);
-  if (rowDisabled(state.access, row)) return { allowed: false, reason: REFUSAL_REASONS.DISABLED, scope: row };
+  if (rowDisabled(state.levels, row, state.projectAccess)) return { allowed: false, reason: REFUSAL_REASONS.DISABLED, scope: row };
   return { allowed: true, row };
 };
 
 // The one AI gate. state: from aiSettingsState; reserve(limit): the store's
 // atomic reservation of one request for the day, true when a slot was taken.
-// Order: invalid settings, then the main switch and the client's row, then
-// the limit; a refused request never takes a slot. The cell for the level of
-// the answer is decided after the work item is read (decideAccess).
+// Order: invalid settings, then the main switch and the client, then the
+// limit; a refused request never takes a slot. What the client gets from the
+// projects involved is decided after the work item is read (decideAccess).
 export const decideAiRequest = async ({ state, caller, route = null, reserve }) => {
   if (state.invalid.length) return { allowed: false, reason: REFUSAL_REASONS.SETTING_INVALID, settings: [...state.invalid] };
   const verdict = switchVerdict(state, caller, route);

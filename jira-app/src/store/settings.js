@@ -104,8 +104,31 @@ export const companionPairing = async () => {
 
 export const setCompanionPairing = (pairing) => writeSetting(COMPANION_PAIRING, pairing, null);
 
-// The AI access table (decision P, core/access.js), stored whole as one
-// row; core/aicontrols.js checks it on every read. The per-project trust rows
-// of N2 (trust.internal.project.<id>, trust.hostlocal.project.<id>) are no
-// longer read or written; they may stay in the table, unused.
-export const setAiAccess = (matrix, accountId) => writeSetting('aiAccess', matrix, accountId);
+// The AI access level table (decision P, core/access.js), stored whole as one
+// row; core/aicontrols.js checks it on every read. The first table of
+// decision P (aiAccess) stays where it is and is read only until this row
+// exists. The per-project trust rows of N2 (trust.internal.project.<id>,
+// trust.hostlocal.project.<id>) are no longer read or written; they may stay
+// in the table, unused.
+export const setAiAccessLevels = (levels, accountId) => writeSetting('aiAccessLevels', levels, accountId);
+
+// A project's AI access adjustments (decision P), one row per project in the
+// same table; a project without a row follows the level table. Read as the
+// gate reads the AI settings: a row whose JSON cannot be read is reported as
+// UNREADABLE, never dropped, so it fails closed for that project.
+const PROJECT_ACCESS_PREFIX = 'aiAccess.project.';
+
+export const projectAccessStored = async () => {
+  const rows = await run(`SELECT setting_key, value_json FROM settings WHERE setting_key LIKE 'aiAccess.project.%'`);
+  return Object.fromEntries(rows.map((row) => [row.setting_key.slice(PROJECT_ACCESS_PREFIX.length), parseJson(row.value_json, UNREADABLE)]));
+};
+
+// value null removes the row: every client of the project follows the level
+// table again.
+export const setProjectAccess = async (projectId, value, accountId) => {
+  if (value === null) {
+    await run('DELETE FROM settings WHERE setting_key = ?', `${PROJECT_ACCESS_PREFIX}${projectId}`);
+    return;
+  }
+  await writeSetting(`${PROJECT_ACCESS_PREFIX}${projectId}`, value, accountId);
+};
