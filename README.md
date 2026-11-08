@@ -198,6 +198,52 @@ By default only OPEN projects (the AI access settings may allow more or less; se
 project keeps its text for the Rovo agent, which stays on Atlassian, and a SEALED project keeps it for people. Every call about an incident you can see is in the audit log as an external AI client request, with the
 decision and the size, never the text.
 
+**Through the Lessonlock gateway.** A route a client declares widens nothing by itself: Lessonlock cannot see where a
+model runs, and a small model declares whatever it is told. To have a model answered on the *Models on the user's
+machine* or *Models inside your organisation* row of **AI access**, run its client through the gateway in
+`tools/lessonlock-gateway/` of this repository: a small MCP proxy (Node 24, no dependencies) that the client starts in
+place of `mcp-remote` and that starts `mcp-remote` itself. For the three Lessonlock tools it hides the inputs
+`attestation`, `route` and `model` from the model, fills route and model from its own configuration (whatever the
+model sends is replaced) and signs each call with a key the admin registered; every other message passes unchanged.
+A valid signature proves that the request passed through a gateway the admin registered, like an API key, not where
+the hardware stands. A call without a valid signature is answered as an external client's, never refused.
+
+1. Admin page → **Settings** → **Local AI gateways** (right after the **AI access** table): a **Name**, **Where it
+   runs** (*On the user's machine* or *Inside your organisation*), **Add gateway**. The key is shown only once, as
+   JSON: `{"gatewayId": "…", "key": "…"}`; copy it, then **I saved it — hide the key**.
+2. Save it as `gateway.json` with the route and the model added, readable by you only (`chmod 600 gateway.json`; the
+   gateway warns otherwise). The key is read from this file only, never from the command line, and never printed.
+
+   ```json
+   { "gatewayId": "<from the admin page>", "key": "<shown once>", "route": "host-local", "model": "qwen2.5:7b-instruct" }
+   ```
+
+   `route` matches **Where it runs**: `host-local` for *On the user's machine*, `org-internal` for *Inside your
+   organisation*; `model` is the name the audit log and the panel show.
+3. Point the client at the gateway, with the upstream command after `--`. For `ollmcp`, `servers.json`:
+
+   ```json
+   { "mcpServers": { "lessonlock": { "command": "node",
+       "args": ["<repository>/tools/lessonlock-gateway/bin/lessonlock-gateway.js", "--config", "<path>/gateway.json",
+                "--", "npx", "-y", "mcp-remote", "https://mcp.atlassian.com/forge/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6"] } } }
+   ```
+
+   ```bash
+   uvx ollmcp --servers-json servers.json --model qwen2.5:7b-instruct-q4_K_M
+   ```
+
+   The path may also come from the `LESSONLOCK_GATEWAY_CONFIG` environment variable. If the client hides what the
+   gateway prints, sign in once by running the upstream command (`npx -y mcp-remote …`) alone: it prints the consent
+   URL and keeps the tokens for the gateway's later runs.
+
+Each signature covers the gateway, the time, a one-time random value, the tool, the work item key, the route and the
+model, so it cannot be moved to another call or replayed; Lessonlock accepts it within five minutes of its own clock.
+The audit log says which: *signed by gateway "<name>" (on the user's machine)*, *attestation missing: decided as an
+external client*, or *attestation invalid (…): decided as an external client* with the reason (unknown gateway,
+gateway revoked, older than 5 minutes, signature does not match, used before, …). The list of gateways shows when each
+last signed a request. Anyone holding the key can sign: keep the file like a password, and **Revoke** the gateway if
+it leaks; its signatures stop counting at once.
+
 ## With Bitbucket (optional)
 
 **Lessonlock for Bitbucket** is a companion Forge app for Bitbucket Cloud with its own [installation link][install-bitbucket].
@@ -414,10 +460,11 @@ docs/spikes/            platform experiments with their results
 docs/personal-data.md   what Atlassian requires from an app that stores account IDs
 docs/design/bitbucket-companion.md  the companion app and its channel to the Jira app
 bitbucket-app/          Lessonlock for Bitbucket: merge check, pull request card, "Merge with Lessonlock", pairing page
+tools/lessonlock-gateway/  the local MCP gateway that signs a self-hosted model's calls (Node 24, no dependencies)
 ```
 
 Development: Node 24 and the Forge CLI; `cd jira-app && npm ci && npm test && npm run lint && forge lint`, the same in
-`bitbucket-app`. See [jira-app/README.md](jira-app/README.md) and [bitbucket-app/README.md](bitbucket-app/README.md).
+`bitbucket-app`; `cd tools/lessonlock-gateway && npm test` for the gateway. See [jira-app/README.md](jira-app/README.md) and [bitbucket-app/README.md](bitbucket-app/README.md).
 
 License: [Apache License 2.0](LICENSE).
 
