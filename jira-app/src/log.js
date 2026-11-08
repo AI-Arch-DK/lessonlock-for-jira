@@ -16,10 +16,21 @@ const debugCodes = (error) => {
   return Object.keys(codes).length ? codes : undefined;
 };
 
+// The message itself can quote a row too: a database's duplicate key error
+// reads "Duplicate entry '<the key>' for key '<index>'". Everything in quotes
+// becomes <value>, and any long token without spaces (an account ID, a UUID,
+// a hash: 20 characters or more) becomes <id>, before the cut to 300.
+export const maskMessage = (text) =>
+  String(text ?? '')
+    .replace(/'[^']*'/g, "'<value>'")
+    .replace(/"[^"]*"/g, '"<value>"')
+    .replace(/[^\s'"<>]{20,}/g, '<id>')
+    .slice(0, 300);
+
 export const describeError = (error) => ({
   name: error?.name,
   code: error?.code,
-  message: String(error?.message ?? '').slice(0, 300),
+  message: maskMessage(error?.message),
   debug: debugCodes(error),
 });
 
