@@ -147,7 +147,7 @@ Design (no new scope, minor version, no AI involved: a person picks the text and
 - **Resolver:** the edit permission on the incident as the user (`EDIT_ISSUES`, as for every proposal); the secret and
   personal data scan of decision J (a secret blocks, personal data is flagged); the lesson stored as *proposed* with
   extractor `confluence`, the quote verbatim and the page as its source (content ID, space key, and the address built
-  from `siteUrl`; one new column for the page reference, migration v020); marked found in its source by construction —
+  from `siteUrl`; one new column for the page reference, migration v023: v020–v022 are the companion keys); marked found in its source by construction —
   the quote is what the person selected — and never sent to an AI client. Audit `LESSON_PROPOSED` with the page ID and
   space key, not the text.
 - **Jira side:** the panel and the export show *(from a Confluence page)* with a link; confirmation, the gate and the
