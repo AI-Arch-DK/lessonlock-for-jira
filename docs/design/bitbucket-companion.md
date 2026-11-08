@@ -124,3 +124,21 @@ last connection test of the shared code (*connected: Jira accepted the pairing c
 after *Create key pair* it said *Paired* although Jira did not know the key yet. A connection test now counts only for
 the key it was made with, and the page reads *Not paired* → *Key pair ready* (add the key in Jira, then test) →
 *Paired* once Jira accepted the current key, or *Test failed* (`bitbucket-app/src/core/pairing.js`).
+
+## Verified on the development site: the merge check and Merge with Lessonlock on protocol v2 (2026-11-08)
+
+The companion's development installation on the development workspace, paired by public key (protocol v2); the Jira
+app on development with the work items of the night run (`docs/design/core-loop.md`, *revoke, retire, scope and
+evidence changes*). The demo repository has a branching model with the development branch `main`, and a branch
+the companion's function log read back. Times UTC.
+
+| Step | Result |
+|---|---|
+| Blocked: pull request #2 names PAY-5 (`KNOWLEDGE_CHANGED`), **Rerun** of the check (~21:08) | *Lessonlock clearance — Did not pass — Lessonlock: Blocked by Lessonlock: PAY-5: approval expired, a new lesson was confirmed. Details are in the Lessonlock panel on the work item in Jira. This is a recommended check and does not affect merging.* The pull request card: *Blocked · KNOWLEDGE_CHANGED · PAY-5 approval expired, a new lesson was confirmed.* |
+| ⋯ → **Merge with Lessonlock** on #2 | The dialog names the pull request, the target `main` and *KNOWLEDGE_CHANGED — Blocked by Lessonlock: PAY-5: …*; its **Merge with Lessonlock** button is disabled. Function log 21:12:03: `ask-jira` PAY-5 `KNOWLEDGE_CHANGED`. |
+| Cleared: branch `pay-8-probe` (one file), pull request #3 *PAY-8 probe: no lessons apply* → `main` (~21:10) | Checks panel *1 of 2 checks passed — Lessonlock clearance*; card *Cleared · NO_LESSONS · PAY-8 no Lessonlock lesson applies* (log 21:11:06 `ask-jira` PAY-8 `NO_LESSONS`). |
+| ⋯ → **Merge with Lessonlock** on #3 | The dialog shows `NO_LESSONS` with the button enabled; pressed → log 21:12:49 `ask-jira` PAY-8 `NO_LESSONS`, 21:12:52 `merge-check` `on-merge` pull request 3 outcome `CLEARED`, success, 1 key, codes `[NO_LESSONS]`, 21:12:59 merge strategy `merge_commit`, status 200; the dialog *Merged (merge_commit). Reload the page.*; the pull request *MERGED*, closed by *Lessonlock for Bitbucket*. |
+
+The merge as the app runs the on-merge check again (Bitbucket calls it during the app's own merge) and passes it, as in
+spike 06 under protocol v1. Left in the demo repository: the probe file merged into `main`, the source branch closed by
+the merge; pull request #2 unchanged.
