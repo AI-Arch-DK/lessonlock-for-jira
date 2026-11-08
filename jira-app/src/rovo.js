@@ -250,7 +250,8 @@ const commentsFor = async (item) => {
 // get-incident-postmortem (agent) and read-incident-postmortem (MCP): the
 // incident's description and comments as text, so the client can write
 // lessons from them. Both are read only once the privacy level allows it
-// for that caller (never SEALED, never FILTERED for MCP), and every secret
+// for that caller (never SEALED, never FILTERED for MCP, unless the admin's
+// trust switches widen it: core/trust.js), and every secret
 // in them is replaced before the text leaves Lessonlock.
 const postmortemFor = async (payload, caller) => {
   const started = Date.now();

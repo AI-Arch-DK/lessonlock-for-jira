@@ -220,8 +220,11 @@ or not they may see the work item in Jira; every request Jira accepts is in the 
    one works). The check runs on every push to a pull request and at merge time, and the pull request's checks panel
    has a **Rerun** button. It passes only when every Jira work item the pull request names (`PAY-48` in the source
    branch, title, description or a commit message) is `CLEARED` or has no lessons; otherwise its message names each
-   blocked item with its reason code. On Bitbucket Premium you can tick *Required*; on Free and Standard custom
-   checks only warn.
+   blocked item with its reason code. It fails closed when it cannot see the whole pull request: more than 20 work
+   items, or more than 50 commits (or commits it could not read), give *Not cleared* with the reason, because an
+   unchecked work item could hide there. A pull request that names no work item passes, unless the companion's
+   settings page says *When a pull request names no Jira work item* → *Fail: every pull request must name a Jira work
+   item*. On Bitbucket Premium you can tick *Required*; on Free and Standard custom checks only warn.
 5. **Open a pull request.** In a repository of the workspace (none yet? **Create** → **Repository**, with a README),
    commit a change to a new branch and open a pull request whose title or source branch carries the key of the sample
    change from step 6 of *Try it in ten minutes*, for example `PAY-5 Backfill payments`. The check and the card now
@@ -418,4 +421,5 @@ License: [Apache License 2.0](LICENSE).
   (your own model server) is designed but not shipped.
 - The Bitbucket companion finds work items by their keys in the pull request's text, as Bitbucket does; on Free and
   Standard workspaces its merge check can only warn, and the gate comes from branch restrictions plus *Merge with
-  Lessonlock*. A knowledge change in Jira reaches an open pull request at the next push or merge attempt.
+  Lessonlock*. It checks at most 20 work items and reads at most 50 commits per pull request, and beyond that reports
+  *Not cleared*. A knowledge change in Jira reaches an open pull request at the next push or merge attempt.

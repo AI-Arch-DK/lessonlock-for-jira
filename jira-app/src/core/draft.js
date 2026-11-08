@@ -4,7 +4,8 @@
 // the extractor `rovo`. A client connected through the Atlassian MCP server
 // (ChatGPT, Claude, or a local model behind an MCP client) does the same
 // through read-incident-postmortem and propose-lessons, extractor `mcp`, for
-// OPEN projects only. From there they are ordinary proposals: a person edits,
+// OPEN projects, or more where the admin trusts a declared internal model
+// (core/trust.js). From there they are ordinary proposals: a person edits,
 // confirms or rejects them in the panel, and nothing is a check until then.
 // Pure: no Forge imports.
 import { adfToBlocks } from './adf.js';

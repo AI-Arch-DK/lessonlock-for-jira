@@ -13,7 +13,7 @@ admin after installation.
 
 | Tier | Feature | Module |
 |---|---|---|
-| 1 | **Merge check.** Collects the Jira work item keys a pull request names (source branch, title, description, commit messages), asks the Jira app for the reason code of each, passes only when every item is `CLEARED` or `NO_LESSONS`. The message names each item and its code. On Free the check warns; on Premium an admin makes it *Required*. | `bitbucket:mergeCheck`, triggers `on-code-pushed`, `on-merge` |
+| 1 | **Merge check.** Collects the Jira work item keys a pull request names (source branch, title, description, commit messages), asks the Jira app for the reason code of each, passes only when every item is `CLEARED` or `NO_LESSONS`. The message names each item and its code. Fails closed (S1, 2026-11-08): more than 20 keys (`MAX_KEYS`), more than 50 commits (`COMMITS_READ`, one page) or commits that could not be read give `INCOMPLETE`, *Not cleared* with the reason; with no key at all and every commit read it passes, or fails when the workspace option *When a pull request names no Jira work item* is *Fail*. On Free the check warns; on Premium an admin makes it *Required*. | `bitbucket:mergeCheck`, triggers `on-code-pushed`, `on-merge` |
 | 2 | **Pairing and dry run.** Workspace settings page: paste the address and the pairing code from the Jira admin page, *Test connection* (a probe about a work item that cannot exist: 404 proves the signature was accepted), options (what to do when a pull request names no work item; merge strategy). **Dry run** (decision B, 2026-11-06): pick a repository and see what the check would report for its ten most recently updated open pull requests, without adding a check and without writing anything; the questions to Jira are audited like the check's own. | `bitbucket:workspaceSettingsMenuPage` |
 | 3 | **Pull request card.** The linked work items with their reason codes and a link into Jira. | `bitbucket:repoPullRequestCard` |
 | 4 | **Merge with Lessonlock.** On Free, branch restrictions can give merge access to the companion alone (spike 04). The menu item re-evaluates and, when every item is cleared, merges as the app. | `bitbucket:repoPullRequestAction` |
@@ -44,7 +44,8 @@ Consequences, all intended:
   and the README say so.
 - **Runs on Atlassian stays** for the Jira app: a static web trigger is a minor version and no egress. The companion
   itself declares egress to `*.webtrigger.atlassian.app` and is therefore not eligible; that is acceptable for a companion.
-- **One work item per request.** A pull request with several keys costs several calls (the companion caps them at 20).
+- **One work item per request.** A pull request with several keys costs several calls (the companion checks at most
+  20; a pull request naming more is not cleared).
 
 ### Request
 

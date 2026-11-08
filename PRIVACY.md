@@ -49,7 +49,8 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   account ID of the person when the platform names one. A request that names no work item or one the person cannot
   see, and one that ends in an error, leaves no entry (at most an operational log line, see "Logs"); it still counts
   against the daily limit.
-- **Settings** chosen by an admin — whether self-approval is allowed, the privacy level of each Jira project (by
+- **Settings** chosen by an admin — whether one person may confirm their own proposals and approve their own work
+  items, the privacy level of each Jira project (by
   project ID) and the level of projects without one, the two switches per project for MCP clients that declare an
   internal model, the AI controls, and the model prices and monthly budget for the AI cost estimate — with the account
   ID of the person who last changed each one and the time.
@@ -59,16 +60,16 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   and pull request number the companion named, and the reason code that was sent. The companion, on the Bitbucket
   side, stores the pairing code and address, the options a workspace admin chose, the result of the last connection
   test and which workspace each repository belongs to; it reads pull request titles, descriptions, branch names and
-  commit messages to find work item keys and stores none of that text, and no account IDs.
+  the messages of up to 50 commits to find work item keys and stores none of that text, and no account IDs.
 - **Personal data reports**: for each account ID above, when the app last reported it to Atlassian and when Atlassian
   last said the account was updated (see "Account closure" below).
 
-Before it stores the text of a lesson or a quote, the app scans it for secrets (access keys, tokens, private keys,
-passwords, payment card numbers) and refuses to store text that holds one; the audit log then records what kind of
-secret was found and where, never the secret. Text that looks like it holds personal data (an email address, a phone
-number, an account ID) is stored, and the panel flags it for the person who confirms the lesson. The evidence typed
-for an attestation is not scanned: it is stored as typed, in the attestation and in its audit entry, so it should
-hold a link or a short note, never a secret.
+Before it stores the text of a lesson, a quote or the evidence of an attestation, the app scans it for secrets (access
+keys, tokens, private keys, passwords, payment card numbers) and refuses to store text that holds one; the audit log
+then records what kind of secret was found and where, never the secret. Text that looks like it holds personal data (an
+email address, a phone number, an account ID) is stored, and the panel flags it for the person who confirms the lesson,
+or next to the evidence of an attestation. A refused attestation is an audit log entry with the check, the lesson and
+the kinds of secret found, never the text.
 
 The app does not store the names, email addresses or avatars of its users. It stores text from work items only as
 described above: the excerpts and statements of lessons, the sentences quoted as evidence that an incident confirms a

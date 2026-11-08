@@ -401,10 +401,11 @@ const Settings = ({ admin, act, busy }) => {
         </Box>
         <SectionMessage appearance="information">
           <Text>
-            Every request from an AI client is in the audit log with what was sent. Lessonlock itself calls no AI
-            provider in this version: it proposes lessons with rules; on a person&apos;s request the Lessonlock agent in
-            Rovo can draft them on OPEN and FILTERED projects, and an external AI client on OPEN projects only. Each
-            drafted lesson is marked as found in the postmortem or not, and a person confirms every kind.
+            Every AI request about a work item the person can see is in the audit log with what was sent. Lessonlock
+            itself calls no AI provider in this version: it proposes lessons with rules; on a person&apos;s request the
+            Lessonlock agent in Rovo can draft them on OPEN and FILTERED projects, and an external AI client on OPEN
+            projects, or on more where you trust a declared internal model below. Each drafted lesson is marked as found
+            in the postmortem, not found or not checked, and a person confirms every kind.
           </Text>
         </SectionMessage>
         <Text>
