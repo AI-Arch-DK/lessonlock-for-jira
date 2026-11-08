@@ -171,6 +171,16 @@ work item the user cannot see get the same "not found or not visible" answer as 
 The gate path reads `source_project_id` too, so between an upgrade and migration v012 the validator fails closed
 (`CHECKS_UNVERIFIABLE`) for the seconds the migration takes.
 
+**Trust in a declared internal model** (decision N, N2, added 2026-11-08; `core/trust.js`, design in
+`docs/design/model-trust.md`): two switches per project, off by default (`settings` rows `trust.internal.project.<id>`
+and `trust.hostlocal.project.<id>`). With the first on in every project an answer involves and a route of class
+`internal` or `local` (N1, `core/declared.js`), an `mcp` request is looked up in the `rovo` row of both tables above —
+the full status and drafting at FILTERED, MINIMIZED at SEALED; with both on, a declared `host-local` model may draft at
+SEALED. Only the matrix row changes: tool names, refusals, the audit client and *AI usage* stay `mcp`. The order is AI
+controls → level → policy, and the policy never raises a level. A widened decision carries `widened` (`internal` or
+`host-local`) in its `AI_ACCESS` detail only when it differs from the plain `mcp` decision (at OPEN it never does);
+refusal texts never suggest declaring a route.
+
 ### AI controls (A1, A2, A4)
 
 Added 2026-11-07 (`core/aicontrols.js`, `rovo.js`, admin page). Settings rows `aiEnabled`, `aiRovoEnabled`,
@@ -418,6 +428,6 @@ the submission.
 
 - `jira-app/src/core/` — pure functions, no Forge imports, unit-tested with `node --test` (`npm test`):
   `components.js`, `adf.js`, `extract.js`, `draft.js`, `evaluate.js`, `input.js`, `notice.js`, `privacy.js`,
-  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`, `export.js` (`input.js` also holds the secret and personal
-  data scan).
+  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`, `export.js`, `trust.js` (`input.js` also holds the secret
+  and personal data scan).
 - Store, resolvers, validator and Rovo actions call `core/` and only add I/O.

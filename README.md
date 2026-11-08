@@ -151,7 +151,8 @@ and comments as text, and the lessons your assistant drafts from them, stored as
   `huggingface`, `org-internal` or `host-local`. The route decides, not the model family: an open model reached through
   OpenRouter or Hugging Face leaves your organisation like any vendor's API. A missing or unknown route is recorded as
   *undeclared* and counted as external. Lessonlock cannot check either input, so the audit log and the panel show them
-  as **declared, not verified**; in this version they change nothing about what the client receives.
+  as **declared, not verified**. On their own they change nothing about what the client receives; only the admin's
+  switches for a declared internal model do (see *Privacy levels*).
 
 ### Draft lessons with your own model
 
@@ -244,16 +245,33 @@ own follows **Projects without a level**, which is `FILTERED` until the administ
 those projects *Follows the default*, and a change of the default is an audit log entry. The level of an answer is the
 most restrictive of the work item's project and the projects of the incidents its lessons came from.
 
-| Level | Rovo agent (AI on Atlassian) | External MCP client (AI outside Atlassian) |
-|---|---|---|
-| `OPEN` | full status: lessons, checks, components, approval | full status |
-| `FILTERED` | full status | only whether the transition is allowed, the reason code and counts |
-| `SEALED` | only the reason code and counts | nothing |
+| Level | Rovo agent (AI on Atlassian) | External MCP client (AI outside Atlassian) | MCP client that declares an internal model, admin's switch on |
+|---|---|---|---|
+| `OPEN` | full status: lessons, checks, components, approval | full status | full status |
+| `FILTERED` | full status | only whether the transition is allowed, the reason code and counts | full status |
+| `SEALED` | only the reason code and counts | nothing | only the reason code and counts |
 
 Drafting follows the same line. The Rovo agent may read an incident's description and comments and draft lessons on
 it at `OPEN` and `FILTERED`; an external MCP client only at `OPEN`, through its own two tools. At `SEALED`, and for an
 MCP client at `FILTERED`, the drafting tools are refused, the refusal is in the audit log, and the panel's **Propose
 lessons from description** (rules only) is the way to propose.
+
+**Declared internal model.** An MCP client may declare that its model runs inside your organisation (`org-internal`)
+or on the user's machine (`host-local`; see the `route` input below). Lessonlock cannot check this, so on its own a
+declaration changes nothing. Per project, the admin page has two switches, both **off** by default, in the table under
+**Privacy level per project**:
+
+- *MCP clients that declare an internal model* — such a client gets the right-hand column above, which is what the
+  Rovo agent gets: the full status and drafting at `OPEN` and `FILTERED`. At `SEALED` this switch alone already gives it
+  the reason code and counts (without it: nothing), but never the incident text.
+- *Drafts by a model on the user's machine* (`SEALED` projects only, and only with the first switch on) — a client
+  that declares `host-local` may then read the incident text and draft lessons on a `SEALED` project.
+
+When an answer involves several projects (the work item's and the incidents' its lessons came from), it is widened
+only if the first switch is on in all of them. The switches are off by default because the declaration comes from the
+client, in practice from the model filling in the tool call, and text the model has read — a postmortem, a comment —
+can tell it what to declare. Every widened request is an audit log entry marked *widened by the admin's policy*, next to
+the declared model and route; a switch change is a *Setting changed* entry; **AI usage** counts widened requests apart.
 
 The Bitbucket companion is not an AI client and is outside this table: it receives only the reason code of a work item
 (or that the item was not found), at every level, and each of its requests is an audit log entry with the workspace,

@@ -8,13 +8,14 @@ import { describeAudit } from '../core/audit.js';
 import { fingerprintOf, newPairingCode } from '../core/companion.js';
 import { auditCsv, cut, EXPORT_LIMITS, exportAuditDetail, exportSince, lessonsExport, parseExportRequest } from '../core/export.js';
 import { fallbackLevel, isPrivacyLevel, levelOf } from '../core/privacy.js';
+import { projectTrust, TRUST_KINDS } from '../core/trust.js';
 import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
 import { createIssue, creatableIssueTypes, getProject, keysOf, listProjects, projectComponents, searchKeys, userIsJiraAdmin } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { aiAccessSince, aiRequestsSince, audit, auditSince, recentAudit } from '../store/audit';
 import { allKnowledgeVersions, allLessons, declaredOf, groundingOf, lessonSources, replacementLinks } from '../store/lessons';
-import { companionPairing, companionSecret, getSettings, privacyLevels, setCompanionSecret, setPrivacyLevel, setSetting } from '../store/settings';
+import { companionPairing, companionSecret, getSettings, privacyLevels, setCompanionSecret, setPrivacyLevel, setSetting, setTrust, trustPolicy } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
 
@@ -44,9 +45,10 @@ const existingSamples = () => searchKeys(`labels = "${SAMPLE_LABEL}" ORDER BY cr
 define('getAdmin', async () => {
   await requireAdmin();
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
-  const [settings, levels, { projects, more }, stats, samples, aiToday] = await Promise.all([
+  const [settings, levels, policy, { projects, more }, stats, samples, aiToday] = await Promise.all([
     getSettings(),
     privacyLevels(),
+    trustPolicy(),
     listProjects(),
     counts(),
     existingSamples().catch(() => []),
@@ -63,6 +65,8 @@ define('getAdmin', async () => {
       privacyLevel: levelOf(levels, project.id, fallback),
       // No level of its own: the project follows the default above.
       privacyInherited: levels[project.id] === undefined || levels[project.id] === null,
+      // The two trust switches of decision N (N2, core/trust.js).
+      ...projectTrust(policy, project.id),
     })),
     moreProjects: more,
     stats,
@@ -161,6 +165,27 @@ define('setDefaultPrivacyLevel', async ({ payload, accountId }) => {
   await setSetting('defaultPrivacyLevel', payload.level, accountId);
   await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'defaultPrivacyLevel', value: payload.level } });
   return { level: payload.level };
+});
+
+// The trust switches of decision N (N2, core/trust.js), per project and off
+// by default: `internal` lets MCP clients that declare an internal model get
+// what the Rovo agent gets; `hostLocal` lets a declared host-local model
+// draft at SEALED, only together with the first switch.
+const TRUST_SETTINGS = Object.freeze({ [TRUST_KINDS.internal]: 'trustInternal', [TRUST_KINDS.hostLocal]: 'trustHostLocal' });
+
+define('setTrust', async ({ payload, accountId }) => {
+  await requireAdmin();
+  const kind = typeof payload.kind === 'string' && Object.hasOwn(TRUST_SETTINGS, payload.kind) ? payload.kind : null;
+  if (!kind) throw new UserError('INVALID_INPUT', 'Unknown trust switch.');
+  if (typeof payload.value !== 'boolean') throw new UserError('INVALID_INPUT', 'A switch is on or off.');
+  const project = await projectOf(payload.projectId);
+  await setTrust(kind, project.id, payload.value, accountId);
+  await audit({
+    actor: accountId,
+    action: 'SETTING_CHANGED',
+    detail: { setting: TRUST_SETTINGS[kind], projectId: project.id, projectKey: project.key, value: payload.value },
+  });
+  return { projectId: project.id, kind, value: payload.value };
 });
 
 define('getAudit', async () => {

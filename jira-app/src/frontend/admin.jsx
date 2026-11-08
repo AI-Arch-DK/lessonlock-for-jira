@@ -390,8 +390,23 @@ const Settings = ({ admin, act, busy }) => {
             drafted lesson is marked as found in the postmortem or not, and a person confirms every kind.
           </Text>
         </SectionMessage>
+        <Text>
+          <Strong>Declared internal model (MCP).</Strong> An external AI client may say its model runs inside your
+          organisation or on the user&apos;s machine. Lessonlock cannot check that, so by default it changes nothing. Switched
+          on for a project, such a client gets what the Rovo agent gets there: the full status and drafting at OPEN and
+          FILTERED, the reason code and counts at SEALED. Drafting at SEALED needs the second switch and a model declared
+          on the user&apos;s machine. Both are off by default because text the model reads, such as a postmortem, can tell
+          it what to declare; every widened request is in the audit log.
+        </Text>
         <DynamicTable
-          head={{ cells: [{ key: 'project', content: 'Project' }, { key: 'type', content: 'Type' }, { key: 'level', content: 'Privacy level' }] }}
+          head={{
+            cells: [
+              { key: 'project', content: 'Project' },
+              { key: 'type', content: 'Type' },
+              { key: 'level', content: 'Privacy level' },
+              { key: 'trust', content: 'Declared internal model (MCP)' },
+            ],
+          }}
           rows={projects.map((project) => ({
             key: project.id,
             cells: [
@@ -409,6 +424,42 @@ const Settings = ({ admin, act, busy }) => {
                       onChange={(option) => act('setPrivacyLevel', { projectId: project.id, level: option.value }, `${project.key} is now ${option.value}.`)}
                     />
                     {project.privacyInherited && <Text>Follows the default</Text>}
+                  </Stack>
+                ),
+              },
+              {
+                key: 'trust',
+                content: (
+                  <Stack space="space.050">
+                    <Inline space="space.050" alignBlock="center">
+                      <Toggle
+                        id={`trust-internal-${project.id}`}
+                        isChecked={project.trustInternal}
+                        isDisabled={Boolean(busy)}
+                        onChange={() => act('setTrust', { projectId: project.id, kind: 'internal', value: !project.trustInternal },
+                          project.trustInternal
+                            ? `${project.key}: MCP clients that declare an internal model are no longer trusted.`
+                            : `${project.key}: MCP clients that declare an internal model now get what the Rovo agent gets.`)}
+                      />
+                      <Label labelFor={`trust-internal-${project.id}`}>MCP clients that declare an internal model</Label>
+                    </Inline>
+                    {project.privacyLevel === 'SEALED' && (
+                      <Inline space="space.050" alignBlock="center">
+                        <Toggle
+                          id={`trust-hostlocal-${project.id}`}
+                          isChecked={project.trustHostLocal}
+                          isDisabled={Boolean(busy) || !project.trustInternal}
+                          onChange={() => act('setTrust', { projectId: project.id, kind: 'hostLocal', value: !project.trustHostLocal },
+                            project.trustHostLocal
+                              ? `${project.key}: drafts by a model on the user's machine are no longer allowed.`
+                              : `${project.key}: a model declared on the user's machine may now draft lessons.`)}
+                        />
+                        <Label labelFor={`trust-hostlocal-${project.id}`}>Drafts by a model on the user&apos;s machine</Label>
+                      </Inline>
+                    )}
+                    {project.privacyLevel === 'SEALED' && project.trustHostLocal && !project.trustInternal && (
+                      <Text>Has no effect until the first switch is on.</Text>
+                    )}
                   </Stack>
                 ),
               },
@@ -641,6 +692,11 @@ const AuditLog = ({ token }) => {
 
 // AI usage (A5): the AI client requests of the last 30 days, counted from the
 // audit log by day, client, project, purpose and decision.
+// Requests the trust policy widened (decision N, N2), by kind.
+const WIDENED_WORDS = {
+  internal: 'Declared internal model, answered as the Rovo agent',
+  'host-local': "Declared model on the user's machine, drafting at SEALED",
+};
 const CLIENT_WORDS = { rovo: 'Rovo agent', mcp: 'External AI client (MCP)', unknown: 'Unknown' };
 const PURPOSE_WORDS = { status: 'Status of a work item', postmortem: 'Incident text for drafting', draft: 'Lessons drafted by an AI client' };
 const DENIAL_WORDS = {
@@ -820,6 +876,20 @@ const AiUsage = ({ token }) => {
             ],
           }))}
           emptyView="Nothing was denied in these days."
+        />
+      </Stack>
+      <Stack space="space.100">
+        <Heading as="h4">Widened by the admin&apos;s trust policy</Heading>
+        <DynamicTable
+          head={{ cells: [{ key: 'kind', content: 'Policy' }, { key: 'total', content: 'Requests' }] }}
+          rows={(usage.widened ?? []).map((row) => ({
+            key: row.kind,
+            cells: [
+              { key: 'kind', content: WIDENED_WORDS[row.kind] ?? row.kind },
+              { key: 'total', content: String(row.total) },
+            ],
+          }))}
+          emptyView="No request was widened in these days."
         />
       </Stack>
     </Stack>

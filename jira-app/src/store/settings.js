@@ -94,3 +94,27 @@ export const companionPairing = async () => {
 };
 
 export const setCompanionPairing = (pairing) => writeSetting(COMPANION_PAIRING, pairing, null);
+
+// Trust in a declared internal model (decision N, N2; core/trust.js): two
+// switches per project, one row each in the same table, true when on. A
+// missing row, or anything but true, is off.
+const TRUST_PREFIX = { internal: 'trust.internal.project.', hostLocal: 'trust.hostlocal.project.' };
+
+// { internal: { projectId: true }, hostLocal: { projectId: true } }, in one query.
+export const trustPolicy = async () => {
+  const rows = await run(`SELECT setting_key, value_json FROM settings WHERE setting_key LIKE 'trust.%'`);
+  const policy = { internal: {}, hostLocal: {} };
+  for (const row of rows) {
+    for (const [kind, prefix] of Object.entries(TRUST_PREFIX)) {
+      if (row.setting_key.startsWith(prefix) && parseJson(row.value_json, false) === true) {
+        policy[kind][row.setting_key.slice(prefix.length)] = true;
+      }
+    }
+  }
+  return policy;
+};
+
+export const setTrust = async (kind, projectId, value, accountId) => {
+  if (!Object.hasOwn(TRUST_PREFIX, kind)) throw new Error(`Unknown trust switch: ${kind}`);
+  await writeSetting(`${TRUST_PREFIX[kind]}${projectId}`, value === true, accountId);
+};

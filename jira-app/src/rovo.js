@@ -1,18 +1,19 @@
 import { adfToBlocks } from './core/adf.js';
 import { capVerdict, refusalText, switchVerdict, utcDayStart } from './core/aicontrols.js';
 import { declarationOf } from './core/declared.js';
-import { answerFor, CALLERS, DECISIONS, disclosureFor } from './core/disclosure.js';
-import { commentsText, draftingAllowed, extractorFor, parseDraft, parseRationale, postmortemText, toolsFor } from './core/draft.js';
+import { answerFor, CALLERS, DECISIONS } from './core/disclosure.js';
+import { commentsText, extractorFor, parseDraft, parseRationale, postmortemText, toolsFor } from './core/draft.js';
 import { groundLesson, looksLikeInjection, sourceSentences } from './core/grounding.js';
 import { describeFindings, redactSecrets, screenProposals, textInput } from './core/input.js';
 import { levelOf, responseLevel } from './core/privacy.js';
+import { draftingDecision, statusDecision } from './core/trust.js';
 import { readComments, readItem, userCanEdit } from './jira';
 import { ensureSchema } from './lifecycle';
 import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
 import { aiRequestsSince, audit, auditBlocked } from './store/audit';
 import { createProposal, setSourceProject } from './store/lessons';
-import { defaultPrivacyLevel, getSettings, privacyLevels } from './store/settings';
+import { defaultPrivacyLevel, getSettings, privacyLevels, trustPolicy } from './store/settings';
 
 // Actions behind AI clients. The status actions are read-only: they return
 // the same evaluation that the workflow validator enforces, so an assistant
@@ -118,20 +119,29 @@ const answer = async (payload, caller) => {
     }
     const { item, evaluation } = result;
     const applying = new Set(evaluation.lessons.map((lesson) => lesson.id));
-    const [levels, fallback, sources] = await Promise.all([
+    const [levels, fallback, sources, policy] = await Promise.all([
       privacyLevels(),
       defaultPrivacyLevel(),
       sourceProjectIds(result.lessons.filter((lesson) => applying.has(lesson.id))),
+      caller === CALLERS.MCP ? trustPolicy() : null,
     ]);
     const level = responseLevel({ itemProjectId: item.projectId, sourceProjectIds: sources, levels, fallback });
-    const decision = disclosureFor(caller, level);
+    // The admin's trust policy (N2) may give a declared internal model the
+    // Rovo agent's row of the matrix; every project involved must allow it.
+    const { decision, widened } = statusDecision({
+      caller,
+      level,
+      route: declarationOf(payload).route,
+      projectIds: [item.projectId ?? null, ...sources],
+      policy,
+    });
     const text = answerFor({ decision, evaluation, level });
     const context = payload?.context ?? {};
     await audit({
       actor: context.accountId ?? null,
       action: 'AI_ACCESS',
       issueId: item.id,
-      detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), level, decision, code: evaluation.gate.code, bytes: text.length },
+      detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), ...(widened ? { widened } : {}), level, decision, code: evaluation.gate.code, bytes: text.length },
     });
     // Spike 05 told the callers apart by the missing agentId. The manifest
     // decides now; the key names (never values) stay in the log to notice if
@@ -141,6 +151,7 @@ const answer = async (payload, caller) => {
       issue: item.key,
       level,
       decision,
+      ...(widened ? { widened } : {}),
       code: evaluation.gate.code,
       agentId: Boolean(context.agentId),
       contextKeys: Object.keys(context),
@@ -171,13 +182,15 @@ const sealedText = (issueKey, level, caller) => {
 };
 
 // A refusal or a draft call that is in the audit log. MCP calls carry no
-// account ID in their context, so the actor is empty for them.
+// account ID in their context, so the actor is empty for them. When the
+// admin's trust policy is what allowed the call, incidentFor marks the work
+// item with `widened` and every entry of the call records it.
 const auditDraft = (payload, item, detail, caller) =>
   audit({
     actor: payload?.context?.accountId ?? null,
     action: 'AI_ACCESS',
     issueId: item.id,
-    detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), ...detail },
+    detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), ...(item.widened ? { widened: item.widened } : {}), ...detail },
   });
 
 // The incident the agent is drafting from, read as the calling user without
@@ -195,15 +208,24 @@ const incidentFor = async ({ payload, purpose, fromContext, caller }) => {
     logEvent('ai-draft', { caller, purpose, issue: issueKey, visible: false });
     return { refusal: notVisible(issueKey) };
   }
-  const [levels, fallback] = await Promise.all([privacyLevels(), defaultPrivacyLevel()]);
+  const [levels, fallback, policy] = await Promise.all([
+    privacyLevels(),
+    defaultPrivacyLevel(),
+    caller === CALLERS.MCP ? trustPolicy() : null,
+  ]);
   const level = item.projectId ? levelOf(levels, item.projectId, fallback) : 'SEALED';
-  if (!draftingAllowed(level, caller)) {
+  // The admin's trust policy (N2) may allow a declared internal model what
+  // the level alone refuses. The refusal text never hints at declaring a
+  // route: a model could be talked into declaring one.
+  const { allowed, widened } = draftingDecision({ caller, level, route: declarationOf(payload).route, projectId: item.projectId ?? null, policy });
+  if (!allowed) {
     const refusal = sealedText(item.key, level, caller);
     await auditDraft(payload, item, { purpose, level, decision: DECISIONS.DENIED, bytes: refusal.length }, caller);
     logEvent('ai-draft', { caller, purpose, issue: item.key, level, decision: DECISIONS.DENIED });
     return { refusal };
   }
-  return { item, level };
+  if (widened) logEvent('ai-draft-widened', { caller, purpose, issue: item.key, level, widened });
+  return { item: widened ? { ...item, widened } : item, level };
 };
 
 const COMPONENTS_MISSING = 'The work item has no component, and a lesson without a component cannot be confirmed: ' +

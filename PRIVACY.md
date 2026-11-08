@@ -170,14 +170,21 @@ An external AI client may do the same only for projects at OPEN, through its own
 goes to that client and its AI provider (or to a model on the person's own machine), outside Atlassian. Atlassian's
 MCP endpoint names no person for these calls, so such a lesson has no recorded proposer; the permission to edit the
 incident is still checked for the person who connected the client. For a project at FILTERED or SEALED the request is
-refused. Every drafted lesson is compared with the incident's own text and marked as found in it or not; nothing
+refused, unless an administrator widened it as described below. Every drafted lesson is compared with the incident's own text and marked as found in it or not; nothing
 else is derived from it. Every such request, including a refusal, is an audit log entry.
 
 An external AI client may also say which model does the work and where it runs (the user's machine, inside the
 organisation, OpenRouter, Hugging Face or a vendor's API). The app keeps that statement with the request in the audit
-log and with each lesson the client drafts, and shows it as declared, not verified: it cannot check it, and in this
-version it does not change what the client receives. A model name is not personal data; account IDs are never kept
-with it.
+log and with each lesson the client drafts, and shows it as declared, not verified: it cannot check it. On its own the
+statement changes nothing. An administrator can, per project, switch on *MCP clients that declare an internal model*:
+a client that says its model runs inside the organisation or on the user's machine then receives what the Rovo agent
+receives in that project — the full status at OPEN and FILTERED, and at FILTERED also the incident text for drafting;
+at SEALED the reason code and counts. Only with a second switch, *Drafts by a model on the user's machine*, may a
+client that says its model runs on the user's machine also receive the incident text of a SEALED project to draft
+lessons. Both switches are off by default. Because the app cannot verify where the model runs, with a switch on this
+data may in fact reach a model outside the organisation if the client's statement is wrong; every such request is an
+audit log entry marked as widened by the administrator's policy, and every switch change is recorded. A model name is
+not personal data; account IDs are never kept with it.
 
 The app itself calls no AI model in this version.
 

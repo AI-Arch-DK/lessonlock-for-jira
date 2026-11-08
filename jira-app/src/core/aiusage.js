@@ -56,6 +56,8 @@ export const summarizeAiUsage = (entries, { now = new Date(), days = USAGE_DAYS,
   const perProject = new Map();
   const perPurpose = new Map();
   const perDenial = new Map();
+  // Requests the admin's trust policy widened (N2), by kind.
+  const perWidened = new Map();
 
   for (const entry of entries ?? []) {
     const day = typeof entry?.at === 'string' ? entry.at.slice(0, 10) : null;
@@ -73,6 +75,7 @@ export const summarizeAiUsage = (entries, { now = new Date(), days = USAGE_DAYS,
       const reason = denialOf(detail);
       perDenial.set(reason, (perDenial.get(reason) ?? 0) + 1);
     }
+    if (typeof detail.widened === 'string') perWidened.set(detail.widened, (perWidened.get(detail.widened) ?? 0) + 1);
   }
 
   return {
@@ -87,5 +90,6 @@ export const summarizeAiUsage = (entries, { now = new Date(), days = USAGE_DAYS,
     byProject: [...perProject.values()].sort(byTotal),
     byPurpose: [...perPurpose.values()].sort(byTotal),
     denials: [...perDenial.entries()].map(([reason, count]) => ({ reason, total: count })).sort((left, right) => right.total - left.total || left.reason.localeCompare(right.reason)),
+    widened: [...perWidened.entries()].map(([kind, count]) => ({ kind, total: count })).sort((left, right) => right.total - left.total || left.kind.localeCompare(right.kind)),
   };
 };

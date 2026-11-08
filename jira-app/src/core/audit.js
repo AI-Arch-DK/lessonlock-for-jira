@@ -23,6 +23,13 @@ const DECISION_WORDS = Object.freeze({ SENT: 'full status sent', MINIMIZED: 'sta
 // a route: "model qwen2.5:7b, on the user's machine (declared, not verified)",
 // "model not named, …" or "model not declared". Entries without a route
 // (the Rovo agent, older entries) say nothing.
+// A decision the admin's trust policy widened (N2, core/trust.js). The route
+// it relied on is declared, never verified; declaredNote says so.
+const WIDENED_WORDS = Object.freeze({
+  internal: "widened by the admin's policy for a declared internal model",
+  'host-local': "widened by the admin's policy for a declared model on the user's machine",
+});
+
 const declaredNote = (value) => {
   if (value.route === undefined) return '';
   const model = parseModel(value.model);
@@ -151,6 +158,8 @@ const detailOf = (action, detail) => {
       if (value.setting === 'allowSelfApproval') return `Self-approval ${value.value ? 'allowed' : 'not allowed'}`;
       if (value.setting === 'privacyLevel') return `Privacy level of project ${value.projectKey ?? value.projectId} set to ${value.value}`;
       if (value.setting === 'defaultPrivacyLevel') return `Privacy level of projects without their own set to ${value.value}`;
+      if (value.setting === 'trustInternal') return `MCP clients that declare an internal model ${value.value ? 'trusted' : 'no longer trusted'} in project ${value.projectKey ?? value.projectId}`;
+      if (value.setting === 'trustHostLocal') return `Drafts by a model on the user's machine ${value.value ? 'allowed' : 'no longer allowed'} in project ${value.projectKey ?? value.projectId}`;
       if (Object.hasOwn(AI_SWITCHES, value.setting ?? '')) return `${AI_SWITCHES[value.setting]} ${value.value ? 'allowed' : 'switched off'}`;
       if (value.setting === 'aiDailyCap') return value.value ? `Daily AI limit set to ${value.value} requests` : 'Daily AI limit removed';
       if (value.setting === 'aiPrice') return `Price of ${value.model} set to $${value.input} input, $${value.output} output per 1M tokens`;
@@ -179,6 +188,7 @@ const detailOf = (action, detail) => {
         PURPOSES[value.purpose] ?? '',
         value.level,
         DRAFT_WORDS[value.purpose]?.[value.decision] ?? DECISION_WORDS[value.decision] ?? value.decision,
+        WIDENED_WORDS[value.widened] ?? '',
         REASONS[value.reason] ?? '',
         Number.isInteger(value.created) ? `${value.created} proposed, ${value.duplicates ?? 0} already there` : '',
         value.blocked ? `${value.blocked} not stored: secret found` : '',
