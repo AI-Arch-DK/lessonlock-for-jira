@@ -56,6 +56,11 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   and the model prices and monthly budget for the AI cost
   estimate — with the account
   ID of the person who last changed each one and the time.
+- **Local AI gateways**, if an admin registers any: the name the admin gave each, where it runs (the user's machine or
+  inside the organisation), its public key (the gateway signs requests with a private key that never leaves it; the
+  app stores no secret), when it was added, revoked and last signed a request, and for 15 minutes the one-time values
+  of its signed requests so a signature cannot be used twice. No account ID: who added or revoked a gateway is in the
+  audit log.
 - **Bitbucket pairing**, if an admin pairs the companion: the random pairing code the admin generated, the account ID
   of that admin, and what the companion said about itself on its requests (workspace and repository names, times and
   a count). Each accepted request of the companion is an audit log entry: the work item key, the workspace, repository
@@ -215,22 +220,26 @@ request about an incident the person can see, including a refusal, is an audit l
 
 An external AI client may also say which model does the work and where it runs (the user's machine, inside the
 organisation, OpenRouter, Hugging Face or a vendor's API). The app keeps that statement with the request in the audit
-log and with each lesson the client drafts, and shows it as declared, not verified: it cannot check it. On its own the
+log and with each lesson the client drafts, and shows it as declared, not verified: it cannot check it, and the
 statement changes nothing. An administrator decides in the *AI access* table of the admin page what each kind of AI
 client may get at each privacy level, and may adjust that for a single project without changing its level: the
-Lessonlock agent in Rovo, external AI clients (and every client that declares no route), models a client declares
-inside the organisation, and models a client declares on the user's machine. For each, access (the reason code and
-counts), the names of lessons, checks and components, and the incident text for drafting are granted separately.
-Changing a project's level resets its adjustments to the new level's defaults. On a fresh installation the two
-declared kinds get exactly what external clients get. An administrator may give them more — up to the names at SEALED
-for a model declared inside the organisation, and the incident text of a SEALED project only for a model declared on
-the user's machine; Rovo and external clients never get more than the summary without names at SEALED, in the table or
-in a project. Because the app cannot verify where the model runs, with such a setting this data may in fact reach a
-model outside the organisation if the client's statement is wrong; every request that got more than its baseline (a
-declared kind more than an external client, a project's adjustments more than its level) is an audit log entry that
-says so, and every change of the table or of a project is recorded. An administrator may also switch any kind of
-client off, for every project or for one, the Rovo agent included. A model name is not personal data; account IDs are
-never kept with it.
+Lessonlock agent in Rovo, external AI clients (every MCP client by default), models on the user's machine and models
+inside the organisation. For each, access (the reason code and counts), the names of lessons, checks and components,
+and the incident text for drafting are granted separately. Changing a project's level resets its adjustments to the
+new level's defaults. A request counts as a model on the user's machine or inside the organisation only when it is
+signed by a **local AI gateway** an administrator registered on the admin page for that kind; any other request counts
+as an external AI client's, whatever it declares. On a fresh installation those two kinds get exactly what external
+clients get. An administrator may give them more — up to the names at SEALED for a model inside the organisation, and
+the incident text of a SEALED project only for a model on the user's machine; Rovo and external clients never get more
+than the summary without names at SEALED, in the table or in a project. A signature proves that the request passed
+through a gateway the administrator registered; it does not prove where the hardware stands, so with such a setting
+this data goes wherever the administrator lets that gateway run, and anyone who holds the gateway's private key can
+sign.
+Every request that got more than its baseline (a gateway's kind more than an external client, a project's adjustments
+more than its level) is an audit log entry that names the gateway, every request without a valid signature says why,
+and every change of the table, of a project or of the gateways is recorded. An administrator may also switch any kind
+of client off, for every project or for one, the Rovo agent included, and revoke a gateway at once. A model name is not
+personal data; account IDs are never kept with it.
 
 The app itself calls no AI model in this version.
 

@@ -122,7 +122,12 @@ modules:
           title: Route
           type: string
           required: false
-          description: Where that model runs - vendor-api, openrouter, huggingface, org-internal or host-local. The route decides, not the model family (a Qwen model through OpenRouter is openrouter). Anything else counts as undeclared.
+          description: Where that model runs - vendor-api, openrouter, huggingface, org-internal or host-local (a Qwen model through OpenRouter is openrouter). Shown as declared, not verified; it does not change what you get.
+        attestation:
+          title: Gateway signature
+          type: string
+          required: false
+          description: Added by a Lessonlock gateway your Jira admin registered, never written by you. Without a valid one the request counts as an external AI client, whatever route it declares.
     - key: get-incident-postmortem
       name: Get incident postmortem
       function: rovo-get-postmortem
@@ -175,7 +180,12 @@ modules:
           title: Route
           type: string
           required: false
-          description: Where that model runs - vendor-api, openrouter, huggingface, org-internal or host-local. The route decides, not the model family (a Qwen model through OpenRouter is openrouter). Anything else counts as undeclared.
+          description: Where that model runs - vendor-api, openrouter, huggingface, org-internal or host-local (a Qwen model through OpenRouter is openrouter). Shown as declared, not verified; it does not change what you get.
+        attestation:
+          title: Gateway signature
+          type: string
+          required: false
+          description: Added by a Lessonlock gateway your Jira admin registered, never written by you. Without a valid one the request counts as an external AI client, whatever route it declares.
     - key: propose-lessons
       name: Propose lessons on an incident
       function: mcp-draft-lessons
@@ -206,7 +216,12 @@ modules:
           title: Route
           type: string
           required: false
-          description: Where that model runs - vendor-api, openrouter, huggingface, org-internal or host-local. The route decides, not the model family (a Qwen model through OpenRouter is openrouter). Anything else counts as undeclared.
+          description: Where that model runs - vendor-api, openrouter, huggingface, org-internal or host-local (a Qwen model through OpenRouter is openrouter). Shown as declared, not verified; it does not change what you get.
+        attestation:
+          title: Gateway signature
+          type: string
+          required: false
+          description: Added by a Lessonlock gateway your Jira admin registered, never written by you. Without a valid one the request counts as an external AI client, whatever route it declares.
   sql:
     - key: main
       engine: mysql

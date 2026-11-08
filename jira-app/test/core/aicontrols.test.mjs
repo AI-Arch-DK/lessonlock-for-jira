@@ -43,7 +43,7 @@ const counter = (used) => {
   };
   return state;
 };
-const gate = (stored, caller, store = counter(0), route = null) => decideAiRequest({ state: aiSettingsState(stored), caller, route, reserve: store.reserve });
+const gate = (stored, caller, store = counter(0), gatewayKind = null) => decideAiRequest({ state: aiSettingsState(stored), caller, gatewayKind, reserve: store.reserve });
 const fresh = aiSettingsState({});
 
 test('defaults: every AI client allowed, no daily limit', () => {
@@ -54,7 +54,7 @@ test('defaults: every AI client allowed, no daily limit', () => {
   assert.deepEqual([fresh.projectAccess, fresh.invalidProjects], [{}, []]);
   assert.deepEqual(switchVerdict(fresh, 'rovo'), { allowed: true, row: 'rovo' });
   assert.deepEqual(switchVerdict(fresh, 'mcp'), { allowed: true, row: 'external' });
-  assert.deepEqual(switchVerdict(fresh, 'mcp', 'host-local'), { allowed: true, row: 'local' });
+  assert.deepEqual(switchVerdict(fresh, 'mcp', 'local'), { allowed: true, row: 'local' });
   assert.equal(reservationLimit(AI_DEFAULTS), NO_LIMIT);
 });
 
@@ -68,7 +68,7 @@ test('the main switch refuses every client; an older installation\'s client swit
   const noMcp = aiSettingsState({ aiMcpEnabled: false });
   assert.deepEqual(switchVerdict(noMcp, 'mcp'), { allowed: false, reason: 'DISABLED', scope: 'external' });
   // The declared rows follow the external row, so the upgrade opens nothing.
-  assert.deepEqual(switchVerdict(noMcp, 'mcp', 'host-local'), { allowed: false, reason: 'DISABLED', scope: 'local' });
+  assert.deepEqual(switchVerdict(noMcp, 'mcp', 'local'), { allowed: false, reason: 'DISABLED', scope: 'local' });
   assert.deepEqual(switchVerdict(noMcp, 'rovo'), { allowed: true, row: 'rovo' });
 });
 
@@ -142,7 +142,7 @@ test('refusals name no data and send people to the panel', () => {
   );
   assert.match(refusalText({ reason: 'DISABLED', scope: 'rovo' }), /^AI assistants are disabled by the Jira administrator for the Lessonlock agent in Rovo\./);
   assert.match(refusalText({ reason: 'DISABLED', scope: 'external' }), /^AI assistants are disabled by the Jira administrator for external AI clients\./);
-  assert.match(refusalText({ reason: 'DISABLED', scope: 'local' }), /for models declared on the user's machine\./);
+  assert.match(refusalText({ reason: 'DISABLED', scope: 'local' }), /for AI gateways on the user's machine\./);
   assert.match(refusalText({ reason: 'CAP', cap: 50 }), /daily limit of 50 AI requests for this site is used up; it resets at 00:00 UTC/);
   assert.match(refusalText({ reason: 'SETTING_INVALID', settings: ['aiEnabled'] }), /^AI assistants are paused: one of Lessonlock's AI settings on this site is not valid/);
   assert.doesNotMatch(refusalText({ reason: 'SETTING_INVALID', settings: ['aiEnabled'] }), /aiEnabled/, 'the client is not told which setting');

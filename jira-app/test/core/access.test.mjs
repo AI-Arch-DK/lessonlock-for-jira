@@ -37,7 +37,10 @@ const OLD_DRAFTING = {
   rovo: { OPEN: true, FILTERED: true, SEALED: false },
   mcp: { OPEN: true, FILTERED: false, SEALED: false },
 };
-const ROUTES = ['vendor-api', 'openrouter', 'huggingface', 'org-internal', 'host-local', 'undeclared', undefined];
+// The gateway kinds a request may be decided as (decision Q): none (an
+// external client, whatever route it declares), or a valid signature of a
+// gateway registered as on the user's machine or inside the organisation.
+const KINDS = [null, 'local', 'internal'];
 
 // The first AI access table (cells), with its defaults.
 const FIRST_TABLE = {
@@ -48,22 +51,22 @@ const FIRST_TABLE = {
 };
 
 const one = (level, projectId = '10') => [{ projectId, level }];
-const decide = ({ levels = DEFAULT_LEVELS, projectAccess = {}, caller = 'mcp', route = null, projects }) =>
-  decideAccess({ levels, projectAccess, caller, route, projects });
+const decide = ({ levels = DEFAULT_LEVELS, projectAccess = {}, caller = 'mcp', gatewayKind = null, projects }) =>
+  decideAccess({ levels, projectAccess, caller, gatewayKind, projects });
 // Projects' adjustments as the gate reads them.
 const adjusted = (sets) => readProjectAccess(sets);
 const adjust = (row, level, variant, levels = DEFAULT_LEVELS) => changeProjectAccess(null, { levels, row, level, variant }).value;
 
-test('P: the level defaults reproduce the old matrix level for level, for every route', () => {
+test('P: the level defaults reproduce the old matrix level for level, for every kind of MCP client', () => {
   for (const level of ACCESS_LEVELS) {
     const rovo = decide({ caller: 'rovo', projects: one(level) });
     assert.equal(rovo.decision, OLD_STATUS.rovo[level], `rovo ${level}`);
     assert.equal(rovo.drafting, OLD_DRAFTING.rovo[level], `rovo drafting ${level}`);
     assert.equal(rovo.widened, null);
-    for (const route of ROUTES) {
-      const mcp = decide({ route, projects: one(level) });
-      assert.equal(mcp.decision, OLD_STATUS.mcp[level], `mcp ${route} ${level}`);
-      assert.equal(mcp.drafting, OLD_DRAFTING.mcp[level], `mcp drafting ${route} ${level}`);
+    for (const gatewayKind of KINDS) {
+      const mcp = decide({ gatewayKind, projects: one(level) });
+      assert.equal(mcp.decision, OLD_STATUS.mcp[level], `mcp ${gatewayKind} ${level}`);
+      assert.equal(mcp.drafting, OLD_DRAFTING.mcp[level], `mcp drafting ${gatewayKind} ${level}`);
       assert.equal(mcp.widened, null, 'a fresh installation widens nothing');
       assert.equal(mcp.source, 'level');
     }
@@ -83,24 +86,24 @@ test('P: the five combinations; names and text need access', () => {
   assert.deepEqual([text.decision, text.drafting], ['MINIMIZED', true]);
 });
 
-test('P: the client comes from the caller and the declared route', () => {
-  assert.equal(rowFor('rovo', 'host-local'), 'rovo');
-  assert.equal(rowFor('mcp', 'host-local'), 'local');
-  assert.equal(rowFor('mcp', 'org-internal'), 'internal');
-  // The route arrives parsed (N1, declarationOf): anything else is undeclared.
-  for (const route of ['vendor-api', 'openrouter', 'huggingface', 'undeclared', undefined]) {
-    assert.equal(rowFor('mcp', route), 'external', String(route));
+test('Q: the client comes from the caller and a valid gateway signature, never from the declared route', () => {
+  assert.equal(rowFor('rovo', 'local'), 'rovo');
+  assert.equal(rowFor('mcp', 'local'), 'local');
+  assert.equal(rowFor('mcp', 'internal'), 'internal');
+  // A declared route is not a gateway kind: it decides nothing.
+  for (const declared of ['host-local', 'org-internal', 'vendor-api', 'openrouter', 'huggingface', 'undeclared', undefined, null]) {
+    assert.equal(rowFor('mcp', declared), 'external', String(declared));
   }
 });
 
 test('P: a declared row that is null follows the external row; one of its own may give more, and says so', () => {
   const external = changeLevels(DEFAULT_LEVELS, { row: 'external', level: 'OPEN', variant: 'NAMES' }).levels;
-  assert.deepEqual(decide({ levels: external, route: 'host-local', projects: one('OPEN') }).flags, VARIANTS.NAMES);
+  assert.deepEqual(decide({ levels: external, gatewayKind: 'local', projects: one('OPEN') }).flags, VARIANTS.NAMES);
   const local = changeLevels(DEFAULT_LEVELS, { row: 'local', level: 'SEALED', variant: 'ALL' }).levels;
-  const sealed = decide({ levels: local, route: 'host-local', projects: one('SEALED') });
+  const sealed = decide({ levels: local, gatewayKind: 'local', projects: one('SEALED') });
   assert.deepEqual([sealed.decision, sealed.drafting, sealed.widened, sealed.source], ['SENT', true, 'local', 'level']);
-  assert.equal(decide({ levels: local, route: 'host-local', projects: one('OPEN') }).widened, null, 'the same as external at OPEN');
-  const plain = decide({ levels: local, route: 'openrouter', projects: one('SEALED') });
+  assert.equal(decide({ levels: local, gatewayKind: 'local', projects: one('OPEN') }).widened, null, 'the same as external at OPEN');
+  const plain = decide({ levels: local, projects: one('SEALED') });
   assert.deepEqual([plain.decision, plain.widened], ['DENIED', null]);
 });
 
@@ -111,15 +114,15 @@ test('P: a project adjusts its AI access within its level, client by client', ()
   assert.deepEqual(pay.value, { level: 'SEALED', projectKey: 'PAY', clients: { local: { ...VARIANTS.ALL } } });
   assert.deepEqual([pay.from, pay.to, pay.levelVariant], [FOLLOW, 'ALL', 'OFF']);
   const projectAccess = adjusted({ 10: pay.value });
-  const local = decide({ projectAccess, route: 'host-local', projects: one('SEALED') });
+  const local = decide({ projectAccess, gatewayKind: 'local', projects: one('SEALED') });
   assert.deepEqual([local.decision, local.drafting, local.source, local.widened], ['SENT', true, 'adjusted', 'adjusted']);
   assert.deepEqual(local.projects, [{ projectId: '10', level: 'SEALED', source: 'adjusted' }]);
   // Other clients of PAY and other projects still follow the level table.
-  assert.equal(decide({ projectAccess, route: 'openrouter', projects: one('SEALED') }).decision, 'DENIED');
-  assert.equal(decide({ projectAccess, route: 'host-local', projects: one('SEALED', '20') }).decision, 'DENIED');
+  assert.equal(decide({ projectAccess, projects: one('SEALED') }).decision, 'DENIED');
+  assert.equal(decide({ projectAccess, gatewayKind: 'local', projects: one('SEALED', '20') }).decision, 'DENIED');
   // An OPEN project switches external clients off: refused with the reason.
   const off = adjusted({ 30: adjust('external', 'OPEN', 'OFF') });
-  const refused = decide({ projectAccess: off, route: 'vendor-api', projects: one('OPEN', '30') });
+  const refused = decide({ projectAccess: off, projects: one('OPEN', '30') });
   assert.deepEqual([refused.decision, refused.denial, refused.draftDenial], ['DENIED', 'PROJECT_OFF', 'PROJECT_OFF']);
   // A narrower adjustment is no widening; the text alone is refused with its reason.
   const names = adjusted({ 30: adjust('rovo', 'OPEN', 'NAMES') });
@@ -154,7 +157,7 @@ test('P: SEALED limits — offered, checked on saving and on reading, for the le
     assert.deepEqual([state.invalid, state.invalidProjects], [[], ['10']]);
     // That project allows nothing, to anyone, with the reason; others are untouched.
     for (const caller of ['rovo', 'mcp']) {
-      const refused = decide({ projectAccess: state.projectAccess, caller, route: 'host-local', projects: one('SEALED') });
+      const refused = decide({ projectAccess: state.projectAccess, caller, gatewayKind: 'local', projects: one('SEALED') });
       assert.deepEqual([refused.decision, refused.denial], ['DENIED', 'PROJECT_SETTING_INVALID'], `${caller} ${row} ${variant}`);
     }
     assert.equal(decide({ projectAccess: state.projectAccess, caller: 'rovo', projects: one('SEALED', '20') }).decision, 'MINIMIZED');
@@ -201,7 +204,7 @@ test('P: adjustments are in force only at the level they were made at; a level c
   assert.ok(adjustmentsAt(projectAccess, '10', 'SEALED'));
   assert.equal(adjustmentsAt(projectAccess, '10', 'FILTERED'), null, 'made at SEALED, not in force at FILTERED');
   // The project moved to FILTERED without the reset (a race): the level table decides.
-  const moved = decide({ projectAccess, route: 'host-local', projects: one('FILTERED') });
+  const moved = decide({ projectAccess, gatewayKind: 'local', projects: one('FILTERED') });
   assert.deepEqual([moved.decision, moved.drafting, moved.source], ['MINIMIZED', false, 'level']);
 
   // PAY (10) moves from SEALED to OPEN: reset to the OPEN defaults.
@@ -253,10 +256,10 @@ test('P: the first table (cells) and the A2 switches are translated, so the upgr
   const tables = [FIRST_TABLE, { ...FIRST_TABLE, external: { OPEN: 'FULL', FILTERED: 'OFF', SEALED: 'CODE' }, local: { OPEN: 'CODE', FILTERED: 'DRAFTS', SEALED: 'FULL' } }];
   for (const table of tables) {
     const levels = levelsFromCells(table);
-    for (const [caller, route, row] of [['rovo', null, 'rovo'], ['mcp', 'vendor-api', 'external'], ['mcp', 'org-internal', 'internal'], ['mcp', 'host-local', 'local']]) {
+    for (const [caller, gatewayKind, row] of [['rovo', null, 'rovo'], ['mcp', null, 'external'], ['mcp', 'internal', 'internal'], ['mcp', 'local', 'local']]) {
       for (const level of ACCESS_LEVELS) {
         const cell = (table[row] ?? table.external)[level];
-        const decision = decide({ levels, caller, route, projects: one(level) });
+        const decision = decide({ levels, caller, gatewayKind, projects: one(level) });
         assert.deepEqual([decision.decision, decision.drafting], [CELL_STATUS[cell], cell === 'DRAFTS'], `${row} ${level} ${cell}`);
       }
     }
@@ -264,9 +267,9 @@ test('P: the first table (cells) and the A2 switches are translated, so the upgr
   assert.deepEqual(levelsFromLegacy({}), DEFAULT_LEVELS);
   assert.deepEqual(levelsFromLegacy({ aiRovoEnabled: false }).rovo, { OPEN: VARIANTS.OFF, FILTERED: VARIANTS.OFF, SEALED: VARIANTS.OFF });
   const noMcp = levelsFromLegacy({ aiMcpEnabled: false });
-  for (const route of ROUTES) {
+  for (const gatewayKind of KINDS) {
     for (const level of ACCESS_LEVELS) {
-      assert.equal(decide({ levels: noMcp, route, projects: one(level) }).decision, 'DENIED');
+      assert.equal(decide({ levels: noMcp, gatewayKind, projects: one(level) }).decision, 'DENIED');
     }
   }
 });
@@ -305,7 +308,7 @@ test('P: audit lines for the level table, the projects and the requests', () => 
   assert.equal(setting({ setting: 'aiAccess', row: 'local', level: 'SEALED', from: 'OFF', to: 'DRAFTS' }), "AI access: Models on the user's machine at SEALED: Off → Full + drafts");
 
   const request = (detail) => describeAudit({ action: 'AI_ACCESS', actor: null, detail: { key: 'PAY-5', bytes: 100, ...detail } }).detail;
-  const detail = accessDetail(decide({ projectAccess: adjusted({ 10: adjust('external', 'FILTERED', 'NAMES') }), route: 'openrouter', projects: one('FILTERED') }));
+  const detail = accessDetail(decide({ projectAccess: adjusted({ 10: adjust('external', 'FILTERED', 'NAMES') }), projects: one('FILTERED') }));
   assert.deepEqual(detail, { row: 'external', flags: ['allowed', 'names'], source: 'adjusted', projects: [{ id: '10', level: 'FILTERED', source: 'adjusted' }], widened: 'adjusted' });
   assert.match(request({ client: 'mcp', route: 'openrouter', ...detail, level: 'FILTERED', decision: 'SENT' }),
     /FILTERED; full status sent; AI access Code \+ names for External AI clients \(adjusted for the project by an admin\); more than the level's defaults: AI access adjusted for the project by an admin; 100 characters$/);

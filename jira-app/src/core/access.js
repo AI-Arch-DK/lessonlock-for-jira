@@ -7,8 +7,10 @@
 //             external: AI clients outside Atlassian (ChatGPT, Claude,
 //               OpenRouter, Hugging Face, and every client that declares no
 //               route);
-//             internal: models a client declares inside the organisation;
-//             local: models a client declares on the user's machine.
+//             internal: requests signed by a gateway an admin registered
+//               as inside the organisation (decision Q, core/gateway.js);
+//             local: requests signed by a gateway registered as on the
+//               user's machine.
 //   flags   — allowed: the client may ask; it gets the reason code and counts;
 //             names: also the names of lessons, checks and components (the
 //               full status);
@@ -19,11 +21,12 @@
 // text. An answer that draws on several projects (lessons learned in one
 // project apply to work items in another) gets, flag by flag, what every one
 // of them allows; a project that cannot be read allows nothing.
-// The two declared clients rest on the client's word (N1: declared, not
-// verified); in the level table null means "same as external clients", which
-// is how a fresh installation starts. Pure: no Forge imports.
+// A route an MCP client declares (N1) decides nothing since decision Q: only a
+// valid gateway signature makes a request internal or local; without one it
+// is external, whatever it declares. In the level table null means "same as
+// external clients" for those two, which is how a fresh installation starts.
+// Pure: no Forge imports.
 import { CALLERS, DECISIONS } from './disclosure.js';
-import { routeClass } from './declared.js';
 import { isPrivacyLevel } from './privacy.js';
 
 export const ACCESS_ROWS = Object.freeze(['rovo', 'external', 'internal', 'local']);
@@ -161,11 +164,12 @@ export const levelsFromLegacy = ({ aiRovoEnabled = true, aiMcpEnabled = true } =
 };
 
 // The client a request is decided for: the Rovo agent by its action; an MCP
-// client by the class of the route it declared (N1), external when none.
-export const rowFor = (caller, route) => {
+// client by the kind of the registered gateway that signed it validly
+// (decision Q, core/gateway.js gatewayKindOf), external without one. The
+// route it declared is shown, never used here.
+export const rowFor = (caller, gatewayKind = null) => {
   if (caller === CALLERS.ROVO) return 'rovo';
-  const kind = routeClass(route);
-  return kind === 'local' ? 'local' : kind === 'internal' ? 'internal' : 'external';
+  return gatewayKind === 'local' ? 'local' : gatewayKind === 'internal' ? 'internal' : 'external';
 };
 
 // A client's row of the level table, a declared row that is null following
@@ -288,8 +292,8 @@ const distinctProjects = (projects) => {
 // clients, the Rovo row for Rovo): the declared row when the level table gave
 // it, 'adjusted' when a project's adjustments did; and why the status or the
 // drafting was refused, when it was.
-export const decideAccess = ({ levels, projectAccess = {}, caller, route = null, projects }) => {
-  const row = rowFor(caller, route);
+export const decideAccess = ({ levels, projectAccess = {}, caller, gatewayKind = null, projects }) => {
+  const row = rowFor(caller, gatewayKind);
   const list = distinctProjects(projects);
   const parts = (list.length ? list : [{ projectId: null, level: null }]).map((project) => projectPart({ levels, projectAccess, row, project }));
   const flags = parts.reduce((acc, part) => both(acc, part.flags), EVERY);

@@ -179,8 +179,9 @@ lessons your assistant drafts from them, stored as proposals for a person to con
   `huggingface`, `org-internal` or `host-local`. The route decides, not the model family: an open model reached through
   OpenRouter or Hugging Face leaves your organisation like any vendor's API. A missing or unknown route is recorded as
   *undeclared* and counted as external. Lessonlock cannot check either input, so the audit log and the panel show them
-  as **declared, not verified**. On their own they change nothing about what the client receives; only the admin's
-  AI access settings for a declared model do (see *Privacy levels*).
+  as **declared, not verified**. They change nothing about what the client receives: only a call signed by a local AI
+  gateway the admin registered is answered as a model on the user's machine or inside the organisation (see *Through
+  the Lessonlock gateway* below and *Privacy levels*).
 
 ### Draft lessons with your own model
 
@@ -354,8 +355,8 @@ granted separately, and both need access. On a fresh installation it reads:
 |---|---|---|---|
 | **Lessonlock agent in Rovo** (AI on Atlassian) | Code + names + text | Code + names + text | Code only |
 | **External AI clients** (ChatGPT, Claude, OpenRouter, Hugging Face — and every client that declares no route) | Code + names + text | Code only | Off |
-| **Models inside your organisation** (route `org-internal`, declared, not verified) | same as external | same as external | same as external |
-| **Models on the user's machine** (route `host-local`, declared, not verified) | same as external | same as external | same as external |
+| **Models inside your organisation** (requests signed by a gateway registered as inside your organisation) | same as external | same as external | same as external |
+| **Models on the user's machine** (requests signed by a gateway registered as on the user's machine) | same as external | same as external | same as external |
 
 Within its level a project can then be adjusted, client by client, without changing the level: the **AI access**
 column of **Privacy level per project** has one choice per kind of client, *Follows SEALED: Code only* (or whatever
@@ -372,17 +373,20 @@ the audit log, and the panel's **Propose lessons from description** (rules only)
 
 An administrator may give each kind of client more or less, with limits the page and the server both keep, in the
 table and in every project's adjustments: at `SEALED` the Rovo agent and external clients get the code at most, a
-model declared inside the organisation may also get the names, and only a model declared on the user's machine may get
-the incident text. A client that is *Off* at every level and in every project is switched off — the Rovo agent too —
+model inside the organisation may also get the names, and only a model on the user's machine may get the incident
+text. A client that is *Off* at every level and in every project is switched off — the Rovo agent too —
 before Lessonlock reads anything; *Off* in one project refuses its requests about that project, with the reason in the
-audit log. The two declared rows follow the external row until the administrator gives them levels of their own
-(**Set its own levels**; **Same as external AI clients** goes back). They rest on the client's word: an MCP client may
-declare where its model runs (see the `route` input below), and Lessonlock cannot check it; text the model has read —
-a postmortem, a comment — can tell it what to declare, and in a test run a model on the user's machine declared
-OpenRouter on its own. That is why they start as external. Every request's audit entry names what the client got and
-where it came from (the level's defaults or the project's adjustments); a request that got more than its baseline — a
-declared row more than an external client, a project's adjustments more than the level — is marked, next to the
-declared model and route; every change is a *Setting changed* entry; **AI usage** counts such requests apart. An
+audit log. The two rows for models inside the organisation and on the user's machine follow the external row until the
+administrator gives them levels of their own (**Set its own levels**; **Same as external AI clients** goes back), and
+they answer only requests signed by a **local AI gateway** the administrator registered on the same tab (see *Through
+the Lessonlock gateway* above). A route the client declares counts for nothing there: Lessonlock cannot check it, text
+the model has read — a postmortem, a comment — can tell it what to declare, and in a test run a model on the user's
+machine declared OpenRouter on its own. A request without a valid signature is answered as an external client's,
+never refused; a gateway's signature counts for its registered kind, whatever route it signs. Every request's audit
+entry names what the client got and where it came from (the level's defaults or the project's adjustments) and, for an
+MCP client, the gateway that signed it or why the signature did not count; a request that got more than its baseline —
+a gateway's row more than an external client, a project's adjustments more than the level — is marked; every change
+is a *Setting changed* entry; **AI usage** counts such requests apart. An
 installation from before keeps what its older settings said: the first version of the table (cells *Full status* and
 *Full + drafts*) reads as *Code + names* and *Code + names + text*, and an AI client switched off by the old switches
 is a row of *Off*.
@@ -427,6 +431,10 @@ Before a privacy level applies, the administrator decides whether AI assistants 
 - **AI access** — what each kind of AI client gets at each privacy level, adjustable per project (see *Privacy
   levels*). A row of *Off* switches that client off, for an organisation that allows Atlassian's own AI but not ChatGPT
   or Claude, or the other way round; *Off* in one project's AI access keeps that project's data from that client.
+- **Local AI gateways** — the gateways whose signed requests count as a model on the user's machine or inside the
+  organisation: **Add gateway** registers a gateway's public key (the gateway keeps its private key; Lessonlock stores
+  no secret) and gives its ID, **Revoke** stops its signatures at once; the list shows each gateway's ID, public key
+  and when it last signed a request. Adding and revoking are *Setting changed* entries.
 - **AI requests per day for this site** — a limit per UTC day, `0` for none. A request takes its place before
   Lessonlock reads anything, in one database step, so requests arriving at the same moment cannot exceed the limit; a
   request the main switch or a client switched off everywhere refuses takes no place. The page shows how many places were taken today (requests that then

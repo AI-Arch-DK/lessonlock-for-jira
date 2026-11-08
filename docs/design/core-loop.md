@@ -184,8 +184,9 @@ The gate path reads `source_project_id` too, so between an upgrade and migration
 client gets is decided by a level table and by adjustments per project, set by an admin; they replace the two
 `rovo`/`mcp` rows above and the per-project trust switches of N2.
 
-- **Clients.** `rovo` (by the action), and for an MCP request `routeClass(route)` of N1 — `external` (every
-  non-internal route and an undeclared one), `internal` (`org-internal`), `local` (`host-local`).
+- **Clients.** `rovo` (by the action), and for an MCP request the kind of the local AI gateway that signed it validly
+  (decision Q, below) — `local` or `internal` — else `external`, whatever route it declares. Until decision Q the
+  declared route decided (`routeClass(route)` of N1: `org-internal` → `internal`, `host-local` → `local`).
 - **Flags.** `allowed` (the client may ask; the reason code and counts), `names` (the names of lessons, checks and
   components: the full status), `text` (the incident text and drafting); `names` and `text` need `allowed`, which
   leaves five combinations: OFF, CODE, NAMES, TEXT, ALL. Status: no `allowed` → DENIED, `allowed` → MINIMIZED,
@@ -212,9 +213,9 @@ client gets is decided by a level table and by adjustments per project, set by a
   item the app cannot read) gives no flag at all — stricter than before, when it counted as SEALED (the Rovo agent got
   the code then; now it is denied, reason `SOURCE_UNKNOWN`). The level named in the answer and the audit log is still
   the most restrictive of the projects involved.
-- **Order.** Main switch → a client Off at every level of the table and in every project's adjustments is switched
-  off (refused before the limit and before any read, no slot taken) → daily limit → the work item is read → the flags
-  of its projects. A refusal by an adjustment carries reason `PROJECT_OFF` (no `allowed`) or `PROJECT_NO_TEXT` (no
+- **Order.** For an MCP request the gateway signature first (it decides the client) → main switch → a client Off at
+  every level of the table and in every project's adjustments is switched off (refused before the limit and before any
+  read, no slot taken) → daily limit → the work item is read → the flags of its projects. A refusal by an adjustment carries reason `PROJECT_OFF` (no `allowed`) or `PROJECT_NO_TEXT` (no
   `text`); one by the level table carries none (counted as *privacy level*).
 - **Audit.** An `AI_ACCESS` entry carries `row`, `flags` (the ones on), `source` (`adjusted` when any project's
   adjustments were used, else `level`), `projects` (`{ id, level, source }`, the first ten) and `widened` when the
@@ -231,6 +232,49 @@ client gets is decided by a level table and by adjustments per project, set by a
 
 Drafting refusals name the level, never a route to declare or the project's adjustments; the status texts say the
 details are withheld, or nothing is shared, "by the AI access settings for the work item's data (privacy level L)".
+
+### Local AI gateways (decision Q)
+
+Added 2026-11-08 (`core/gateway.js`, `store/gateways.js`, `rovo.js`, admin page; the gateway itself is
+`tools/lessonlock-gateway/`). A route a client declares (N1) widens nothing any more: the rows `local` and `internal` of
+the AI access table answer only requests signed by a gateway an admin registered on the admin page (**Settings** →
+**Local AI gateways**: name, kind *On the user's machine* / *Inside your organisation* and the gateway's Ed25519
+**Public key**; **Add gateway** answers with the gateway's ID for its configuration, `{"gatewayId"}`; **Revoke**).
+
+- **Why Ed25519.** A shared HMAC key would have to be stored by the app, and Atlassian's security requirements for
+  cloud apps want Forge secrets in encrypted environment variables or `storage.setSecret`, which needs the scope
+  `storage:app` (a major version; scopes are frozen). The gateway makes its own key pair and keeps the private key;
+  the app stores only the public key, which is not a secret. The HMAC format v1 never shipped and is refused.
+- **Input.** The three MCP tools take an optional `attestation` = `v2.<gatewayId>.<ts>.<nonce>.<sig>`: gatewayId
+  `[A-Za-z0-9_-]{1,64}` (the admin page makes 32 hex digits), ts unix seconds (no leading zero), nonce 16 random bytes
+  base64url (22 characters), sig = base64url of the 64-byte Ed25519 signature (86 characters) of the UTF-8 bytes of
+  `v2|<gatewayId>|<ts>|<nonce>|<tool>|<issueKey>|<route>|<model>`; tool is the action key without the environment
+  suffix (`get-lessonlock-status`, `read-incident-postmortem`, `propose-lessons`); issueKey, route and model are the
+  inputs as they arrived (`{ value }` unwrapped, not trimmed, `""` when absent). Two reference vectors on a fixed seed,
+  agreed with the gateway, are unit tests on both sides.
+- **Public key.** 43 characters, base64url of the raw 32 bytes (JWK `x`). Node takes any 32 bytes as a key, so the
+  page also checks that they are a canonical encoding of a point of the curve and not one of its points of small
+  order; a public key already registered to an active gateway is refused.
+- **Check** (`verifyWith`): format → the gateway exists → not revoked → `|now − ts| ≤ 300 s` → the signature
+  (`crypto.verify(null, …)` with the stored public key) → the nonce, recorded only now (`ai_gateway_nonces`, primary
+  key `(gateway_id, nonce)`: `ER_DUP_ENTRY` is a replay), so unsigned callers cannot fill the table. After a valid one,
+  `last_used_at` is set and nonces older than 15 minutes are deleted. A store that throws (schema behind the code, a
+  database error) is `unavailable`.
+- **Verdict.** Valid → the client is the gateway's registered kind, whatever route it signed; missing or invalid →
+  `external`, never refused (fail closed on access, not on the request). The check runs in `aiControlsRefusal` before
+  the AI controls, since the client decides whether a client switched off everywhere applies.
+- **Audit.** Every MCP `AI_ACCESS` entry carries `attestation` — `missing`, `invalid:<bad_format|unknown_gateway|revoked|
+  expired|bad_signature|replayed|unavailable>` or `valid` with `gatewayId`, `gateway` (the name) and `gatewayKind`.
+  Lines: *signed by gateway "…" (on the user's machine)*, *attestation missing: decided as an external client*,
+  *attestation invalid (used before): decided as an external client*. `widened` keeps `local`/`internal`; a signed
+  entry reads *the admin's AI access for a gateway on the user's machine*, older ones keep *declared model*. Adding and
+  revoking are `SETTING_CHANGED` (`aiGateway`) with the ID, name, kind and, on adding, the public key.
+- **Storage** (v018 `ai_gateways`: id, name, kind, `public_key CHAR(43)`, created, revoked, last used; v019
+  `ai_gateway_nonces`). No secret and no account ID in either table; the audit log names who added or revoked a
+  gateway.
+- **What it proves.** That the request passed through a gateway holding the private key of a registered public key —
+  not where the hardware stands. The admin vouches for where the gateway runs; a leaked private key is revoked, and its
+  signatures stop counting at once.
 
 ### AI controls (A1, A2, A4; P)
 

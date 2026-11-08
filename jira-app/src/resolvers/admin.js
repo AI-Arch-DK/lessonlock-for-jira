@@ -7,6 +7,7 @@ import { parseModel } from '../core/declared.js';
 import { summarizeAiUsage, USAGE_DAYS, USAGE_ROW_LIMIT, usageSince } from '../core/aiusage.js';
 import { describeAudit } from '../core/audit.js';
 import { fingerprintOf, newPairingCode } from '../core/companion.js';
+import { GATEWAY_KINDS, gatewayConfig, MAX_ACTIVE_GATEWAYS, newGatewayId, parseGatewayName, parsePublicKey } from '../core/gateway.js';
 import { auditCsv, cut, EXPORT_LIMITS, exportAuditDetail, exportSince, lessonsExport, parseExportRequest } from '../core/export.js';
 import { fallbackLevel, isPrivacyLevel, levelOf } from '../core/privacy.js';
 import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
@@ -15,6 +16,7 @@ import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { aiUsedOn } from '../store/aicap';
 import { aiAccessSince, audit, auditSince, recentAudit } from '../store/audit';
+import { addGateway, listGateways, revokeGateway } from '../store/gateways';
 import { allKnowledgeVersions, allLessons, declaredOf, groundingOf, lessonSources, replacementLinks } from '../store/lessons';
 import { aiSettingsStored, companionPairing, companionSecret, defaultPrivacyLevel, getSettings, privacyLevels, projectAccessStored, setAiAccessLevels, setCompanionSecret, setPrivacyLevel, setProjectAccess, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
@@ -67,7 +69,7 @@ const aiStateNow = async () => {
 define('getAdmin', async () => {
   await requireAdmin();
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
-  const [settings, levels, { projects, more }, stats, samples, aiToday, ai] = await Promise.all([
+  const [settings, levels, { projects, more }, stats, samples, aiToday, ai, gateways] = await Promise.all([
     getSettings(),
     privacyLevels(),
     listProjects(),
@@ -75,6 +77,7 @@ define('getAdmin', async () => {
     existingSamples().catch(() => []),
     aiUsedOn(utcDay()),
     aiStateNow(),
+    listGateways(),
   ]);
   // The AI controls as the gate reads them (K3): an invalid stored value is
   // listed and refuses every AI request; the page shows the defaults in force.
@@ -91,6 +94,8 @@ define('getAdmin', async () => {
     aiAccessAllowed: Object.fromEntries(ACCESS_ROWS.map((row) => [row, Object.fromEntries(ACCESS_LEVELS.map((level) => [level, allowedVariants(row, level)]))])),
     aiToday,
     maxDailyCap: MAX_DAILY_CAP,
+    // The local AI gateways (decision Q) with their public keys.
+    gateways,
     defaultPrivacyLevel: fallback,
     projects: projects.map((project) => {
       const level = levelOf(levels, project.id, fallback);
@@ -317,6 +322,43 @@ define('setProjectAiAccess', async ({ payload, accountId }) => {
     },
   });
   return { projectId: project.id, from: change.from, to: change.to, follows: change.to === FOLLOW };
+});
+
+// Local AI gateways (decision Q, core/gateway.js). The admin registers a
+// gateway's Ed25519 public key, which the gateway printed when it made its
+// keys; Lessonlock answers with the gateway's ID for its configuration. No
+// secret is involved. Adding and revoking are SETTING_CHANGED entries.
+define('addGateway', async ({ payload, accountId }) => {
+  await requireAdmin();
+  if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
+  const name = parseGatewayName(payload.name);
+  if (!name.ok) throw new UserError('INVALID_INPUT', name.message);
+  if (typeof payload.kind !== 'string' || !Object.hasOwn(GATEWAY_KINDS, payload.kind)) throw new UserError('INVALID_INPUT', 'Choose where the gateway runs.');
+  const key = parsePublicKey(payload.publicKey);
+  if (!key.ok) throw new UserError('INVALID_INPUT', key.message);
+  const existing = await listGateways();
+  if (existing.some((gateway) => !gateway.revokedAt && gateway.publicKey === key.publicKey)) {
+    throw new UserError('INVALID_INPUT', 'A gateway with this public key is registered already.');
+  }
+  if (existing.filter((gateway) => !gateway.revokedAt).length >= MAX_ACTIVE_GATEWAYS) {
+    throw new UserError('INVALID_INPUT', `At most ${MAX_ACTIVE_GATEWAYS} gateways can be active. Revoke one first.`);
+  }
+  const gatewayId = newGatewayId();
+  await addGateway({ gatewayId, name: name.name, kind: payload.kind, publicKey: key.publicKey });
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'aiGateway', gatewayId, name: name.name, kind: payload.kind, publicKey: key.publicKey, added: true } });
+  logEvent('gateway-added', { kind: payload.kind });
+  return { gateway: { gatewayId, name: name.name, kind: payload.kind, publicKey: key.publicKey }, config: gatewayConfig({ gatewayId }) };
+});
+
+define('revokeGateway', async ({ payload, accountId }) => {
+  await requireAdmin();
+  if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
+  const gateway = (await listGateways()).find((candidate) => candidate.gatewayId === payload.gatewayId);
+  if (!gateway) throw new UserError('INVALID_INPUT', 'This gateway does not exist.');
+  if (!(await revokeGateway(gateway.gatewayId))) throw new UserError('INVALID_INPUT', 'This gateway is revoked already.');
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'aiGateway', gatewayId: gateway.gatewayId, name: gateway.name, kind: gateway.kind, revoked: true } });
+  logEvent('gateway-revoked', { kind: gateway.kind });
+  return { gatewayId: gateway.gatewayId };
 });
 
 define('getAudit', async () => {

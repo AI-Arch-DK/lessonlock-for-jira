@@ -3,7 +3,8 @@ import { accessDetail, decideAccess } from './core/access.js';
 import { aiSettingsState, decideAiRequest, refusalText, REFUSAL_REASONS, utcDay } from './core/aicontrols.js';
 import { declarationOf } from './core/declared.js';
 import { answerFor, CALLERS, DECISIONS } from './core/disclosure.js';
-import { commentsText, extractorFor, parseDraft, parseRationale, postmortemText, toolsFor } from './core/draft.js';
+import { commentsText, DRAFT_TOOLS, extractorFor, parseDraft, parseRationale, postmortemText, toolsFor } from './core/draft.js';
+import { attestationDetail, gatewayKindOf } from './core/gateway.js';
 import { GROUNDING, groundLesson, looksLikeInjection, sourceOf } from './core/grounding.js';
 import { describeFindings, redactSecrets, screenProposals, textInput } from './core/input.js';
 import { levelOf, responseLevel } from './core/privacy.js';
@@ -13,6 +14,7 @@ import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
 import { reserveAiRequest } from './store/aicap';
 import { audit, auditBlocked } from './store/audit';
+import { verifyAttestation } from './store/gateways';
 import { createProposal, setSourceProject } from './store/lessons';
 import { aiSettingsStored, defaultPrivacyLevel, privacyLevels, projectAccessStored } from './store/settings';
 
@@ -57,20 +59,29 @@ const declaredDetail = (payload, caller) => {
   return { ...(model ? { model } : {}), route, ...(withheld ? { modelWithheld: withheld } : {}) };
 };
 
+// The MCP tool of each purpose, as a local AI gateway signs it (decision Q):
+// the action's key in the manifest without the environment suffix.
+const MCP_TOOL = Object.freeze({ status: 'get-lessonlock-status', postmortem: DRAFT_TOOLS.mcp.read, draft: DRAFT_TOOLS.mcp.write });
+
 // The AI controls of the admin page (core/aicontrols.js), checked by every
-// entry point before anything is read: an invalid stored setting (fail
-// closed, K3), then the switches, then a slot of the daily limit, reserved
-// atomically. Returns null to go on, or the refusal text. A refusal is an
-// AI_ACCESS entry with decision DENIED and the reason (SETTING_INVALID,
-// DISABLED or CAP); it names the key the client asked about, which nobody has
-// looked up.
+// entry point before anything is read. For an MCP request the gateway
+// signature comes first (decision Q, store/gateways.js), since it decides
+// which client the request is: valid → the gateway's kind, else external.
+// Then an invalid stored setting (fail closed, K3), the switches, and a slot
+// of the daily limit, reserved atomically. Returns { state, gateway } to go
+// on, or { refusal } with the text. A refusal is an AI_ACCESS entry with
+// decision DENIED and the reason (SETTING_INVALID, DISABLED or CAP); it names
+// the key the client asked about, which nobody has looked up.
 const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
-  const [stored, projects] = await Promise.all([aiSettingsStored(), projectAccessStored()]);
+  const [stored, projects, gateway] = await Promise.all([
+    aiSettingsStored(),
+    projectAccessStored(),
+    caller === CALLERS.MCP ? verifyAttestation({ payload, tool: MCP_TOOL[purpose ?? 'status'] }) : null,
+  ]);
   const state = aiSettingsState(stored, projects);
-  const route = caller === CALLERS.MCP ? declarationOf(payload).route : null;
-  const verdict = await decideAiRequest({ state, caller, route, reserve: (limit) => reserveAiRequest(utcDay(), limit) });
+  const verdict = await decideAiRequest({ state, caller, gatewayKind: gatewayKindOf(gateway), reserve: (limit) => reserveAiRequest(utcDay(), limit) });
   // Allowed: the AI access settings go on to the projects of the answer.
-  if (verdict.allowed) return { state };
+  if (verdict.allowed) return { state, gateway };
   const text = refusalText(verdict);
   await audit({
     actor: payload?.context?.accountId ?? null,
@@ -79,6 +90,7 @@ const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
       key: issueKeyOf(payload),
       client: caller,
       ...declaredDetail(payload, caller),
+      ...attestationDetail(gateway),
       ...(purpose ? { purpose } : {}),
       decision: DECISIONS.DENIED,
       reason: verdict.reason,
@@ -89,7 +101,7 @@ const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
       bytes: text.length,
     },
   });
-  logEvent('ai-refused', { caller, purpose, reason: verdict.reason });
+  logEvent('ai-refused', { caller, purpose, reason: verdict.reason, ...(gateway ? { attestation: gateway.status } : {}) });
   return { refusal: text };
 };
 
@@ -144,7 +156,7 @@ const answer = async (payload, caller) => {
       levels: gate.state.levels,
       projectAccess: gate.state.projectAccess,
       caller,
-      route: declarationOf(payload).route,
+      gatewayKind: gatewayKindOf(gate.gateway),
       projects: [item.projectId, ...sources].map((projectId) => ({ projectId, level: projectLevel(projectId) })),
     });
     const { decision, widened } = access;
@@ -158,6 +170,7 @@ const answer = async (payload, caller) => {
         key: item.key,
         client: caller,
         ...declaredDetail(payload, caller),
+        ...attestationDetail(gate.gateway),
         ...accessDetail(access),
         level,
         decision,
@@ -175,6 +188,7 @@ const answer = async (payload, caller) => {
       level,
       decision,
       ...(widened ? { widened } : {}),
+      ...(gate.gateway ? { attestation: gate.gateway.status } : {}),
       code: evaluation.gate.code,
       agentId: Boolean(context.agentId),
       contextKeys: Object.keys(context),
@@ -204,13 +218,21 @@ const sealedText = (issueKey, level) =>
 // A refusal or a draft call that is in the audit log. MCP calls carry no
 // account ID in their context, so the actor is empty for them. incidentFor
 // marks the work item with the AI access decision (client, flags, where they
-// came from, widened), and every entry of the call records it.
+// came from, widened) and the gateway signature, and every entry of the call
+// records them.
 const auditDraft = (payload, item, detail, caller) =>
   audit({
     actor: payload?.context?.accountId ?? null,
     action: 'AI_ACCESS',
     issueId: item.id,
-    detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), ...(item.access ? accessDetail(item.access) : {}), ...detail },
+    detail: {
+      key: item.key,
+      client: caller,
+      ...declaredDetail(payload, caller),
+      ...attestationDetail(item.gateway),
+      ...(item.access ? accessDetail(item.access) : {}),
+      ...detail,
+    },
   });
 
 // The incident the agent is drafting from, read as the calling user without
@@ -237,10 +259,10 @@ const incidentFor = async ({ payload, purpose, fromContext, caller }) => {
     levels: gate.state.levels,
     projectAccess: gate.state.projectAccess,
     caller,
-    route: declarationOf(payload).route,
+    gatewayKind: gatewayKindOf(gate.gateway),
     projects: [{ projectId: item.projectId, level: item.projectId ? level : null }],
   });
-  const marked = { ...item, access };
+  const marked = { ...item, access, gateway: gate.gateway };
   if (!access.drafting) {
     const refusal = sealedText(item.key, level);
     await auditDraft(payload, marked, { purpose, level, decision: DECISIONS.DENIED, ...(access.draftDenial ? { reason: access.draftDenial } : {}), bytes: refusal.length }, caller);

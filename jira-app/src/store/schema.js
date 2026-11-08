@@ -184,6 +184,30 @@ const V017_AI_DAILY_USAGE = `CREATE TABLE IF NOT EXISTS ai_daily_usage (
   used INT NOT NULL DEFAULT 0
 )`;
 
+// Local AI gateways (decision Q, core/gateway.js): the gateways an admin
+// registered, with the Ed25519 public key their signatures are checked with
+// (the raw 32 bytes, base64url). No secret: the private key stays with the
+// gateway. No account ID: who added or revoked a gateway is in the audit log.
+const V018_AI_GATEWAYS = `CREATE TABLE IF NOT EXISTS ai_gateways (
+  gateway_id CHAR(32) NOT NULL PRIMARY KEY,
+  name VARCHAR(80) NOT NULL,
+  kind VARCHAR(16) NOT NULL,
+  public_key CHAR(43) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  revoked_at DATETIME NULL,
+  last_used_at DATETIME NULL
+)`;
+
+// The nonces of validly signed requests, so a signature counts once. Written
+// only after the signature checked out; the primary key rejects a replay in
+// one statement. Rows older than core/gateway.js NONCE_TTL_MINUTES are removed.
+const V019_AI_GATEWAY_NONCES = `CREATE TABLE IF NOT EXISTS ai_gateway_nonces (
+  gateway_id CHAR(32) NOT NULL,
+  nonce CHAR(22) NOT NULL,
+  seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (gateway_id, nonce)
+)`;
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -204,6 +228,8 @@ export const MIGRATION_NAMES = Object.freeze([
   'v015_lesson_grounded',
   'v016_lesson_declared',
   'v017_ai_daily_usage',
+  'v018_ai_gateways',
+  'v019_ai_gateway_nonces',
 ]);
 
 export const migrations = migrationRunner
@@ -223,7 +249,9 @@ export const migrations = migrationRunner
   .enqueue('v014_lesson_supersedes', V014_LESSON_SUPERSEDES)
   .enqueue('v015_lesson_grounded', V015_LESSON_GROUNDED)
   .enqueue('v016_lesson_declared', V016_LESSON_DECLARED)
-  .enqueue('v017_ai_daily_usage', V017_AI_DAILY_USAGE);
+  .enqueue('v017_ai_daily_usage', V017_AI_DAILY_USAGE)
+  .enqueue('v018_ai_gateways', V018_AI_GATEWAYS)
+  .enqueue('v019_ai_gateway_nonces', V019_AI_GATEWAY_NONCES);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

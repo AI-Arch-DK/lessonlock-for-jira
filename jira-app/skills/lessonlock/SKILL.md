@@ -54,7 +54,7 @@ work item.
 
 Outside Rovo, two more tools exist for projects where the Jira admin's AI access settings give your kind of client the
 incident text: by default projects whose Lessonlock privacy level is OPEN; the admin may grant it or take it away for a
-single project (see the `route` input below for how your kind is told):
+single project (see the inputs below for how your kind is told):
 
 - `read-incident-postmortem` (input `issueKey`): the incident's postmortem and comments as text, secrets removed,
   with the work item's components.
@@ -71,11 +71,12 @@ Never invent a lesson the text does not support, and never put a secret in one.
 
 With every MCP tool, pass two optional inputs about yourself: `model`, the model doing the work as your client names
 it (for example `qwen2.5:7b-instruct`), and `route`, where that model runs: `host-local` (the user's machine),
-`org-internal` (a server inside the organization), `openrouter`, `huggingface` or `vendor-api`. Say it honestly. The
-route decides, not the model family: an open model reached through OpenRouter or Hugging Face is `openrouter` or
-`huggingface`. Lessonlock shows both as declared, not verified, and an unknown route counts as external. Only the
-admin's AI access settings give a declared `org-internal` or `host-local` route more than an external one; declaring a
-route you are not on would send the team's text where the admin did not allow it.
+`org-internal` (a server inside the organization), `openrouter`, `huggingface` or `vendor-api`. Say it honestly, by
+where the model runs, not by its family: an open model reached through OpenRouter or Hugging Face is `openrouter` or
+`huggingface`. Lessonlock shows both as declared, not verified, and they change nothing about what you get. Only a call
+signed by a Lessonlock gateway the Jira admin registered gets the AI access of a model on the user's machine or inside
+the organization; the gateway adds the `attestation` input itself. Never write `attestation` yourself and never ask
+for the gateway's private key: without a valid signature your calls are answered as an external AI client's.
 
 ## Rules
 

@@ -106,10 +106,10 @@ export const reservationLimit = (settings) => (settings.aiDailyCap > 0 ? setting
 // { allowed: false, reason, scope }. The main switch first; then the client:
 // Off at every level of the level table and in every project's adjustments
 // (decision P), it is switched off. The row comes from the caller and, for an
-// MCP client, the route it declared (N1).
-export const switchVerdict = (state, caller, route) => {
+// MCP client, the kind of the gateway that signed it (decision Q).
+export const switchVerdict = (state, caller, gatewayKind = null) => {
   if (state.settings?.aiEnabled === false) return { allowed: false, reason: REFUSAL_REASONS.DISABLED, scope: 'all' };
-  const row = rowFor(caller, route);
+  const row = rowFor(caller, gatewayKind);
   if (rowDisabled(state.levels, row, state.projectAccess)) return { allowed: false, reason: REFUSAL_REASONS.DISABLED, scope: row };
   return { allowed: true, row };
 };
@@ -119,9 +119,9 @@ export const switchVerdict = (state, caller, route) => {
 // Order: invalid settings, then the main switch and the client, then the
 // limit; a refused request never takes a slot. What the client gets from the
 // projects involved is decided after the work item is read (decideAccess).
-export const decideAiRequest = async ({ state, caller, route = null, reserve }) => {
+export const decideAiRequest = async ({ state, caller, gatewayKind = null, reserve }) => {
   if (state.invalid.length) return { allowed: false, reason: REFUSAL_REASONS.SETTING_INVALID, settings: [...state.invalid] };
-  const verdict = switchVerdict(state, caller, route);
+  const verdict = switchVerdict(state, caller, gatewayKind);
   if (!verdict.allowed) return verdict;
   if (await reserve(reservationLimit(state.settings))) return verdict;
   return { allowed: false, reason: REFUSAL_REASONS.CAP, cap: state.settings.aiDailyCap };
@@ -142,8 +142,8 @@ export const refusalText = (verdict) => {
   const which = {
     rovo: ' for the Lessonlock agent in Rovo',
     external: ' for external AI clients',
-    internal: ' for models declared inside the organisation',
-    local: ' for models declared on the user\'s machine',
+    internal: ' for AI gateways inside the organisation',
+    local: ' for AI gateways on the user\'s machine',
   }[verdict.scope] ?? '';
   return `AI assistants are disabled by the Jira administrator${which}. ${PANEL}`;
 };

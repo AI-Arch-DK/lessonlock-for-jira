@@ -1,5 +1,6 @@
 import { changedFlags, FLAG_LABELS, FLAGS, FOLLOW, LEGACY_CELL_LABELS, ROW_LABELS, VARIANT_LABELS, VARIANTS, variantOf } from './access.js';
 import { parseModel, parseRoute, routeWords, UNDECLARED_ROUTE } from './declared.js';
+import { GATEWAY_KIND_LABELS } from './gateway.js';
 import { stampHash } from './evaluate.js';
 import { FINDING_LABELS } from './input.js';
 
@@ -32,9 +33,37 @@ const DECISION_WORDS = Object.freeze({ SENT: 'full status sent', MINIMIZED: 'sta
 const WIDENED_WORDS = Object.freeze({
   internal: "more than an external client: the admin's AI access for a declared internal model",
   local: "more than an external client: the admin's AI access for a declared model on the user's machine",
+  // Since decision Q only a valid gateway signature gives these rows.
+  'signed:internal': "more than an external client: the admin's AI access for a gateway inside the organisation",
+  'signed:local': "more than an external client: the admin's AI access for a gateway on the user's machine",
   adjusted: "more than the level's defaults: AI access adjusted for the project by an admin",
   'host-local': "widened by the admin's policy for a declared model on the user's machine",
 });
+
+// A local AI gateway's signature on an MCP request (decision Q): entries
+// written before it carry none and say nothing.
+const ATTESTATION_WORDS = Object.freeze({
+  bad_format: 'not in the gateway format',
+  unknown_gateway: 'unknown gateway',
+  revoked: 'gateway revoked',
+  expired: 'older than 5 minutes',
+  bad_signature: 'signature does not match',
+  replayed: 'used before',
+  unavailable: 'could not be checked',
+});
+
+const attestationNote = (value) => {
+  if (typeof value.attestation !== 'string') return '';
+  if (value.attestation === 'valid') {
+    return `signed by gateway "${value.gateway ?? value.gatewayId}" (${(GATEWAY_KIND_LABELS[value.gatewayKind] ?? value.gatewayKind ?? '').toLowerCase()})`;
+  }
+  if (value.attestation === 'missing') return 'attestation missing: decided as an external client';
+  const reason = value.attestation.startsWith('invalid:') ? value.attestation.slice('invalid:'.length) : value.attestation;
+  return `attestation invalid (${ATTESTATION_WORDS[reason] ?? reason}): decided as an external client`;
+};
+
+const widenedWords = (value) =>
+  (value.attestation === 'valid' && WIDENED_WORDS[`signed:${value.widened}`]) || WIDENED_WORDS[value.widened] || '';
 
 // The first AI access table (cells), for its entries.
 const accessChange = (value) => {
@@ -251,6 +280,12 @@ const detailOf = (action, detail) => {
       if (value.setting === 'defaultPrivacyLevel') return `Privacy level of projects without their own set to ${value.value}`;
       if (value.setting === 'aiAccess') return accessChange(value);
       if (value.setting === 'aiAccessLevels') return levelsChange(value);
+      if (value.setting === 'aiGateway') {
+        const kind = (GATEWAY_KIND_LABELS[value.kind] ?? value.kind ?? '').toLowerCase();
+        return value.revoked
+          ? `Local AI gateway "${value.name}" (${kind}) revoked: its signatures no longer count`
+          : `Local AI gateway "${value.name}" (${kind}) added${typeof value.publicKey === 'string' ? `, public key ${value.publicKey.slice(0, 8)}…` : ''}`;
+      }
       if (value.setting === 'projectAiAccess') return projectAccessChange(value);
       // Entries written under N2, before the AI access table (P).
       if (value.setting === 'trustInternal') return `MCP clients that declare an internal model ${value.value ? 'trusted' : 'no longer trusted'} in project ${value.projectKey ?? value.projectId}`;
@@ -280,11 +315,12 @@ const detailOf = (action, detail) => {
       return [
         CLIENTS[value.client] ?? value.client,
         declaredNote(value),
+        attestationNote(value),
         PURPOSES[value.purpose] ?? '',
         value.level,
         DRAFT_WORDS[value.purpose]?.[value.decision] ?? DECISION_WORDS[value.decision] ?? value.decision,
         accessNote(value),
-        WIDENED_WORDS[value.widened] ?? '',
+        widenedWords(value),
         REASONS[value.reason] ?? '',
         value.reason === 'DISABLED' && value.row ? `row ${ROW_LABELS[value.row] ?? value.row} switched off` : '',
         Array.isArray(value.settings) && value.settings.length ? `invalid: ${value.settings.map((key) => AI_SETTING_WORDS[key] ?? key).join(', ')}` : '',

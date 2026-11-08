@@ -215,18 +215,24 @@ const AI_SETTING_NAMES = {
 
 // The AI access table (decision P): one row per kind of AI client, one column
 // per privacy level; each cell is what a project at that level gets by
-// default. The declared rows rest on the client's word; null means "same as
-// external AI clients". The server offers only the combinations allowed at
+// default. The rows inside the organisation and on the user's machine answer
+// only requests signed by a registered local AI gateway (decision Q); null
+// means "same as external AI clients". The server offers only the combinations allowed at
 // each level and checks them again. Projects adjust it in the table below.
 const ACCESS_ROWS = [
   { row: 'rovo', label: 'Lessonlock agent in Rovo', short: 'Rovo agent', basis: "Atlassian's AI, inside Atlassian. Off everywhere switches it off." },
   { row: 'external', label: 'External AI clients', short: 'External AI clients', basis: 'ChatGPT, Claude, OpenRouter, Hugging Face and the like — and every client that declares no route.' },
-  { row: 'internal', label: 'Models inside your organisation', short: 'Inside your organisation', basis: 'Route org-internal, declared by the client, not verified.' },
+  {
+    row: 'internal',
+    label: 'Models inside your organisation',
+    short: 'Inside your organisation',
+    basis: 'Only requests signed by a local AI gateway registered below as inside your organisation. A route the client declares counts for nothing.',
+  },
   {
     row: 'local',
     label: "Models on the user's machine",
     short: "On the user's machine",
-    basis: 'Route host-local, declared by the client, not verified. In a test run a model on the user\'s machine declared OpenRouter on its own: a declaration is the client\'s word.',
+    basis: 'Only requests signed by a local AI gateway registered below as on the user\'s machine. A declared route alone is the client\'s word: in a test run a model on the user\'s machine declared OpenRouter on its own.',
   },
 ];
 const ACCESS_LEVELS = ['OPEN', 'FILTERED', 'SEALED'];
@@ -245,7 +251,7 @@ const AiAccess = ({ admin, act, busy }) => {
         transition is allowed, the reason code and counts); + names (the names of lessons, checks and components: the full
         status); + text (the incident text, to draft lessons a person confirms). A project can be adjusted within its
         level in the project table below. At SEALED the Rovo agent and external clients get the code at most, a model
-        declared inside the organisation also the names, and only a model on the user&apos;s machine the incident text.
+        inside the organisation also the names, and only a model on the user&apos;s machine the incident text.
         When an answer draws on several projects, the client gets what every one of them allows. Every request is in the
         audit log with what it got and from where.
       </Text>
@@ -352,6 +358,116 @@ const ProjectAiAccess = ({ project, act, busy }) => {
           </Button>
         </Inline>
       )}
+    </Stack>
+  );
+};
+
+// Local AI gateways (decision Q): the gateways whose signed requests count as
+// a model on the user's machine or inside the organisation. The admin pastes
+// the public key a gateway printed; nothing here is secret.
+const GATEWAY_KINDS = [
+  { value: 'local', label: "On the user's machine" },
+  { value: 'internal', label: 'Inside your organisation' },
+];
+
+const Gateways = ({ admin, act, busy }) => {
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState(GATEWAY_KINDS[0]);
+  const [publicKey, setPublicKey] = useState('');
+  const [added, setAdded] = useState(null);
+  const gateways = admin.gateways ?? [];
+  const add = async () => {
+    setAdded(null);
+    const result = await act('addGateway', { name, kind: kind.value, publicKey }, (done) => `Gateway "${done.gateway.name}" added.`);
+    if (result?.ok) {
+      setAdded({ name: result.gateway.name, config: result.config });
+      setName('');
+      setPublicKey('');
+    }
+  };
+  return (
+    <Stack space="space.100">
+      <Heading as="h3">Local AI gateways</Heading>
+      <Text>
+        An MCP client may say that its model runs on the user&apos;s machine or inside your organisation, but Lessonlock
+        cannot check that. A local AI gateway can: it runs where you put it, between the user&apos;s MCP client and
+        Atlassian, and signs each request with a private key that never leaves it. Register the gateway&apos;s public key
+        here. Only a request with a valid signature gets the AI access of the gateway&apos;s kind in the table above; any
+        other request counts as an external AI client, whatever route it declares. A signature covers one tool, one work
+        item and one declaration, for five minutes, once.
+      </Text>
+      <Inline space="space.100" alignBlock="end">
+        <Box>
+          <Label labelFor="gateway-name">Name</Label>
+          <Textfield id="gateway-name" value={name} onChange={(event) => setName(event.target.value)} />
+        </Box>
+        <Box>
+          <Label labelFor="gateway-kind">Where it runs</Label>
+          <Select inputId="gateway-kind" options={GATEWAY_KINDS} value={kind} onChange={(option) => setKind(option)} />
+        </Box>
+        <Box>
+          <Label labelFor="gateway-public-key">Public key</Label>
+          <Textfield id="gateway-public-key" value={publicKey} onChange={(event) => setPublicKey(event.target.value)} />
+        </Box>
+        <LoadingButton isLoading={busy === 'addGateway'} isDisabled={Boolean(busy) || !name.trim() || !publicKey.trim()} onClick={add}>
+          Add gateway
+        </LoadingButton>
+      </Inline>
+      {added && (
+        <SectionMessage appearance="success" title={`Put the ID of "${added.name}" into the gateway's configuration`}>
+          <Stack space="space.100">
+            <CodeBlock language="json" text={added.config} />
+            <ButtonGroup>
+              <Button onClick={() => setAdded(null)}>Done</Button>
+            </ButtonGroup>
+          </Stack>
+        </SectionMessage>
+      )}
+      <DynamicTable
+        head={{
+          cells: [
+            { key: 'name', content: 'Gateway' },
+            { key: 'kind', content: 'Where it runs' },
+            { key: 'keys', content: 'ID and public key' },
+            { key: 'created', content: 'Added' },
+            { key: 'used', content: 'Last signed request' },
+            { key: 'action', content: '' },
+          ],
+        }}
+        rows={gateways.map((gateway) => ({
+          key: gateway.gatewayId,
+          cells: [
+            { key: 'name', content: gateway.name },
+            { key: 'kind', content: GATEWAY_KINDS.find((option) => option.value === gateway.kind)?.label ?? gateway.kind },
+            {
+              key: 'keys',
+              content: (
+                <Stack space="space.050">
+                  <Text>{gateway.gatewayId}</Text>
+                  <Text>{gateway.publicKey}</Text>
+                </Stack>
+              ),
+            },
+            { key: 'created', content: formatTime(gateway.createdAt) },
+            { key: 'used', content: gateway.lastUsedAt ? formatTime(gateway.lastUsedAt) : 'Never' },
+            {
+              key: 'action',
+              content: gateway.revokedAt
+                ? <Lozenge>Revoked {formatTime(gateway.revokedAt)}</Lozenge>
+                : (
+                  <Button
+                    appearance="subtle"
+                    isDisabled={Boolean(busy)}
+                    onClick={() => act('revokeGateway', { gatewayId: gateway.gatewayId }, `Gateway "${gateway.name}" revoked: its signatures no longer count.`)}
+                  >
+                    Revoke
+                  </Button>
+                ),
+            },
+          ],
+        }))}
+        emptyView="No gateways yet: every MCP request counts as an external AI client."
+      />
     </Stack>
   );
 };
@@ -508,6 +624,7 @@ const Settings = ({ admin, act, busy }) => {
       </Stack>
       <AiControls admin={admin} act={act} busy={busy} />
       <AiAccess admin={admin} act={act} busy={busy} />
+      <Gateways admin={admin} act={act} busy={busy} />
       <AiPrices admin={admin} act={act} busy={busy} />
       <Stack space="space.100">
         <Heading as="h3">Privacy level per project</Heading>
@@ -798,7 +915,7 @@ const AuditLog = ({ token }) => {
 
 // AI usage (A5): the AI client requests of the last 30 days, counted from the
 // audit log by day, client, project, purpose and decision.
-// Requests that got more than their baseline (decision P): a declared row of
+// Requests that got more than their baseline (decision P): a gateway's row of
 // the AI access table more than an external client, a project's adjustments
 // more than the level's defaults; 'host-local' in entries from N2. By kind.
 const WIDENED_WORDS = {
