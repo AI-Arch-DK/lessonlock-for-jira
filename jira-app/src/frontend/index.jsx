@@ -86,13 +86,16 @@ const sameText = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? 
 // single incident says which one; lesson cards say it in their source line.
 const ProvenanceLines = ({ provenance, shown = [], lead = false }) => {
   if (!provenance) return null;
+  // A source the viewer cannot see comes without key and quote (S2).
   const keys = provenance.sources.map((source) => source.issueKey).filter(Boolean);
+  const hidden = provenance.hidden ?? 0;
+  const named = [...keys, ...(hidden === 1 ? ['a work item you cannot see'] : hidden > 1 ? [`${hidden} work items you cannot see`] : [])];
   const quotes = provenance.sources.filter((source) => source.quote && !shown.some((text) => sameText(text, source.quote)));
   const { previously, replacement } = provenance;
   return (
     <Stack space="space.050">
-      {provenance.incidents > 1 && <Text>Confirmed by {provenance.incidents} incidents: {keys.join(', ')}</Text>}
-      {lead && provenance.incidents === 1 && <Text>Learned from {keys[0]}</Text>}
+      {provenance.incidents > 1 && <Text>Confirmed by {provenance.incidents} incidents: {named.join(', ')}</Text>}
+      {lead && provenance.incidents === 1 && <Text>Learned from {named[0]}</Text>}
       {quotes.map((source) => (
         <Em key={`${source.issueKey}-${source.first}`}>{source.issueKey}: “{source.quote}”</Em>
       ))}
@@ -179,7 +182,8 @@ const PendingLessons = ({ pending }) => {
             {group.lessons.map((lesson) => (
               <Text key={lesson.id}>• {lesson.title}{lesson.sourceKey ? ` (from ${lesson.sourceKey})` : ''}</Text>
             ))}
-            {group.count > group.lessons.length && <Text>… and {group.count - group.lessons.length} more.</Text>}
+            {group.count - group.lessons.length - (group.hidden ?? 0) > 0 && <Text>… and {group.count - group.lessons.length - (group.hidden ?? 0)} more.</Text>}
+            {group.hidden > 0 && <Text>{group.hidden} more from work items you cannot see.</Text>}
             <Em>
               Not checks yet: they do not block this work item. Once a person confirms one, its checks apply here too, and a
               current approval of this work item expires.
@@ -348,7 +352,7 @@ const LessonCard = ({ lesson, provenance, readOnly = false, busy, act, onEdit, o
       {lesson.rationale && <Em>Why: {lesson.rationale}</Em>}
       <Inline space="space.050" alignBlock="center" shouldWrap>
         <Text>
-          Source: {lesson.source?.issueKey ?? 'unknown'} {sourceWords},
+          Source: {lesson.source?.hidden ? 'a work item you cannot see' : lesson.source?.issueKey ?? 'unknown'} {sourceWords},
           proposed {formatTime(lesson.proposedAt)} by
         </Text>
         {lesson.proposedBy

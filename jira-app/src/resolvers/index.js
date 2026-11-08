@@ -4,9 +4,9 @@ import { intersects } from '../core/components.js';
 import { applicableLessons, approvalDecision, buildStamp, stampHash } from '../core/evaluate.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, scanText, screenProposals } from '../core/input.js';
-import { findQuote, pendingByComponent, provenanceView } from '../core/provenance.js';
+import { findQuote, pendingByComponent, provenanceView, redactSource } from '../core/provenance.js';
 import { queueExpiryNotices } from '../expiry';
-import { readItem, userCanEdit } from '../jira';
+import { readItem, userCanEdit, visibleIssueIds } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
@@ -99,15 +99,27 @@ const lessonView = (lesson) => ({
 });
 
 // Provenance of every lesson the panel shows (decision J): the incidents that
-// confirm it with their quotes, the lesson it replaces, its replacement.
-const provenanceOf = async (lessons) => {
+// confirm it with their quotes, the lesson it replaces, its replacement. The
+// source work items the viewer cannot see are checked once, as the user, for
+// the provenance, the lessons this item confirms and the pending proposals
+// (S2); their keys and texts are left out. Returns the provenance and the
+// set of visible source IDs.
+const provenanceOf = async (lessons, { itemId, proposed = [] }) => {
   const byId = new Map(lessons.map((lesson) => [lesson.id, lesson]));
   const ids = [...byId.keys()];
   const [sources, links] = await Promise.all([lessonSources(ids), replacementLinks(ids)]);
-  return Object.fromEntries(ids.map((id) => [
+  const sourceIds = [
+    ...lessons.map((lesson) => lesson.source?.issueId),
+    ...[...sources.values()].flat().map((source) => source.issueId),
+    ...proposed.map((row) => row.sourceId),
+  ].filter((issueId) => issueId && String(issueId) !== String(itemId));
+  const visible = await visibleIssueIds(sourceIds);
+  visible.add(String(itemId));
+  const provenance = Object.fromEntries(ids.map((id) => [
     id,
-    provenanceView({ lesson: byId.get(id), sources: sources.get(id) ?? [], ...links.get(id) }),
+    provenanceView({ lesson: byId.get(id), sources: sources.get(id) ?? [], ...links.get(id), visible }),
   ]));
+  return { provenance, visible };
 };
 
 define('getPanel', async ({ context, accountId }) => {
@@ -124,8 +136,8 @@ define('getPanel', async ({ context, accountId }) => {
     getSettings(),
     result.item.looksLikeIncident ? [] : proposedLessonsFor(result.item.components, result.item.id),
   ]);
-  const [provenance, grounding, declared] = await Promise.all([
-    provenanceOf([...result.lessons, ...sourced, ...linked]),
+  const [{ provenance, visible }, grounding, declared] = await Promise.all([
+    provenanceOf([...result.lessons, ...sourced, ...linked], { itemId: result.item.id, proposed }),
     // Whether the lessons an AI client drafted on this incident were found in
     // its text (A7): the person sees it before confirming.
     groundingOf(sourced.map((lesson) => lesson.id)),
@@ -152,10 +164,11 @@ define('getPanel', async ({ context, accountId }) => {
       grounding: grounding.get(lesson.id) ?? null,
       declared: declared.get(lesson.id) ?? null,
     })),
-    linked: linked.map(lessonView),
-    pending: pendingByComponent(proposed, result.item.components),
+    linked: linked.map((lesson) => lessonView(redactSource(lesson, visible))),
+    pending: pendingByComponent(proposed, result.item.components, visible),
     provenance,
-    settings,
+    // The panel needs only this setting; the rest is for the admin page (S2).
+    settings: { allowSelfApproval: settings.allowSelfApproval === true },
   };
 });
 

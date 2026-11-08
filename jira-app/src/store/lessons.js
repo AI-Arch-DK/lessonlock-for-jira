@@ -210,14 +210,14 @@ export const confirmedLessonsFor = async (components) => {
 export const proposedLessonsFor = async (components, excludeSourceId = null) => {
   if (!components.length) return [];
   const rows = await run(
-    `SELECT l.id AS id, l.title AS title, l.source_issue_key AS source_issue_key, lc.component AS component
+    `SELECT l.id AS id, l.title AS title, l.source_issue_id AS source_issue_id, l.source_issue_key AS source_issue_key, lc.component AS component
      FROM lessons l JOIN lesson_components lc ON lc.lesson_id = l.id
      WHERE l.state = 'PROPOSED' AND lc.component IN (${placeholders(components.length)})
        AND (l.source_issue_id IS NULL OR l.source_issue_id <> ?)
      ORDER BY l.proposed_at, l.id`,
     ...components, excludeSourceId ?? '',
   );
-  return rows.map((row) => ({ id: row.id, title: row.title, sourceKey: row.source_issue_key ?? null, component: row.component }));
+  return rows.map((row) => ({ id: row.id, title: row.title, sourceId: row.source_issue_id ?? null, sourceKey: row.source_issue_key ?? null, component: row.component }));
 };
 
 // Knowledge version per component: lessons ever confirmed for it (retired

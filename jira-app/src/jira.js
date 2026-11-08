@@ -171,6 +171,19 @@ export const createIssue = async (fields) => {
   return { ok: false, status: response.status, message: reasons.join(' ') || `Jira answered ${response.status}.` };
 };
 
+// The IDs among these that the calling user can see (S2): the bulk fetch, as
+// the user, returns only those. Any failure counts as not visible, so the
+// panel hides a source rather than showing it by mistake.
+export const visibleIssueIds = async (issueIds) => {
+  const unique = [...new Set(issueIds.filter(Boolean).map(String))];
+  if (!unique.length) return new Set();
+  try {
+    return new Set(Object.keys(await keysOf(unique)));
+  } catch {
+    return new Set();
+  }
+};
+
 // Keys of work items by ID, for the audit log. Items the admin cannot see, or
 // that were deleted, are left out.
 export const keysOf = async (issueIds) => {

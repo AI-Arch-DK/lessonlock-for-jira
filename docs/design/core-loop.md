@@ -333,6 +333,16 @@ proposals, and rule 1 applies as to any other.
 Added 2026-11-07 (migrations v013, v014; `core/provenance.js`, `store/lessons.js`, the panel). Neither part changes
 the gate: `evaluate.js`, the validator, the reason codes and the AI answers are as before.
 
+**Sources the viewer cannot see** (S2, 2026-11-08, from an outside security review). A lesson applies through a
+component across projects, so its incidents may sit in a project the viewer cannot browse; before S2 the panel showed
+their keys and quotes anyway, and the full source and root cause of the lessons this item confirms. `getPanel` now
+checks every source work item of the provenance, of those lessons and of the pending proposals once, as the user
+(`visibleIssueIds`: the bulk fetch as the user returns only visible items, 100 per request; any failure counts as not
+visible). A hidden source is counted as *a work item you cannot see*, with no key, quote, excerpt or root cause
+(`redactSource`, `provenanceView`); the lesson, its statement, components and checks stay, because they are about this
+item's component. The panel also gets only `allowSelfApproval` from the settings now, not the AI controls, prices or
+budget.
+
 - **Confirmed by N incidents.** On an incident (a work item that looks like one, or that lessons were learned from),
   **Link an existing lesson…** offers the lessons that apply to it
   (confirmed, sharing a component, learned from another work item). The person picks one and pastes a sentence of the
@@ -371,6 +381,9 @@ the gate: `evaluate.js`, the validator, the reason codes and the AI answers are 
   `supersedes_lesson_id`, so the rules and the Rovo agent store proposals with the statement they had before v014.
 
 ## Proposals as a hint on a change (decision J, item 4)
+
+Since S2 (2026-11-08) a proposal learned from a work item the viewer cannot see is only counted (*N more from work
+items you cannot see*): its title is unconfirmed text of that work item.
 
 Added 2026-11-07. On a work item that does not look like an incident (type or labels), the panel lists, per component
 of the item, the `PROPOSED` lessons that name it and were learned from other work items: *2 proposed lessons for

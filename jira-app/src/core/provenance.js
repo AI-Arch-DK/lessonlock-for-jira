@@ -45,21 +45,43 @@ export const replacementDedupeText = (replacedId, statement) => `replaces ${repl
 
 const shown = (text) => (text ? truncate(collapse(text), SHOWN_QUOTE) : null);
 
+// Lessons apply across projects, so the incident a lesson came from may sit in
+// a project the viewer cannot browse (S2). Its key and its text are then not
+// shown: the panel says "a work item you cannot see" instead. The lesson, its
+// checks and its components stay, because they are about this work item's
+// component. visible: Set of the work item IDs the viewer can see, or null
+// when every source is visible (callers that already checked).
+export const HIDDEN_ITEM = 'a work item you cannot see';
+
+const canSee = (visible, issueId) => visible === null || (Boolean(issueId) && visible.has(String(issueId)));
+
+// A lesson whose source the viewer cannot see, without that source's key,
+// quote and root cause.
+export const redactSource = (lesson, visible) => {
+  if (!lesson?.source || canSee(visible, lesson.source.issueId)) return lesson;
+  return { ...lesson, source: { field: lesson.source.field ?? null, issueKey: null, excerpt: null, hidden: true }, rationale: null };
+};
+
 // What the panel shows about where a lesson came from and what it replaced.
-//   lesson:      { source: { issueKey, excerpt } | null }
-//   sources:     further incidents, oldest first: [{ issueKey, excerpt, addedAt }]
+//   lesson:      { source: { issueId, issueKey, excerpt } | null }
+//   sources:     further incidents, oldest first: [{ issueId, issueKey, excerpt, addedAt }]
 //   predecessor: the lesson this one replaces: { id, title, statement, state, retiredAt } | null
 //   successor:   the newest replacement of this lesson that is still proposed
 //                or confirmed: { id, title, state } | null
 // incidents counts the incident the lesson was learned from and every further
-// one; each source carries its quote, cut for display.
-export const provenanceView = ({ lesson, sources = [], predecessor = null, successor = null }) => {
+// one; each source carries its quote, cut for display. A source the viewer
+// cannot see is counted, with neither key nor quote (`hidden` counts them).
+export const provenanceView = ({ lesson, sources = [], predecessor = null, successor = null, visible = null }) => {
+  const entry = (issueId, issueKey, excerpt, first, addedAt) => (canSee(visible, issueId)
+    ? { issueKey: issueKey ?? null, quote: shown(excerpt), first, addedAt }
+    : { issueKey: null, quote: null, first, addedAt, hidden: true });
   const list = [
-    ...(lesson?.source?.issueKey ? [{ issueKey: lesson.source.issueKey, quote: shown(lesson.source.excerpt), first: true, addedAt: null }] : []),
-    ...sources.map((source) => ({ issueKey: source.issueKey ?? null, quote: shown(source.excerpt), first: false, addedAt: source.addedAt ?? null })),
+    ...(lesson?.source?.issueKey ? [entry(lesson.source.issueId, lesson.source.issueKey, lesson.source.excerpt, true, null)] : []),
+    ...sources.map((source) => entry(source.issueId, source.issueKey, source.excerpt, false, source.addedAt ?? null)),
   ];
   return {
     incidents: list.length,
+    hidden: list.filter((source) => source.hidden).length,
     sources: list,
     // A replacement shows the lesson it replaces: still applying while the
     // replacement is only proposed, retired once it is confirmed.
@@ -84,14 +106,18 @@ export const SHOWN_PROPOSALS = 5;
 // component }] as the store returns them. A hint for people only: proposals
 // are not checks, and the gate, its reason code and the AI answers never see
 // them.
-export const pendingByComponent = (rows, components) =>
+// A proposal from a work item the viewer cannot see is only counted
+// (`hidden`): its title is unconfirmed text of that work item.
+export const pendingByComponent = (rows, components, visible = null) =>
   (components ?? [])
     .map((component) => {
       const lessons = (rows ?? []).filter((row) => row.component === component);
+      const seen = lessons.filter((row) => !row.sourceId || canSee(visible, row.sourceId));
       return {
         component,
         count: lessons.length,
-        lessons: lessons.slice(0, SHOWN_PROPOSALS).map(({ id, title, sourceKey }) => ({ id, title, sourceKey })),
+        lessons: seen.slice(0, SHOWN_PROPOSALS).map(({ id, title, sourceKey }) => ({ id, title, sourceKey })),
+        hidden: lessons.length - seen.length,
       };
     })
     .filter((group) => group.count > 0);

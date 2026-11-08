@@ -99,7 +99,7 @@ comment is an ordinary Jira comment, kept and deleted by Jira like any other.
 ## Logs
 
 The app writes operational logs to diagnose problems: event names, work item keys, workflow status IDs, reason codes,
-counts, timings and error details. It does not write account IDs, names, email addresses or work item content to its logs. The Forge
+counts, timings and the name, code and short message of an error (never the values a database attaches to it). It does not write account IDs, names, email addresses or work item content to its logs. The Forge
 platform adds the site address, the app version and technical request IDs to each entry.
 
 App logs are available to us for 30 days, and only for sites that share log access with the developer. A site admin

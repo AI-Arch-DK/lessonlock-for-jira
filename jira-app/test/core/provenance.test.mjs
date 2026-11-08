@@ -5,13 +5,14 @@ import { adfToBlocks } from '../../src/core/adf.js';
 import { describeAudit } from '../../src/core/audit.js';
 import { InputError, parseQuote } from '../../src/core/input.js';
 import {
-  findQuote,
   MIN_QUOTE,
-  pendingByComponent,
-  provenanceView,
-  replacementDedupeText,
   SHOWN_PROPOSALS,
   SHOWN_QUOTE,
+  findQuote,
+  pendingByComponent,
+  provenanceView,
+  redactSource,
+  replacementDedupeText,
 } from '../../src/core/provenance.js';
 import { postmortem } from './fixtures.mjs';
 
@@ -157,4 +158,57 @@ test('a pasted quote: typographic marks may differ, four words anchor it, fewer 
   // Anchors too far apart, or a quote of fewer than four significant words, are not a quote.
   assert.equal(findQuote(blocks, 'Checkout migration index orders'), null);
   assert.equal(findQuote(blocks, 'migration added index'), null);
+});
+
+test('S2: a source the viewer cannot see shows neither key nor quote; the lesson stays', () => {
+  const visible = new Set(['10003']);
+  const lesson = { id: 'L1', title: 'Set lock_timeout', source: { issueId: '20001', issueKey: 'OPS-12', field: 'description', excerpt: 'The orders table was locked for 40 minutes.' }, rationale: 'A migration without lock_timeout.' };
+  const view = provenanceView({
+    lesson,
+    sources: [
+      { issueId: '10003', issueKey: 'PAY-3', excerpt: 'lock_timeout was missing again', addedAt: '2026-11-07T08:00:00.000Z' },
+      { issueId: '20002', issueKey: 'OPS-15', excerpt: 'secret incident text', addedAt: '2026-11-07T09:00:00.000Z' },
+    ],
+    visible,
+  });
+  assert.equal(view.incidents, 3);
+  assert.equal(view.hidden, 2);
+  assert.deepEqual(view.sources[0], { issueKey: null, quote: null, first: true, addedAt: null, hidden: true });
+  assert.equal(view.sources[1].issueKey, 'PAY-3');
+  assert.equal(view.sources[1].quote, 'lock_timeout was missing again');
+  assert.ok(!JSON.stringify(view).includes('OPS-'));
+  assert.ok(!JSON.stringify(view).includes('secret incident text'));
+  // Without a visibility set every source is shown, as before.
+  assert.equal(provenanceView({ lesson, sources: [] }).sources[0].issueKey, 'OPS-12');
+
+  const redacted = redactSource(lesson, visible);
+  assert.deepEqual(redacted.source, { field: 'description', issueKey: null, excerpt: null, hidden: true });
+  assert.equal(redacted.rationale, null, 'the root cause is that incident\'s text');
+  assert.equal(redacted.title, 'Set lock_timeout');
+  assert.equal(redactSource(lesson, new Set(['20001'])), lesson);
+  assert.equal(redactSource(lesson, null), lesson);
+  assert.equal(redactSource({ ...lesson, source: null }, visible).source, null);
+});
+
+test('S2: proposals from work items the viewer cannot see are only counted', () => {
+  const rows = [
+    { id: 'P1', title: 'Seen proposal', sourceId: '10003', sourceKey: 'PAY-3', component: 'payments-db' },
+    { id: 'P2', title: 'Hidden proposal text', sourceId: '20001', sourceKey: 'OPS-12', component: 'payments-db' },
+    { id: 'P3', title: 'No source', sourceId: null, sourceKey: null, component: 'payments-db' },
+  ];
+  const [group] = pendingByComponent(rows, ['payments-db'], new Set(['10003']));
+  assert.equal(group.count, 3);
+  assert.equal(group.hidden, 1);
+  assert.deepEqual(group.lessons.map((lesson) => lesson.id), ['P1', 'P3']);
+  assert.ok(!JSON.stringify(group).includes('Hidden proposal text'));
+  assert.ok(!JSON.stringify(group).includes('OPS-12'));
+  assert.equal(pendingByComponent(rows, ['payments-db'])[0].hidden, 0);
+});
+
+test('S2: the panel gets only the self-approval setting', () => {
+  const source = readFileSync(new URL('../../src/resolvers/index.js', import.meta.url), 'utf8');
+  const start = source.indexOf("define('getPanel'");
+  const body = source.slice(start, source.indexOf('\n});\n', start));
+  assert.match(body, /settings: \{ allowSelfApproval: settings\.allowSelfApproval === true \}/);
+  assert.doesNotMatch(body, /^\s+settings,$/m);
 });
