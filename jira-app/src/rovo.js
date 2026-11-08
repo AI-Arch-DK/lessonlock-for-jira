@@ -1,5 +1,5 @@
 import { adfToBlocks } from './core/adf.js';
-import { capVerdict, refusalText, switchVerdict, utcDayStart } from './core/aicontrols.js';
+import { aiSettingsState, decideAiRequest, refusalText, REFUSAL_REASONS, utcDay } from './core/aicontrols.js';
 import { declarationOf } from './core/declared.js';
 import { answerFor, CALLERS, DECISIONS } from './core/disclosure.js';
 import { commentsText, extractorFor, parseDraft, parseRationale, postmortemText, toolsFor } from './core/draft.js';
@@ -11,9 +11,10 @@ import { readComments, readItem, userCanEdit } from './jira';
 import { ensureSchema } from './lifecycle';
 import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
-import { aiRequestsSince, audit, auditBlocked } from './store/audit';
+import { reserveAiRequest } from './store/aicap';
+import { audit, auditBlocked } from './store/audit';
 import { createProposal, setSourceProject } from './store/lessons';
-import { defaultPrivacyLevel, getSettings, privacyLevels, trustPolicy } from './store/settings';
+import { aiSettingsStored, defaultPrivacyLevel, privacyLevels, trustPolicy } from './store/settings';
 
 // Actions behind AI clients. The status actions are read-only: they return
 // the same evaluation that the workflow validator enforces, so an assistant
@@ -46,11 +47,6 @@ const issueKeyOf = (payload, { fromContext = true } = {}) => {
   return ISSUE_KEY.test(key) ? key : null;
 };
 
-// The AI controls of the admin page (core/aicontrols.js), checked by every
-// entry point before anything is read: the switches, then the daily limit.
-// Returns null to go on, or the refusal text. A refusal is an AI_ACCESS entry
-// with decision DENIED and the reason (DISABLED or CAP); it names the key the
-// client asked about, which nobody has looked up.
 // The model and route an MCP client declared (N1, decision N), for the audit
 // detail; none for the Rovo agent, whose model is Atlassian's. Shown as
 // declared, never as verified, and it changes nothing about the answer.
@@ -60,10 +56,16 @@ const declaredDetail = (payload, caller) => {
   return { ...(model ? { model } : {}), route, ...(withheld ? { modelWithheld: withheld } : {}) };
 };
 
+// The AI controls of the admin page (core/aicontrols.js), checked by every
+// entry point before anything is read: an invalid stored setting (fail
+// closed, K3), then the switches, then a slot of the daily limit, reserved
+// atomically. Returns null to go on, or the refusal text. A refusal is an
+// AI_ACCESS entry with decision DENIED and the reason (SETTING_INVALID,
+// DISABLED or CAP); it names the key the client asked about, which nobody has
+// looked up.
 const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
-  const settings = await getSettings();
-  let verdict = switchVerdict(settings, caller);
-  if (verdict.allowed) verdict = capVerdict(settings, await aiRequestsSince(utcDayStart()));
+  const state = aiSettingsState(await aiSettingsStored());
+  const verdict = await decideAiRequest({ state, caller, reserve: (limit) => reserveAiRequest(utcDay(), limit) });
   if (verdict.allowed) return null;
   const text = refusalText(verdict);
   await audit({
@@ -76,6 +78,8 @@ const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
       ...(purpose ? { purpose } : {}),
       decision: DECISIONS.DENIED,
       reason: verdict.reason,
+      // Which stored AI settings are invalid, so the admin can set them again.
+      ...(verdict.reason === REFUSAL_REASONS.SETTING_INVALID ? { settings: verdict.settings } : {}),
       bytes: text.length,
     },
   });

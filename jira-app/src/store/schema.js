@@ -176,6 +176,14 @@ const V015_LESSON_GROUNDED = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS sourc
 // the panel and the export only, never on the gate path.
 const V016_LESSON_DECLARED = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS source_declared VARCHAR(255) NULL';
 
+// The counter of the daily AI limit (K3): one row per UTC day, raised by a
+// single conditional UPDATE (store/aicap.js), so parallel requests cannot all
+// take the last slot. It holds counts only.
+const V017_AI_DAILY_USAGE = `CREATE TABLE IF NOT EXISTS ai_daily_usage (
+  usage_day CHAR(10) NOT NULL PRIMARY KEY,
+  used INT NOT NULL DEFAULT 0
+)`;
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -195,6 +203,7 @@ export const MIGRATION_NAMES = Object.freeze([
   'v014_lesson_supersedes',
   'v015_lesson_grounded',
   'v016_lesson_declared',
+  'v017_ai_daily_usage',
 ]);
 
 export const migrations = migrationRunner
@@ -213,7 +222,8 @@ export const migrations = migrationRunner
   .enqueue('v013_lesson_sources', V013_LESSON_SOURCES)
   .enqueue('v014_lesson_supersedes', V014_LESSON_SUPERSEDES)
   .enqueue('v015_lesson_grounded', V015_LESSON_GROUNDED)
-  .enqueue('v016_lesson_declared', V016_LESSON_DECLARED);
+  .enqueue('v016_lesson_declared', V016_LESSON_DECLARED)
+  .enqueue('v017_ai_daily_usage', V017_AI_DAILY_USAGE);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

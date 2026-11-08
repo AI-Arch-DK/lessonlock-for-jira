@@ -76,6 +76,14 @@ const REASONS = Object.freeze({
   NOT_ALLOWED: 'no permission to edit the work item',
   DISABLED: 'AI assistants switched off by an admin',
   CAP: 'daily AI limit reached',
+  SETTING_INVALID: 'an AI setting is not valid, so every AI request is refused until an admin sets it again',
+});
+// The AI control settings by name, for a refusal that names invalid ones.
+const AI_SETTING_WORDS = Object.freeze({
+  aiEnabled: 'AI assistants switch',
+  aiRovoEnabled: 'Rovo agent switch',
+  aiMcpEnabled: 'external AI clients switch',
+  aiDailyCap: 'daily AI limit',
 });
 const AI_SWITCHES = Object.freeze({
   aiEnabled: 'AI assistants',
@@ -191,6 +199,7 @@ const detailOf = (action, detail) => {
         DRAFT_WORDS[value.purpose]?.[value.decision] ?? DECISION_WORDS[value.decision] ?? value.decision,
         WIDENED_WORDS[value.widened] ?? '',
         REASONS[value.reason] ?? '',
+        Array.isArray(value.settings) && value.settings.length ? `invalid: ${value.settings.map((key) => AI_SETTING_WORDS[key] ?? key).join(', ')}` : '',
         Number.isInteger(value.created) ? `${value.created} proposed, ${value.duplicates ?? 0} already there` : '',
         value.blocked ? `${value.blocked} not stored: secret found` : '',
         value.failed ? 'the rest failed' : '',

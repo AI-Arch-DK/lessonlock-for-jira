@@ -1,4 +1,4 @@
-import { AI_DEFAULTS } from '../core/aicontrols.js';
+import { AI_DEFAULTS, AI_SETTINGS, UNREADABLE } from '../core/aicontrols.js';
 import { DEFAULT_PRIVACY_LEVEL, fallbackLevel } from '../core/privacy.js';
 import { parseJson, run } from './sql';
 
@@ -25,6 +25,15 @@ export const getSettings = async () => {
     if (stored[key] !== undefined) settings[key] = stored[key];
   }
   return settings;
+};
+
+// The AI control rows that exist, key → parsed value, UNREADABLE when the
+// JSON cannot be read (core/aicontrols.js decides what is valid). Unlike
+// getSettings, a bad row is reported instead of falling back to the default.
+export const aiSettingsStored = async () => {
+  const keys = Object.keys(AI_SETTINGS);
+  const rows = await run(`SELECT setting_key, value_json FROM settings WHERE setting_key IN (${keys.map(() => '?').join(', ')})`, ...keys);
+  return Object.fromEntries(rows.map((row) => [row.setting_key, parseJson(row.value_json, UNREADABLE)]));
 };
 
 export const setSetting = async (key, value, accountId) => {

@@ -3,21 +3,44 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   AI_DEFAULTS,
-  capOf,
-  capVerdict,
+  aiSettingsState,
+  decideAiRequest,
   MAX_DAILY_CAP,
+  NO_LIMIT,
   parseCap,
   refusalText,
+  reservationLimit,
   switchVerdict,
+  UNREADABLE,
+  utcDay,
   utcDayStart,
 } from '../../src/core/aicontrols.js';
 import { describeAudit } from '../../src/core/audit.js';
 
+// The store's reservation as the database runs it: one conditional update,
+// atomic per call. The await before it lets parallel calls interleave the way
+// requests do in the runtime.
+const counter = (used) => {
+  const state = { used, calls: 0 };
+  state.reserve = async (limit) => {
+    state.calls += 1;
+    await new Promise((resolve) => setImmediate(resolve));
+    if (state.used < limit) {
+      state.used += 1;
+      return true;
+    }
+    return false;
+  };
+  return state;
+};
+const gate = (stored, caller, store = counter(0)) => decideAiRequest({ state: aiSettingsState(stored), caller, reserve: store.reserve });
+
 test('defaults: every AI client allowed, no daily limit', () => {
   assert.deepEqual(AI_DEFAULTS, { aiEnabled: true, aiRovoEnabled: true, aiMcpEnabled: true, aiDailyCap: 0 });
+  assert.deepEqual(aiSettingsState({}), { settings: AI_DEFAULTS, invalid: [] }, 'a fresh installation: nothing stored');
   assert.deepEqual(switchVerdict(AI_DEFAULTS, 'rovo'), { allowed: true });
   assert.deepEqual(switchVerdict(AI_DEFAULTS, 'mcp'), { allowed: true });
-  assert.deepEqual(capVerdict(AI_DEFAULTS, 1e9), { allowed: true });
+  assert.equal(reservationLimit(AI_DEFAULTS), NO_LIMIT);
 });
 
 test('the main switch refuses every client; the client switches refuse their own', () => {
@@ -29,19 +52,47 @@ test('the main switch refuses every client; the client switches refuse their own
   const noMcp = { ...AI_DEFAULTS, aiMcpEnabled: false };
   assert.deepEqual(switchVerdict(noMcp, 'mcp'), { allowed: false, reason: 'DISABLED', scope: 'mcp' });
   assert.deepEqual(switchVerdict(noMcp, 'rovo'), { allowed: true });
-  // Only an explicit false switches off: a missing or odd value never cuts AI off by accident.
-  assert.deepEqual(switchVerdict({}, 'rovo'), { allowed: true });
-  assert.deepEqual(switchVerdict({ aiEnabled: 'no' }, 'mcp'), { allowed: true });
 });
 
-test('the daily limit: refused from the cap on, 0 means none', () => {
-  const capped = { ...AI_DEFAULTS, aiDailyCap: 3 };
-  assert.deepEqual(capVerdict(capped, 2), { allowed: true });
-  assert.deepEqual(capVerdict(capped, 3), { allowed: false, reason: 'CAP', cap: 3 });
-  assert.deepEqual(capVerdict(capped, 7), { allowed: false, reason: 'CAP', cap: 3 });
-  assert.equal(capOf({ aiDailyCap: -1 }), 0, 'an invalid stored cap is no limit');
-  assert.equal(capOf({ aiDailyCap: 2.5 }), 0);
-  assert.equal(capOf(undefined), 0);
+test('fail closed: a stored value that is not valid refuses every AI request (K3)', async () => {
+  for (const bad of ['no', 'false', 0, 1, null, {}, UNREADABLE]) {
+    const state = aiSettingsState({ aiMcpEnabled: bad });
+    assert.deepEqual(state.invalid, ['aiMcpEnabled'], String(bad));
+    assert.equal(state.settings.aiMcpEnabled, true, 'the page shows the default while the value is invalid');
+  }
+  for (const bad of [-1, 2.5, '5', MAX_DAILY_CAP + 1, null, true, UNREADABLE]) {
+    assert.deepEqual(aiSettingsState({ aiDailyCap: bad }).invalid, ['aiDailyCap'], String(bad));
+  }
+  assert.deepEqual(aiSettingsState({ aiEnabled: false, aiDailyCap: 0 }), { settings: { ...AI_DEFAULTS, aiEnabled: false }, invalid: [] });
+  // An invalid switch refuses even a client its own switch would allow, and takes no slot.
+  const store = counter(0);
+  assert.deepEqual(await gate({ aiEnabled: 'yes', aiDailyCap: 'ten' }, 'rovo', store), { allowed: false, reason: 'SETTING_INVALID', settings: ['aiEnabled', 'aiDailyCap'] });
+  assert.equal(store.calls, 0);
+});
+
+test('the daily limit is a reservation: refused from the cap on, no slot taken when refused', async () => {
+  const full = counter(3);
+  assert.deepEqual(await gate({ aiDailyCap: 3 }, 'mcp', full), { allowed: false, reason: 'CAP', cap: 3 });
+  assert.equal(full.used, 3);
+  const free = counter(2);
+  assert.deepEqual(await gate({ aiDailyCap: 3 }, 'mcp', free), { allowed: true });
+  assert.equal(free.used, 3);
+  const off = counter(0);
+  assert.deepEqual(await gate({ aiEnabled: false, aiDailyCap: 3 }, 'mcp', off), { allowed: false, reason: 'DISABLED', scope: 'all' });
+  assert.equal(off.calls, 0, 'a switched-off request takes no slot');
+  // No cap: every request passes and is still counted for the admin page.
+  const open = counter(10_000);
+  assert.deepEqual(await gate({}, 'rovo', open), { allowed: true });
+  assert.equal(open.used, 10_001);
+});
+
+test('parallel requests at the last free slot: exactly one passes', async () => {
+  const cap = 5;
+  const store = counter(cap - 1);
+  const results = await Promise.all(Array.from({ length: 12 }, (_, index) => gate({ aiDailyCap: cap }, index % 2 ? 'mcp' : 'rovo', store)));
+  assert.equal(results.filter((result) => result.allowed).length, 1);
+  assert.equal(results.filter((result) => result.reason === 'CAP').length, 11);
+  assert.equal(store.used, cap);
 });
 
 test('a cap from the admin page is a whole number from 0 to the maximum', () => {
@@ -62,11 +113,14 @@ test('refusals name no data and send people to the panel', () => {
   assert.match(refusalText({ reason: 'DISABLED', scope: 'rovo' }), /^AI assistants are disabled by the Jira administrator for the Lessonlock agent in Rovo\./);
   assert.match(refusalText({ reason: 'DISABLED', scope: 'mcp' }), /^AI assistants are disabled by the Jira administrator for external AI clients \(MCP\)\./);
   assert.match(refusalText({ reason: 'CAP', cap: 50 }), /daily limit of 50 AI requests for this site is used up; it resets at 00:00 UTC/);
+  assert.match(refusalText({ reason: 'SETTING_INVALID', settings: ['aiEnabled'] }), /^AI assistants are paused: one of Lessonlock's AI settings on this site is not valid/);
+  assert.doesNotMatch(refusalText({ reason: 'SETTING_INVALID', settings: ['aiEnabled'] }), /aiEnabled/, 'the client is not told which setting');
 });
 
 test('the day starts at 00:00 UTC', () => {
   assert.equal(utcDayStart(new Date('2026-11-07T23:59:59.000Z')), '2026-11-07 00:00:00');
   assert.equal(utcDayStart(new Date('2026-11-08T00:00:00.000Z')), '2026-11-08 00:00:00');
+  assert.equal(utcDay(new Date('2026-11-07T23:59:59.000Z')), '2026-11-07');
 });
 
 test('audit lines: AI control changes and refusals', () => {
@@ -84,6 +138,10 @@ test('audit lines: AI control changes and refusals', () => {
     by: 'unnamed',
   });
   assert.equal(refused('CAP').detail, 'External AI client (MCP); denied; daily AI limit reached; 120 characters');
+  assert.equal(
+    describeAudit({ action: 'AI_ACCESS', actor: null, detail: { key: 'PAY-5', client: 'mcp', decision: 'DENIED', reason: 'SETTING_INVALID', settings: ['aiMcpEnabled', 'aiDailyCap'], bytes: 160 } }).detail,
+    'External AI client (MCP); denied; an AI setting is not valid, so every AI request is refused until an admin sets it again; invalid: external AI clients switch, daily AI limit; 160 characters',
+  );
 });
 
 test('every AI entry point checks the AI controls before it reads anything', () => {

@@ -206,6 +206,14 @@ const AI_SWITCHES = [
   { setting: 'aiMcpEnabled', label: 'External AI clients (ChatGPT, Claude and others through MCP)', off: 'External AI clients are switched off.', on: 'External AI clients are allowed.' },
 ];
 
+// The AI control settings by name, for the invalid-setting warning (K3).
+const AI_SETTING_NAMES = {
+  aiEnabled: 'AI assistants may use Lessonlock',
+  aiRovoEnabled: 'The Lessonlock agent in Rovo',
+  aiMcpEnabled: 'External AI clients (MCP)',
+  aiDailyCap: 'Daily AI limit',
+};
+
 const AiControls = ({ admin, act, busy }) => {
   const { settings } = admin;
   const [cap, setCap] = useState(String(settings.aiDailyCap ?? 0));
@@ -218,6 +226,15 @@ const AiControls = ({ admin, act, busy }) => {
         external AI client is refused before Lessonlock reads any work item, with a note that the administrator disabled
         it; each refusal is in the audit log. The panel, the rules and the workflow gate never use AI and keep working.
       </Text>
+      {admin.aiProblems?.length > 0 && (
+        <SectionMessage appearance="error" title="AI requests are refused: a stored AI setting is not valid">
+          <Text>
+            {admin.aiProblems.map((key) => AI_SETTING_NAMES[key] ?? key).join(', ')}: the stored value could not be read or
+            is not a valid value, so Lessonlock refuses every AI request rather than guess (each refusal is in the audit
+            log). Set it again below; the page shows the default until you do.
+          </Text>
+        </SectionMessage>
+      )}
       <Inline space="space.100" alignBlock="center">
         <Toggle
           id="ai-enabled"
@@ -704,6 +721,7 @@ const DENIAL_WORDS = {
   NOT_ALLOWED: 'No permission to edit the work item',
   DISABLED: 'AI assistants switched off by an admin',
   CAP: 'Daily AI limit reached',
+  SETTING_INVALID: 'An AI setting was not valid',
 };
 const COUNT_HEAD = [
   { key: 'total', content: 'Requests' },

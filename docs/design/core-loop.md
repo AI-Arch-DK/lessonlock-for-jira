@@ -190,15 +190,28 @@ Added 2026-11-07 (`core/aicontrols.js`, `rovo.js`, admin page). Settings rows `a
 drafting actions) — before any work item is read; a unit test checks that order and that every exported action goes
 through one of the two.
 
-1. The main switch off → every caller is refused; the caller's own switch off → that caller is refused. Only an
-   explicit `false` switches off.
-2. Otherwise the daily limit: the number of `AI_ACCESS` entries since 00:00 UTC, leaving out the refusals of the
-   controls themselves (`INSTR` on `detail_json`), so a day with AI switched off does not use up the limit. The count
-   uses the `logged_at` index. Two requests at the same moment may both take the last free slot.
-3. A refusal names no data: *"AI assistants are disabled by the Jira administrator[ for …]."* or *"Lessonlock's daily
-   limit of N AI requests for this site is used up; it resets at 00:00 UTC."*, plus a pointer to the panel. It is an
-   `AI_ACCESS` entry with decision `DENIED` and reason `DISABLED` or `CAP`, the client, the purpose for drafting, and
-   the key the client asked about (not looked up, so no work item ID; the audit tab shows the key from the entry).
+Since K3 (2026-11-08) it is one gate with no exception, `decideAiRequest`, and it fails closed like the privacy
+levels:
+
+1. The four rows are read on their own (`aiSettingsStored`), so a row whose JSON cannot be read is reported instead of
+   falling back. A missing row takes its default (a fresh installation works); a present row that is not a boolean
+   switch or a whole-number limit from 0 to 100000 makes every AI request refused with reason `SETTING_INVALID`,
+   listing the invalid settings in the entry. The admin page shows the defaults with a red note naming them; setting
+   the control again ends it.
+2. The main switch off → every caller is refused; the caller's own switch off → that caller is refused.
+3. The daily limit is a reservation, not a count of the audit log: table `ai_daily_usage` (v017, one row per UTC day,
+   counts only) and `UPDATE ai_daily_usage SET used = used + 1 WHERE usage_day = ? AND used < ?` — one statement, so
+   of several requests at the last free slot exactly one changes the row (an `INSERT … ON DUPLICATE KEY UPDATE` first
+   makes sure the row exists). Without a cap the limit is 2147483647, so the counter still counts. A request refused
+   by steps 1–2 takes no slot; a request that then names a work item the client cannot see keeps its slot. The admin
+   page's *AI requests today* reads the same counter. A unit test runs twelve parallel requests at `cap − 1` against
+   a reservation with the same semantics: exactly one passes.
+4. A refusal names no data: *"AI assistants are disabled by the Jira administrator[ for …]."*, *"Lessonlock's daily
+   limit of N AI requests for this site is used up; it resets at 00:00 UTC."* or *"AI assistants are paused: one of
+   Lessonlock's AI settings on this site is not valid …"* (the client is not told which), plus a pointer to the panel.
+   It is an `AI_ACCESS` entry with decision `DENIED` and reason `SETTING_INVALID`, `DISABLED` or `CAP`, the client,
+   the purpose for drafting, and the key the client asked about (not looked up, so no work item ID; the audit tab shows
+   the key from the entry).
 
 The privacy levels then decide how much an allowed request is told, as above. Each change on the admin page is a
 `SETTING_CHANGED` entry. A per-project limit was left out: the audit log does not record the project of a request, so
@@ -438,6 +451,7 @@ that a failure halfway leaves the gate closed, never open.
 | `expiry_notices` | `clearance_id` PK, `issue_id`, `lesson_id`, `state`, `comment_id`, `claimed_at`, `sent_at` | One notice per approval; no account IDs. |
 | `personal_data_reports` | `account_id` PK, `reported_at`, `refreshed_at` | The personal data job's own record (`docs/personal-data.md`). |
 | `settings` | `setting_key`, `value_json`, `updated_by` | Self-approval, privacy level per project (`privacy.project.<id>`), later provider toggles. |
+| `ai_daily_usage` | `usage_day` PK (UTC `YYYY-MM-DD`), `used` | The daily AI limit as a counter, raised by one conditional `UPDATE` per request (K3, v017); counts only. |
 
 Work items are referenced by ID (stable when a work item moves between projects); keys are looked up for display.
 Every column that holds an account ID is nullable, so the personal data job can erase IDs of closed accounts and

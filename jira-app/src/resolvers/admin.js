@@ -1,6 +1,6 @@
 import { webTrigger } from '@forge/api';
 import Resolver from '@forge/resolver';
-import { AI_SETTINGS, MAX_DAILY_CAP, parseCap, utcDayStart } from '../core/aicontrols.js';
+import { AI_SETTINGS, aiSettingsState, MAX_DAILY_CAP, parseCap, utcDay } from '../core/aicontrols.js';
 import { MAX_PRICE, MAX_PRICED_MODELS, monthStart, parsePrice, priceKey, pricesOf, summarizeAiCost } from '../core/aicost.js';
 import { parseModel } from '../core/declared.js';
 import { summarizeAiUsage, USAGE_DAYS, USAGE_ROW_LIMIT, usageSince } from '../core/aiusage.js';
@@ -13,9 +13,10 @@ import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
 import { createIssue, creatableIssueTypes, getProject, keysOf, listProjects, projectComponents, searchKeys, userIsJiraAdmin } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
-import { aiAccessSince, aiRequestsSince, audit, auditSince, recentAudit } from '../store/audit';
+import { aiUsedOn } from '../store/aicap';
+import { aiAccessSince, audit, auditSince, recentAudit } from '../store/audit';
 import { allKnowledgeVersions, allLessons, declaredOf, groundingOf, lessonSources, replacementLinks } from '../store/lessons';
-import { companionPairing, companionSecret, getSettings, privacyLevels, setCompanionSecret, setPrivacyLevel, setSetting, setTrust, trustPolicy } from '../store/settings';
+import { aiSettingsStored, companionPairing, companionSecret, getSettings, privacyLevels, setCompanionSecret, setPrivacyLevel, setSetting, setTrust, trustPolicy } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
 
@@ -45,18 +46,23 @@ const existingSamples = () => searchKeys(`labels = "${SAMPLE_LABEL}" ORDER BY cr
 define('getAdmin', async () => {
   await requireAdmin();
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
-  const [settings, levels, policy, { projects, more }, stats, samples, aiToday] = await Promise.all([
+  const [settings, levels, policy, { projects, more }, stats, samples, aiToday, aiStored] = await Promise.all([
     getSettings(),
     privacyLevels(),
     trustPolicy(),
     listProjects(),
     counts(),
     existingSamples().catch(() => []),
-    aiRequestsSince(utcDayStart()),
+    aiUsedOn(utcDay()),
+    aiSettingsStored(),
   ]);
+  // The AI controls as the gate reads them (K3): an invalid stored value is
+  // listed and refuses every AI request; the page shows the defaults in force.
+  const ai = aiSettingsState(aiStored);
   const fallback = fallbackLevel(settings.defaultPrivacyLevel);
   return {
-    settings,
+    settings: { ...settings, ...ai.settings },
+    aiProblems: ai.invalid,
     aiToday,
     maxDailyCap: MAX_DAILY_CAP,
     defaultPrivacyLevel: fallback,

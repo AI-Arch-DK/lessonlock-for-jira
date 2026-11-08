@@ -314,12 +314,17 @@ Before a privacy level applies, the administrator decides whether AI assistants 
   work item.
 - **The Lessonlock agent in Rovo** and **External AI clients (MCP)** — one switch each, for an organisation that allows
   Atlassian's own AI but not ChatGPT or Claude, or the other way round.
-- **AI requests per day for this site** — a limit per UTC day, `0` for none. The page shows how many were made today;
-  above the limit, requests are refused until 00:00 UTC.
+- **AI requests per day for this site** — a limit per UTC day, `0` for none. A request takes its place before
+  Lessonlock reads anything, in one database step, so requests arriving at the same moment cannot exceed the limit; a
+  request the switches refuse takes no place. The page shows how many places were taken today (requests that then
+  named a work item the client cannot see count too); above the limit, requests are refused until 00:00 UTC.
 
-All switches are on and there is no limit on a fresh installation. A refusal is an audit log entry like any other AI
-request (decision *denied*, reason *switched off by an admin* or *daily AI limit reached*), and every change of a
-control is a *Setting changed* entry. The panel, the rules and the workflow gate never use AI and keep working whatever
+All switches are on and there is no limit on a fresh installation. If a stored switch or limit cannot be read or is
+not a valid value, Lessonlock refuses every AI request rather than guess, shows the admin page's AI controls with a red
+note naming the setting, and records each refusal with reason *an AI setting is not valid*; setting it again on the
+page ends it. A refusal is an audit log entry like any other AI request (decision *denied*, reason *switched off by an
+admin*, *daily AI limit reached* or *an AI setting is not valid*), and every change of a control is a *Setting
+changed* entry. The panel, the rules and the workflow gate never use AI and keep working whatever
 the controls say.
 
 ## What the app stores, and where

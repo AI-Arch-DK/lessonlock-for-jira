@@ -28,20 +28,6 @@ export const auditBlocked = ({ actor, issueId = null, lessonId = null, path, sec
     detail: { path, kinds: secrets.map((hit) => hit.kind), fields, count, ...(rationale ? { rationale: true } : {}) },
   });
 
-// AI requests since the start of the UTC day (the daily limit, A4): every
-// AI_ACCESS entry except the refusals of the AI controls themselves, so a
-// day with AI switched off does not use up the limit for when it is back on.
-// Two requests at the same moment may both pass the last free slot.
-export const aiRequestsSince = async (dayStart) => {
-  const rows = await run(
-    `SELECT COUNT(*) AS n FROM audit_log
-     WHERE action = 'AI_ACCESS' AND logged_at >= ?
-       AND (detail_json IS NULL OR (INSTR(detail_json, '"reason":"DISABLED"') = 0 AND INSTR(detail_json, '"reason":"CAP"') = 0))`,
-    dayStart,
-  );
-  return Number(rows[0]?.n ?? 0);
-};
-
 // Forge SQL rejects a bound parameter in LIMIT ("Incorrect arguments to
 // LIMIT", seen live 2026-11-06), so the clamped integer goes into the text.
 // Its AUTO_INCREMENT hands out IDs in batches that do not follow time, so the
