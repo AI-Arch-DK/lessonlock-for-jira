@@ -1,5 +1,5 @@
 import { evaluate } from './core/evaluate.js';
-import { fieldRuleIds, needsAvailability } from './core/fieldrule.js';
+import { applyTransition, fieldRuleIds, needsAvailability } from './core/fieldrule.js';
 import { availableFieldIds, readItem } from './jira';
 import { activeAttestations, activeClearance } from './store/items';
 import { confirmedLessonsFor, knowledgeVersions } from './store/lessons';
@@ -18,8 +18,11 @@ const missingFieldIds = (lessons, item) => [
 // Reads a work item and everything the gate needs, then evaluates it. The
 // workflow validator, the issue panel and the Rovo action all go through here,
 // so they always agree. Returns null when the work item is not visible.
-export const evaluateItem = async (idOrKey, { as = 'user' } = {}) => {
-  let item = await readItem(idOrKey, { as });
+// modifiedFields: what the transition screen set (the validator only); those
+// values count over the stored ones, components included, so the lessons are
+// chosen for the work item as the transition leaves it.
+export const evaluateItem = async (idOrKey, { as = 'user', modifiedFields = null } = {}) => {
+  let item = applyTransition(await readItem(idOrKey, { as }), modifiedFields);
   if (!item) return null;
   const [lessons, versions, attestations, clearance] = await Promise.all([
     confirmedLessonsFor(item.components),
@@ -29,7 +32,7 @@ export const evaluateItem = async (idOrKey, { as = 'user' } = {}) => {
   ]);
   const extraFields = missingFieldIds(lessons, item);
   if (extraFields.length) {
-    item = (await readItem(item.id, { as, extraFields })) ?? item;
+    item = applyTransition(await readItem(item.id, { as, extraFields }), modifiedFields) ?? item;
   }
   // A field rule whose field looks empty: the edit metadata tells an empty
   // field from one the work item does not have. Asked only then, as the app.

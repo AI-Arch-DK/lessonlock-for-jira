@@ -4,15 +4,19 @@
 // field is on the work item at all. Pure: no Forge imports; jira.js reads the
 // field list and the work item, service.js passes them in.
 import { adfToBlocks } from './adf.js';
+import { normalizeComponents } from './components.js';
 
 // Empty: nothing, blank text, an empty list or object, a rich text document
-// without any text (an empty document or an empty paragraph). Not empty: a
-// number (0 included), a date, a chosen option, a person.
+// without any text (an empty document, empty paragraphs, line breaks only:
+// adf.js walks the whole tree), an option whose value is empty (a cascading
+// select is decided by its parent). Not empty: a number (0 included), a date,
+// a chosen option, a person.
 export const isEmptyValue = (value) => {
   if (value === null || value === undefined) return true;
   if (typeof value === 'string') return value.trim() === '';
   if (Array.isArray(value)) return value.length === 0;
   if (typeof value === 'object' && value.type === 'doc') return adfToBlocks(value).length === 0;
+  if (typeof value === 'object' && Object.hasOwn(value, 'value')) return isEmptyValue(value.value);
   if (typeof value === 'object') return Object.keys(value).length === 0;
   return false;
 };
@@ -26,8 +30,10 @@ export const isEmptyValue = (value) => {
 // there, so the rule reports that instead of an empty field.
 export const FIELD_STATES = Object.freeze({ FILLED: 'FILLED', EMPTY: 'EMPTY', UNAVAILABLE: 'UNAVAILABLE' });
 
-export const fieldState = ({ fields, fieldId, available = null }) => {
-  if (available && !available.has(fieldId)) return FIELD_STATES.UNAVAILABLE;
+// edited — the fields set on the transition screen (applyTransition): such a
+// field is on the work item whatever its edit screen shows.
+export const fieldState = ({ fields, fieldId, available = null, edited = null }) => {
+  if (available && !available.has(fieldId) && !edited?.has(fieldId)) return FIELD_STATES.UNAVAILABLE;
   if (!fields || !Object.hasOwn(fields, fieldId)) return FIELD_STATES.UNAVAILABLE;
   return isEmptyValue(fields[fieldId]) ? FIELD_STATES.EMPTY : FIELD_STATES.FILLED;
 };
@@ -44,12 +50,14 @@ const EXCLUDED = new Set([
 ]);
 
 const TEXTAREA = 'com.atlassian.jira.plugin.system.customfieldtypes:textarea';
+// Fields that Jira or an app fills in and people cannot: never required.
+const READ_ONLY = /:(?:forms-[\w-]+|read-only-[\w-]+|jpo-[\w-]+|firstresponsedate|sd-request-feedback-date)$/;
 
 // "paragraph", "text", "number", … for a field of /rest/api/3/field, or null
 // when a rule cannot name it.
 export const fieldTypeOf = (field) => {
   const schema = field?.schema ?? {};
-  if (!field?.id || EXCLUDED.has(field.id)) return null;
+  if (!field?.id || EXCLUDED.has(field.id) || READ_ONLY.test(schema.custom ?? '')) return null;
   switch (schema.type) {
     case 'string':
       if (field.id === 'description' || schema.custom === TEXTAREA) return 'paragraph';
@@ -120,3 +128,26 @@ export const fieldRuleIds = (lessons) => [
 
 export const needsAvailability = (fieldIds, fields) =>
   fieldIds.some((fieldId) => !fields || !Object.hasOwn(fields, fieldId) || isEmptyValue(fields[fieldId]));
+
+// The work item as the transition will leave it (the workflow validator gets
+// the fields changed on the transition screen as transition.modifiedFields,
+// in the REST API's format): those values over the ones read from Jira, for
+// fields, labels and components alike, since the gate decides about the state
+// the transition produces. A cleared list arrives as null and counts as empty.
+// Fields some screens cannot report (Summary, Due date, Environment …) are
+// not in modifiedFields; their stored value counts. `transitionFields` names
+// what the screen set; `storedComponents` keeps the components before it.
+export const applyTransition = (item, modifiedFields) => {
+  if (!item || !modifiedFields || typeof modifiedFields !== 'object' || Array.isArray(modifiedFields)) return item;
+  const changed = Object.keys(modifiedFields);
+  if (!changed.length) return item;
+  const has = (key) => Object.hasOwn(modifiedFields, key);
+  return {
+    ...item,
+    fields: { ...item.fields, ...modifiedFields },
+    labels: has('labels') ? (Array.isArray(modifiedFields.labels) ? modifiedFields.labels.filter((label) => typeof label === 'string') : []) : item.labels,
+    components: has('components') ? normalizeComponents(modifiedFields.components ?? []) : item.components,
+    storedComponents: item.storedComponents ?? item.components,
+    transitionFields: new Set(changed),
+  };
+};

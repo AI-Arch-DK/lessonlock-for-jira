@@ -10,7 +10,10 @@ export const gate = async ({ issue, transition }) => {
   const started = Date.now();
   const ref = issue?.id ?? issue?.key;
   try {
-    const result = ref ? await evaluateItem(ref, { as: 'app' }) : null;
+    // The values set on the transition screen count over the stored ones
+    // (core/fieldrule.js applyTransition).
+    const modifiedFields = transition?.modifiedFields ?? null;
+    const result = ref ? await evaluateItem(ref, { as: 'app', modifiedFields }) : null;
     if (!result) {
       logEvent('gate', { issue: issue?.key, code: CODES.CHECKS_UNVERIFIABLE, reason: 'item-unreadable', ms: Date.now() - started });
       return { result: false, errorMessage: unverifiableMessage(issue?.key ?? 'this work item') };
@@ -22,6 +25,8 @@ export const gate = async ({ issue, transition }) => {
       to: transition?.to?.id,
       code: decision.code,
       pass: decision.pass,
+      // How many fields the screen set: never their IDs or values.
+      modified: modifiedFields ? Object.keys(modifiedFields).length : 0,
       ms: Date.now() - started,
     });
     return decision.pass ? { result: true } : { result: false, errorMessage: decision.message };

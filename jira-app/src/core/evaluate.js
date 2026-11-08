@@ -30,7 +30,7 @@ const evaluateRule = (rule, item) => {
     return { passed, reason: passed ? null : 'LABEL_MISSING' };
   }
   if (rule?.type === 'field' && typeof rule.fieldId === 'string') {
-    const state = fieldState({ fields: item.fields, fieldId: rule.fieldId, available: item.availableFields ?? null });
+    const state = fieldState({ fields: item.fields, fieldId: rule.fieldId, available: item.availableFields ?? null, edited: item.transitionFields ?? null });
     if (state === FIELD_STATES.FILLED) return { passed: true, reason: null };
     return { passed: false, reason: state === FIELD_STATES.UNAVAILABLE ? 'FIELD_UNAVAILABLE' : 'FIELD_EMPTY' };
   }
@@ -171,11 +171,20 @@ export const evaluate = ({ item, lessons, attestations = [], clearance = null, v
     else clearanceStatus = { status: 'VALID', reason: null };
   }
 
+  // A lesson that applies only through components set on the transition
+  // screen (core/fieldrule.js applyTransition): the message says so, since the
+  // work item does not show those components yet.
+  const screenNote = (lesson) => {
+    const stored = item.storedComponents;
+    if (!lesson?.via?.length || !Array.isArray(stored) || lesson.via.some((component) => stored.includes(component))) return '';
+    return ` The lesson applies through ${lesson.via.join(', ')}, set on the transition screen.`;
+  };
+
   const decide = (code, details = {}) => ({
     pass: code === CODES.NO_LESSONS || code === CODES.CLEARED,
     code,
     lesson: details.lesson ? { id: details.lesson.id, title: details.lesson.title } : null,
-    message: messageFor(code, { key, stamp, versions, ...details }),
+    message: messageFor(code, { key, stamp, versions, ...details }) + screenNote(details.lesson),
   });
 
   let gate;

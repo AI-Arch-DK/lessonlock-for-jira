@@ -360,7 +360,9 @@ grounds, and it keeps that record honest over time.
   (in the lesson form, *Required field*: text, paragraph, number, date, single or multiple choice, person or people;
   0 counts as filled, an empty paragraph as empty). It is a fact about the work item, not a judgement. A field the work
   item does not have — not in its project and type, or not on its screens — is not taken for an empty one: the check
-  stays open and the panel and the gate message say that the field is not available there.
+  stays open and the panel and the gate message say that the field is not available there. The gate decides about the
+  work item as the transition leaves it: a field, a label or a component set or cleared on the transition screen
+  counts.
 - **An approval is a reviewer's judgement** over the checks as they were. It expires not because something changed,
   but because the team learned something: a person confirmed a lesson from an incident for one of its components
   after the approval. That one confirmation reaches every open work item on the component, not just one. An expired
@@ -532,6 +534,10 @@ License: [Apache License 2.0](LICENSE).
 - Two kinds of check: attestation with evidence, and a field rule (a label is present, or a field is not empty). Field
   types such as checkboxes and the change management fields of Jira Service Management come in a later version.
 - The validator must be added to the workflow by hand; Jira offers no API for it.
+- Jira does not pass every field of a transition screen to the validator: Summary, Due date and Environment, and the
+  Affected services and Approver groups of Jira Service Management, set on the transition screen are not seen by the
+  gate, which then reads the value stored before the transition. The gate checks the transition only: clearing a
+  field after the work item has moved on is not prevented.
 - Lessons are proposed by rules from postmortem headings, by a person from a sentence selected on a Confluence page, or
   drafted by the Rovo agent on a site with Rovo or by an MCP client where the AI access settings allow it (by default
   OPEN projects); a whole Confluence page is not imported, and an in-app AI provider for proposals (your own model
