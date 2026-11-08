@@ -219,7 +219,8 @@ the hardware stands. A call without a valid signature is answered as an external
    ```
 
    `route` matches **Where it runs**: `host-local` for *On the user's machine*, `org-internal` for *Inside your
-   organisation*; `model` is the name the audit log and the panel show.
+   organisation*; `model` is the name the audit log and the panel show. The access follows how the admin registered
+   the gateway; the route only labels the request in the audit log.
 3. Point the client at the gateway, with the upstream command after `--`. For `ollmcp`, `servers.json`:
 
    ```json
