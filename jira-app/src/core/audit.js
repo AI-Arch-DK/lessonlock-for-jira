@@ -1,3 +1,4 @@
+import { CELL_LABELS, ROW_LABELS } from './access.js';
 import { parseModel, parseRoute, routeWords, UNDECLARED_ROUTE } from './declared.js';
 import { stampHash } from './evaluate.js';
 import { FINDING_LABELS } from './input.js';
@@ -23,12 +24,21 @@ const DECISION_WORDS = Object.freeze({ SENT: 'full status sent', MINIMIZED: 'sta
 // a route: "model qwen2.5:7b, on the user's machine (declared, not verified)",
 // "model not named, …" or "model not declared". Entries without a route
 // (the Rovo agent, older entries) say nothing.
-// A decision the admin's trust policy widened (N2, core/trust.js). The route
-// it relied on is declared, never verified; declaredNote says so.
+// A decision where a declared row of the AI access table gave more than the
+// external row would have (decision P; 'host-local' in entries written under
+// N2). The route it relied on is declared, never verified; declaredNote says so.
 const WIDENED_WORDS = Object.freeze({
-  internal: "widened by the admin's policy for a declared internal model",
+  internal: "more than an external client: the admin's AI access for a declared internal model",
+  local: "more than an external client: the admin's AI access for a declared model on the user's machine",
   'host-local': "widened by the admin's policy for a declared model on the user's machine",
 });
+
+const accessChange = (value) => {
+  if (value.reset) return 'AI access reset to the defaults';
+  const row = ROW_LABELS[value.row] ?? value.row;
+  if (value.sameAsExternal) return `AI access: ${row} now the same as external AI clients`;
+  return `AI access: ${row} at ${value.level}: ${CELL_LABELS[value.from] ?? value.from} → ${CELL_LABELS[value.to] ?? value.to}`;
+};
 
 const declaredNote = (value) => {
   if (value.route === undefined) return '';
@@ -176,6 +186,8 @@ const detailOf = (action, detail) => {
       if (value.setting === 'allowSelfApproval') return `Self-confirmation and self-approval ${value.value ? 'allowed' : 'not allowed'}`;
       if (value.setting === 'privacyLevel') return `Privacy level of project ${value.projectKey ?? value.projectId} set to ${value.value}`;
       if (value.setting === 'defaultPrivacyLevel') return `Privacy level of projects without their own set to ${value.value}`;
+      if (value.setting === 'aiAccess') return accessChange(value);
+      // Entries written under N2, before the AI access table (P).
       if (value.setting === 'trustInternal') return `MCP clients that declare an internal model ${value.value ? 'trusted' : 'no longer trusted'} in project ${value.projectKey ?? value.projectId}`;
       if (value.setting === 'trustHostLocal') return `Drafts by a model on the user's machine ${value.value ? 'allowed' : 'no longer allowed'} in project ${value.projectKey ?? value.projectId}`;
       if (Object.hasOwn(AI_SWITCHES, value.setting ?? '')) return `${AI_SWITCHES[value.setting]} ${value.value ? 'allowed' : 'switched off'}`;
@@ -208,6 +220,7 @@ const detailOf = (action, detail) => {
         DRAFT_WORDS[value.purpose]?.[value.decision] ?? DECISION_WORDS[value.decision] ?? value.decision,
         WIDENED_WORDS[value.widened] ?? '',
         REASONS[value.reason] ?? '',
+        value.reason === 'DISABLED' && value.row ? `row ${ROW_LABELS[value.row] ?? value.row} switched off` : '',
         Array.isArray(value.settings) && value.settings.length ? `invalid: ${value.settings.map((key) => AI_SETTING_WORDS[key] ?? key).join(', ')}` : '',
         Number.isInteger(value.created) ? `${value.created} proposed, ${value.duplicates ?? 0} already there` : '',
         value.blocked ? `${value.blocked} not stored: secret found` : '',

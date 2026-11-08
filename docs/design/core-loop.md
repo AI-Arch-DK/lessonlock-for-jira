@@ -180,20 +180,29 @@ work item the user cannot see get the same "not found or not visible" answer as 
 The gate path reads `source_project_id` too, so between an upgrade and migration v012 the validator fails closed
 (`CHECKS_UNVERIFIABLE`) for the seconds the migration takes.
 
-**Trust in a declared internal model** (decision N, N2, added 2026-11-08; `core/trust.js`, design in
-`docs/design/model-trust.md`): two switches per project, off by default (`settings` rows `trust.internal.project.<id>`
-and `trust.hostlocal.project.<id>`). With the first on in every project an answer involves and a route of class
-`internal` or `local` (N1, `core/declared.js`), an `mcp` request is looked up in the `rovo` row of both tables above —
-the full status and drafting at FILTERED, MINIMIZED at SEALED; with both on, a declared `host-local` model may draft at
-SEALED. Only the matrix row changes: tool names, refusals, the audit client and *AI usage* stay `mcp`. The order is AI
-controls → level → policy, and the policy never raises a level. A widened decision carries `widened` (`internal` or
-`host-local`) in its `AI_ACCESS` detail only when it differs from the plain `mcp` decision (at OPEN it never does);
-refusal texts never suggest declaring a route.
+**AI access table** (decision P, 2026-11-08; `core/access.js`): what each kind of client gets at each level is one
+table, set by an admin, which replaces the two `rovo`/`mcp` rows above and the per-project trust switches of N2. Rows:
+`rovo` (by the action), and for an MCP request `routeClass(route)` of N1 — `external` (every non-internal route and an
+undeclared one), `internal` (`org-internal`), `local` (`host-local`); columns: the level of the answer (the most
+restrictive of the projects involved, as above); cells `OFF` → DENIED, `CODE` → MINIMIZED, `FULL` → SENT, `DRAFTS` →
+SENT and drafting. Defaults: `rovo` DRAFTS/DRAFTS/CODE and `external` DRAFTS/CODE/OFF — the two old rows cell for
+cell, pinned by a test — and the declared rows `null`, which follow `external`. Limits, offered by the page and checked
+both when a cell is saved (refused with the reason) and when the table is read (`SETTING_INVALID`, fail closed): at
+SEALED `rovo` and `external` CODE at most, `internal` FULL at most, DRAFTS only for `local`. A row with every cell Off
+is a client switched off, the Rovo agent included, refused before the limit and before any read (no slot taken); the
+cell itself is decided once the item is read. An `AI_ACCESS` entry carries `row` and `cell`, and `widened` (`internal`
+or `local`) when a declared row of its own gave more than `external` would. Stored as one `settings` row `aiAccess`
+(no migration); while it is missing the table is the defaults with the A2 switches translated (`aiRovoEnabled` false →
+`rovo` Off, `aiMcpEnabled` false → `external` Off, so the declared rows too), and those two keys are validated only
+until the first change, which stores the whole table. The N2 rows `trust.internal.project.<id>` and
+`trust.hostlocal.project.<id>` are no longer read or written and may stay in the table, unused; ignoring them can only
+narrow an MCP client back to the external row. Drafting refusals name the level, never a route to declare.
 
-### AI controls (A1, A2, A4)
+### AI controls (A1, A2, A4; P)
 
-Added 2026-11-07 (`core/aicontrols.js`, `rovo.js`, admin page). Settings rows `aiEnabled`, `aiRovoEnabled`,
-`aiMcpEnabled` (default on) and `aiDailyCap` (default 0 = no limit; 0 to 100000). One function in `rovo.js`,
+Added 2026-11-07 (`core/aicontrols.js`, `rovo.js`, admin page). Settings rows `aiEnabled` (default on), `aiDailyCap`
+(default 0 = no limit; 0 to 100000) and, since decision P, `aiAccess` (above); the A2 rows `aiRovoEnabled` and
+`aiMcpEnabled` count only until `aiAccess` is stored. One function in `rovo.js`,
 `aiControlsRefusal`, runs first in both shared entry points — `answer` (the status actions) and `incidentFor` (the
 drafting actions) — before any work item is read; a unit test checks that order and that every exported action goes
 through one of the two.
@@ -206,7 +215,7 @@ levels:
    switch or a whole-number limit from 0 to 100000 makes every AI request refused with reason `SETTING_INVALID`,
    listing the invalid settings in the entry. The admin page shows the defaults with a red note naming them; setting
    the control again ends it.
-2. The main switch off → every caller is refused; the caller's own switch off → that caller is refused.
+2. The main switch off → every caller is refused; the caller's row of the AI access table all Off → that caller is refused (before the limit and any read, decision P).
 3. The daily limit is a reservation, not a count of the audit log: table `ai_daily_usage` (v017, one row per UTC day,
    counts only) and `UPDATE ai_daily_usage SET used = used + 1 WHERE usage_day = ? AND used < ?` — one statement, so
    of several requests at the last free slot exactly one changes the row (an `INSERT … ON DUPLICATE KEY UPDATE` first
@@ -502,6 +511,6 @@ the submission.
 
 - `jira-app/src/core/` — pure functions, no Forge imports, unit-tested with `node --test` (`npm test`):
   `components.js`, `adf.js`, `extract.js`, `draft.js`, `evaluate.js`, `input.js`, `notice.js`, `privacy.js`,
-  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`, `export.js`, `trust.js` (`input.js` also holds the secret
+  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`, `export.js`, `access.js` (`input.js` also holds the secret
   and personal data scan).
 - Store, resolvers, validator and Rovo actions call `core/` and only add I/O.

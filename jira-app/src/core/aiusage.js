@@ -56,7 +56,8 @@ export const summarizeAiUsage = (entries, { now = new Date(), days = USAGE_DAYS,
   const perProject = new Map();
   const perPurpose = new Map();
   const perDenial = new Map();
-  // Requests the admin's trust policy widened (N2), by kind.
+  // Requests a declared row of the AI access table gave more than the
+  // external row would have (P; N2 entries say 'host-local'), by kind.
   const perWidened = new Map();
 
   for (const entry of entries ?? []) {

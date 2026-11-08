@@ -106,7 +106,7 @@ modules:
       name: Get Lessonlock status
       function: mcp-get-status
       actionVerb: GET
-      description: Read-only. Whether a Jira work item may move to release under Lessonlock, and why - reason code, open checks, lessons, approval. The privacy level decides the detail; SEALED returns nothing unless an admin trusts the declared internal model.
+      description: Read-only. Whether a Jira work item may move to release under Lessonlock, and why - reason code, open checks, lessons, approval. The admin's AI access for your kind of client at the project's privacy level decides the detail.
       inputs:
         issueKey:
           title: Work item key
@@ -127,7 +127,7 @@ modules:
       name: Get incident postmortem
       function: rovo-get-postmortem
       actionVerb: GET
-      description: Returns an incident's postmortem (root cause, what the team will do differently, action items) and its comments, secrets removed, so the agent can draft lessons. Refused when the project's privacy level is SEALED.
+      description: Returns an incident's postmortem (root cause, what the team will do differently, action items) and its comments, secrets removed, so the agent can draft lessons. Refused where the admin's AI access does not allow drafting.
       inputs:
         issueKey:
           title: Incident key
@@ -138,7 +138,7 @@ modules:
       name: Draft lessons on an incident
       function: rovo-draft-lessons
       actionVerb: CREATE
-      description: Stores lessons the agent drafted from an incident as proposed Lessonlock lessons on that work item. They become checks only after a person confirms them in the Lessonlock panel. Refused when the project's privacy level is SEALED.
+      description: Stores lessons the agent drafted from an incident as proposed Lessonlock lessons on that work item. They become checks only after a person confirms them in the Lessonlock panel. Refused where the admin's AI access does not allow it.
       inputs:
         issueKey:
           title: Incident key
@@ -159,7 +159,7 @@ modules:
       name: Read an incident's postmortem
       function: mcp-get-postmortem
       actionVerb: GET
-      description: For AI clients outside Atlassian, read-only. Returns an incident's postmortem and comments as text, secrets removed, for drafting lessons. OPEN projects, or where an admin trusts the declared internal model; others are refused.
+      description: For AI clients outside Atlassian, read-only. Returns an incident's postmortem and comments as text, secrets removed, for drafting lessons. Only where the admin's AI access lets your kind of client draft (by default OPEN).
       inputs:
         issueKey:
           title: Incident key
@@ -180,7 +180,7 @@ modules:
       name: Propose lessons on an incident
       function: mcp-draft-lessons
       actionVerb: CREATE
-      description: For AI clients outside Atlassian. Stores lessons drafted from an incident as proposed Lessonlock lessons there; they become checks only after a person confirms them. OPEN projects, or where an admin trusts the declared internal model.
+      description: For AI clients outside Atlassian. Stores lessons drafted from an incident as proposed Lessonlock lessons there; they become checks only after a person confirms them. Only where the admin's AI access allows drafting.
       inputs:
         issueKey:
           title: Incident key

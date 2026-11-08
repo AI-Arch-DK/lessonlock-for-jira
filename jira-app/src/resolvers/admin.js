@@ -1,6 +1,7 @@
 import { webTrigger } from '@forge/api';
 import Resolver from '@forge/resolver';
-import { AI_SETTINGS, aiSettingsState, MAX_DAILY_CAP, parseCap, utcDay } from '../core/aicontrols.js';
+import { ACCESS_LEVELS, ACCESS_ROWS, allowedCells, changeAccess, DEFAULT_ACCESS } from '../core/access.js';
+import { aiSettingsState, EDITABLE_AI_SETTINGS, MAX_DAILY_CAP, parseCap, utcDay } from '../core/aicontrols.js';
 import { MAX_PRICE, MAX_PRICED_MODELS, monthStart, parsePrice, priceKey, pricesOf, summarizeAiCost } from '../core/aicost.js';
 import { parseModel } from '../core/declared.js';
 import { summarizeAiUsage, USAGE_DAYS, USAGE_ROW_LIMIT, usageSince } from '../core/aiusage.js';
@@ -8,7 +9,6 @@ import { describeAudit } from '../core/audit.js';
 import { fingerprintOf, newPairingCode } from '../core/companion.js';
 import { auditCsv, cut, EXPORT_LIMITS, exportAuditDetail, exportSince, lessonsExport, parseExportRequest } from '../core/export.js';
 import { fallbackLevel, isPrivacyLevel, levelOf } from '../core/privacy.js';
-import { projectTrust, TRUST_KINDS } from '../core/trust.js';
 import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
 import { createIssue, creatableIssueTypes, getProject, keysOf, listProjects, projectComponents, searchKeys, userIsJiraAdmin } from '../jira';
 import { ensureSchema } from '../lifecycle';
@@ -16,7 +16,7 @@ import { logError, logEvent } from '../log';
 import { aiUsedOn } from '../store/aicap';
 import { aiAccessSince, audit, auditSince, recentAudit } from '../store/audit';
 import { allKnowledgeVersions, allLessons, declaredOf, groundingOf, lessonSources, replacementLinks } from '../store/lessons';
-import { aiSettingsStored, companionPairing, companionSecret, getSettings, privacyLevels, setCompanionSecret, setPrivacyLevel, setSetting, setTrust, trustPolicy } from '../store/settings';
+import { aiSettingsStored, companionPairing, companionSecret, getSettings, privacyLevels, setAiAccess, setCompanionSecret, setPrivacyLevel, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
 
@@ -46,10 +46,9 @@ const existingSamples = () => searchKeys(`labels = "${SAMPLE_LABEL}" ORDER BY cr
 define('getAdmin', async () => {
   await requireAdmin();
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
-  const [settings, levels, policy, { projects, more }, stats, samples, aiToday, aiStored] = await Promise.all([
+  const [settings, levels, { projects, more }, stats, samples, aiToday, aiStored] = await Promise.all([
     getSettings(),
     privacyLevels(),
-    trustPolicy(),
     listProjects(),
     counts(),
     existingSamples().catch(() => []),
@@ -63,6 +62,10 @@ define('getAdmin', async () => {
   return {
     settings: { ...settings, ...ai.settings },
     aiProblems: ai.invalid,
+    // The AI access table in force (decision P), and which cells each row may
+    // take at each level, so the page offers only those.
+    aiAccess: ai.access,
+    aiAccessAllowed: Object.fromEntries(ACCESS_ROWS.map((row) => [row, Object.fromEntries(ACCESS_LEVELS.map((level) => [level, allowedCells(row, level)]))])),
     aiToday,
     maxDailyCap: MAX_DAILY_CAP,
     defaultPrivacyLevel: fallback,
@@ -71,8 +74,6 @@ define('getAdmin', async () => {
       privacyLevel: levelOf(levels, project.id, fallback),
       // No level of its own: the project follows the default above.
       privacyInherited: levels[project.id] === undefined || levels[project.id] === null,
-      // The two trust switches of decision N (N2, core/trust.js).
-      ...projectTrust(policy, project.id),
     })),
     moreProjects: more,
     stats,
@@ -91,7 +92,8 @@ define('setSelfApproval', async ({ payload, accountId }) => {
 // AI controls (core/aicontrols.js): the three switches and the daily limit.
 define('setAiControl', async ({ payload, accountId }) => {
   await requireAdmin();
-  const kind = typeof payload.setting === 'string' && Object.hasOwn(AI_SETTINGS, payload.setting) ? AI_SETTINGS[payload.setting] : null;
+  // The client switches of A2 are rows of the AI access table now (P).
+  const kind = typeof payload.setting === 'string' && Object.hasOwn(EDITABLE_AI_SETTINGS, payload.setting) ? EDITABLE_AI_SETTINGS[payload.setting] : null;
   if (!kind) throw new UserError('INVALID_INPUT', 'Unknown AI control.');
   let value;
   if (kind === 'boolean') {
@@ -173,25 +175,37 @@ define('setDefaultPrivacyLevel', async ({ payload, accountId }) => {
   return { level: payload.level };
 });
 
-// The trust switches of decision N (N2, core/trust.js), per project and off
-// by default: `internal` lets MCP clients that declare an internal model get
-// what the Rovo agent gets; `hostLocal` lets a declared host-local model
-// draft at SEALED, only together with the first switch.
-const TRUST_SETTINGS = Object.freeze({ [TRUST_KINDS.internal]: 'trustInternal', [TRUST_KINDS.hostLocal]: 'trustHostLocal' });
-
-define('setTrust', async ({ payload, accountId }) => {
+// One change of the AI access table (decision P, core/access.js): a cell,
+// or a declared row back to "same as external clients". The whole table in
+// force is read, changed and stored, so the first change also stores the A2
+// switches of an older installation as rows. A cell outside the SEALED limits
+// is refused with the reason; reading checks the same and fails closed.
+define('setAiAccess', async ({ payload, accountId }) => {
   await requireAdmin();
-  const kind = typeof payload.kind === 'string' && Object.hasOwn(TRUST_SETTINGS, payload.kind) ? payload.kind : null;
-  if (!kind) throw new UserError('INVALID_INPUT', 'Unknown trust switch.');
-  if (typeof payload.value !== 'boolean') throw new UserError('INVALID_INPUT', 'A switch is on or off.');
-  const project = await projectOf(payload.projectId);
-  await setTrust(kind, project.id, payload.value, accountId);
+  // The way out of an invalid stored table: back to the defaults (the
+  // behaviour before decision P), audited like any other change.
+  if (payload.reset === true) {
+    const matrix = JSON.parse(JSON.stringify(DEFAULT_ACCESS));
+    await setAiAccess(matrix, accountId);
+    await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'aiAccess', reset: true } });
+    return { access: matrix };
+  }
+  const state = aiSettingsState(await aiSettingsStored());
+  if (state.invalid.includes('aiAccess')) throw new UserError('SETTING_INVALID', 'The stored AI access table is not valid; reset it below before changing a cell.');
+  const change = changeAccess(state.access, {
+    row: payload.row,
+    level: payload.level ?? null,
+    cell: payload.cell ?? null,
+    sameAsExternal: payload.sameAsExternal === true,
+  });
+  if (!change.ok) throw new UserError(change.code, change.message);
+  await setAiAccess(change.matrix, accountId);
   await audit({
     actor: accountId,
     action: 'SETTING_CHANGED',
-    detail: { setting: TRUST_SETTINGS[kind], projectId: project.id, projectKey: project.key, value: payload.value },
+    detail: { setting: 'aiAccess', row: payload.row, ...(payload.sameAsExternal === true ? { sameAsExternal: true } : { level: payload.level }), from: change.from, to: change.to },
   });
-  return { projectId: project.id, kind, value: payload.value };
+  return { access: change.matrix };
 });
 
 define('getAudit', async () => {

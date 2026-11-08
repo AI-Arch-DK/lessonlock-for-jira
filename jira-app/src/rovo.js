@@ -1,4 +1,5 @@
 import { adfToBlocks } from './core/adf.js';
+import { decideAccess } from './core/access.js';
 import { aiSettingsState, decideAiRequest, refusalText, REFUSAL_REASONS, utcDay } from './core/aicontrols.js';
 import { declarationOf } from './core/declared.js';
 import { answerFor, CALLERS, DECISIONS } from './core/disclosure.js';
@@ -6,7 +7,6 @@ import { commentsText, extractorFor, parseDraft, parseRationale, postmortemText,
 import { GROUNDING, groundLesson, looksLikeInjection, sourceOf } from './core/grounding.js';
 import { describeFindings, redactSecrets, screenProposals, textInput } from './core/input.js';
 import { levelOf, responseLevel } from './core/privacy.js';
-import { draftingDecision, statusDecision } from './core/trust.js';
 import { readComments, readItem, userCanEdit } from './jira';
 import { ensureSchema } from './lifecycle';
 import { logError, logEvent } from './log';
@@ -14,7 +14,7 @@ import { evaluateItem } from './service';
 import { reserveAiRequest } from './store/aicap';
 import { audit, auditBlocked } from './store/audit';
 import { createProposal, setSourceProject } from './store/lessons';
-import { aiSettingsStored, defaultPrivacyLevel, privacyLevels, trustPolicy } from './store/settings';
+import { aiSettingsStored, defaultPrivacyLevel, privacyLevels } from './store/settings';
 
 // Actions behind AI clients. The status actions are read-only: they return
 // the same evaluation that the workflow validator enforces, so an assistant
@@ -65,8 +65,10 @@ const declaredDetail = (payload, caller) => {
 // looked up.
 const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
   const state = aiSettingsState(await aiSettingsStored());
-  const verdict = await decideAiRequest({ state, caller, reserve: (limit) => reserveAiRequest(utcDay(), limit) });
-  if (verdict.allowed) return null;
+  const route = caller === CALLERS.MCP ? declarationOf(payload).route : null;
+  const verdict = await decideAiRequest({ state, caller, route, reserve: (limit) => reserveAiRequest(utcDay(), limit) });
+  // Allowed: the AI access table goes on to the cell for the answer's level.
+  if (verdict.allowed) return { access: state.access };
   const text = refusalText(verdict);
   await audit({
     actor: payload?.context?.accountId ?? null,
@@ -80,11 +82,13 @@ const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
       reason: verdict.reason,
       // Which stored AI settings are invalid, so the admin can set them again.
       ...(verdict.reason === REFUSAL_REASONS.SETTING_INVALID ? { settings: verdict.settings } : {}),
+      // The row of the AI access table that is switched off (decision P).
+      ...(verdict.reason === REFUSAL_REASONS.DISABLED && verdict.scope !== 'all' ? { row: verdict.scope } : {}),
       bytes: text.length,
     },
   });
   logEvent('ai-refused', { caller, purpose, reason: verdict.reason });
-  return text;
+  return { refusal: text };
 };
 
 // Project of the work item each applicable lesson was learned from. Lessons
@@ -113,8 +117,8 @@ const answer = async (payload, caller) => {
   const started = Date.now();
   const issueKey = issueKeyOf(payload);
   try {
-    const refusal = await aiControlsRefusal({ payload, caller });
-    if (refusal) return refusal;
+    const gate = await aiControlsRefusal({ payload, caller });
+    if (gate.refusal) return gate.refusal;
     if (!issueKey) return NO_KEY;
     const result = await evaluateItem(issueKey, { as: 'user' });
     if (!result) {
@@ -123,29 +127,23 @@ const answer = async (payload, caller) => {
     }
     const { item, evaluation } = result;
     const applying = new Set(evaluation.lessons.map((lesson) => lesson.id));
-    const [levels, fallback, sources, policy] = await Promise.all([
+    const [levels, fallback, sources] = await Promise.all([
       privacyLevels(),
       defaultPrivacyLevel(),
       sourceProjectIds(result.lessons.filter((lesson) => applying.has(lesson.id))),
-      caller === CALLERS.MCP ? trustPolicy() : null,
     ]);
     const level = responseLevel({ itemProjectId: item.projectId, sourceProjectIds: sources, levels, fallback });
-    // The admin's trust policy (N2) may give a declared internal model the
-    // Rovo agent's row of the matrix; every project involved must allow it.
-    const { decision, widened } = statusDecision({
-      caller,
-      level,
-      route: declarationOf(payload).route,
-      projectIds: [item.projectId ?? null, ...sources],
-      policy,
-    });
+    // The cell of the AI access table for this client at the answer's level
+    // (decision P): Off denies, Code sends the code and counts, Full and
+    // Full + drafts send the full status.
+    const { row, cell, decision, widened } = decideAccess({ matrix: gate.access, caller, route: declarationOf(payload).route, level });
     const text = answerFor({ decision, evaluation, level });
     const context = payload?.context ?? {};
     await audit({
       actor: context.accountId ?? null,
       action: 'AI_ACCESS',
       issueId: item.id,
-      detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), ...(widened ? { widened } : {}), level, decision, code: evaluation.gate.code, bytes: text.length },
+      detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), row, cell, ...(widened ? { widened } : {}), level, decision, code: evaluation.gate.code, bytes: text.length },
     });
     // Spike 05 told the callers apart by the missing agentId. The manifest
     // decides now; the key names (never values) stay in the log to notice if
@@ -174,27 +172,28 @@ export const getStatusForMcp = (payload) => answer(payload, CALLERS.MCP);
 
 // --- Drafting lessons with an AI client -----------------------------------
 
-const sealedText = (issueKey, level, caller) => {
-  if (caller === CALLERS.MCP && level === 'FILTERED') {
-    return `The privacy level of ${issueKey}'s project is FILTERED: its text may reach the Rovo agent, which stays on ` +
-      'Atlassian, but not an AI client outside Atlassian. Ask a Jira administrator to set the project to OPEN, or let the ' +
-      `person use the Rovo agent or "Propose lessons from description" in the Lessonlock panel on ${issueKey}.`;
-  }
-  return `The privacy level of ${issueKey}'s project is ${level}: Lessonlock neither gives AI assistants the text of its ` +
-    'work items nor lets them draft lessons there. The person can still press "Propose lessons from description" in the ' +
-    `Lessonlock panel on ${issueKey}; that uses rules only.`;
-};
+// Drafting refused by the AI access table (decision P). It names the level,
+// not the table's rows, and never hints at declaring a route: a model could
+// be talked into declaring one.
+const sealedText = (issueKey, level) =>
+  `The privacy level of ${issueKey}'s project is ${level}, and Lessonlock's AI access settings do not let this AI ` +
+  'assistant read its work items\' text or draft lessons there. The person can still press "Propose lessons from ' +
+  `description" in the Lessonlock panel on ${issueKey}; that uses rules only.`;
 
 // A refusal or a draft call that is in the audit log. MCP calls carry no
-// account ID in their context, so the actor is empty for them. When the
-// admin's trust policy is what allowed the call, incidentFor marks the work
-// item with `widened` and every entry of the call records it.
+// account ID in their context, so the actor is empty for them. incidentFor
+// marks the work item with the AI access decision (row, cell, widened), and
+// every entry of the call records it.
+const accessDetail = (access) => (access
+  ? { row: access.row, cell: access.cell, ...(access.widened ? { widened: access.widened } : {}) }
+  : {});
+
 const auditDraft = (payload, item, detail, caller) =>
   audit({
     actor: payload?.context?.accountId ?? null,
     action: 'AI_ACCESS',
     issueId: item.id,
-    detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), ...(item.widened ? { widened: item.widened } : {}), ...detail },
+    detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), ...accessDetail(item.access), ...detail },
   });
 
 // The incident the agent is drafting from, read as the calling user without
@@ -203,8 +202,8 @@ const auditDraft = (payload, item, detail, caller) =>
 // text is read and the refusal is in the audit log; a work item the user
 // cannot see gets the same answer as the status actions.
 const incidentFor = async ({ payload, purpose, fromContext, caller }) => {
-  const controls = await aiControlsRefusal({ payload, caller, purpose });
-  if (controls) return { refusal: controls };
+  const gate = await aiControlsRefusal({ payload, caller, purpose });
+  if (gate.refusal) return { refusal: gate.refusal };
   const issueKey = issueKeyOf(payload, { fromContext });
   if (!issueKey) return { refusal: NO_KEY };
   const item = await readItem(issueKey, { as: 'user' });
@@ -212,24 +211,20 @@ const incidentFor = async ({ payload, purpose, fromContext, caller }) => {
     logEvent('ai-draft', { caller, purpose, issue: issueKey, visible: false });
     return { refusal: notVisible(issueKey) };
   }
-  const [levels, fallback, policy] = await Promise.all([
-    privacyLevels(),
-    defaultPrivacyLevel(),
-    caller === CALLERS.MCP ? trustPolicy() : null,
-  ]);
+  const [levels, fallback] = await Promise.all([privacyLevels(), defaultPrivacyLevel()]);
   const level = item.projectId ? levelOf(levels, item.projectId, fallback) : 'SEALED';
-  // The admin's trust policy (N2) may allow a declared internal model what
-  // the level alone refuses. The refusal text never hints at declaring a
-  // route: a model could be talked into declaring one.
-  const { allowed, widened } = draftingDecision({ caller, level, route: declarationOf(payload).route, projectId: item.projectId ?? null, policy });
-  if (!allowed) {
-    const refusal = sealedText(item.key, level, caller);
-    await auditDraft(payload, item, { purpose, level, decision: DECISIONS.DENIED, bytes: refusal.length }, caller);
-    logEvent('ai-draft', { caller, purpose, issue: item.key, level, decision: DECISIONS.DENIED });
+  // Drafting needs the cell Full + drafts for this client at this level in
+  // the AI access table (decision P).
+  const access = decideAccess({ matrix: gate.access, caller, route: declarationOf(payload).route, level });
+  const marked = { ...item, access };
+  if (!access.drafting) {
+    const refusal = sealedText(item.key, level);
+    await auditDraft(payload, marked, { purpose, level, decision: DECISIONS.DENIED, bytes: refusal.length }, caller);
+    logEvent('ai-draft', { caller, purpose, issue: item.key, level, decision: DECISIONS.DENIED, cell: access.cell });
     return { refusal };
   }
-  if (widened) logEvent('ai-draft-widened', { caller, purpose, issue: item.key, level, widened });
-  return { item: widened ? { ...item, widened } : item, level };
+  if (access.widened) logEvent('ai-draft-widened', { caller, purpose, issue: item.key, level, widened: access.widened });
+  return { item: marked, level };
 };
 
 const COMPONENTS_MISSING = 'The work item has no component, and a lesson without a component cannot be confirmed: ' +
@@ -249,10 +244,10 @@ const commentsFor = async (item) => {
 
 // get-incident-postmortem (agent) and read-incident-postmortem (MCP): the
 // incident's description and comments as text, so the client can write
-// lessons from them. Both are read only once the privacy level allows it
-// for that caller (never SEALED, never FILTERED for MCP, unless the admin's
-// trust switches widen it: core/trust.js), and every secret
-// in them is replaced before the text leaves Lessonlock.
+// lessons from them. Both are read only once the AI access table lets this
+// client draft at the project's privacy level (cell Full + drafts, decision
+// P, core/access.js), and every secret in them is replaced before the text
+// leaves Lessonlock.
 const postmortemFor = async (payload, caller) => {
   const started = Date.now();
   const tools = toolsFor(caller);

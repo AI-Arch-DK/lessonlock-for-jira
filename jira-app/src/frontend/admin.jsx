@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box,
   Button,
+  ButtonGroup,
   CodeBlock,
   DynamicTable,
   Em,
@@ -201,17 +202,105 @@ const GetStarted = ({ admin, act, busy, reload }) => {
 // The AI controls: whether AI clients may ask at all, per kind of client, and
 // how many requests per UTC day the site allows. The privacy levels below
 // then decide how much an allowed request is told.
-const AI_SWITCHES = [
-  { setting: 'aiRovoEnabled', label: 'The Lessonlock agent in Rovo', off: 'The Lessonlock agent in Rovo is switched off.', on: 'The Lessonlock agent in Rovo is allowed.' },
-  { setting: 'aiMcpEnabled', label: 'External AI clients (ChatGPT, Claude and others through MCP)', off: 'External AI clients are switched off.', on: 'External AI clients are allowed.' },
-];
-
 // The AI control settings by name, for the invalid-setting warning (K3).
 const AI_SETTING_NAMES = {
   aiEnabled: 'AI assistants may use Lessonlock',
-  aiRovoEnabled: 'The Lessonlock agent in Rovo',
-  aiMcpEnabled: 'External AI clients (MCP)',
+  aiRovoEnabled: 'The Lessonlock agent in Rovo (before the AI access table)',
+  aiMcpEnabled: 'External AI clients (before the AI access table)',
   aiDailyCap: 'Daily AI limit',
+  aiAccess: 'AI access table',
+};
+
+// The AI access table (decision P): one row per kind of AI client, one column
+// per privacy level. The declared rows rest on the client's word; null means
+// "same as external AI clients". The server offers only the cells allowed at
+// each level and checks them again.
+const ACCESS_ROWS = [
+  { row: 'rovo', label: 'Lessonlock agent in Rovo', basis: "Atlassian's AI, inside Atlassian. All cells Off switches it off." },
+  { row: 'external', label: 'External AI clients', basis: 'ChatGPT, Claude, OpenRouter, Hugging Face and the like — and every client that declares no route.' },
+  { row: 'internal', label: 'Models inside your organisation', basis: 'Route org-internal, declared by the client, not verified.' },
+  {
+    row: 'local',
+    label: "Models on the user's machine",
+    basis: 'Route host-local, declared by the client, not verified. In a test run a model on the user\'s machine declared OpenRouter on its own: a declaration is the client\'s word.',
+  },
+];
+const ACCESS_LEVELS = ['OPEN', 'FILTERED', 'SEALED'];
+const CELL_LABELS = { OFF: 'Off', CODE: 'Code only', FULL: 'Full status', DRAFTS: 'Full + drafts' };
+
+const AiAccess = ({ admin, act, busy }) => {
+  const access = admin.aiAccess;
+  if (!access) return null;
+  const set = (payload, done) => act('setAiAccess', payload, done);
+  return (
+    <Stack space="space.100">
+      <Heading as="h3">AI access</Heading>
+      <Text>
+        What each kind of AI client gets at each privacy level of a project: Off; Code only (whether the transition is
+        allowed, the reason code and counts); Full status (lessons, checks, components, the approval); Full + drafts (also
+        the incident text to draft lessons, which a person confirms). A row with every cell Off switches that client off.
+        At SEALED the Rovo agent and external clients get the code at most, only declared models the full status, and only
+        a model on the user&apos;s machine may draft. Every request is in the audit log with the cell that decided it.
+      </Text>
+      {admin.aiProblems?.includes('aiAccess') && (
+        <ButtonGroup>
+          <Button appearance="warning" isDisabled={Boolean(busy)} onClick={() => set({ reset: true }, 'The AI access table is back to its defaults.')}>
+            Reset the AI access table to its defaults
+          </Button>
+        </ButtonGroup>
+      )}
+      <DynamicTable
+        head={{
+          cells: [
+            { key: 'client', content: 'AI client' },
+            ...ACCESS_LEVELS.map((level) => ({ key: level, content: level })),
+          ],
+        }}
+        rows={ACCESS_ROWS.map(({ row, label, basis }) => {
+          const own = access[row];
+          const cells = own ?? access.external;
+          const follows = own === null && row !== 'rovo' && row !== 'external';
+          return {
+            key: row,
+            cells: [
+              {
+                key: 'client',
+                content: (
+                  <Stack space="space.050">
+                    <Strong>{label}</Strong>
+                    <Text>{basis}</Text>
+                    {follows && <Em>Same as external AI clients.</Em>}
+                    {(row === 'internal' || row === 'local') && (
+                      <Inline>
+                        {follows
+                          ? <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => set({ row, level: 'OPEN', cell: access.external.OPEN }, `${label} now have their own levels, starting from the external clients' ones.`)}>Set its own levels</Button>
+                          : <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => set({ row, sameAsExternal: true }, `${label} now get the same as external AI clients.`)}>Same as external AI clients</Button>}
+                      </Inline>
+                    )}
+                  </Stack>
+                ),
+              },
+              ...ACCESS_LEVELS.map((level) => {
+                const options = (admin.aiAccessAllowed?.[row]?.[level] ?? []).map((cell) => ({ value: cell, label: CELL_LABELS[cell] }));
+                return {
+                  key: level,
+                  content: (
+                    <Select
+                      inputId={`access-${row}-${level}`}
+                      options={options}
+                      value={options.find((option) => option.value === cells[level])}
+                      isDisabled={Boolean(busy) || follows}
+                      onChange={(option) => set({ row, level, cell: option.value }, `${label} at ${level}: ${option.label}.`)}
+                    />
+                  ),
+                };
+              }),
+            ],
+          };
+        })}
+      />
+    </Stack>
+  );
 };
 
 const AiControls = ({ admin, act, busy }) => {
@@ -224,7 +313,8 @@ const AiControls = ({ admin, act, busy }) => {
       <Text>
         Whether AI assistants may ask Lessonlock anything at all. Switched off, every request of the agent in Rovo or of an
         external AI client is refused before Lessonlock reads any work item, with a note that the administrator disabled
-        it; each refusal is in the audit log. The panel, the rules and the workflow gate never use AI and keep working.
+        it; each refusal is in the audit log. Which client gets what is set in the AI access table below. The panel, the
+        rules and the workflow gate never use AI and keep working.
       </Text>
       {admin.aiProblems?.length > 0 && (
         <SectionMessage appearance="error" title="AI requests are refused: a stored AI setting is not valid">
@@ -244,20 +334,6 @@ const AiControls = ({ admin, act, busy }) => {
         />
         <Label labelFor="ai-enabled">AI assistants may use Lessonlock</Label>
       </Inline>
-      {AI_SWITCHES.map((control) => {
-        const on = settings[control.setting] !== false;
-        return (
-          <Inline key={control.setting} space="space.100" alignBlock="center">
-            <Toggle
-              id={control.setting}
-              isChecked={on}
-              isDisabled={Boolean(busy) || !master}
-              onChange={() => act('setAiControl', { setting: control.setting, value: !on }, on ? control.off : control.on)}
-            />
-            <Label labelFor={control.setting}>{control.label}</Label>
-          </Inline>
-        );
-      })}
       <Label labelFor="ai-daily-cap">AI requests per day for this site (0 = no limit; the day starts at 00:00 UTC)</Label>
       <Inline space="space.100" alignBlock="center">
         <Textfield id="ai-daily-cap" value={cap} onChange={(event) => setCap(event.target.value)} />
@@ -378,6 +454,7 @@ const Settings = ({ admin, act, busy }) => {
         <Text>Needed on single-user trial sites. Every self-confirmation and self-approval is marked in the audit log, and a self-approval in the approval too.</Text>
       </Stack>
       <AiControls admin={admin} act={act} busy={busy} />
+      <AiAccess admin={admin} act={act} busy={busy} />
       <AiPrices admin={admin} act={act} busy={busy} />
       <Stack space="space.100">
         <Heading as="h3">Privacy level per project</Heading>
@@ -402,27 +479,18 @@ const Settings = ({ admin, act, busy }) => {
         <SectionMessage appearance="information">
           <Text>
             Every AI request about a work item the person can see is in the audit log with what was sent. Lessonlock
-            itself calls no AI provider in this version: it proposes lessons with rules; on a person&apos;s request the
-            Lessonlock agent in Rovo can draft them on OPEN and FILTERED projects, and an external AI client on OPEN
-            projects, or on more where you trust a declared internal model below. Each drafted lesson is marked as found
-            in the postmortem, not found or not checked, and a person confirms every kind.
+            itself calls no AI provider in this version: it proposes lessons with rules; on a person&apos;s request an AI
+            client can draft them where the AI access table above says Full + drafts (by default the Rovo agent on OPEN and
+            FILTERED projects, an external AI client on OPEN ones). Each drafted lesson is marked as found in the
+            postmortem, not found or not checked, and a person confirms every kind.
           </Text>
         </SectionMessage>
-        <Text>
-          <Strong>Declared internal model (MCP).</Strong> An external AI client may say its model runs inside your
-          organisation or on the user&apos;s machine. Lessonlock cannot check that, so by default it changes nothing. Switched
-          on for a project, such a client gets what the Rovo agent gets there: the full status and drafting at OPEN and
-          FILTERED, the reason code and counts at SEALED. Drafting at SEALED needs the second switch and a model declared
-          on the user&apos;s machine. Both are off by default because text the model reads, such as a postmortem, can tell
-          it what to declare; every widened request is in the audit log.
-        </Text>
         <DynamicTable
           head={{
             cells: [
               { key: 'project', content: 'Project' },
               { key: 'type', content: 'Type' },
               { key: 'level', content: 'Privacy level' },
-              { key: 'trust', content: 'Declared internal model (MCP)' },
             ],
           }}
           rows={projects.map((project) => ({
@@ -442,42 +510,6 @@ const Settings = ({ admin, act, busy }) => {
                       onChange={(option) => act('setPrivacyLevel', { projectId: project.id, level: option.value }, `${project.key} is now ${option.value}.`)}
                     />
                     {project.privacyInherited && <Text>Follows the default</Text>}
-                  </Stack>
-                ),
-              },
-              {
-                key: 'trust',
-                content: (
-                  <Stack space="space.050">
-                    <Inline space="space.050" alignBlock="center">
-                      <Toggle
-                        id={`trust-internal-${project.id}`}
-                        isChecked={project.trustInternal}
-                        isDisabled={Boolean(busy)}
-                        onChange={() => act('setTrust', { projectId: project.id, kind: 'internal', value: !project.trustInternal },
-                          project.trustInternal
-                            ? `${project.key}: MCP clients that declare an internal model are no longer trusted.`
-                            : `${project.key}: MCP clients that declare an internal model now get what the Rovo agent gets.`)}
-                      />
-                      <Label labelFor={`trust-internal-${project.id}`}>MCP clients that declare an internal model</Label>
-                    </Inline>
-                    {project.privacyLevel === 'SEALED' && (
-                      <Inline space="space.050" alignBlock="center">
-                        <Toggle
-                          id={`trust-hostlocal-${project.id}`}
-                          isChecked={project.trustHostLocal}
-                          isDisabled={Boolean(busy) || !project.trustInternal}
-                          onChange={() => act('setTrust', { projectId: project.id, kind: 'hostLocal', value: !project.trustHostLocal },
-                            project.trustHostLocal
-                              ? `${project.key}: drafts by a model on the user's machine are no longer allowed.`
-                              : `${project.key}: a model declared on the user's machine may now draft lessons.`)}
-                        />
-                        <Label labelFor={`trust-hostlocal-${project.id}`}>Drafts by a model on the user&apos;s machine</Label>
-                      </Inline>
-                    )}
-                    {project.privacyLevel === 'SEALED' && project.trustHostLocal && !project.trustInternal && (
-                      <Text>Has no effect until the first switch is on.</Text>
-                    )}
                   </Stack>
                 ),
               },
@@ -710,10 +742,12 @@ const AuditLog = ({ token }) => {
 
 // AI usage (A5): the AI client requests of the last 30 days, counted from the
 // audit log by day, client, project, purpose and decision.
-// Requests the trust policy widened (decision N, N2), by kind.
+// Requests a declared row of the AI access table gave more than the external
+// row would have (decision P; 'host-local' in entries from N2), by kind.
 const WIDENED_WORDS = {
-  internal: 'Declared internal model, answered as the Rovo agent',
-  'host-local': "Declared model on the user's machine, drafting at SEALED",
+  internal: 'Models inside your organisation, beyond external clients',
+  local: "Models on the user's machine, beyond external clients",
+  'host-local': "Model on the user's machine, drafting at SEALED (before the AI access table)",
 };
 const CLIENT_WORDS = { rovo: 'Rovo agent', mcp: 'External AI client (MCP)', unknown: 'Unknown' };
 const PURPOSE_WORDS = { status: 'Status of a work item', postmortem: 'Incident text for drafting', draft: 'Lessons drafted by an AI client' };
@@ -898,7 +932,7 @@ const AiUsage = ({ token }) => {
         />
       </Stack>
       <Stack space="space.100">
-        <Heading as="h4">Widened by the admin&apos;s trust policy</Heading>
+        <Heading as="h4">More than external clients, by the AI access table</Heading>
         <DynamicTable
           head={{ cells: [{ key: 'kind', content: 'Policy' }, { key: 'total', content: 'Requests' }] }}
           rows={(usage.widened ?? []).map((row) => ({

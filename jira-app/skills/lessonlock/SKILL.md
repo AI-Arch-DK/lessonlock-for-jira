@@ -50,10 +50,10 @@ work item.
    item and the audit log.
 5. After the user reports a change, call the tool again. Do not infer the new state.
 
-## Drafting lessons from an MCP client (OPEN projects, or where the admin trusts your declared model)
+## Drafting lessons from an MCP client (where the admin's AI access allows it)
 
-Outside Rovo, two more tools exist for projects whose Lessonlock privacy level is OPEN, and for FILTERED or SEALED
-projects where the Jira admin has switched on trust in a declared internal model (see the `route` input below):
+Outside Rovo, two more tools exist for projects where the Jira admin's AI access table lets your kind of client draft:
+by default projects whose Lessonlock privacy level is OPEN (see the `route` input below for how your kind is told):
 
 - `read-incident-postmortem` (input `issueKey`): the incident's postmortem and comments as text, secrets removed,
   with the work item's components.
@@ -73,8 +73,8 @@ it (for example `qwen2.5:7b-instruct`), and `route`, where that model runs: `hos
 `org-internal` (a server inside the organization), `openrouter`, `huggingface` or `vendor-api`. Say it honestly. The
 route decides, not the model family: an open model reached through OpenRouter or Hugging Face is `openrouter` or
 `huggingface`. Lessonlock shows both as declared, not verified, and an unknown route counts as external. Only the
-admin's switches give a declared `org-internal` or `host-local` route more than an external one; declaring a route you
-are not on would send the team's text where the admin did not allow it.
+admin's AI access table gives a declared `org-internal` or `host-local` route more than an external one; declaring a
+route you are not on would send the team's text where the admin did not allow it.
 
 ## Rules
 
