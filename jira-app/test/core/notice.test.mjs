@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildStamp, CODES, evaluate, stampHash } from '../../src/core/evaluate.js';
-import { noticeComment, noticeDecision, stampCovers, stampKeyNeedle } from '../../src/core/notice.js';
+import { noticeComment, noticeDecision, pushWithRetry, stampCovers, stampKeyNeedle } from '../../src/core/notice.js';
 import { cacheLesson, lockTimeout, pay48, replicaLag, rollbackPlan } from './fixtures.mjs';
 
 const attested = [{ id: 'A1', checkId: 'C1' }];
@@ -108,4 +108,26 @@ test('the comment quotes the stamp of the approval it is about', () => {
   const body = text(noticeComment(after));
   assert.ok(body.includes(`its stamp is ${stampHash(clearance.stamp)}`), body);
   assert.ok(body.includes('at payments-db v2'), body);
+});
+
+test('the notice job is enqueued with one retry; a second failure is reported, not thrown', async () => {
+  const pusher = (failures) => {
+    let calls = 0;
+    const push = async () => {
+      calls += 1;
+      if (calls <= failures) throw new Error('400 Bad Request');
+    };
+    return { push, calls: () => calls };
+  };
+  const first = pusher(0);
+  assert.deepEqual(await pushWithRetry(first.push, { pauseMs: 0 }), { ok: true, attempts: 1, error: null });
+  assert.equal(first.calls(), 1);
+  const once = pusher(1);
+  assert.deepEqual(await pushWithRetry(once.push, { pauseMs: 0 }), { ok: true, attempts: 2, error: null });
+  const always = pusher(5);
+  const failed = await pushWithRetry(always.push, { pauseMs: 0 });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.attempts, 2);
+  assert.equal(failed.error.message, '400 Bad Request');
+  assert.equal(always.calls(), 2, 'one retry, not more');
 });

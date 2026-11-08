@@ -5,6 +5,24 @@
 import { CODES } from './evaluate.js';
 import { truncate } from './extract.js';
 
+// Enqueueing the notice job: one more try after a failure, after a short
+// pause. A single platform error (a 400 with no body, seen once on the
+// development site on 2026-11-08, between successful pushes of the same
+// body) should not cost the notices. Returns { ok, attempts, error }.
+export const pushWithRetry = async (push, { attempts = 2, pauseMs = 500 } = {}) => {
+  let error = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      await push();
+      return { ok: true, attempts: attempt, error: null };
+    } catch (caught) {
+      error = caught;
+      if (attempt < attempts && pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs));
+    }
+  }
+  return { ok: false, attempts, error };
+};
+
 // A stamp is stored as JSON.stringify(buildStamp(...)), so a component in it
 // appears as its JSON string followed by a colon. The store uses this as a
 // cheap substring prefilter; stampCovers() then decides on the parsed stamp.

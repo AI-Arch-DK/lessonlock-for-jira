@@ -407,7 +407,8 @@ const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = 
             onClick={() => act('decideLesson', { lessonId: lesson.id, action: 'confirm' }, (result) =>
               `Lesson confirmed. Knowledge versions now: ${Object.entries(result.versions ?? {}).map(([name, version]) => `${name} v${version}`).join(', ')}.` +
               (result.replaced ? ` It replaces “${result.replaced}”, which is now retired.` : '') +
-              (result.noticeQueued ? ' Open work items whose approval this expires get a Lessonlock comment.' : ''))}
+              (result.noticeQueued ? ' Open work items whose approval this expires get a Lessonlock comment.' : '') +
+              (result.noticeQueued === false ? ' The comments on work items whose approval this expires could not be queued; the approvals expired anyway, since the gate checks every transition live.' : ''))}
           >
             Confirm
           </LoadingButton>

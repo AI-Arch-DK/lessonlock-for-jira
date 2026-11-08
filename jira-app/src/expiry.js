@@ -1,5 +1,5 @@
 import { InvocationError, InvocationErrorCode, Queue } from '@forge/events';
-import { noticeComment, noticeDecision } from './core/notice.js';
+import { noticeComment, noticeDecision, pushWithRetry } from './core/notice.js';
 import { addAppComment } from './jira';
 import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
@@ -15,15 +15,13 @@ import { activeClearancesCovering, claimNotice, markNoticeSent, releaseNotice } 
 const queue = new Queue({ key: 'lessonlock-expiry' });
 
 // Called by the panel right after a confirmation. The lesson is confirmed
-// either way, so a failure to enqueue is logged and reported, not thrown.
+// either way, so a failure to enqueue (after one retry) is logged and
+// reported to the panel, not thrown.
 export const queueExpiryNotices = async (lessonId) => {
-  try {
-    await queue.push({ body: { lessonId } });
-    return true;
-  } catch (error) {
-    logError('expiry-enqueue-failed', error);
-    return false;
-  }
+  const { ok, attempts, error } = await pushWithRetry(() => queue.push({ body: { lessonId } }));
+  if (!ok) logError('expiry-enqueue-failed', error, { attempts });
+  else if (attempts > 1) logEvent('expiry-enqueue-retried', { attempts });
+  return ok;
 };
 
 // Comments on one work item if the lesson expired its approval. Returns an
