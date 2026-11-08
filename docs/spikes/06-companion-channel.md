@@ -1,5 +1,8 @@
 # Spike 06 — The Bitbucket companion end to end: channel, pairing, check, card, merge
 
+> Note, 2026-11-08: the pairing protocol in this record is version 1 (a shared pairing code, HMAC). Since 2026-11-08
+> the companion pairs by its own public key (protocol v2); see `docs/design/bitbucket-companion.md`.
+
 Date: 2026-11-06. Lessonlock for Jira development 5.5.0 → 5.6.0 on the development site; Lessonlock for Bitbucket
 development 3.0.0 → 4.1.0 on a **Free** workspace with one private repository and pull request #1 (from spike 04,
 with `main` merge access restricted to the companion). Design: `docs/design/bitbucket-companion.md`.

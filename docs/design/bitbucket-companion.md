@@ -32,7 +32,7 @@ companion receives exactly one of these bodies and nothing else:
 | one per reason code | 200 | `{"code":"<CODE>","pass":true|false}` — `NO_LESSONS`, `CLEARED` pass; the rest do not |
 | `not-found` | 404 | `{"code":"NOT_FOUND","pass":false}` — the work item does not exist or the app cannot read it |
 | `bad-request` | 400 | `{"error":"BAD_REQUEST"}` — signed, but not a valid request body |
-| `unauthorized` | 401 | `{"error":"UNAUTHORIZED"}` — unsigned, stale, wrong code, not paired, oversized or not POST |
+| `unauthorized` | 401 | `{"error":"UNAUTHORIZED"}` — unsigned or malformed headers, unknown or revoked key, outside the five-minute window, bad signature, replayed nonce, oversized (over 2 KiB) or not POST |
 
 Consequences, all intended:
 
