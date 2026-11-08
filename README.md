@@ -269,6 +269,20 @@ The admin page's **AI usage** tab counts these requests for the last 30 days (UT
 project and by purpose, each split into full status, code and counts, and denied, with the characters sent, and
 today's figures on their own. Denials are grouped by reason. It reads the audit log and records nothing new.
 
+The same tab estimates the **tokens and cost of the current month** (UTC) for requests from MCP clients. Lessonlock
+never sees a model's answer, so the tokens are an estimate from characters (4 characters a token): in, what Lessonlock
+sent; out, the lessons and root cause a client handed back. That is a lower bound — the client's own prompts, tool
+definitions and reasoning are not seen. The cost comes from a price table the administrator keeps on the **Settings**
+tab (**AI cost estimate**: model name as the client declares it → US dollars per 1M input and output tokens; empty at
+first, Lessonlock ships no prices). A request whose model is not declared or not in the table is priced at the highest
+price in the table, so the estimate errs high, and the tab shows how much of the total rests on that ceiling. An
+optional monthly budget shows a warning from 80 %; it never refuses a request (the daily limit below does). Each price
+or budget change is a *Setting changed* entry.
+
+The Rovo agent's requests are counted, not priced: Atlassian charges Rovo credits for them to the organisation
+(Atlassian Administration → Rovo usage). What we measured on our sites on 2026-11-06: about 11 credits per call of
+the agent's actions, and none for calls of the MCP tools. Atlassian sets these prices; check your own usage page.
+
 ### AI controls
 
 Before a privacy level applies, the administrator decides whether AI assistants may ask at all. Admin page →

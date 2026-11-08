@@ -116,6 +116,19 @@ page. Five tabs (the Bitbucket tab is described in `docs/design/bitbucket-compan
   drafted lessons) and decision (`SENT`, `MINIMIZED`, `DENIED`), with the characters sent and today apart; denials by
   reason (the privacy level when the entry names none). Read only, at most 2000 entries (newest first, with a note
   when more exist), never the actor. Nothing new is recorded.
+- **Estimated tokens and cost** (added 2026-11-08, N3; `core/aicost.js`, the same resolver): the `AI_ACCESS` entries of
+  MCP clients in the current UTC month (the resolver reads back to the 1st when that is older than 30 days). Per
+  request: tokens in = `bytes` ÷ 4, tokens out = `received` ÷ 4 (the characters of the drafted lessons and the
+  rationale as the client handed them over, recorded by `draft-lessons`/`propose-lessons` together with the answer's
+  `bytes`), token basis `chars_estimate` — a lower bound, since the client's prompts, tool definitions and reasoning
+  are not seen. Cost basis on a ladder: `admin_price` (the declared `detail.model` is in the table, without letter
+  case) → `max_price` (no model, or not in the table: the highest input and the highest output price in the table, each
+  on its own — an estimate from above, so the total never drifts down unnoticed) → `unpriced` (empty table). Priced at
+  the table as it is now; a price change re-prices the month. The tab shows the month's requests, tokens and dollars,
+  how much rests on `max_price`, a table by declared model (a request without one reads *model not declared*, as on the
+  panel and in the audit log), and the Rovo agent's requests as a count only (Rovo credits). Settings rows `aiPrices`
+  (`{ key: { model, input, output } }`, at most 50 models, dollars per 1M tokens from 0 to 10000) and
+  `aiMonthlyBudget` (0 = none; a warning from 80 %, never a refusal); every change is a `SETTING_CHANGED` entry.
 
 **Load sample data** creates, as the admin, an incident (type named like an incident, else a bug) with a postmortem
 in the description, and a change (a task, else a story), both with the chosen component and the label

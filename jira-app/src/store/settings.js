@@ -11,6 +11,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   ...AI_DEFAULTS,
   // Privacy level of projects without their own (core/privacy.js).
   defaultPrivacyLevel: DEFAULT_PRIVACY_LEVEL,
+  // Cost estimate (core/aicost.js): model → USD per 1M tokens, none at first;
+  // an optional monthly budget in USD for a warning, 0 = none.
+  aiPrices: {},
+  aiMonthlyBudget: 0,
 });
 
 export const getSettings = async () => {

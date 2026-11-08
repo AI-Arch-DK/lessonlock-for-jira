@@ -4,6 +4,7 @@ import ForgeReconciler, {
   Button,
   CodeBlock,
   DynamicTable,
+  Em,
   Heading,
   Inline,
   Label,
@@ -260,6 +261,88 @@ const AiControls = ({ admin, act, busy }) => {
   );
 };
 
+// Prices for the cost estimate on the AI usage tab: USD per 1M tokens per
+// model, as the AI clients declare the model. None at first; Lessonlock ships
+// no prices of its own.
+const AiPrices = ({ admin, act, busy }) => {
+  const prices = Object.values(admin.settings.aiPrices ?? {});
+  const [model, setModel] = useState('');
+  const [input, setInput] = useState('');
+  const [output, setOutput] = useState('');
+  const [budget, setBudget] = useState(String(admin.settings.aiMonthlyBudget ?? 0));
+  return (
+    <Stack space="space.100">
+      <Heading as="h3">AI cost estimate</Heading>
+      <Text>
+        Prices for the estimate on the AI usage tab, in US dollars per 1 million tokens, for the models external AI
+        clients declare (the name as the client sends it). A request whose model is not declared or not listed is
+        priced at the highest price in the table, so the estimate errs high. The Rovo agent is not priced here: Atlassian
+        charges Rovo credits to the organisation.
+      </Text>
+      <DynamicTable
+        head={{ cells: [{ key: 'model', content: 'Model' }, { key: 'input', content: 'Input $/1M' }, { key: 'output', content: 'Output $/1M' }, { key: 'remove', content: '' }] }}
+        rows={prices.map((price) => ({
+          key: price.model,
+          cells: [
+            { key: 'model', content: price.model },
+            { key: 'input', content: String(price.input) },
+            { key: 'output', content: String(price.output) },
+            {
+              key: 'remove',
+              content: (
+                <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => act('removeAiPrice', { model: price.model }, `The price of ${price.model} is removed.`)}>
+                  Remove
+                </Button>
+              ),
+            },
+          ],
+        }))}
+        emptyView="No prices yet: requests are counted, not priced."
+      />
+      <Inline space="space.100" alignBlock="end" shouldWrap>
+        <Stack space="space.050">
+          <Label labelFor="ai-price-model">Model</Label>
+          <Textfield id="ai-price-model" value={model} onChange={(event) => setModel(event.target.value)} />
+        </Stack>
+        <Stack space="space.050">
+          <Label labelFor="ai-price-input">Input $/1M</Label>
+          <Textfield id="ai-price-input" value={input} onChange={(event) => setInput(event.target.value)} />
+        </Stack>
+        <Stack space="space.050">
+          <Label labelFor="ai-price-output">Output $/1M</Label>
+          <Textfield id="ai-price-output" value={output} onChange={(event) => setOutput(event.target.value)} />
+        </Stack>
+        <LoadingButton
+          isLoading={busy === 'setAiPrice'}
+          isDisabled={Boolean(busy)}
+          onClick={async () => {
+            const result = await act('setAiPrice', { model, input, output }, (saved) => `The price of ${saved.model} is saved.`);
+            if (result?.ok) {
+              setModel('');
+              setInput('');
+              setOutput('');
+            }
+          }}
+        >
+          Save price
+        </LoadingButton>
+      </Inline>
+      <Label labelFor="ai-monthly-budget">Monthly budget in US dollars, for a warning on the AI usage tab from 80 % (0 = none)</Label>
+      <Inline space="space.100" alignBlock="center">
+        <Textfield id="ai-monthly-budget" value={budget} onChange={(event) => setBudget(event.target.value)} />
+        <LoadingButton
+          isLoading={busy === 'setAiBudget'}
+          isDisabled={Boolean(busy)}
+          onClick={() => act('setAiBudget', { value: budget }, (result) => (result.value ? `Monthly budget: $${result.value}.` : 'No monthly budget.'))}
+        >
+          Save budget
+        </LoadingButton>
+      </Inline>
+      <Text>The budget only warns. To refuse requests, use the daily limit above.</Text>
+    </Stack>
+  );
+};
+
 const Settings = ({ admin, act, busy }) => {
   const { settings, projects } = admin;
   return (
@@ -278,6 +361,7 @@ const Settings = ({ admin, act, busy }) => {
         <Text>Needed on single-user trial sites. Every self-approval is marked in the approval and in the audit log.</Text>
       </Stack>
       <AiControls admin={admin} act={act} busy={busy} />
+      <AiPrices admin={admin} act={act} busy={busy} />
       <Stack space="space.100">
         <Heading as="h3">Privacy level per project</Heading>
         <Text>
@@ -579,6 +663,97 @@ const countCells = (row) => [
   { key: 'denied', content: String(row.denied) },
   { key: 'bytes', content: row.bytes.toLocaleString() },
 ];
+const money = (value) => (value === null || value === undefined ? '—' : `$${value < 0.01 && value > 0 ? value.toFixed(4) : value.toFixed(2)}`);
+const BASIS_WORDS = { admin_price: 'price in the table', max_price: 'highest price (estimate from above)', unpriced: 'no prices yet' };
+
+// The cost estimate of the current month (core/aicost.js): tokens from
+// characters, a lower bound; cost from the admin's price table, with the part
+// that rests on the highest price shown apart.
+const AiCost = ({ cost }) => {
+  if (!cost) return null;
+  const budget = cost.budget;
+  return (
+    <Stack space="space.100">
+      <Heading as="h4">Estimated tokens and cost, {cost.month} (UTC)</Heading>
+      <Text>
+        External AI clients (MCP): {cost.calls} requests, about {cost.tokensIn.toLocaleString()} tokens in and{' '}
+        {cost.tokensOut.toLocaleString()} tokens out
+        {cost.priced ? `, about ${money(cost.cost)}` : ''}.
+        {cost.priced && cost.callsAtMax ? ` Of that, ${money(cost.costAtMax)} for ${cost.callsAtMax} requests is priced at the highest price in the table (model not declared or not listed).` : ''}
+      </Text>
+      <Em>
+        Estimate, lower bound: the client&apos;s own prompts, tool definitions and reasoning are not seen. Tokens are counted
+        as {cost.charsPerToken} characters each — in: what Lessonlock sent; out: the lessons and root cause a client handed
+        back. {cost.priced ? 'Cost uses the prices on the Settings tab as they are now.' : 'Add model prices on the Settings tab to see a cost.'}
+      </Em>
+      {budget && budget.level !== 'ok' ? (
+        <SectionMessage appearance={budget.level === 'over' ? 'error' : 'warning'}>
+          <Text>
+            {budget.level === 'over' ? 'Over the monthly budget' : 'Close to the monthly budget'}: {money(cost.cost)} of {money(budget.budget)}{' '}
+            ({Math.round(budget.share * 100)} %). Requests are not refused for it; the daily limit on the Settings tab does that.
+          </Text>
+        </SectionMessage>
+      ) : null}
+      <DynamicTable
+        head={{
+          cells: [
+            { key: 'model', content: 'Model (declared)' },
+            { key: 'calls', content: 'Requests' },
+            { key: 'in', content: 'Tokens in' },
+            { key: 'out', content: 'Tokens out' },
+            { key: 'cost', content: 'Cost' },
+            { key: 'basis', content: 'Price' },
+          ],
+        }}
+        rows={cost.byModel.map((row) => ({
+          key: row.model ?? '-',
+          cells: [
+            { key: 'model', content: row.label },
+            { key: 'calls', content: String(row.calls) },
+            { key: 'in', content: row.tokensIn.toLocaleString() },
+            { key: 'out', content: row.tokensOut.toLocaleString() },
+            { key: 'cost', content: money(row.cost) },
+            { key: 'basis', content: BASIS_WORDS[row.costBasis] ?? row.costBasis },
+          ],
+        }))}
+        emptyView="No requests from external AI clients this month."
+      />
+      {cost.latest.length ? (
+        <DynamicTable
+          caption="Latest requests, one row each"
+          head={{
+            cells: [
+              { key: 'at', content: 'When' },
+              { key: 'key', content: 'Work item' },
+              { key: 'purpose', content: 'Purpose' },
+              { key: 'model', content: 'Model (declared)' },
+              { key: 'tokens', content: 'Tokens in / out' },
+              { key: 'cost', content: 'Cost' },
+              { key: 'basis', content: 'Price' },
+            ],
+          }}
+          rows={cost.latest.map((call, index) => ({
+            key: `${call.at}-${index}`,
+            cells: [
+              { key: 'at', content: formatTime(call.at) },
+              { key: 'key', content: call.key ?? '—' },
+              { key: 'purpose', content: PURPOSE_WORDS[call.purpose] ?? call.purpose },
+              { key: 'model', content: call.label },
+              { key: 'tokens', content: `${call.tokensIn.toLocaleString()} / ${call.tokensOut.toLocaleString()}` },
+              { key: 'cost', content: money(call.cost) },
+              { key: 'basis', content: BASIS_WORDS[call.costBasis] ?? call.costBasis },
+            ],
+          }))}
+        />
+      ) : null}
+      <Text>
+        Rovo agent: {cost.rovoCalls} requests this month. Atlassian charges Rovo credits for them to the organisation;
+        see Atlassian Administration → Rovo usage.
+      </Text>
+    </Stack>
+  );
+};
+
 const CountTable = ({ title, first, rows, label, empty }) => (
   <Stack space="space.100">
     <Heading as="h4">{title}</Heading>
@@ -628,6 +803,7 @@ const AiUsage = ({ token }) => {
           <Text>Only the latest requests were counted; older ones in these days were left out.</Text>
         </SectionMessage>
       ) : null}
+      <AiCost cost={usage.cost} />
       <CountTable title="By day" first="Day (UTC)" rows={usage.byDay} label={(key) => key} empty={none} />
       <CountTable title="By client" first="Client" rows={usage.byClient} label={(key) => CLIENT_WORDS[key] ?? key} empty={none} />
       <CountTable title="By project" first="Project" rows={usage.byProject} label={(key) => (key === 'unknown' ? 'Unknown' : key)} empty={none} />

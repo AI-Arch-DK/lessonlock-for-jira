@@ -153,6 +153,9 @@ const detailOf = (action, detail) => {
       if (value.setting === 'defaultPrivacyLevel') return `Privacy level of projects without their own set to ${value.value}`;
       if (Object.hasOwn(AI_SWITCHES, value.setting ?? '')) return `${AI_SWITCHES[value.setting]} ${value.value ? 'allowed' : 'switched off'}`;
       if (value.setting === 'aiDailyCap') return value.value ? `Daily AI limit set to ${value.value} requests` : 'Daily AI limit removed';
+      if (value.setting === 'aiPrice') return `Price of ${value.model} set to $${value.input} input, $${value.output} output per 1M tokens`;
+      if (value.setting === 'aiPriceRemoved') return `Price of ${value.model} removed`;
+      if (value.setting === 'aiMonthlyBudget') return value.value ? `Monthly AI budget set to $${value.value}` : 'Monthly AI budget removed';
       if (value.setting === 'companionSecret') return value.value ? 'Bitbucket pairing code generated; earlier codes no longer work' : 'Bitbucket pairing revoked';
       return String(value.setting ?? '');
     case 'EXPORT':

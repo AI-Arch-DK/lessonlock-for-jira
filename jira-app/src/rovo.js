@@ -436,6 +436,10 @@ const draftFor = async (payload, caller) => {
       purpose: 'draft',
       level,
       decision: DECISIONS.SENT,
+      // What went back to the client and what it handed over, in characters,
+      // for the token estimate on the AI usage tab (core/aicost.js).
+      bytes: answer.length,
+      received: (textInput(payload?.lessons)?.length ?? 0) + (textInput(payload?.rationale)?.length ?? 0),
       created: created.length,
       duplicates,
       blocked: screened.blocked,

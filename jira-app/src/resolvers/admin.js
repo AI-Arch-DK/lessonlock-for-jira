@@ -1,6 +1,8 @@
 import { webTrigger } from '@forge/api';
 import Resolver from '@forge/resolver';
 import { AI_SETTINGS, MAX_DAILY_CAP, parseCap, utcDayStart } from '../core/aicontrols.js';
+import { MAX_PRICE, MAX_PRICED_MODELS, monthStart, parsePrice, priceKey, pricesOf, summarizeAiCost } from '../core/aicost.js';
+import { parseModel } from '../core/declared.js';
 import { summarizeAiUsage, USAGE_DAYS, USAGE_ROW_LIMIT, usageSince } from '../core/aiusage.js';
 import { describeAudit } from '../core/audit.js';
 import { fingerprintOf, newPairingCode } from '../core/companion.js';
@@ -94,6 +96,50 @@ define('setAiControl', async ({ payload, accountId }) => {
   return { setting: payload.setting, value };
 });
 
+// Model prices for the cost estimate on the AI usage tab (core/aicost.js):
+// USD per 1M input and output tokens, keyed by the model's name as clients
+// declare it. One settings row holds the table; every change is audited.
+const PRICE_INPUT = `A price is a number of dollars per 1M tokens from 0 to ${MAX_PRICE}.`;
+
+define('setAiPrice', async ({ payload, accountId }) => {
+  await requireAdmin();
+  const model = parseModel(payload.model);
+  if (!model) throw new UserError('INVALID_INPUT', 'Name the model as the AI client declares it.');
+  const input = parsePrice(payload.input);
+  const output = parsePrice(payload.output);
+  if (input === null || output === null) throw new UserError('INVALID_INPUT', PRICE_INPUT);
+  const table = pricesOf((await getSettings()).aiPrices);
+  const key = priceKey(model);
+  if (!table[key] && Object.keys(table).length >= MAX_PRICED_MODELS) {
+    throw new UserError('INVALID_INPUT', `The price table holds at most ${MAX_PRICED_MODELS} models. Remove one first.`);
+  }
+  table[key] = { model, input, output };
+  await setSetting('aiPrices', table, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'aiPrice', model, input, output } });
+  return { model, input, output };
+});
+
+define('removeAiPrice', async ({ payload, accountId }) => {
+  await requireAdmin();
+  const table = pricesOf((await getSettings()).aiPrices);
+  const key = priceKey(payload.model);
+  if (!key || !table[key]) throw new UserError('INVALID_INPUT', 'This model has no price.');
+  const { model } = table[key];
+  delete table[key];
+  await setSetting('aiPrices', table, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'aiPriceRemoved', model } });
+  return { model };
+});
+
+define('setAiBudget', async ({ payload, accountId }) => {
+  await requireAdmin();
+  const value = parsePrice(payload.value);
+  if (value === null) throw new UserError('INVALID_INPUT', `The monthly budget is a number of dollars from 0 (none) to ${MAX_PRICE}.`);
+  await setSetting('aiMonthlyBudget', value, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'aiMonthlyBudget', value } });
+  return { value };
+});
+
 define('setPrivacyLevel', async ({ payload, accountId }) => {
   await requireAdmin();
   if (!isPrivacyLevel(payload.level)) throw new UserError('INVALID_INPUT', 'Unknown privacy level.');
@@ -177,8 +223,15 @@ define('getAiUsage', async () => {
   await requireAdmin();
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
   const now = new Date();
-  const entries = await aiAccessSince(usageSince(now), USAGE_ROW_LIMIT);
-  return summarizeAiUsage(entries, { now, days: USAGE_DAYS, truncated: entries.length >= USAGE_ROW_LIMIT });
+  // The window reaches back to the start of the month too, for the cost
+  // estimate of the current month (core/aicost.js).
+  const window = usageSince(now);
+  const month = monthStart(now);
+  const [entries, settings] = await Promise.all([aiAccessSince(month < window ? month : window, USAGE_ROW_LIMIT), getSettings()]);
+  return {
+    ...summarizeAiUsage(entries, { now, days: USAGE_DAYS, truncated: entries.length >= USAGE_ROW_LIMIT }),
+    cost: summarizeAiCost(entries, { prices: settings.aiPrices, budget: settings.aiMonthlyBudget, now }),
+  };
 });
 
 define('getComponents', async ({ payload }) => {

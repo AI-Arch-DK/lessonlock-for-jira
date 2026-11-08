@@ -41,8 +41,9 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   and hold no account ID. Each request from an AI client (below) is an entry too: which client, the privacy level,
   what was sent and its size, and the account ID of the person when the platform names one. The audit log holds no
   free text.
-- **Settings** chosen by an admin — whether self-approval is allowed, and the privacy level of each Jira project (by
-  project ID) — with the account ID of the person who last changed each one.
+- **Settings** chosen by an admin — whether self-approval is allowed, the privacy level of each Jira project (by
+  project ID), the AI controls, and the model prices and monthly budget for the AI cost estimate — with the account ID
+  of the person who last changed each one.
 - **Bitbucket pairing**, if an admin pairs the companion: the random pairing code the admin generated, the account ID
   of that admin, and what the companion said about itself on its requests (workspace and repository names, times and
   a count). Each accepted request of the companion is an audit log entry: the work item key, the workspace, repository
