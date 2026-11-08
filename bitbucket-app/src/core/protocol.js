@@ -1,40 +1,57 @@
 // The companion's side of the channel to Lessonlock for Jira
 // (docs/design/bitbucket-companion.md in the repository root). Must match
 // jira-app/src/core/companion.js; test/protocol.test.mjs checks that it does.
-import { createHmac } from 'node:crypto';
+// The companion signs each request with its own Ed25519 private key, which
+// never leaves its secret store; the Jira admin adds only the public key.
+import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 
+export const PROTOCOL_VERSION = 'v2';
+export const KEY_HEADER = 'x-lessonlock-key';
 export const TIMESTAMP_HEADER = 'x-lessonlock-timestamp';
+export const NONCE_HEADER = 'x-lessonlock-nonce';
 export const SIGNATURE_HEADER = 'x-lessonlock-signature';
 
-export const sign = ({ secret, timestamp, body }) =>
-  createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
+// A new key pair: the private key as JWK (kept as a secret), the public key
+// as the raw 32 bytes in base64url (JWK x), which the Jira admin pastes.
+export const newKeyPair = () => {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  return { privateJwk: privateKey.export({ format: 'jwk' }), publicKey: publicKey.export({ format: 'jwk' }).x };
+};
+
+// The key's ID and fingerprint, derived from the public key the same way the
+// Jira app derives them, so both admin pages show the same fingerprint.
+export const keyIdOf = (publicKey) =>
+  createHash('sha256').update(Buffer.from(String(publicKey ?? ''), 'base64url')).digest('hex').slice(0, 32);
+export const fingerprintOf = (publicKey) => (publicKey ? keyIdOf(publicKey).slice(0, 12).match(/.{4}/g).join(' ') : null);
+
+export const signedText = ({ keyId, timestamp, nonce, body }) => [PROTOCOL_VERSION, keyId, timestamp, nonce, body].join('|');
 
 // Headers and body of one signed request about one work item. origin is what
 // the Jira audit log will show: workspace and repository slugs and the pull
-// request number, nothing about people.
-export const signedRequest = ({ secret, issueKey, origin = {}, now = Date.now() }) => {
+// request number, nothing about people. key: { privateJwk, publicKey }.
+export const signedRequest = ({ key, issueKey, origin = {}, now = Date.now(), nonce = randomBytes(16).toString('base64url') }) => {
   const timestamp = String(Math.floor(now / 1000));
+  const keyId = keyIdOf(key.publicKey);
   const body = JSON.stringify({
     issueKey,
     ...(origin.workspace ? { workspace: origin.workspace } : {}),
     ...(origin.repository ? { repository: origin.repository } : {}),
     ...(Number.isInteger(origin.pullRequest) ? { pullRequest: origin.pullRequest } : {}),
   });
+  const privateKey = createPrivateKey({ key: key.privateJwk, format: 'jwk' });
+  const signature = sign(null, Buffer.from(signedText({ keyId, timestamp, nonce, body }), 'utf8'), privateKey).toString('base64url');
   return {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
+      [KEY_HEADER]: keyId,
       [TIMESTAMP_HEADER]: timestamp,
-      [SIGNATURE_HEADER]: sign({ secret, timestamp, body }),
+      [NONCE_HEADER]: nonce,
+      [SIGNATURE_HEADER]: signature,
     },
     body,
   };
 };
-
-// The fingerprint the Jira admin page shows for a pairing code, so both sides
-// can see they hold the same one. Same derivation as in the Jira app.
-export const fingerprintOf = (secret) =>
-  (secret ? createHmac('sha256', 'lessonlock-pairing').update(secret).digest('hex').slice(0, 8) : null);
 
 // The web trigger URL the admin pastes: https, on the web trigger domain the
 // manifest allows, nothing else.
@@ -42,12 +59,6 @@ const URL_SHAPE = /^https:\/\/[a-z0-9-]+\.webtrigger\.atlassian\.app\/public\/[A
 export const normalizeUrl = (value) => {
   const text = typeof value === 'string' ? value.trim() : '';
   return URL_SHAPE.test(text) ? text.replace(/\/$/, '') : null;
-};
-
-const CODE_SHAPE = /^[A-Za-z0-9_-]{32,128}$/;
-export const normalizeCode = (value) => {
-  const text = typeof value === 'string' ? value.trim() : '';
-  return CODE_SHAPE.test(text) ? text : null;
 };
 
 // What the Jira app answered, from status and body. Anything unexpected is

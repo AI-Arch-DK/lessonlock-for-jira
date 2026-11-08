@@ -66,17 +66,8 @@ export const setPrivacyLevel = async (projectId, level, accountId) => {
   );
 };
 
-// Pairing with the Bitbucket companion (core/companion.js). The pairing code
-// is kept in the same table under its own keys, which getSettings() never
-// returns: the admin page sees only its fingerprint. Forge KVS would need the
-// storage:app scope, and the scopes are frozen.
-const COMPANION_SECRET = 'companion.secret';
-const COMPANION_PAIRING = 'companion.pairing';
-
-const settingValue = async (key) => {
-  const rows = await run('SELECT value_json FROM settings WHERE setting_key = ?', key);
-  return rows.length ? parseJson(rows[0].value_json, null) : null;
-};
+// The Bitbucket companion is paired by its public key (store/companionKeys.js);
+// the shared pairing code of the first protocol is gone (migration v022).
 
 const writeSetting = (key, value, accountId) =>
   run(
@@ -84,25 +75,6 @@ const writeSetting = (key, value, accountId) =>
      ON DUPLICATE KEY UPDATE value_json = VALUES(value_json), updated_by = VALUES(updated_by), updated_at = NOW()`,
     key, JSON.stringify(value), accountId ?? null,
   );
-
-export const companionSecret = async () => {
-  const value = await settingValue(COMPANION_SECRET);
-  return typeof value === 'string' && value ? value : null;
-};
-
-// null revokes the pairing: the companion's requests are refused from then on.
-export const setCompanionSecret = async (secret, accountId) => {
-  await writeSetting(COMPANION_SECRET, secret ?? null, accountId);
-  await writeSetting(COMPANION_PAIRING, null, accountId);
-};
-
-// What the companion said about itself on its last accepted request.
-export const companionPairing = async () => {
-  const value = await settingValue(COMPANION_PAIRING);
-  return value && typeof value === 'object' ? value : null;
-};
-
-export const setCompanionPairing = (pairing) => writeSetting(COMPANION_PAIRING, pairing, null);
 
 // The AI access level table (decision P, core/access.js), stored whole as one
 // row; core/aicontrols.js checks it on every read. The first table of

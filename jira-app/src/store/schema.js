@@ -208,6 +208,36 @@ const V019_AI_GATEWAY_NONCES = `CREATE TABLE IF NOT EXISTS ai_gateway_nonces (
   PRIMARY KEY (gateway_id, nonce)
 )`;
 
+// The Bitbucket companion installations an admin paired, by the Ed25519
+// public key each one created (core/companion.js). key_id is derived from the
+// key (SHA-256, 32 hex digits), so both sides name it the same way; a revoked
+// key stays, so the same key cannot be added again. No account IDs: who added
+// or revoked a key is in the audit log.
+const V020_COMPANION_KEYS = `CREATE TABLE IF NOT EXISTS companion_keys (
+  key_id CHAR(32) NOT NULL PRIMARY KEY,
+  label VARCHAR(80) NOT NULL,
+  public_key CHAR(43) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  revoked_at DATETIME NULL,
+  last_seen_at DATETIME NULL,
+  last_workspace VARCHAR(64) NULL,
+  last_repository VARCHAR(64) NULL,
+  requests INT NOT NULL DEFAULT 0
+)`;
+
+// The nonces of validly signed companion requests, so a signature counts
+// once; rows older than core/companion.js NONCE_TTL_MINUTES are removed.
+const V021_COMPANION_NONCES = `CREATE TABLE IF NOT EXISTS companion_nonces (
+  key_id CHAR(32) NOT NULL,
+  nonce CHAR(22) NOT NULL,
+  seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (key_id, nonce)
+)`;
+
+// The shared pairing code of the first companion protocol is not accepted
+// any more: its secret and its last-request note go.
+const V022_DROP_COMPANION_SECRET = `DELETE FROM settings WHERE setting_key IN ('companion.secret', 'companion.pairing')`;
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -230,6 +260,9 @@ export const MIGRATION_NAMES = Object.freeze([
   'v017_ai_daily_usage',
   'v018_ai_gateways',
   'v019_ai_gateway_nonces',
+  'v020_companion_keys',
+  'v021_companion_nonces',
+  'v022_drop_companion_secret',
 ]);
 
 export const migrations = migrationRunner
@@ -251,7 +284,10 @@ export const migrations = migrationRunner
   .enqueue('v016_lesson_declared', V016_LESSON_DECLARED)
   .enqueue('v017_ai_daily_usage', V017_AI_DAILY_USAGE)
   .enqueue('v018_ai_gateways', V018_AI_GATEWAYS)
-  .enqueue('v019_ai_gateway_nonces', V019_AI_GATEWAY_NONCES);
+  .enqueue('v019_ai_gateway_nonces', V019_AI_GATEWAY_NONCES)
+  .enqueue('v020_companion_keys', V020_COMPANION_KEYS)
+  .enqueue('v021_companion_nonces', V021_COMPANION_NONCES)
+  .enqueue('v022_drop_companion_secret', V022_DROP_COMPANION_SECRET);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

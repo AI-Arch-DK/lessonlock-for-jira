@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box,
   Button,
+  CodeBlock,
   DynamicTable,
   Heading,
   Inline,
@@ -135,7 +136,7 @@ const App = () => {
   const context = useProductContext();
   const [state, setState] = useState(null);
   const [url, setUrl] = useState('');
-  const [code, setCode] = useState('');
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
 
@@ -165,7 +166,7 @@ const App = () => {
   if (!state) return <Spinner label="Loading Lessonlock" />;
   if (!state.ok) return <SectionMessage appearance="error"><Text>{state.message}</Text></SectionMessage>;
   const { pairing, strategies } = state;
-  const paired = Boolean(pairing.url);
+  const paired = Boolean(pairing.url && pairing.publicKey);
   const workspaceSlug = String(context?.extension?.location ?? '').match(/^https:\/\/bitbucket\.org\/([^/]+)\//)?.[1] ?? null;
 
   return (
@@ -178,8 +179,8 @@ const App = () => {
             app only the reason code of a work item, never lesson, check or component names, and logs every request.
           </Text>
           <List type="ordered">
-            <ListItem><Text>In Jira: Atlassian Administration → Connected apps → Lessonlock for Jira → Configure → <Strong>Bitbucket</Strong> → Generate pairing code.</Text></ListItem>
-            <ListItem><Text>Paste the address and the code here, then press <Strong>Test connection</Strong>.</Text></ListItem>
+            <ListItem><Text>In Jira: Atlassian Administration → Connected apps → Lessonlock for Jira → Configure → <Strong>Bitbucket</Strong>; copy the address and paste it below.</Text></ListItem>
+            <ListItem><Text><Strong>Create key pair</Strong> below and copy the public key; in Jira, paste it on the same tab with the workspace&apos;s name and press Add. Both pages show the same fingerprint. Then press <Strong>Test connection</Strong> here.</Text></ListItem>
             <ListItem><Text>Optional: <Strong>Dry run</Strong> below shows what the check would say about a repository&apos;s open pull requests before you add it.</Text></ListItem>
             <ListItem><Text>Workspace settings → Workflow → Custom merge checks: enable them, then in the repository add <Strong>Lessonlock clearance</Strong> (Required needs Bitbucket Premium).</Text></ListItem>
             <ListItem><Text>Optional, for a real gate on any plan: Repository settings → Branch restrictions → the protected branch → merge access only for <Strong>Lessonlock for Bitbucket</Strong>; then people merge with <Strong>Merge with Lessonlock</Strong> in the pull request&apos;s ⋯ menu.</Text></ListItem>
@@ -192,40 +193,73 @@ const App = () => {
             {paired ? <Lozenge appearance="success">Paired</Lozenge> : <Lozenge>Not paired</Lozenge>}
             {pairing.lastTest && (pairing.lastTest.connected ? <Lozenge appearance="inprogress">Connected</Lozenge> : <Lozenge appearance="removed">Test failed</Lozenge>)}
           </Inline>
-          {paired && (
-            <Text>
-              Address {pairing.url}. Code fingerprint <Strong>{pairing.fingerprint}</Strong> (the Jira admin page shows the same one), pasted {formatTime(pairing.pairedAt)}.
-              {pairing.lastTest ? ` Last test ${formatTime(pairing.lastTest.at)}: ${pairing.lastTest.words}.` : ' Not tested yet.'}
-            </Text>
-          )}
+          <Text>
+            This companion signs every question to Jira with its own private key, which never leaves Bitbucket. Jira keeps
+            only the public key below, so no secret is shared between the two sites.
+          </Text>
+          {pairing.url && <Text>Address of the Jira site: {pairing.url}</Text>}
+          {pairing.lastTest && <Text>Last test {formatTime(pairing.lastTest.at)}: {pairing.lastTest.words}.</Text>}
           <Label labelFor="pairing-url">Address from the Jira admin page</Label>
-          <Textfield id="pairing-url" value={url} placeholder="https://….webtrigger.atlassian.app/public/…" onChange={(event) => setUrl(event.target.value)} />
-          <Label labelFor="pairing-code">Pairing code</Label>
-          <Textfield id="pairing-code" value={code} placeholder="Shown once on the Jira admin page" onChange={(event) => setCode(event.target.value)} />
-          <Inline space="space.100">
+          <Inline space="space.100" alignBlock="center">
+            <Textfield id="pairing-url" value={url} placeholder="https://….webtrigger.atlassian.app/public/…" onChange={(event) => setUrl(event.target.value)} />
             <LoadingButton
-              appearance="primary"
-              isDisabled={Boolean(busy) || !url || !code}
-              isLoading={busy === 'savePairing'}
+              isDisabled={Boolean(busy) || !url}
+              isLoading={busy === 'saveAddress'}
               onClick={async () => {
-                const result = await act('savePairing', { url, code }, 'Saved. Now test the connection.');
-                if (result?.ok) {
-                  setUrl('');
-                  setCode('');
-                }
+                const result = await act('saveAddress', { url }, 'Address saved.');
+                if (result?.ok) setUrl('');
               }}
             >
-              {paired ? 'Replace pairing' : 'Save pairing'}
+              Save address
             </LoadingButton>
+          </Inline>
+          {pairing.publicKey ? (
+            <Stack space="space.050">
+              <Text>
+                Public key for the Jira admin page (fingerprint <Strong>{pairing.fingerprint}</Strong>, created {formatTime(pairing.keyCreatedAt)}):
+              </Text>
+              <CodeBlock text={pairing.publicKey} />
+            </Stack>
+          ) : (
+            <Text>No key pair yet.</Text>
+          )}
+          {confirmReplace && (
+            <SectionMessage appearance="warning" title="Replace the key pair?">
+              <Text>
+                The current private key is erased and Jira will refuse this companion until the new public key is added on the
+                Jira admin page. Revoke the old key there (fingerprint {pairing.fingerprint}): it no longer matches.
+              </Text>
+            </SectionMessage>
+          )}
+          <Inline space="space.100">
+            <LoadingButton
+              appearance={pairing.publicKey ? 'default' : 'primary'}
+              isDisabled={Boolean(busy)}
+              isLoading={busy === 'createKeyPair'}
+              onClick={async () => {
+                if (pairing.publicKey && !confirmReplace) {
+                  setConfirmReplace(true);
+                  return;
+                }
+                const result = await act('createKeyPair', {}, (created) =>
+                  (created.replaced
+                    ? 'New key pair created; the old private key is erased. Add the new public key in Jira and revoke the old one there.'
+                    : 'Key pair created. Copy the public key to the Lessonlock admin page in Jira.'));
+                if (result?.ok) setConfirmReplace(false);
+              }}
+            >
+              {pairing.publicKey ? (confirmReplace ? 'Yes, replace the key pair' : 'Replace key pair') : 'Create key pair'}
+            </LoadingButton>
+            {confirmReplace && <Button appearance="subtle" onClick={() => setConfirmReplace(false)}>Keep the current key</Button>}
             <LoadingButton
               isDisabled={Boolean(busy) || !paired}
               isLoading={busy === 'testConnection'}
-              onClick={() => act('testConnection', { workspace: workspaceSlug }, (result) => (result.lastTest.connected ? 'Connected: Jira accepted the pairing code.' : `Not connected: ${result.lastTest.words}.`))}
+              onClick={() => act('testConnection', { workspace: workspaceSlug }, (result) => (result.lastTest.connected ? "Connected: Jira accepted this companion's key." : `Not connected: ${result.lastTest.words}.`))}
             >
               Test connection
             </LoadingButton>
-            {paired && (
-              <LoadingButton isDisabled={Boolean(busy)} isLoading={busy === 'clearPairing'} onClick={() => act('clearPairing', {}, 'Pairing removed. The merge check now reports "not paired".')}>
+            {(pairing.url || pairing.publicKey) && (
+              <LoadingButton isDisabled={Boolean(busy)} isLoading={busy === 'clearPairing'} onClick={() => act('clearPairing', {}, 'Pairing removed: the key pair is erased. The merge check now reports "not paired"; revoke the key in Jira too.')}>
                 Remove pairing
               </LoadingButton>
             )}

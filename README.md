@@ -267,9 +267,13 @@ or not they may see the work item in Jira; every request Jira accepts is in the 
 1. **Install it.** Open the companion's [installation link][install-bitbucket], choose your Bitbucket workspace and
    install it. The installation page lists the app's scopes and one domain outside Atlassian it shares data with: the
    Jira app's web trigger (`*.webtrigger.atlassian.app`), the only address the companion calls.
-2. **Pair it.** Lessonlock admin page in Jira → **Bitbucket** tab → **Generate pairing code**; copy the code and the
-   address. In Bitbucket: **Workspace settings** → **Forge apps** → **Lessonlock** → paste both → **Save pairing** →
-   **Test connection**. The Jira tab then shows the workspace as connected.
+2. **Pair it.** Lessonlock admin page in Jira → **Bitbucket** tab: copy the address. In Bitbucket: **Workspace
+   settings** → **Forge apps** → **Lessonlock** → paste the address → **Save address** → **Create key pair** → copy the
+   public key. Back in Jira, on the same tab: paste the public key, name it after the workspace → **Add companion key**,
+   and check that both pages show the same fingerprint. Then **Test connection** in Bitbucket; the Jira tab shows the
+   workspace's last request. The companion signs every request with its private key, which never leaves Bitbucket;
+   Jira keeps only the public key, so the two sites share no secret. **Revoke** on the Jira tab cuts a companion off at
+   once.
 3. **Try it first (optional).** On the companion's settings page, **Dry run**: pick a repository and see what the check
    would say about its open pull requests. Nothing is written in Bitbucket; in Jira, each work item it asks about is
    a companion request in the audit log.
@@ -454,7 +458,7 @@ the controls say.
 ## What the app stores, and where
 
 Everything lives in Forge SQL, one database per site, under your site's data residency. The app stores lessons, checks,
-attestations, approvals, settings (including the Bitbucket pairing code an admin generated) and the audit log, with the
+attestations, approvals, settings (including the public keys of paired Bitbucket companions) and the audit log, with the
 Atlassian account IDs of the people who acted. It stores no names or emails, keeps account IDs out of its logs, reports
 stored IDs to Atlassian's personal data API once a day and erases the IDs of closed accounts. It makes no calls outside
 Atlassian. The Bitbucket companion keeps its pairing and options in Forge storage on the Bitbucket side. Details:

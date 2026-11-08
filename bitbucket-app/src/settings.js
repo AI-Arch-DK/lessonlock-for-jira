@@ -1,11 +1,14 @@
 import { kvs } from '@forge/kvs';
-import { fingerprintOf } from './core/protocol.js';
+import { fingerprintOf, newKeyPair } from './core/protocol.js';
 
 // Workspace settings in Forge KVS (one store per installation, that is per
-// workspace). The pairing code is a KVS secret; everything the UI shows lives
-// next to it without the code.
+// workspace). The private key is a KVS secret and never leaves this app: no
+// resolver returns it. Everything the UI shows lives next to it: the address
+// of the Jira site, the public key and its fingerprint.
 const PAIRING = 'pairing';
-const CODE = 'pairing-code';
+const PRIVATE_KEY = 'private-key';
+// The shared pairing code of the first protocol, removed when a key pair is made.
+const LEGACY_CODE = 'pairing-code';
 // KVS keys allow letters, digits and a few signs; Bitbucket UUIDs come in
 // braces, which are stripped from the key (seen live 2026-11-06).
 const REPO_WORKSPACE = (repoUuid) => `repo-workspace:${String(repoUuid).replace(/[{}]/g, '')}`;
@@ -22,31 +25,40 @@ export const getPairing = async () => {
   const stored = (await kvs.get(PAIRING)) ?? {};
   return {
     url: stored.url ?? null,
-    fingerprint: stored.fingerprint ?? null,
-    pairedAt: stored.pairedAt ?? null,
+    publicKey: stored.publicKey ?? null,
+    fingerprint: stored.publicKey ? fingerprintOf(stored.publicKey) : null,
+    keyCreatedAt: stored.keyCreatedAt ?? null,
     lastTest: stored.lastTest ?? null,
     options: { ...DEFAULT_OPTIONS, ...(stored.options ?? {}) },
   };
 };
 
-export const getPairingCode = async () => (await kvs.getSecret(CODE)) ?? null;
+// The key the requests are signed with: { privateJwk, publicKey } or null.
+export const getSigningKey = async () => {
+  const [stored, privateJwk] = await Promise.all([kvs.get(PAIRING), kvs.getSecret(PRIVATE_KEY)]);
+  return stored?.publicKey && privateJwk ? { privateJwk, publicKey: stored.publicKey } : null;
+};
 
-// Stores the address and the code the admin pasted. The code never comes back
-// out of the API; the page shows its fingerprint.
-export const setPairing = async ({ url, code }) => {
-  const current = await getPairing();
-  await kvs.setSecret(CODE, code);
-  await kvs.set(PAIRING, {
-    url,
-    fingerprint: fingerprintOf(code),
-    pairedAt: new Date().toISOString(),
-    lastTest: null,
-    options: current.options,
-  });
+// The address of the Jira site, from its admin page.
+export const setUrl = async (url) => {
+  const current = (await kvs.get(PAIRING)) ?? {};
+  await kvs.set(PAIRING, { ...current, url, lastTest: null });
+};
+
+// Makes a new key pair; an existing one is replaced and its private key
+// erased, so the Jira admin must add the new public key (and revoke the old).
+export const createKeyPair = async () => {
+  const current = (await kvs.get(PAIRING)) ?? {};
+  const { privateJwk, publicKey } = newKeyPair();
+  await kvs.setSecret(PRIVATE_KEY, privateJwk);
+  await kvs.set(PAIRING, { ...current, publicKey, keyCreatedAt: new Date().toISOString(), lastTest: null });
+  await kvs.deleteSecret(LEGACY_CODE).catch(() => {});
+  return { replaced: Boolean(current.publicKey), publicKey };
 };
 
 export const clearPairing = async () => {
-  await kvs.deleteSecret(CODE);
+  await kvs.deleteSecret(PRIVATE_KEY);
+  await kvs.deleteSecret(LEGACY_CODE).catch(() => {});
   await kvs.delete(PAIRING);
 };
 

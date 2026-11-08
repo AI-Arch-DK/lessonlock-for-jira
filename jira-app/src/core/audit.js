@@ -299,6 +299,8 @@ const detailOf = (action, detail) => {
       if (value.setting === 'aiPrice') return `Price of ${value.model} set to $${value.input} input, $${value.output} output per 1M tokens`;
       if (value.setting === 'aiPriceRemoved') return `Price of ${value.model} removed`;
       if (value.setting === 'aiMonthlyBudget') return value.value ? `Monthly AI budget set to $${value.value}` : 'Monthly AI budget removed';
+      if (value.setting === 'companionKey') return `Bitbucket companion key ${value.fingerprint} (${value.label}) ${value.value ? 'added' : 'revoked'}`;
+      // Entries of the first companion protocol, which used a shared code.
       if (value.setting === 'companionSecret') return value.value ? 'Bitbucket pairing code generated; earlier codes no longer work' : 'Bitbucket pairing revoked';
       return String(value.setting ?? '');
     case 'EXPORT':
@@ -314,6 +316,7 @@ const detailOf = (action, detail) => {
         [value.workspace, value.repository].filter(Boolean).join('/'),
         value.pullRequest ? `pull request #${value.pullRequest}` : '',
         value.code === 'NOT_FOUND' ? 'work item not found: reason code withheld' : `reason code ${value.code} sent`,
+        value.companion ? `key "${value.companion}"` : '',
       ].filter(Boolean).join('; ');
     case 'AI_ACCESS':
       return [

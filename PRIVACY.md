@@ -61,12 +61,14 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   app stores no secret), when it was added, revoked and last signed a request, and for 15 minutes the one-time values
   of its signed requests so a signature cannot be used twice. No account ID: who added or revoked a gateway is in the
   audit log.
-- **Bitbucket pairing**, if an admin pairs the companion: the random pairing code the admin generated, the account ID
-  of that admin, and what the companion said about itself on its requests (workspace and repository names, times and
-  a count). Each accepted request of the companion is an audit log entry: the work item key, the workspace, repository
-  and pull request number the companion named, and the reason code that was sent. The companion, on the Bitbucket
-  side, stores the pairing code and address, the options a workspace admin chose, the result of the last connection
-  test and which workspace each repository belongs to; it reads pull request titles, descriptions, branch names and
+- **Bitbucket pairing**, if an admin pairs the companion: the companion's public key (not a secret) with the name the
+  admin gave it, when it was added or revoked, and what the companion said about itself on its last request
+  (workspace and repository names, the time and a count), plus the one-time numbers (nonces) of its signed requests
+  for 15 minutes. Who added or revoked a key is in the audit log. Each accepted request of the companion is an audit log
+  entry: the work item key, the workspace, repository and pull request number the companion named, the key's name and
+  the reason code that was sent. The companion, on the Bitbucket side, stores its private key in its own secret store
+  (it never leaves Bitbucket), the public key, the address of the Jira site, the options a workspace admin chose, the
+  result of the last connection test and which workspace each repository belongs to; it reads pull request titles, descriptions, branch names and
   the messages of up to 50 commits to find work item keys and stores none of that text, and no account IDs.
 - **Personal data reports**: for each account ID above, when the app last reported it to Atlassian and when Atlassian
   last said the account was updated (see "Account closure" below).

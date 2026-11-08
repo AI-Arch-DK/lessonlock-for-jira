@@ -5,9 +5,9 @@ import { logError, logEvent } from './log';
 // Asks Lessonlock for Jira about one work item. The answer is a code and a
 // pass flag, nothing else (docs/design/bitbucket-companion.md). Network
 // failures are UNVERIFIABLE, so the check fails closed.
-export const askJira = async ({ url, secret, issueKey, origin }) => {
+export const askJira = async ({ url, key, issueKey, origin }) => {
   const started = Date.now();
-  const request = signedRequest({ secret, issueKey, origin });
+  const request = signedRequest({ key, issueKey, origin });
   try {
     const response = await fetch(url, request);
     const body = await response.text();

@@ -1,13 +1,13 @@
 import Resolver from '@forge/resolver';
 import { fromSettingsPage, locatePullRequest, settingsWorkspace } from './core/access.js';
 import { dryRunLine, MAX_DRY_RUN_PULL_REQUESTS, summarizeDryRun } from './core/dryrun.js';
-import { normalizeCode, normalizeUrl } from './core/protocol.js';
+import { normalizeUrl } from './core/protocol.js';
 import { wordsFor } from './core/verdict.js';
 import { listOpenPullRequests, listRepositories, mergePullRequest, readRepository, userRepositoryAccess } from './bitbucket';
 import { evaluatePullRequest } from './evaluate';
 import { askJira, PROBE_KEY } from './jira';
 import { logError, logEvent } from './log';
-import { clearPairing, getPairing, getPairingCode, MERGE_STRATEGIES, rememberRepositoryWorkspace, setLastTest, setOptions, setPairing, workspaceOfRepository } from './settings';
+import { clearPairing, createKeyPair, getPairing, getSigningKey, MERGE_STRATEGIES, rememberRepositoryWorkspace, setLastTest, setOptions, setUrl, workspaceOfRepository } from './settings';
 
 // Resolvers behind the three UI modules, in two functions:
 //   settings-resolver — the workspace settings page only. Bitbucket shows that
@@ -64,14 +64,23 @@ const defineSettings = (name, work) =>
 
 defineSettings('getSettings', async () => ({ pairing: await getPairing(), strategies: MERGE_STRATEGIES }));
 
-defineSettings('savePairing', async ({ payload }) => {
+// The address of the Jira site, from the Lessonlock admin page there.
+defineSettings('saveAddress', async ({ payload }) => {
   const url = normalizeUrl(payload.url);
   if (!url) throw new UserError('The address must be the one shown on the Lessonlock admin page in Jira (https://….webtrigger.atlassian.app/public/…).', 'INVALID_URL');
-  const code = normalizeCode(payload.code);
-  if (!code) throw new UserError('The pairing code must be the one generated on the Lessonlock admin page in Jira.', 'INVALID_CODE');
-  await setPairing({ url, code });
-  logEvent('pairing-saved');
+  await setUrl(url);
+  logEvent('address-saved');
   return { pairing: await getPairing() };
+});
+
+// Makes the key pair this companion signs with. The private key stays in this
+// app's secret store; the page shows the public key for the Jira admin page.
+// Replacing it erases the old private key, so Jira must get the new public
+// key (and the old one should be revoked there).
+defineSettings('createKeyPair', async () => {
+  const { replaced } = await createKeyPair();
+  logEvent('key-pair-created', { replaced });
+  return { replaced, pairing: await getPairing() };
 });
 
 defineSettings('clearPairing', async () => {
@@ -97,16 +106,16 @@ defineSettings('setOptions', async ({ payload }) => {
 // Asks Jira about a work item that cannot exist. 404 proves the signature was
 // accepted; the Jira admin page then shows this workspace as connected.
 defineSettings('testConnection', async ({ payload }) => {
-  const [pairing, secret] = await Promise.all([getPairing(), getPairingCode()]);
-  if (!pairing.url || !secret) throw new UserError('Paste the address and the pairing code first.', 'NOT_PAIRED');
+  const [pairing, key] = await Promise.all([getPairing(), getSigningKey()]);
+  if (!pairing.url || !key) throw new UserError('Paste the address of the Jira site and create a key pair first.', 'NOT_PAIRED');
   const workspace = typeof payload.workspace === 'string' ? payload.workspace.slice(0, 64) : null;
-  const answer = await askJira({ url: pairing.url, secret, issueKey: PROBE_KEY, origin: { workspace } });
+  const answer = await askJira({ url: pairing.url, key, issueKey: PROBE_KEY, origin: { workspace } });
   const connected = answer.code === 'NOT_FOUND';
   const lastTest = {
     at: new Date().toISOString(),
     connected,
     code: answer.code,
-    words: connected ? 'connected: Jira accepted the pairing code' : wordsFor(answer.code),
+    words: connected ? "connected: Jira accepted this companion's key" : wordsFor(answer.code),
   };
   await setLastTest(lastTest);
   logEvent('test-connection', { connected, code: answer.code });

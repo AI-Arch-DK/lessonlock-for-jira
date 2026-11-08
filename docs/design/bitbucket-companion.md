@@ -14,7 +14,7 @@ admin after installation.
 | Tier | Feature | Module |
 |---|---|---|
 | 1 | **Merge check.** Collects the Jira work item keys a pull request names (source branch, title, description, commit messages), asks the Jira app for the reason code of each, passes only when every item is `CLEARED` or `NO_LESSONS`. The message names each item and its code. Fails closed (S1, 2026-11-08): more than 20 keys (`MAX_KEYS`), more than 50 commits (`COMMITS_READ`, one page) or commits that could not be read give `INCOMPLETE`, *Not cleared* with the reason; with no key at all and every commit read it passes, or fails when the workspace option *When a pull request names no Jira work item* is *Fail*. On Free the check warns; on Premium an admin makes it *Required*. | `bitbucket:mergeCheck`, triggers `on-code-pushed`, `on-merge` |
-| 2 | **Pairing and dry run.** Workspace settings page: paste the address and the pairing code from the Jira admin page, *Test connection* (a probe about a work item that cannot exist: 404 proves the signature was accepted), options (what to do when a pull request names no work item; merge strategy). **Dry run** (decision B, 2026-11-06): pick a repository and see what the check would report for its ten most recently updated open pull requests, without adding a check and without writing anything; the questions to Jira are audited like the check's own. | `bitbucket:workspaceSettingsMenuPage` |
+| 2 | **Pairing and dry run.** Workspace settings page: paste the address from the Jira admin page, *Create key pair* and give its public key to the Jira admin page (pairing by public key, 2026-11-08), *Test connection* (a probe about a work item that cannot exist: 404 proves the signature was accepted), options (what to do when a pull request names no work item; merge strategy). **Dry run** (decision B, 2026-11-06): pick a repository and see what the check would report for its ten most recently updated open pull requests, without adding a check and without writing anything; the questions to Jira are audited like the check's own. | `bitbucket:workspaceSettingsMenuPage` |
 | 3 | **Pull request card.** The linked work items with their reason codes and a link into Jira. | `bitbucket:repoPullRequestCard` |
 | 4 | **Merge with Lessonlock.** On Free, branch restrictions can give merge access to the companion alone (spike 04). The menu item re-evaluates and, when every item is cleared, merges as the app. | `bitbucket:repoPullRequestAction` |
 | 5 | Later: re-evaluate open pull requests on a schedule after a knowledge change and post a build status on the head commit. | `scheduledTrigger` |
@@ -49,31 +49,40 @@ Consequences, all intended:
 
 ### Request
 
+Version 2 (2026-11-08): each companion installation signs with its own Ed25519 private key; the Jira app keeps only the
+public key, as for local AI gateways (decision Q).
+
 ```
 POST <web trigger URL>
+x-lessonlock-key:       <key ID: first 32 hex digits of SHA-256 of the raw public key>
 x-lessonlock-timestamp: <unix seconds>
-x-lessonlock-signature: hex HMAC-SHA256(pairing code, "<timestamp>.<body>")
+x-lessonlock-nonce:     <16 random bytes, base64url>
+x-lessonlock-signature: <base64url Ed25519 signature of "v2|<key ID>|<timestamp>|<nonce>|<body>">
 
 {"issueKey":"PAY-48","workspace":"acme","repository":"payments","pullRequest":12}
 ```
 
-The Jira side (`core/companion.js`) checks the signature before it looks at the body, refuses requests more than five
-minutes old or over 2 KiB, compares signatures in constant time, and reads the work item as the app (web triggers carry
-no user). `workspace`, `repository` and `pullRequest` are the companion's own words for the audit log, shortened to 64
+The Jira side (`core/companion.js`) checks, in this order, the shape, a known key that is not revoked, the time (five
+minutes either way), the signature over the whole body, and the nonce (once; table `companion_nonces`, kept 15 minutes),
+and only then reads the body; every refusal is the same `unauthorized` output. It reads the work item as the app (web
+triggers carry no user). Version 1, an HMAC with a shared pairing code, is not accepted any more: the change was a hard
 characters; they are never used for anything else.
 
 ### Pairing
 
-1. Jira admin page → **Bitbucket** → *Generate pairing code*. The code (32 random bytes, base64url) is shown once;
-   afterwards the page shows an eight-character fingerprint. Generating a new code or *Revoke* invalidates the old one at
-   once; both are in the audit log as setting changes.
-2. The admin pastes the code and the address (the page reads it with `webTrigger.getUrl`, no CLI needed) into the
-   companion's workspace settings and presses *Test connection*.
-3. From the first accepted request the Jira page shows the workspace and repository the companion named, the time of the
-   last request and the count.
+1. The admin copies the address from the Jira admin page → **Bitbucket** (the page reads it with `webTrigger.getUrl`, no
+   CLI needed) into the companion's workspace settings → *Save address*.
+2. *Create key pair* on the companion: an Ed25519 pair; the private key (JWK) goes into the companion's Forge KVS secret
+   store (`kvs.setSecret`, scope `storage:app`) and no resolver returns it; the page shows the public key (the raw 32
+   bytes, base64url) and its fingerprint (the key ID's first 12 hex digits). *Replace key pair* warns first, erases the
+   old private key, and the old key should be revoked in Jira.
+3. On the Jira admin page the admin pastes the public key with a name (the workspace) → *Add companion key*; both pages
+   show the same fingerprint. Table `companion_keys` (v020): key ID, name, public key, added, revoked, last request
+   (time, workspace, repository, count); no account IDs (who added or revoked a key is a `SETTING_CHANGED` entry). At
+   most 20 active keys; a revoked key cannot be added again. Lessonlock keeps no secret of the companion.
+4. *Test connection* on the companion asks about a work item that cannot exist: 404 proves the signature was accepted.
 
-The code lives in the Jira app's `settings` table (`companion.secret`), not in Forge KVS: KVS needs the `storage:app`
-scope, and the Jira app's scopes are frozen until the submission. `getSettings()` never returns it.
+The shared code of version 1 lived in the Jira app's `settings` table (`companion.secret`); migration v022 deletes it.
 
 ### Audit
 

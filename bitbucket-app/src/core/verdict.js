@@ -11,7 +11,7 @@ export const WORDS = Object.freeze({
   EVIDENCE_CHANGED: 'approval expired, a check was attested again',
   CHECKS_UNVERIFIABLE: 'Lessonlock could not verify the checks',
   NOT_FOUND: 'not found in Jira, or not readable by Lessonlock',
-  UNAUTHORIZED: 'Jira refused the pairing code',
+  UNAUTHORIZED: "Jira did not accept the companion's key (pair it again from the Jira admin page)",
   BAD_REQUEST: 'Jira did not accept the request',
   UNVERIFIABLE: 'Jira could not be reached',
 });
@@ -41,7 +41,7 @@ export const verdictFor = ({ paired, results, more = false, commitsComplete = tr
     return {
       success: false,
       state: 'NOT_PAIRED',
-      message: 'Lessonlock is not paired with Jira yet: a workspace admin pastes the pairing code in Workspace settings → Lessonlock.',
+      message: 'Lessonlock is not paired with Jira yet: a workspace admin creates a key pair in Workspace settings → Lessonlock and adds its public key on the Lessonlock admin page in Jira.',
     };
   }
   const channel = results.find((result) => CHANNEL_CODES.has(result.code));

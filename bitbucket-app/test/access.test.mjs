@@ -69,7 +69,7 @@ test('the manifest gives the settings page a function the card and the merge act
   assert.match(manifest, /- key: settings-resolver\s+handler: index\.settingsHandler/);
   // And every settings resolver is defined on that function only, behind the module check.
   const source = readFileSync(new URL('../src/resolvers.js', import.meta.url), 'utf8');
-  for (const name of ['getSettings', 'savePairing', 'clearPairing', 'setOptions', 'testConnection', 'listRepositories', 'dryRun']) {
+  for (const name of ['getSettings', 'saveAddress', 'createKeyPair', 'clearPairing', 'setOptions', 'testConnection', 'listRepositories', 'dryRun']) {
     assert.match(source, new RegExp(`defineSettings\\('${name}'`), name);
     assert.doesNotMatch(source, new RegExp(`\\bdefine\\('${name}'`), name);
   }

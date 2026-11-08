@@ -3,6 +3,7 @@ import ForgeReconciler, {
   Box,
   Button,
   ButtonGroup,
+  Code,
   CodeBlock,
   DynamicTable,
   Em,
@@ -700,11 +701,13 @@ const Settings = ({ admin, act, busy }) => {
 // created 2026-11-07; the same link is in the README).
 const COMPANION_INSTALL_URL = 'https://developer.atlassian.com/console/install/847fcc4d-4fce-4ad5-89c2-9905daa8b004?signature=AYABeEVjdosv%2FTkMWavMsD6G%2BscAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBVA10t8NVJBITUshS%2F44IVQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDDdJ93kVH7Yw2aawqwIBEIA7dKsvtvS6Mr6HlfIVDUVqIrssPXvUMMO%2Bw4Jm4UyLth6gJdk1pjzcVUyDd6V63k8LlfJSfy%2FjBD43nHAAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF4YzZetwdSOi%2BzDD%2B2a%2F5UAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMUx4qy%2FeNRgu0e%2F5hAgEQgDuC1eVXT5BtIAXhMMgVNaKRy7ARuNrD%2BbggViKeqxaHB6BIC8fubfo39vzMSv4nRJvQQnqTYfaqwfzD3wAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAd2OwO1ENGIrbxfTh%2BvIf0gAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzuauAeeij2SqUNWhYCARCAO9%2FauAhwRuUxQx3qVu6OZGIN0hQMpkUEFfoh0xHubwz9zayNUL9sX9pN0x9mJS9GtnNPmHIIPsKzZY4oAgAAAAAMAAAQAAAAAAAAAAAAAAAAAJy6Ky3%2B4KQjLh2MaEOWo%2Bv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJG6k3f8ec%2FFNnaHVn%2FqagsBX8Hs5H1JolYItHGm1acTa7QUg%2FP5nt4tbbWS1ojgIsVM8VkYCKRmImF5rePqveCUSM%3D&product=bitbucket';
 
-// The Bitbucket tab: pairing with the companion app. The pairing code is shown
-// once, right after it is generated; afterwards only its fingerprint.
+// The Bitbucket tab: pairing with the companion app by its public key. Each
+// companion installation shows its key and fingerprint on its own settings
+// page; the admin adds the key here and compares the fingerprints.
 const Companion = ({ busy, setBusy, setNotice }) => {
   const [state, setState] = useState(null);
-  const [code, setCode] = useState(null);
+  const [publicKey, setPublicKey] = useState('');
+  const [label, setLabel] = useState('');
 
   const load = useCallback(async () => {
     setState(await invoke('getCompanion'));
@@ -713,17 +716,17 @@ const Companion = ({ busy, setBusy, setNotice }) => {
     load();
   }, [load]);
 
-  const run = async (name, success) => {
+  const run = async (name, payload, success) => {
     setBusy(name);
     setNotice(null);
     try {
-      const result = await invoke(name);
+      const result = await invoke(name, payload);
       if (!result?.ok) setNotice({ appearance: 'error', text: result?.message ?? 'Something went wrong.' });
       else {
-        setNotice({ appearance: 'success', text: success });
-        setCode(result.code ?? null);
+        setNotice({ appearance: 'success', text: typeof success === 'function' ? success(result) : success });
         setState(result);
       }
+      return result;
     } finally {
       setBusy(null);
     }
@@ -732,7 +735,7 @@ const Companion = ({ busy, setBusy, setNotice }) => {
   if (!state) return <Spinner label="Loading the Bitbucket pairing" />;
   if (!state.ok) return <Notice notice={{ appearance: 'error', text: state.message }} />;
   const { companion } = state;
-  const pairing = companion.pairing;
+  const active = companion.keys.filter((key) => !key.revokedAt);
   return (
     <Stack space="space.300">
       <Text>
@@ -749,46 +752,83 @@ const Companion = ({ busy, setBusy, setNotice }) => {
           </Text>
         </ListItem>
         <ListItem>
-          <Text><Strong>Generate a pairing code</Strong> below and copy it together with the address.</Text>
+          <Text><Strong>In Bitbucket:</Strong> Workspace settings → Forge apps → Lessonlock → paste the address below → Create key pair → copy the public key.</Text>
         </ListItem>
         <ListItem>
-          <Text><Strong>In Bitbucket:</Strong> Workspace settings → Forge apps → Lessonlock → paste both → Test connection.</Text>
+          <Text><Strong>Here:</Strong> paste the public key, name it after the workspace, Add. Check that both pages show the same fingerprint, then press Test connection in Bitbucket.</Text>
         </ListItem>
       </List>
       <Stack space="space.100">
-        <Inline space="space.100" alignBlock="center">
-          <Heading as="h3">Pairing</Heading>
-          {companion.paired ? <Lozenge appearance="success">Code issued</Lozenge> : <Lozenge>Not paired</Lozenge>}
-          {pairing && <Lozenge appearance="inprogress">Connected</Lozenge>}
-        </Inline>
-        {companion.paired && <Text>Fingerprint of the current code: {companion.fingerprint}. The companion shows the same fingerprint when it holds this code.</Text>}
-        {pairing && (
-          <Text>
-            Last request from {[pairing.workspace, pairing.repository].filter(Boolean).join('/') || 'the companion'} at {formatTime(pairing.lastSeenAt)}; {pairing.requests} request{pairing.requests === 1 ? '' : 's'} since {formatTime(pairing.firstSeenAt)}.
-          </Text>
-        )}
         <Text><Strong>Address of this Jira site for the companion</Strong></Text>
         {companion.url ? <CodeBlock text={companion.url} /> : <Text>The address could not be read right now. Reload the page.</Text>}
-        {code && (
-          <SectionMessage appearance="warning" title="Copy the pairing code now">
-            <Text>It is shown only once. Generating another code replaces it.</Text>
-            <CodeBlock text={code} />
-          </SectionMessage>
-        )}
+      </Stack>
+      <Stack space="space.100">
+        <Inline space="space.100" alignBlock="center">
+          <Heading as="h3">Paired companions</Heading>
+          {active.length ? <Lozenge appearance="success">{active.length} active</Lozenge> : <Lozenge>Not paired</Lozenge>}
+        </Inline>
+        <Text>
+          Each companion installation signs its requests with its own private key, which never leaves Bitbucket; Lessonlock
+          keeps only the public key. A request signed by any other key is refused.
+        </Text>
+        <DynamicTable
+          head={{
+            cells: [
+              { key: 'label', content: 'Name' },
+              { key: 'fingerprint', content: 'Fingerprint' },
+              { key: 'seen', content: 'Last request' },
+              { key: 'action', content: '' },
+            ],
+          }}
+          rows={companion.keys.map((key) => ({
+            key: key.keyId,
+            cells: [
+              { key: 'label', content: key.label },
+              { key: 'fingerprint', content: <Code>{key.fingerprint}</Code> },
+              {
+                key: 'seen',
+                content: key.revokedAt
+                  ? `Revoked ${formatTime(key.revokedAt)}`
+                  : key.lastSeenAt
+                    ? `${formatTime(key.lastSeenAt)}, ${[key.lastWorkspace, key.lastRepository].filter(Boolean).join('/') || 'the companion'}; ${key.requests} in all`
+                    : 'None yet',
+              },
+              {
+                key: 'action',
+                content: key.revokedAt ? '' : (
+                  <Button
+                    appearance="subtle"
+                    isDisabled={Boolean(busy)}
+                    onClick={() => run('revokeCompanionKey', { keyId: key.keyId }, `The key of ${key.label} is revoked. That companion is refused until it is paired again.`)}
+                  >
+                    Revoke
+                  </Button>
+                ),
+              },
+            ],
+          }))}
+          emptyView="No companion is paired yet."
+        />
+        <Label labelFor="companion-public-key">Public key of the companion (43 characters, from its settings page in Bitbucket)</Label>
+        <Textfield id="companion-public-key" value={publicKey} onChange={(event) => setPublicKey(event.target.value)} />
+        <Label labelFor="companion-label">Name (the Bitbucket workspace)</Label>
+        <Textfield id="companion-label" value={label} onChange={(event) => setLabel(event.target.value)} />
         <Inline space="space.100">
           <LoadingButton
             appearance="primary"
             isDisabled={Boolean(busy)}
-            isLoading={busy === 'generatePairingCode'}
-            onClick={() => run('generatePairingCode', companion.paired ? 'A new pairing code replaced the old one. Paste it into the companion.' : 'Pairing code generated. Paste it into the companion.')}
+            isLoading={busy === 'addCompanionKey'}
+            onClick={async () => {
+              const result = await run('addCompanionKey', { publicKey, label }, (added) =>
+                `Added. Fingerprint ${added.fingerprint}: the companion's settings page shows the same one. Press Test connection there.`);
+              if (result?.ok) {
+                setPublicKey('');
+                setLabel('');
+              }
+            }}
           >
-            {companion.paired ? 'Generate a new pairing code' : 'Generate pairing code'}
+            Add companion key
           </LoadingButton>
-          {companion.paired && (
-            <LoadingButton isDisabled={Boolean(busy)} isLoading={busy === 'revokePairingCode'} onClick={() => run('revokePairingCode', 'Pairing revoked. The companion is refused until a new code is pasted.')}>
-              Revoke
-            </LoadingButton>
-          )}
           <Button onClick={load} isDisabled={Boolean(busy)}>Refresh</Button>
         </Inline>
       </Stack>

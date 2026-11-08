@@ -6,7 +6,7 @@ import { MAX_PRICE, MAX_PRICED_MODELS, monthStart, parsePrice, priceKey, pricesO
 import { parseModel } from '../core/declared.js';
 import { summarizeAiUsage, USAGE_DAYS, USAGE_ROW_LIMIT, usageSince } from '../core/aiusage.js';
 import { describeAudit } from '../core/audit.js';
-import { fingerprintOf, newPairingCode } from '../core/companion.js';
+import { fingerprintOf, MAX_COMPANION_KEYS, parseCompanionKey, parseLabel } from '../core/companion.js';
 import { GATEWAY_KINDS, gatewayConfig, MAX_ACTIVE_GATEWAYS, newGatewayId, parseGatewayName, parsePublicKey } from '../core/gateway.js';
 import { auditCsv, cut, EXPORT_LIMITS, exportAuditDetail, exportSince, lessonsExport, parseExportRequest } from '../core/export.js';
 import { fallbackLevel, isPrivacyLevel, levelOf } from '../core/privacy.js';
@@ -18,7 +18,8 @@ import { aiUsedOn } from '../store/aicap';
 import { aiAccessSince, audit, auditSince, recentAudit } from '../store/audit';
 import { addGateway, listGateways, revokeGateway } from '../store/gateways';
 import { allKnowledgeVersions, allLessons, declaredOf, groundingOf, lessonSources, replacementLinks } from '../store/lessons';
-import { aiSettingsStored, companionPairing, companionSecret, defaultPrivacyLevel, getSettings, privacyLevels, projectAccessStored, setAiAccessLevels, setCompanionSecret, setPrivacyLevel, setProjectAccess, setSetting } from '../store/settings';
+import { addCompanionKey, listCompanionKeys, revokeCompanionKey } from '../store/companionKeys';
+import { aiSettingsStored, defaultPrivacyLevel, getSettings, privacyLevels, projectAccessStored, setAiAccessLevels, setPrivacyLevel, setProjectAccess, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
 
@@ -479,30 +480,67 @@ const companionUrl = async () => {
   }
 };
 
+// The companion installations paired with this site, by their public keys.
+// The admin page shows each key's fingerprint, which the companion's settings
+// page shows too, so the two sides can be compared.
 const companionStatus = async () => {
-  const [secret, pairing, url] = await Promise.all([companionSecret(), companionPairing(), companionUrl()]);
-  return { paired: Boolean(secret), fingerprint: fingerprintOf(secret), pairing, url };
+  const [keys, url] = await Promise.all([listCompanionKeys(), companionUrl()]);
+  return {
+    url,
+    maxKeys: MAX_COMPANION_KEYS,
+    keys: keys.map((key) => ({
+      keyId: key.keyId,
+      label: key.label,
+      fingerprint: fingerprintOf(key.publicKey),
+      createdAt: key.createdAt,
+      revokedAt: key.revokedAt,
+      lastSeenAt: key.lastSeenAt,
+      lastWorkspace: key.lastWorkspace,
+      lastRepository: key.lastRepository,
+      requests: key.requests,
+    })),
+  };
 };
 
 define('getCompanion', async () => {
   await requireAdmin();
+  if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
   return { companion: await companionStatus() };
 });
 
-// Generates a pairing code and returns it once; the admin pastes it into the
-// companion. Earlier codes stop working at that moment.
-define('generatePairingCode', async ({ accountId }) => {
+// Adds the public key a companion installation shows on its settings page.
+// Lessonlock keeps no secret of the companion: the private key never leaves
+// the companion's own secret store.
+define('addCompanionKey', async ({ payload, accountId }) => {
   await requireAdmin();
-  const code = newPairingCode();
-  await setCompanionSecret(code, accountId);
-  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'companionSecret', value: true } });
-  return { code, companion: await companionStatus() };
+  const key = parseCompanionKey(payload.publicKey);
+  if (!key.ok) throw new UserError('INVALID_INPUT', key.message);
+  const label = parseLabel(payload.label);
+  if (!label.ok) throw new UserError('INVALID_INPUT', label.message);
+  const active = (await listCompanionKeys()).filter((existing) => !existing.revokedAt);
+  if (active.length >= MAX_COMPANION_KEYS) {
+    throw new UserError('INVALID_INPUT', `At most ${MAX_COMPANION_KEYS} companion keys can be active. Revoke one first.`);
+  }
+  const outcome = await addCompanionKey({ keyId: key.keyId, label: label.label, publicKey: key.publicKey });
+  if (!outcome.added) {
+    throw new UserError(
+      'INVALID_INPUT',
+      outcome.existing?.revokedAt
+        ? 'This key was revoked and cannot be added again. Replace the key pair in the companion and add the new public key.'
+        : 'This key is already added.',
+    );
+  }
+  const fingerprint = fingerprintOf(key.publicKey);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'companionKey', label: label.label, fingerprint, value: true } });
+  return { fingerprint, companion: await companionStatus() };
 });
 
-define('revokePairingCode', async ({ accountId }) => {
+define('revokeCompanionKey', async ({ payload, accountId }) => {
   await requireAdmin();
-  await setCompanionSecret(null, accountId);
-  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'companionSecret', value: false } });
+  const keyId = typeof payload.keyId === 'string' ? payload.keyId : '';
+  const key = (await listCompanionKeys()).find((existing) => existing.keyId === keyId);
+  if (!key || !(await revokeCompanionKey(keyId))) throw new UserError('INVALID_INPUT', 'This key is not active.');
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'companionKey', label: key.label, fingerprint: fingerprintOf(key.publicKey), value: false } });
   return { companion: await companionStatus() };
 });
 

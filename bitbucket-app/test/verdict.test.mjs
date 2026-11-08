@@ -32,7 +32,7 @@ test('a channel problem fails closed and says so, whatever the other items say',
   const verdict = verdictFor({ paired: true, results: [{ key: 'PAY-48', code: 'CLEARED', pass: true }, { key: 'PAY-49', code: 'UNAUTHORIZED', pass: false }] });
   assert.equal(verdict.success, false);
   assert.equal(verdict.state, 'CHANNEL');
-  assert.match(verdict.message, /Jira refused the pairing code/);
+  assert.match(verdict.message, /Jira did not accept the companion's key \(pair it again from the Jira admin page\)/);
   assert.equal(wordsFor('UNVERIFIABLE'), 'Jira could not be reached');
   assert.equal(wordsFor('NOT_FOUND'), 'not found in Jira, or not readable by Lessonlock');
   assert.equal(wordsFor('WEIRD'), 'status WEIRD');
