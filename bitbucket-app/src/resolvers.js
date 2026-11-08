@@ -1,18 +1,26 @@
 import Resolver from '@forge/resolver';
+import { fromSettingsPage, locatePullRequest, settingsWorkspace } from './core/access.js';
 import { dryRunLine, MAX_DRY_RUN_PULL_REQUESTS, summarizeDryRun } from './core/dryrun.js';
 import { normalizeCode, normalizeUrl } from './core/protocol.js';
 import { wordsFor } from './core/verdict.js';
-import { listOpenPullRequests, listRepositories, mergePullRequest, userRepositoryAccess } from './bitbucket';
+import { listOpenPullRequests, listRepositories, mergePullRequest, readRepository, userRepositoryAccess } from './bitbucket';
 import { evaluatePullRequest } from './evaluate';
 import { askJira, PROBE_KEY } from './jira';
 import { logError, logEvent } from './log';
 import { clearPairing, getPairing, getPairingCode, MERGE_STRATEGIES, rememberRepositoryWorkspace, setLastTest, setOptions, setPairing, workspaceOfRepository } from './settings';
 
-// Resolvers behind the three UI modules. Bitbucket shows the workspace
-// settings page to workspace admins; the pull request card and the merge
-// action to anyone who sees the pull request, so the merge action checks the
-// user's repository permission itself before it merges.
+// Resolvers behind the three UI modules, in two functions:
+//   settings-resolver — the workspace settings page only. Bitbucket shows that
+//     page to workspace admins only, which is what makes its callers admins:
+//     checking the admin role on the server would need the account scope, and
+//     the scopes are frozen. So the pull request card and the merge action,
+//     which anyone who sees a pull request can open, use another function and
+//     cannot reach the pairing or the options, and each settings resolver also
+//     checks that the call comes from the settings module (core/access.js).
+//   resolver — the card and the merge action; the merge action checks the
+//     user's repository permission itself before it merges.
 const resolver = new Resolver();
+const settingsResolver = new Resolver();
 
 class UserError extends Error {
   constructor(message, code = 'REFUSED') {
@@ -21,8 +29,8 @@ class UserError extends Error {
   }
 }
 
-const define = (name, work) => {
-  resolver.define(name, async ({ payload, context }) => {
+const defineOn = (target) => (name, work) => {
+  target.define(name, async ({ payload, context }) => {
     const started = Date.now();
     try {
       const result = await work({ payload: payload ?? {}, context });
@@ -39,11 +47,24 @@ const define = (name, work) => {
   });
 };
 
+const define = defineOn(resolver);
+const defineAny = defineOn(settingsResolver);
+// A settings resolver refuses a call that does not come from the settings
+// page, whatever function it reached.
+const defineSettings = (name, work) =>
+  defineAny(name, async (request) => {
+    if (!fromSettingsPage(request.context)) {
+      logEvent('settings-refused', { resolver: name, contextKeys: Object.keys(request.context ?? {}) });
+      throw new UserError('Only workspace admins can change Lessonlock settings, on the workspace settings page.', 'NOT_SETTINGS');
+    }
+    return work(request);
+  });
+
 // --- Workspace settings -------------------------------------------------
 
-define('getSettings', async () => ({ pairing: await getPairing(), strategies: MERGE_STRATEGIES }));
+defineSettings('getSettings', async () => ({ pairing: await getPairing(), strategies: MERGE_STRATEGIES }));
 
-define('savePairing', async ({ payload }) => {
+defineSettings('savePairing', async ({ payload }) => {
   const url = normalizeUrl(payload.url);
   if (!url) throw new UserError('The address must be the one shown on the Lessonlock admin page in Jira (https://….webtrigger.atlassian.app/public/…).', 'INVALID_URL');
   const code = normalizeCode(payload.code);
@@ -53,13 +74,13 @@ define('savePairing', async ({ payload }) => {
   return { pairing: await getPairing() };
 });
 
-define('clearPairing', async () => {
+defineSettings('clearPairing', async () => {
   await clearPairing();
   logEvent('pairing-cleared');
   return { pairing: await getPairing() };
 });
 
-define('setOptions', async ({ payload }) => {
+defineSettings('setOptions', async ({ payload }) => {
   const options = {};
   if (payload.noKeys !== undefined) {
     if (!['pass', 'fail'].includes(payload.noKeys)) throw new UserError('Unknown option.', 'INVALID_OPTION');
@@ -75,7 +96,7 @@ define('setOptions', async ({ payload }) => {
 
 // Asks Jira about a work item that cannot exist. 404 proves the signature was
 // accepted; the Jira admin page then shows this workspace as connected.
-define('testConnection', async ({ payload }) => {
+defineSettings('testConnection', async ({ payload }) => {
   const [pairing, secret] = await Promise.all([getPairing(), getPairingCode()]);
   if (!pairing.url || !secret) throw new UserError('Paste the address and the pairing code first.', 'NOT_PAIRED');
   const workspace = typeof payload.workspace === 'string' ? payload.workspace.slice(0, 64) : null;
@@ -94,22 +115,20 @@ define('testConnection', async ({ payload }) => {
 
 // --- Dry run on the settings page -----------------------------------------
 
-// The workspace of the settings page: its UUID is in the context; the page
-// address (passed by the UI) gives the slug for the audit log in Jira.
-const WORKSPACE_URL = /^https:\/\/bitbucket\.org\/([^/]+)\//;
+// The workspace of the settings page: the UUID in the context, never a
+// workspace the browser names; the page address only when the context has no
+// UUID. The names the Jira audit log shows come from each pull request.
 const workspaceOf = (context, payload) => {
   const extension = context?.extension ?? {};
-  const slug = String(payload?.location ?? '').match(WORKSPACE_URL)?.[1] ?? null;
-  const uuid = extension.workspace?.uuid ?? null;
-  logEvent('workspace-of', { contextKeys: Object.keys(extension), slug: Boolean(slug), uuid: Boolean(uuid) });
-  const workspace = slug ?? uuid;
+  const workspace = settingsWorkspace(context, payload?.location);
+  logEvent('workspace-of', { contextKeys: Object.keys(extension), uuid: Boolean(extension.workspace?.uuid) });
   if (!workspace) throw new UserError('Lessonlock could not tell which workspace this is. Reload the page.', 'NO_CONTEXT');
   return workspace;
 };
 
 const SLUG = /^[A-Za-z0-9_.-]{1,100}$/;
 
-define('listRepositories', async ({ payload, context }) => {
+defineSettings('listRepositories', async ({ payload, context }) => {
   const workspace = workspaceOf(context, payload);
   return listRepositories(workspace);
 });
@@ -117,7 +136,7 @@ define('listRepositories', async ({ payload, context }) => {
 // What the merge check would report for the open pull requests of one
 // repository. Nothing is written in Bitbucket; the questions to Jira are in
 // its audit log like any other companion request.
-define('dryRun', async ({ payload, context }) => {
+defineSettings('dryRun', async ({ payload, context }) => {
   const workspace = workspaceOf(context, payload);
   const repository = typeof payload.repository === 'string' && SLUG.test(payload.repository) ? payload.repository : null;
   if (!repository) throw new UserError('Choose a repository first.', 'NO_REPOSITORY');
@@ -143,27 +162,28 @@ define('dryRun', async ({ payload, context }) => {
 
 // --- Pull request card and merge action ---------------------------------
 
-// Where the pull request lives. The resolver context carries only the
-// repository UUID and the pull request number (seen live 2026-11-06); the
-// frontend's product context also has the page address, which the UI passes
-// along (https://bitbucket.org/<workspace>/<repo>/pull-requests/<id>). The
-// merge check remembers the workspace of each repository as a fallback.
-const PR_URL = /^https:\/\/bitbucket\.org\/([^/]+)\/([^/]+)\/pull-requests\/(\d+)/;
-
+// Where the pull request lives (core/access.js): the repository from the
+// resolver context, which carries only the repository UUID and the pull
+// request number (seen live 2026-11-06); the workspace from the page address
+// or from what the merge check remembered, each checked with Bitbucket as the
+// user. Every REST call then names the repository by its UUID, so a page
+// address that points elsewhere can neither redirect the merge nor change
+// what is stored.
 const locate = async (context, payload) => {
   const extension = context?.extension ?? {};
   const repoUuid = extension.repository?.uuid ?? null;
-  const id = Number(extension.pullRequest?.id);
-  const fromUrl = String(payload?.location ?? '').match(PR_URL);
-  logEvent('locate', { contextKeys: Object.keys(extension), payloadKeys: Object.keys(payload ?? {}), fromUrl: Boolean(fromUrl), pullRequest: id });
-  if (!repoUuid || !Number.isInteger(id)) throw new UserError('Lessonlock could not tell which pull request this is. Reload the page.', 'NO_CONTEXT');
-  if (fromUrl && Number(fromUrl[3]) === id) {
-    await rememberRepositoryWorkspace(repoUuid, fromUrl[1]).catch((error) => logError('remember-workspace', error));
-    return { workspace: fromUrl[1], repository: fromUrl[2], id, repoUuid };
-  }
-  const workspace = await workspaceOfRepository(repoUuid);
-  if (!workspace) throw new UserError('Lessonlock could not find the workspace of this repository. Reload the page.', 'NO_WORKSPACE');
-  return { workspace, repository: repoUuid, id, repoUuid };
+  const remembered = repoUuid ? await workspaceOfRepository(repoUuid).catch(() => null) : null;
+  const where = await locatePullRequest({
+    context,
+    location: payload?.location,
+    remembered,
+    readRepository: ({ workspace, repository }) => readRepository({ workspace, repository, as: 'user' }),
+  });
+  logEvent('locate', { contextKeys: Object.keys(extension), located: !where.error, error: where.error ?? null, remembered: Boolean(remembered) });
+  if (where.error === 'NO_CONTEXT') throw new UserError('Lessonlock could not tell which pull request this is. Reload the page.', 'NO_CONTEXT');
+  if (where.error) throw new UserError('Lessonlock could not find the workspace of this repository. Reload the page.', 'NO_WORKSPACE');
+  if (where.remember) await rememberRepositoryWorkspace(where.repoUuid, where.remember).catch((error) => logError('remember-workspace', error));
+  return { workspace: where.workspace, repository: where.repository, id: where.id, repoUuid: where.repoUuid };
 };
 
 const statusOf = async (context, payload) => {
@@ -209,3 +229,4 @@ define('mergeWithLessonlock', async ({ payload, context }) => {
 });
 
 export const handler = resolver.getDefinitions();
+export const settingsHandler = settingsResolver.getDefinitions();

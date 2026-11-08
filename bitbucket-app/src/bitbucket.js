@@ -32,12 +32,34 @@ export const readPullRequest = async ({ workspace, repository, id, as = 'app' })
   };
 };
 
-// First page of commit messages (Bitbucket pages at 10 by default; 50 here).
+// A repository as the user sees it, or null when the user cannot see it in
+// that workspace. Used to check where a pull request lives: asked for a
+// repository UUID inside a workspace, Bitbucket answers only when that
+// repository is in that workspace.
+export const readRepository = async ({ workspace, repository, as = 'user' }) => {
+  const response = await client(as).requestBitbucket(route`/2.0/repositories/${workspace}/${repository}?fields=uuid,full_name,workspace.uuid`);
+  if (!response.ok) {
+    logEvent('read-repository', { status: response.status });
+    return null;
+  }
+  const repo = await response.json();
+  return { uuid: repo.uuid ?? null, fullName: repo.full_name ?? null, workspaceUuid: repo.workspace?.uuid ?? null };
+};
+
+// The first page of commit messages (Bitbucket pages at 10 by default; 50
+// here). `complete` is false when there are more commits or the page could
+// not be read: a work item named in a commit Lessonlock did not read cannot be
+// checked, so the verdict then fails closed (core/verdict.js).
+export const COMMITS_READ = 50;
+
 export const listCommitMessages = async ({ workspace, repository, id, as = 'app' }) => {
-  const response = await client(as).requestBitbucket(route`/2.0/repositories/${workspace}/${repository}/pullrequests/${id}/commits?pagelen=50&fields=values.message`);
-  if (!response.ok) return [];
+  const response = await client(as).requestBitbucket(route`/2.0/repositories/${workspace}/${repository}/pullrequests/${id}/commits?pagelen=${COMMITS_READ}&fields=values.message,next`);
+  if (!response.ok) {
+    logEvent('list-commits', { status: response.status });
+    return { messages: [], complete: false };
+  }
   const page = await response.json();
-  return (page.values ?? []).map((commit) => commit.message ?? '').filter(Boolean);
+  return { messages: (page.values ?? []).map((commit) => commit.message ?? '').filter(Boolean), complete: !page.next };
 };
 
 // Merges as the app. On a branch whose merge access lists only the app, this

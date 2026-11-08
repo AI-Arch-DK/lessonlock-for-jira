@@ -10,7 +10,8 @@ ever crosses: [docs/design/bitbucket-companion.md](../docs/design/bitbucket-comp
 
 ```
 manifest.yml          merge check, workspace settings page, pull request card, pull request action
-src/core/             pure logic: work item keys in a pull request, the signed request, the verdict, the dry run summary
+src/core/             pure logic: work item keys in a pull request, the signed request, the verdict, the dry run summary,
+                      who may reach which resolver and where a pull request lives (access.js)
 src/settings.js       Forge KVS: the pairing (code as a secret), options, repository → workspace
 src/bitbucket.js      Bitbucket REST as the app or the user
 src/jira.js           one signed question to the Jira app's static web trigger
@@ -20,6 +21,11 @@ src/resolvers.js      behind the three UI modules, including the dry run
 src/frontend/         UI Kit: settings page, card, merge dialog
 test/                 unit tests (node --test); protocol.test.mjs checks the channel against the Jira app's code
 ```
+
+Who may change the settings: Bitbucket shows the workspace settings page to workspace admins only, and the page has a
+resolver function of its own (`settings-resolver`) that refuses calls from other modules, so the pull request card and
+the merge action, which anyone who sees a pull request can open, cannot reach the pairing or the options. The card and
+the merge action name the repository by the UUID in their context, never by the page address.
 
 ## Development
 

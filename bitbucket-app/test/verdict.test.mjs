@@ -25,7 +25,7 @@ test('every item cleared passes; one blocked item fails and is named with its co
   assert.equal(blocked.blocked, 1);
   assert.match(blocked.message, /^Blocked by Lessonlock: PAY-48: approval expired, a new lesson was confirmed\. Details/);
   assert.ok(!blocked.message.includes('OPS-12'));
-  assert.match(blocked.message, /Only the first work items were checked/);
+  assert.match(blocked.message, /Only the first 20 work items were checked/);
 });
 
 test('a channel problem fails closed and says so, whatever the other items say', () => {
@@ -43,4 +43,32 @@ test('messages stay short', () => {
   const verdict = verdictFor({ paired: true, results });
   assert.ok(verdict.message.length <= 400);
   assert.ok(verdict.message.endsWith('…'));
+});
+
+test('more work items than checked: not cleared, even when the checked ones are', () => {
+  const cleared = [{ key: 'PAY-48', code: 'CLEARED', pass: true }];
+  const verdict = verdictFor({ paired: true, results: cleared, more: true });
+  assert.equal(verdict.success, false);
+  assert.equal(verdict.state, 'INCOMPLETE');
+  assert.match(verdict.message, /more work items than Lessonlock checks at once \(20\)/);
+  const blocked = verdictFor({ paired: true, results: [{ key: 'PAY-48', code: 'CHECKS_OPEN', pass: false }], more: true });
+  assert.equal(blocked.state, 'BLOCKED');
+  assert.match(blocked.message, /Only the first 20 work items were checked/);
+});
+
+test('commits not all read: not cleared, and not "no work item" either', () => {
+  for (const results of [[], [{ key: 'PAY-48', code: 'CLEARED', pass: true }]]) {
+    const verdict = verdictFor({ paired: true, results, commitsComplete: false });
+    assert.equal(verdict.success, false);
+    assert.equal(verdict.state, 'INCOMPLETE');
+    assert.match(verdict.message, /more commits than Lessonlock reads at once \(50\)/);
+    assert.ok(verdict.message.length <= 400);
+  }
+  const blocked = verdictFor({ paired: true, results: [{ key: 'PAY-48', code: 'KNOWLEDGE_CHANGED', pass: false }], commitsComplete: false });
+  assert.equal(blocked.state, 'BLOCKED');
+  assert.match(blocked.message, /Blocked: PAY-48/);
+  // A channel problem is still named first.
+  assert.equal(verdictFor({ paired: true, results: [{ key: 'PAY-48', code: 'UNVERIFIABLE', pass: false }], commitsComplete: false }).state, 'CHANNEL');
+  // Everything read and cleared, as before.
+  assert.equal(verdictFor({ paired: true, results: [{ key: 'PAY-48', code: 'CLEARED', pass: true }], commitsComplete: true }).success, true);
 });

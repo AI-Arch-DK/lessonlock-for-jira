@@ -22,10 +22,13 @@ modules:
         - on-code-pushed
         - on-merge
   bitbucket:workspaceSettingsMenuPage:
+    # The settings page has a resolver function of its own: the pull request
+    # card and the merge action, which anyone who sees a pull request can
+    # open, cannot reach the pairing or the options.
     - key: lessonlock-settings
       resource: settings
       resolver:
-        function: resolver
+        function: settings-resolver
       render: native
       title: Lessonlock
   bitbucket:repoPullRequestCard:
@@ -47,6 +50,8 @@ modules:
       handler: index.check
     - key: resolver
       handler: index.handler
+    - key: settings-resolver
+      handler: index.settingsHandler
 resources:
   - key: settings
     path: src/frontend/settings.jsx

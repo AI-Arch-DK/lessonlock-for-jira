@@ -12,11 +12,11 @@ export const evaluatePullRequest = async ({ workspace, repository, id, as = 'app
   const pr = await readPullRequest({ workspace, repository, id, as });
   if (!pr) return { pr: null, keys: [], results: [], verdict: { success: false, state: 'NO_PR', message: 'The pull request could not be read.' }, paired };
   if (!paired) return { pr, keys: [], results: [], verdict: verdictFor({ paired: false, results: [] }), paired };
-  const commitMessages = await listCommitMessages({ workspace, repository, id, as });
-  const { keys, more } = collectKeys({ branch: pr.sourceBranch, title: pr.title, description: pr.description, commitMessages });
+  const commits = await listCommitMessages({ workspace, repository, id, as });
+  const { keys, more } = collectKeys({ branch: pr.sourceBranch, title: pr.title, description: pr.description, commitMessages: commits.messages });
   const [workspaceSlug, repositorySlug] = (pr.fullName ?? '').split('/');
   const origin = { workspace: workspaceSlug || null, repository: repositorySlug || null, pullRequest: pr.id };
   const results = await Promise.all(keys.map((issueKey) => askJira({ url: pairing.url, secret, issueKey, origin })));
-  const verdict = verdictFor({ paired, results, more, noKeys: pairing.options.noKeys });
-  return { pr, keys, results, more, verdict, paired };
+  const verdict = verdictFor({ paired, results, more, commitsComplete: commits.complete, noKeys: pairing.options.noKeys });
+  return { pr, keys, results, more, commitsComplete: commits.complete, verdict, paired };
 };

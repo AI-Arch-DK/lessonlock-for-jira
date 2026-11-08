@@ -31,6 +31,7 @@ const App = () => {
         {verdict.state === 'NO_KEYS' && <Lozenge>No work item</Lozenge>}
         {verdict.state === 'NOT_PAIRED' && <Lozenge appearance="moved">Not paired</Lozenge>}
         {verdict.state === 'CHANNEL' && <Lozenge appearance="moved">Jira unreachable</Lozenge>}
+        {verdict.state === 'INCOMPLETE' && <Lozenge appearance="removed">Not cleared</Lozenge>}
         <Button appearance="subtle" onClick={load}>Refresh</Button>
       </Inline>
       {items.length === 0 && <Text>{verdict.message}</Text>}
@@ -40,7 +41,7 @@ const App = () => {
           <Text><Strong>{item.key}</Strong> {item.words}</Text>
         </Inline>
       ))}
-      {more && <Text>Only the first work items were checked.</Text>}
+      {(more || verdict.state === 'INCOMPLETE') && <Text>{verdict.message}</Text>}
       {items.length > 0 && verdict.state === 'BLOCKED' && <Text>Details and the next step are in the Lessonlock panel on the work item in Jira.</Text>}
     </Stack>
   );

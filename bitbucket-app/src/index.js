@@ -1,2 +1,2 @@
 export { check } from './check';
-export { handler } from './resolvers';
+export { handler, settingsHandler } from './resolvers';
