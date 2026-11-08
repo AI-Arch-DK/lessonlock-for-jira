@@ -15,6 +15,7 @@ import { approve, attest, endClearance, withdrawAttestation } from '../store/ite
 import {
   addLessonSource,
   createProposal,
+  declaredOf,
   getLesson,
   groundingOf,
   hasPendingReplacement,
@@ -123,11 +124,13 @@ define('getPanel', async ({ context, accountId }) => {
     getSettings(),
     result.item.looksLikeIncident ? [] : proposedLessonsFor(result.item.components, result.item.id),
   ]);
-  const [provenance, grounding] = await Promise.all([
+  const [provenance, grounding, declared] = await Promise.all([
     provenanceOf([...result.lessons, ...sourced, ...linked]),
     // Whether the lessons an AI client drafted on this incident were found in
     // its text (A7): the person sees it before confirming.
     groundingOf(sourced.map((lesson) => lesson.id)),
+    // The model and route an MCP client declared for its drafts (N1).
+    declaredOf(sourced.map((lesson) => lesson.id)),
   ]);
   // Lessons learned from this very item never apply to it (core-loop rule 4).
   // The panel explains that instead of saying that no lesson names its components.
@@ -144,7 +147,11 @@ define('getPanel', async ({ context, accountId }) => {
     },
     evaluation: result.evaluation,
     reviewer: result.clearance?.reviewer ?? null,
-    sourced: sourced.map((lesson) => ({ ...lessonView(lesson), grounded: grounding.has(lesson.id) ? grounding.get(lesson.id) : null })),
+    sourced: sourced.map((lesson) => ({
+      ...lessonView(lesson),
+      grounded: grounding.has(lesson.id) ? grounding.get(lesson.id) : null,
+      declared: declared.get(lesson.id) ?? null,
+    })),
     linked: linked.map(lessonView),
     pending: pendingByComponent(proposed, result.item.components),
     provenance,

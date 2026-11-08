@@ -92,12 +92,12 @@ test('grounding: lines that give an AI reader orders are flagged', () => {
   assert.equal(looksLikeInjection('We ignored the previous alert.', 'The system was slow.'), false);
 });
 
-test('grounding: v015 adds one nullable column, safe to run again, last in the migration list', () => {
+test('grounding: v015 adds one nullable column, safe to run again, right after v014', () => {
   const schema = readFileSync(new URL('../../src/store/schema.js', import.meta.url), 'utf8');
   assert.match(schema, /const V015_LESSON_GROUNDED = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS source_grounded TINYINT NULL';/);
   const names = [...schema.matchAll(/^ {2}'(v\d{3}_[a-z_]+)',$/gm)].map((match) => match[1]);
-  assert.equal(names.at(-1), 'v015_lesson_grounded');
-  assert.match(schema, /\.enqueue\('v015_lesson_grounded', V015_LESSON_GROUNDED\);/);
+  assert.equal(names[names.indexOf('v014_lesson_supersedes') + 1], 'v015_lesson_grounded');
+  assert.match(schema, /\.enqueue\('v015_lesson_grounded', V015_LESSON_GROUNDED\)/);
 });
 
 test('grounding: the gate path never reads the v015 column', () => {

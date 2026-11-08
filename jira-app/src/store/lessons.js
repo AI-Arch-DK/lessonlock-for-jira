@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { declaredJson, parseDeclared } from '../core/declared.js';
 import { replacementDedupeText } from '../core/provenance.js';
 import { affected, isDuplicateEntry, isoTime, parseJson, placeholders, run } from './sql';
 
@@ -95,13 +96,15 @@ const addParts = async (lessonId, components, checks) => {
 // is given for a lesson an AI client drafted (A7, v015) and written only
 // then; such a lesson is told apart from others by its statement, not by the
 // quote of the source (`dedupeOn`), so two lessons from one sentence both stay.
-export const createProposal = async ({ proposal, source, rationale, extractor, components, accountId, supersedes = null, grounded = null, dedupeOn = null }) => {
+export const createProposal = async ({ proposal, source, rationale, extractor, components, accountId, supersedes = null, grounded = null, dedupeOn = null, declared = null }) => {
   const id = randomUUID();
   const dedupeText = supersedes ? replacementDedupeText(supersedes, proposal.statement) : (dedupeOn ?? proposal.excerpt ?? proposal.statement);
   const dedupeKey = source?.issueId ? dedupeKeyOf(source.issueId, dedupeText) : null;
   const extra = [
     ...(supersedes ? [['supersedes_lesson_id', supersedes]] : []),
     ...(typeof grounded === 'boolean' ? [['source_grounded', grounded ? 1 : 0]] : []),
+    // What an MCP client declared about its model (v016, N1).
+    ...(declared ? [['source_declared', declaredJson(declared)]] : []),
   ];
   try {
     await run(
@@ -369,6 +372,22 @@ export const groundingOf = async (lessonIds) => {
   );
   for (const row of rows) grounding.set(row.id, Number(row.source_grounded) === 1);
   return grounding;
+};
+
+// For each lesson an MCP client drafted since v016: the model and route it
+// declared. Map(lessonId → { model, route }); panel and export only.
+export const declaredOf = async (lessonIds) => {
+  const declared = new Map();
+  if (!lessonIds.length) return declared;
+  const rows = await run(
+    `SELECT id, source_declared FROM lessons WHERE id IN (${placeholders(lessonIds.length)}) AND source_declared IS NOT NULL`,
+    ...lessonIds,
+  );
+  for (const row of rows) {
+    const value = parseDeclared(row.source_declared);
+    if (value) declared.set(row.id, value);
+  }
+  return declared;
 };
 
 // Whether a replacement of the lesson is waiting for a decision.

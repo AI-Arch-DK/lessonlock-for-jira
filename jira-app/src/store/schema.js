@@ -171,6 +171,11 @@ const V014_LESSON_SUPERSEDES = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS sup
 // stored before this column. Read by the panel only, never on the gate path.
 const V015_LESSON_GROUNDED = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS source_grounded TINYINT NULL';
 
+// The model and route an MCP client declared for a lesson it drafted (N1,
+// decision N), as JSON {model, route}; NULL for every other lesson. Read by
+// the panel and the export only, never on the gate path.
+const V016_LESSON_DECLARED = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS source_declared VARCHAR(255) NULL';
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -189,6 +194,7 @@ export const MIGRATION_NAMES = Object.freeze([
   'v013_lesson_sources',
   'v014_lesson_supersedes',
   'v015_lesson_grounded',
+  'v016_lesson_declared',
 ]);
 
 export const migrations = migrationRunner
@@ -206,7 +212,8 @@ export const migrations = migrationRunner
   .enqueue('v012_lesson_source_project', V012_LESSON_SOURCE_PROJECT)
   .enqueue('v013_lesson_sources', V013_LESSON_SOURCES)
   .enqueue('v014_lesson_supersedes', V014_LESSON_SUPERSEDES)
-  .enqueue('v015_lesson_grounded', V015_LESSON_GROUNDED);
+  .enqueue('v015_lesson_grounded', V015_LESSON_GROUNDED)
+  .enqueue('v016_lesson_declared', V016_LESSON_DECLARED);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

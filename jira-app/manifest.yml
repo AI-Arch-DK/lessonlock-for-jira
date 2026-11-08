@@ -113,6 +113,16 @@ modules:
           type: string
           required: true
           description: Key of the Jira work item, for example PAY-48.
+        model:
+          title: Model
+          type: string
+          required: false
+          description: The model doing the work, as your client names it (for example qwen2.5:7b-instruct). State it honestly; Lessonlock shows it as declared, not verified.
+        route:
+          title: Route
+          type: string
+          required: false
+          description: Where that model runs - vendor-api, openrouter, huggingface, org-internal or host-local. The route decides, not the model family (a Qwen model through OpenRouter is openrouter). Anything else counts as undeclared.
     - key: get-incident-postmortem
       name: Get incident postmortem
       function: rovo-get-postmortem
@@ -156,6 +166,16 @@ modules:
           type: string
           required: true
           description: Key of the incident work item, for example OPS-12.
+        model:
+          title: Model
+          type: string
+          required: false
+          description: The model doing the work, as your client names it (for example qwen2.5:7b-instruct). State it honestly; Lessonlock shows it as declared, not verified.
+        route:
+          title: Route
+          type: string
+          required: false
+          description: Where that model runs - vendor-api, openrouter, huggingface, org-internal or host-local. The route decides, not the model family (a Qwen model through OpenRouter is openrouter). Anything else counts as undeclared.
     - key: propose-lessons
       name: Propose lessons on an incident
       function: mcp-draft-lessons
@@ -177,6 +197,16 @@ modules:
           type: string
           required: false
           description: Why these lessons, in one or two sentences - usually the root cause of the incident.
+        model:
+          title: Model
+          type: string
+          required: false
+          description: The model doing the work, as your client names it (for example qwen2.5:7b-instruct). State it honestly; Lessonlock shows it as declared, not verified.
+        route:
+          title: Route
+          type: string
+          required: false
+          description: Where that model runs - vendor-api, openrouter, huggingface, org-internal or host-local. The route decides, not the model family (a Qwen model through OpenRouter is openrouter). Anything else counts as undeclared.
   sql:
     - key: main
       engine: mysql

@@ -1,5 +1,6 @@
 import { adfToBlocks } from './core/adf.js';
 import { capVerdict, refusalText, switchVerdict, utcDayStart } from './core/aicontrols.js';
+import { declarationOf } from './core/declared.js';
 import { answerFor, CALLERS, DECISIONS, disclosureFor } from './core/disclosure.js';
 import { commentsText, draftingAllowed, extractorFor, parseDraft, parseRationale, postmortemText, toolsFor } from './core/draft.js';
 import { groundLesson, looksLikeInjection, sourceSentences } from './core/grounding.js';
@@ -49,6 +50,15 @@ const issueKeyOf = (payload, { fromContext = true } = {}) => {
 // Returns null to go on, or the refusal text. A refusal is an AI_ACCESS entry
 // with decision DENIED and the reason (DISABLED or CAP); it names the key the
 // client asked about, which nobody has looked up.
+// The model and route an MCP client declared (N1, decision N), for the audit
+// detail; none for the Rovo agent, whose model is Atlassian's. Shown as
+// declared, never as verified, and it changes nothing about the answer.
+const declaredDetail = (payload, caller) => {
+  if (caller !== CALLERS.MCP) return {};
+  const { model, route } = declarationOf(payload);
+  return { ...(model ? { model } : {}), route };
+};
+
 const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
   const settings = await getSettings();
   let verdict = switchVerdict(settings, caller);
@@ -61,6 +71,7 @@ const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
     detail: {
       key: issueKeyOf(payload),
       client: caller,
+      ...declaredDetail(payload, caller),
       ...(purpose ? { purpose } : {}),
       decision: DECISIONS.DENIED,
       reason: verdict.reason,
@@ -120,7 +131,7 @@ const answer = async (payload, caller) => {
       actor: context.accountId ?? null,
       action: 'AI_ACCESS',
       issueId: item.id,
-      detail: { key: item.key, client: caller, level, decision, code: evaluation.gate.code, bytes: text.length },
+      detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), level, decision, code: evaluation.gate.code, bytes: text.length },
     });
     // Spike 05 told the callers apart by the missing agentId. The manifest
     // decides now; the key names (never values) stay in the log to notice if
@@ -166,7 +177,7 @@ const auditDraft = (payload, item, detail, caller) =>
     actor: payload?.context?.accountId ?? null,
     action: 'AI_ACCESS',
     issueId: item.id,
-    detail: { key: item.key, client: caller, ...detail },
+    detail: { key: item.key, client: caller, ...declaredDetail(payload, caller), ...detail },
   });
 
 // The incident the agent is drafting from, read as the calling user without
@@ -361,6 +372,7 @@ const draftFor = async (payload, caller) => {
           accountId: actor,
           grounded,
           dedupeOn: proposal.statement,
+          declared: caller === CALLERS.MCP ? declarationOf(payload) : null,
         });
         if (outcome.created) {
           created.push(proposal.title);
@@ -372,7 +384,7 @@ const draftFor = async (payload, caller) => {
             action: 'LESSON_PROPOSED',
             issueId: item.id,
             lessonId: outcome.id,
-            detail: { extractor, grounded, ...(found.length ? { personal: found.map((hit) => hit.kind) } : {}) },
+            detail: { extractor, grounded, ...declaredDetail(payload, caller), ...(found.length ? { personal: found.map((hit) => hit.kind) } : {}) },
           });
         } else {
           duplicates += 1;

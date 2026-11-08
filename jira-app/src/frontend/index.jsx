@@ -51,9 +51,25 @@ const plainMessage = (message) => String(message ?? '').replace(/^Lessonlock: [A
 // How the panel names where a lesson came from.
 const SOURCE_WORDS = Object.freeze({
   manual: '(written by hand)',
-  rovo: '(drafted by the Rovo agent)',
+  rovo: '(drafted by the Lessonlock agent in Rovo, Atlassian-hosted model)',
   mcp: '(drafted through an MCP client)',
 });
+
+// What an MCP client declared about its model (N1), shown as text and as
+// declared, never verified: "qwen2.5:7b, on the user's machine".
+const ROUTE_WORDS = Object.freeze({
+  'host-local': "on the user's machine",
+  'org-internal': 'inside the organization',
+  openrouter: 'through OpenRouter',
+  huggingface: 'through Hugging Face',
+  'vendor-api': "through the model vendor's API",
+  undeclared: 'route not declared',
+});
+const mcpSourceWords = (declared) => {
+  if (!declared || (!declared.model && declared.route === 'undeclared')) return '(drafted through an MCP client · model not declared)';
+  const route = ROUTE_WORDS[declared.route] ?? ROUTE_WORDS.undeclared;
+  return `(drafted through an MCP client · ${declared.model ?? 'model not named'}, ${route} — declared, not verified)`;
+};
 
 // Appended to a success message when the saved text looks like it holds
 // personal data: it was stored, and the card flags it (decision J).
@@ -310,7 +326,9 @@ const LessonCard = ({ lesson, provenance, readOnly = false, busy, act, onEdit, o
   const replacementPending = provenance?.replacement?.state === 'PROPOSED';
   const sourceWords = provenance?.previously
     ? '(rewritten by hand to replace an earlier lesson)'
-    : SOURCE_WORDS[lesson.source?.field] ?? `${lesson.source?.field ?? ''} via ${lesson.extractor}`;
+    : lesson.source?.field === 'mcp' && lesson.declared !== undefined
+      ? mcpSourceWords(lesson.declared)
+      : SOURCE_WORDS[lesson.source?.field] ?? `${lesson.source?.field ?? ''} via ${lesson.extractor}`;
   return (
     <Stack space="space.075">
       <Inline space="space.100" alignBlock="center" shouldWrap>

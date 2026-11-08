@@ -1,3 +1,4 @@
+import { parseModel, parseRoute, routeWords, UNDECLARED_ROUTE } from './declared.js';
 import { stampHash } from './evaluate.js';
 import { FINDING_LABELS } from './input.js';
 
@@ -17,6 +18,18 @@ const COMPANION_ACTIONS = new Set(['COMPANION_REQUEST']);
 
 const CLIENTS = Object.freeze({ rovo: 'Rovo agent', mcp: 'External AI client (MCP)' });
 const DECISION_WORDS = Object.freeze({ SENT: 'full status sent', MINIMIZED: 'status code and counts only', DENIED: 'denied' });
+
+// What an MCP client declared about its model (N1), for an entry that carries
+// a route: "model qwen2.5:7b, on the user's machine (declared, not verified)",
+// "model not named, …" or "model not declared". Entries without a route
+// (the Rovo agent, older entries) say nothing.
+const declaredNote = (value) => {
+  if (value.route === undefined) return '';
+  const model = parseModel(value.model);
+  const route = parseRoute(value.route);
+  if (!model && route === UNDECLARED_ROUTE) return 'model not declared';
+  return `${model ? `model ${model}` : 'model not named'}, ${routeWords(route)} (declared, not verified)`;
+};
 
 const LABELS = Object.freeze({
   LESSON_PROPOSED: 'Lesson proposed',
@@ -87,6 +100,7 @@ const detailOf = (action, detail) => {
       return [
         EXTRACTORS[value.extractor] ?? '',
         value.grounded === true ? 'found in the postmortem' : value.grounded === false ? 'not in the postmortem' : '',
+        declaredNote(value),
         value.replaces ? `to replace "${value.replaces}"` : '',
         personalNote(value),
       ].filter(Boolean).join('; ');
@@ -156,6 +170,7 @@ const detailOf = (action, detail) => {
     case 'AI_ACCESS':
       return [
         CLIENTS[value.client] ?? value.client,
+        declaredNote(value),
         PURPOSES[value.purpose] ?? '',
         value.level,
         DRAFT_WORDS[value.purpose]?.[value.decision] ?? DECISION_WORDS[value.decision] ?? value.decision,
