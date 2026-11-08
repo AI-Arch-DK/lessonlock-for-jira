@@ -6,6 +6,7 @@ import { answerFor, CALLERS, DECISIONS } from './core/disclosure.js';
 import { commentsText, DRAFT_TOOLS, extractorFor, parseDraft, parseRationale, postmortemText, toolsFor } from './core/draft.js';
 import { attestationDetail, gatewayKindOf } from './core/gateway.js';
 import { GROUNDING, groundLesson, looksLikeInjection, sourceOf } from './core/grounding.js';
+import { incidentAnswer, isIncident, readIncidentMarkers } from './core/incident.js';
 import { describeFindings, redactSecrets, screenProposals, textInput } from './core/input.js';
 import { levelOf, responseLevel } from './core/privacy.js';
 import { readComments, readItem, userCanEdit } from './jira';
@@ -16,7 +17,7 @@ import { reserveAiRequest } from './store/aicap';
 import { audit, auditBlocked } from './store/audit';
 import { verifyAttestation } from './store/gateways';
 import { createProposal, setSourceProject } from './store/lessons';
-import { aiSettingsStored, defaultPrivacyLevel, privacyLevels, projectAccessStored } from './store/settings';
+import { aiSettingsStored, defaultPrivacyLevel, incidentMarkersStored, privacyLevels, projectAccessStored } from './store/settings';
 
 // Actions behind AI clients. The status actions are read-only: they return
 // the same evaluation that the workflow validator enforces, so an assistant
@@ -250,7 +251,7 @@ const incidentFor = async ({ payload, purpose, fromContext, caller }) => {
     logEvent('ai-draft', { caller, purpose, issue: issueKey, visible: false });
     return { refusal: notVisible(issueKey) };
   }
-  const [levels, fallback] = await Promise.all([privacyLevels(), defaultPrivacyLevel()]);
+  const [levels, fallback, markers] = await Promise.all([privacyLevels(), defaultPrivacyLevel(), incidentMarkersStored()]);
   const level = item.projectId ? levelOf(levels, item.projectId, fallback) : 'SEALED';
   // Drafting needs access and the incident text for this client in the
   // incident's project (decision P): its adjustment for the client, else the
@@ -270,7 +271,9 @@ const incidentFor = async ({ payload, purpose, fromContext, caller }) => {
     return { refusal };
   }
   if (access.widened) logEvent('ai-draft-widened', { caller, purpose, issue: item.key, level, widened: access.widened });
-  return { item: marked, level };
+  // Not a refusal: the answer says whether the admin's setting counts the
+  // work item as an incident (TD-LL-012).
+  return { item: marked, level, incidentMarked: isIncident(item, readIncidentMarkers(markers).markers) };
 };
 
 const COMPONENTS_MISSING = 'The work item has no component, and a lesson without a component cannot be confirmed: ' +
@@ -298,7 +301,7 @@ const postmortemFor = async (payload, caller) => {
   const started = Date.now();
   const tools = toolsFor(caller);
   try {
-    const { refusal, item, level } = await incidentFor({ payload, purpose: 'postmortem', fromContext: true, caller });
+    const { refusal, item, level, incidentMarked } = await incidentFor({ payload, purpose: 'postmortem', fromContext: true, caller });
     if (refusal) return refusal;
     const [withText, comments] = await Promise.all([readItem(item.id, { as: 'user', extraFields: ['description'] }), commentsFor(item)]);
     const postmortem = postmortemText(adfToBlocks(withText?.fields?.description));
@@ -311,6 +314,7 @@ const postmortemFor = async (payload, caller) => {
     const injection = looksLikeInjection(summary.text, description.text, discussion.text);
     const answer = JSON.stringify({
       issueKey: item.key,
+      ...incidentAnswer(incidentMarked),
       summary: summary.text,
       components: item.components,
       componentsMissing: item.components.length === 0,
@@ -393,7 +397,7 @@ const draftFor = async (payload, caller) => {
   const extractor = extractorFor(caller);
   const tools = toolsFor(caller);
   try {
-    const { refusal, item, level } = await incidentFor({ payload, purpose: 'draft', fromContext: false, caller });
+    const { refusal, item, level, incidentMarked } = await incidentFor({ payload, purpose: 'draft', fromContext: false, caller });
     if (refusal) return refusal;
     if (!(await userCanEdit(item.id))) {
       await auditDraft(payload, item, { purpose: 'draft', level, decision: DECISIONS.DENIED, reason: 'NOT_ALLOWED' }, caller);
@@ -482,6 +486,7 @@ const draftFor = async (payload, caller) => {
     const personalFound = [...personal.values()];
     const answer = JSON.stringify({
       issueKey: item.key,
+      ...incidentAnswer(incidentMarked),
       proposed: created,
       alreadyThere: duplicates,
       notStored: failure ? screened.kept.length - created.length - duplicates : 0,

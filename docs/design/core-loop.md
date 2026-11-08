@@ -570,6 +570,18 @@ lesson**, **Edit**, **Replace…**, the quote of **Link an existing lesson…**,
 
 ## Incident intake (rule-based)
 
+labels contains *incident*, *postmortem*, *post-mortem* or *post-incident* (in any case), as before. An admin may list
+work item types (from the site's types) and labels under **Settings** → *What counts as an incident*; then a work
+item is one only if its type or a label is listed (whole names, in any case), and the default words no longer count.
+Stored as the settings row `incidentMarkers` `{types, labels}` (no migration; at most 20 of each); a value that cannot
+be read or is not valid falls back to the default with a warning on the admin page — the classification decides hints
+only, so falling back is safe. Every change is a `SETTING_CHANGED` entry (*Incidents: work item types …; labels …*,
+*Incidents: back to the default words*). `readItem` no longer classifies: the callers that need it read the setting —
+the panel (it leads with **Propose lessons** on an incident, and shows pending proposals as a hint on any other work
+item), the Confluence dialog (*does not look like an incident*), and the incident-text actions for AI clients, which
+add `incident` and, when false, a note to their answer and never refuse on it. The gate, the checks and the AI access
+settings never read it. The admin page previews which sample work items would stop counting before a change is saved.
+
 The panel reads the incident's description (Atlassian Document Format) as the calling user and looks for sections:
 
 | Heading (case-insensitive, `:` optional) | Use |

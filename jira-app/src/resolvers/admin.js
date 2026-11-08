@@ -9,9 +9,10 @@ import { describeAudit } from '../core/audit.js';
 import { fingerprintOf, MAX_COMPANION_KEYS, parseCompanionKey, parseLabel } from '../core/companion.js';
 import { GATEWAY_KINDS, gatewayConfig, MAX_ACTIVE_GATEWAYS, newGatewayId, parseGatewayName, parsePublicKey } from '../core/gateway.js';
 import { auditCsv, cut, EXPORT_LIMITS, exportAuditDetail, exportSince, lessonsExport, parseExportRequest } from '../core/export.js';
+import { DEFAULT_INCIDENT_WORDS, describeIncidentMarkers, isIncident, parseIncidentMarkers, readIncidentMarkers } from '../core/incident.js';
 import { fallbackLevel, isPrivacyLevel, levelOf } from '../core/privacy.js';
 import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
-import { createIssue, creatableIssueTypes, getProject, keysOf, listProjects, projectComponents, searchKeys, userIsJiraAdmin } from '../jira';
+import { createIssue, creatableIssueTypes, getProject, issueTypeNames, keysOf, listProjects, projectComponents, searchKeys, userIsJiraAdmin } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { aiUsedOn } from '../store/aicap';
@@ -19,7 +20,7 @@ import { aiAccessSince, audit, auditSince, recentAudit } from '../store/audit';
 import { addGateway, listGateways, revokeGateway } from '../store/gateways';
 import { allKnowledgeVersions, allLessons, declaredOf, groundingOf, lessonSources, pagesOf, replacementLinks } from '../store/lessons';
 import { addCompanionKey, listCompanionKeys, revokeCompanionKey } from '../store/companionKeys';
-import { aiSettingsStored, defaultPrivacyLevel, getSettings, privacyLevels, projectAccessStored, setAiAccessLevels, setPrivacyLevel, setProjectAccess, setSetting } from '../store/settings';
+import { aiSettingsStored, defaultPrivacyLevel, getSettings, incidentMarkersStored, privacyLevels, projectAccessStored, setAiAccessLevels, setIncidentMarkers, setPrivacyLevel, setProjectAccess, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
 
@@ -70,7 +71,7 @@ const aiStateNow = async () => {
 define('getAdmin', async () => {
   await requireAdmin();
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
-  const [settings, levels, { projects, more }, stats, samples, aiToday, ai, gateways] = await Promise.all([
+  const [settings, levels, { projects, more }, stats, samples, aiToday, ai, gateways, incidentStored, issueTypes] = await Promise.all([
     getSettings(),
     privacyLevels(),
     listProjects(),
@@ -79,7 +80,10 @@ define('getAdmin', async () => {
     aiUsedOn(utcDay()),
     aiStateNow(),
     listGateways(),
+    incidentMarkersStored(),
+    issueTypeNames().catch(() => []),
   ]);
+  const incident = readIncidentMarkers(incidentStored);
   // The AI controls as the gate reads them (K3): an invalid stored value is
   // listed and refuses every AI request; the page shows the defaults in force.
   const fallback = fallbackLevel(settings.defaultPrivacyLevel);
@@ -110,7 +114,16 @@ define('getAdmin', async () => {
     }),
     moreProjects: more,
     stats,
-    samples,
+    samples: samples.map((sample) => ({ ...sample, incident: isIncident(sample, incident.markers) })),
+    // What counts as an incident (TD-LL-012): the rule in force, whether a
+    // stored value was not valid, and the site's work item types to choose.
+    incidentMarkers: {
+      markers: incident.markers,
+      invalid: incident.invalid,
+      rule: describeIncidentMarkers(incident.markers),
+      defaultWords: DEFAULT_INCIDENT_WORDS,
+      issueTypes,
+    },
   };
 });
 
@@ -360,6 +373,23 @@ define('revokeGateway', async ({ payload, accountId }) => {
   await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'aiGateway', gatewayId: gateway.gatewayId, name: gateway.name, kind: gateway.kind, revoked: true } });
   logEvent('gateway-revoked', { kind: gateway.kind });
   return { gatewayId: gateway.gatewayId };
+});
+
+// What counts as an incident (TD-LL-012, core/incident.js): the admin's work
+// item types and labels, or back to the default words. Every change is a
+// SETTING_CHANGED entry with the lists.
+define('setIncidentMarkers', async ({ payload, accountId }) => {
+  await requireAdmin();
+  if (payload.reset === true) {
+    await setIncidentMarkers(null, accountId);
+    await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'incidentMarkers', reset: true } });
+    return { markers: null, rule: describeIncidentMarkers(null) };
+  }
+  const parsed = parseIncidentMarkers({ types: payload.types, labels: payload.labels });
+  if (!parsed.ok) throw new UserError('INVALID_INPUT', parsed.message);
+  await setIncidentMarkers(parsed.markers, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'incidentMarkers', types: parsed.markers.types, labels: parsed.markers.labels } });
+  return { markers: parsed.markers, rule: describeIncidentMarkers(parsed.markers) };
 });
 
 define('getAudit', async () => {

@@ -1,11 +1,13 @@
 import Resolver from '@forge/resolver';
 import { pageDedupeText, pageProposal, pageWords, quoteVisibility } from '../core/confluence.js';
 import { suggestChecks } from '../core/extract.js';
+import { isIncident, readIncidentMarkers } from '../core/incident.js';
 import { readItem, userCanEdit } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logEvent } from '../log';
 import { audit } from '../store/audit';
 import { createProposal } from '../store/lessons';
+import { incidentMarkersStored } from '../store/settings';
 import { defineOn, UserError } from './common';
 import { personalDetail, personalWords, refuseSecrets } from './lessoninput';
 
@@ -44,13 +46,14 @@ define('getIncident', async ({ payload }) => {
   const key = keyOf(payload.issueKey);
   const item = await readItem(key, { as: 'user' });
   if (!item) throw new UserError('NOT_VISIBLE', 'This incident was not found in Jira or is not visible to you.');
-  const canEdit = await userCanEdit(item.id);
+  const [canEdit, stored] = await Promise.all([userCanEdit(item.id), incidentMarkersStored()]);
   return {
     incident: {
       key: item.key,
       summary: item.summary,
       components: item.components,
-      looksLikeIncident: item.looksLikeIncident,
+      // By the admin's setting of what counts as an incident (TD-LL-012).
+      looksLikeIncident: isIncident(item, readIncidentMarkers(stored).markers),
       canEdit,
     },
     visibility: quoteVisibility(item.key),

@@ -3,6 +3,7 @@ import { adfToBlocks } from '../core/adf.js';
 import { intersects } from '../core/components.js';
 import { pageView } from '../core/confluence.js';
 import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, stampHash } from '../core/evaluate.js';
+import { isIncident, readIncidentMarkers } from '../core/incident.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, scanText, screenProposals } from '../core/input.js';
 import { fieldOptions, resolveFieldRules } from '../core/fieldrule.js';
@@ -32,7 +33,7 @@ import {
   transitionLesson,
   updateProposal,
 } from '../store/lessons';
-import { getSettings } from '../store/settings';
+import { getSettings, incidentMarkersStored } from '../store/settings';
 import { defineOn, UserError } from './common';
 import { personalDetail, personalWords, refuseSecrets } from './lessoninput';
 
@@ -125,6 +126,8 @@ define('getPanel', async ({ context, accountId }) => {
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
   const result = await evaluateItem(issue.id ?? issue.key, { as: 'user' });
   if (!result) throw new UserError('NOT_VISIBLE');
+  // Whether it is an incident, by the admin's setting (TD-LL-012).
+  const incident = isIncident(result.item, readIncidentMarkers(await incidentMarkersStored()).markers);
   // On a change (not an incident), proposals for its components that wait
   // for a person are a hint in the panel only: not checks, not in the gate,
   // its reason code or any AI answer (decision J, item 4).
@@ -132,7 +135,7 @@ define('getPanel', async ({ context, accountId }) => {
     lessonsFromSource(result.item.id),
     lessonsConfirmedBy(result.item.id),
     getSettings(),
-    result.item.looksLikeIncident ? [] : proposedLessonsFor(result.item.components, result.item.id),
+    incident ? [] : proposedLessonsFor(result.item.components, result.item.id),
   ]);
   const [{ provenance, visible }, grounding, declared, pages] = await Promise.all([
     provenanceOf([...result.lessons, ...sourced, ...linked], { itemId: result.item.id, proposed }),
@@ -153,7 +156,7 @@ define('getPanel', async ({ context, accountId }) => {
       key: result.item.key,
       components: result.item.components,
       ownLessons,
-      looksLikeIncident: result.item.looksLikeIncident,
+      looksLikeIncident: incident,
       hasAssignee: Boolean(result.item.assignee),
       viewerIsAssignee: Boolean(result.item.assignee) && result.item.assignee === accountId,
     },

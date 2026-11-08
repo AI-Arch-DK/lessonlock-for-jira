@@ -104,3 +104,22 @@ export const setProjectAccess = async (projectId, value, accountId) => {
   }
   await writeSetting(`${PROJECT_ACCESS_PREFIX}${projectId}`, value, accountId);
 };
+
+// What counts as an incident (core/incident.js): one row, {types, labels};
+// no row means the default words. Read with UNREADABLE for JSON that cannot
+// be parsed, so the admin page can say so; readers fall back to the default.
+const INCIDENT_MARKERS = 'incidentMarkers';
+
+export const incidentMarkersStored = async () => {
+  const rows = await run('SELECT value_json FROM settings WHERE setting_key = ?', INCIDENT_MARKERS);
+  return rows.length ? parseJson(rows[0].value_json, UNREADABLE) : undefined;
+};
+
+// markers null removes the row: back to the default words.
+export const setIncidentMarkers = async (markers, accountId) => {
+  if (markers === null) {
+    await run('DELETE FROM settings WHERE setting_key = ?', INCIDENT_MARKERS);
+    return;
+  }
+  await writeSetting(INCIDENT_MARKERS, markers, accountId);
+};

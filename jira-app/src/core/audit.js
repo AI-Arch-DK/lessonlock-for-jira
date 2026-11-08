@@ -1,6 +1,7 @@
 import { changedFlags, FLAG_LABELS, FLAGS, FOLLOW, LEGACY_CELL_LABELS, ROW_LABELS, VARIANT_LABELS, VARIANTS, variantOf } from './access.js';
 import { parseModel, parseRoute, routeWords, UNDECLARED_ROUTE } from './declared.js';
 import { GATEWAY_KIND_LABELS } from './gateway.js';
+import { describeIncidentMarkers } from './incident.js';
 import { parsePage } from './confluence.js';
 import { stampHash } from './evaluate.js';
 import { FINDING_LABELS } from './input.js';
@@ -300,6 +301,9 @@ const detailOf = (action, detail) => {
       if (value.setting === 'defaultPrivacyLevel') return `Privacy level of projects without their own set to ${value.value}`;
       if (value.setting === 'aiAccess') return accessChange(value);
       if (value.setting === 'aiAccessLevels') return levelsChange(value);
+      if (value.setting === 'incidentMarkers') {
+        return value.reset ? 'Incidents: back to the default words' : `Incidents: ${describeIncidentMarkers({ types: value.types ?? [], labels: value.labels ?? [] })}`;
+      }
       if (value.setting === 'aiGateway') {
         const kind = (GATEWAY_KIND_LABELS[value.kind] ?? value.kind ?? '').toLowerCase();
         return value.revoked

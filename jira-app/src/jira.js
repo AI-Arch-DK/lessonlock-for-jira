@@ -7,10 +7,6 @@ import { normalizeComponents } from './core/components.js';
 
 const BASE_FIELDS = ['summary', 'issuetype', 'project', 'components', 'labels', 'assignee', 'status'];
 
-// Phrases in the work item type or labels that mark an incident; the panel
-// then leads with "Propose lessons".
-const INCIDENT_WORDS = ['incident', 'postmortem', 'post-mortem', 'post-incident'];
-
 const requester = (as) => (as === 'app' ? asApp() : asUser());
 
 // Returns the work item, or null when it does not exist or the caller cannot
@@ -27,7 +23,8 @@ export const readItem = async (idOrKey, { as = 'user', extraFields = [] } = {}) 
   const values = body.fields ?? {};
   const issueType = values.issuetype?.name ?? '';
   const labels = Array.isArray(values.labels) ? values.labels : [];
-  const marker = [issueType, ...labels].join(' ').toLowerCase();
+  // Whether it is an incident is decided by the callers that need it, with
+  // the admin's setting (core/incident.js); the gate does not need it.
   return {
     id: String(body.id),
     key: body.key,
@@ -40,7 +37,6 @@ export const readItem = async (idOrKey, { as = 'user', extraFields = [] } = {}) 
     assignee: values.assignee?.accountId ?? null,
     // new, indeterminate or done; the expiry notice skips done work items.
     statusCategory: values.status?.statusCategory?.key ?? null,
-    looksLikeIncident: INCIDENT_WORDS.some((word) => marker.includes(word)),
     // Raw field values, for field rules and the description.
     fields: values,
   };
@@ -176,12 +172,26 @@ export const creatableIssueTypes = async (projectId) => {
   return (body.issueTypes ?? body.values ?? []).map((type) => ({ id: String(type.id), name: type.name, subtask: Boolean(type.subtask) }));
 };
 
-// Work items matching a JQL query, keys only (at most 20).
+// Work items matching a JQL query (at most 20): key, summary, type and labels.
 export const searchKeys = async (jql) => {
-  const response = await postJson(route`/rest/api/3/search/jql`, { jql, fields: ['summary'], maxResults: 20 });
+  const response = await postJson(route`/rest/api/3/search/jql`, { jql, fields: ['summary', 'issuetype', 'labels'], maxResults: 20 });
   if (!response.ok) throw new Error(`Jira answered ${response.status} when searching work items`);
   const body = await response.json();
-  return (body.issues ?? []).map((issue) => ({ id: String(issue.id), key: issue.key, summary: issue.fields?.summary ?? '' }));
+  return (body.issues ?? []).map((issue) => ({
+    id: String(issue.id),
+    key: issue.key,
+    summary: issue.fields?.summary ?? '',
+    issueType: issue.fields?.issuetype?.name ?? '',
+    labels: Array.isArray(issue.fields?.labels) ? issue.fields.labels : [],
+  }));
+};
+
+// The names of the work item types the admin can see, for the incident
+// setting (sub-task types left out), without repeats, by name.
+export const issueTypeNames = async () => {
+  const body = await getJson(route`/rest/api/3/issuetype`, 'work item types');
+  const names = new Set((Array.isArray(body) ? body : []).filter((type) => !type.subtask && typeof type.name === 'string').map((type) => type.name));
+  return [...names].sort((left, right) => left.localeCompare(right)).slice(0, 200);
 };
 
 // Creates a work item as the calling user. Returns { ok, id, key } or

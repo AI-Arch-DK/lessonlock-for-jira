@@ -82,7 +82,9 @@ not needed.
    marked in the audit log.
 6. **Load sample data.** Admin page → **Get started** → choose the project and the component → **Load sample data**.
    Lessonlock creates an incident with a postmortem and a change, both with your component, labelled
-   `lessonlock-sample`. No lessons are written: that is your part.
+   `lessonlock-sample`. No lessons are written: that is your part. (The sample incident counts as one because of its
+   labels `incident` and `postmortem`; nothing needs setting. A team that names incidents otherwise lists its work item
+   types and labels under **Settings** → *What counts as an incident*.)
 7. **Propose and confirm lessons.** Open the sample incident. Under its title, the apps icon → **Lessonlock**. Press
    **Propose lessons from description**: two proposed lessons appear, each with the root cause as its rationale and
    the description as its source. **Edit** one if you like, then **Confirm** both. The panel reports the knowledge

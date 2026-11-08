@@ -30,6 +30,7 @@ import ForgeReconciler, {
   User,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { isIncident, parseIncidentMarkers } from '../core/incident.js';
 
 // The admin page: a getting-started checklist with sample data, the settings
 // (self-approval, AI controls, privacy level per project), the audit log and the AI usage. Every button
@@ -606,6 +607,76 @@ const AiPrices = ({ admin, act, busy }) => {
   );
 };
 
+// What counts as an incident (TD-LL-012): the admin's work item types and
+// labels, or the default words. The preview applies the rule being edited to
+// the sample work items, so the admin sees which would stop counting.
+const IncidentMarkers = ({ admin, act, busy }) => {
+  const config = admin.incidentMarkers;
+  const [types, setTypes] = useState(config?.markers?.types ?? []);
+  const [labels, setLabels] = useState((config?.markers?.labels ?? []).join(', '));
+  if (!config) return null;
+  const options = [...new Set([...(config.issueTypes ?? []), ...types])].map((name) => ({ label: name, value: name }));
+  const draft = parseIncidentMarkers({ types, labels });
+  const samples = admin.samples ?? [];
+  const leaving = draft.ok ? samples.filter((sample) => sample.incident && !isIncident(sample, draft.markers)) : [];
+  return (
+    <Stack space="space.100">
+      <Heading as="h3">What counts as an incident</Heading>
+      <Text>
+        On an incident the Lessonlock panel leads with Propose lessons; on any other work item it shows lessons
+        proposed for its components as a hint. The Confluence dialog and the incident-text tools for AI clients say
+        whether a work item is one. Nothing else depends on it: not the gate, not the checks, not the AI access settings.
+      </Text>
+      <Text>Now: {config.rule}.</Text>
+      {config.invalid && (
+        <SectionMessage appearance="warning">
+          <Text>The stored setting could not be read, so the default applies. Save your choice again or go back to the default.</Text>
+        </SectionMessage>
+      )}
+      <Label labelFor="incident-types">Work item types</Label>
+      <Select
+        inputId="incident-types"
+        isMulti
+        options={options}
+        value={types.map((name) => ({ label: name, value: name }))}
+        isDisabled={Boolean(busy)}
+        onChange={(chosen) => setTypes((chosen ?? []).map((option) => option.value))}
+      />
+      <Label labelFor="incident-labels">Labels, separated by commas</Label>
+      <Textfield id="incident-labels" value={labels} onChange={(event) => setLabels(event.target.value)} />
+      <Text>
+        With your own types and labels the default words no longer count: a work item is an incident only if its type or
+        one of its labels is listed (in any case).
+      </Text>
+      {samples.length > 0 && (
+        <Text>
+          The sample incident carries the labels incident and postmortem; list one of them to keep it counted.
+          {leaving.length > 0 ? ` Saving this, ${leaving.map((sample) => sample.key).join(', ')} would no longer count as an incident.` : ''}
+        </Text>
+      )}
+      {!draft.ok && (types.length > 0 || labels.trim()) && <Text>{draft.message}</Text>}
+      <ButtonGroup>
+        <LoadingButton
+          isLoading={busy === 'setIncidentMarkers'}
+          isDisabled={Boolean(busy) || !draft.ok}
+          onClick={() => act('setIncidentMarkers', { types, labels }, (result) => `An incident is now: ${result.rule}.`)}
+        >
+          Save
+        </LoadingButton>
+        {config.markers && (
+          <Button
+            appearance="subtle"
+            isDisabled={Boolean(busy)}
+            onClick={() => act('setIncidentMarkers', { reset: true }, 'Incidents are recognised by the default words again.').then(() => { setTypes([]); setLabels(''); })}
+          >
+            Back to the default
+          </Button>
+        )}
+      </ButtonGroup>
+    </Stack>
+  );
+};
+
 const Settings = ({ admin, act, busy }) => {
   const { settings, projects } = admin;
   return (
@@ -623,6 +694,7 @@ const Settings = ({ admin, act, busy }) => {
         </Inline>
         <Text>Needed on single-user trial sites. Every self-confirmation and self-approval is marked in the audit log, and a self-approval in the approval too.</Text>
       </Stack>
+      <IncidentMarkers admin={admin} act={act} busy={busy} />
       <AiControls admin={admin} act={act} busy={busy} />
       <AiAccess admin={admin} act={act} busy={busy} />
       <Gateways admin={admin} act={act} busy={busy} />
