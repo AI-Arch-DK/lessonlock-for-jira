@@ -1,8 +1,12 @@
 import { evaluate } from './core/evaluate.js';
 import { applyTransition, fieldRuleIds, needsAvailability } from './core/fieldrule.js';
+import { hasLinkRules, linksWithoutTargetType, withTargetTypes } from './core/linkrule.js';
 import { availableFieldIds, readItem } from './jira';
 import { activeAttestations, activeClearance } from './store/items';
 import { confirmedLessonsFor, knowledgeVersions } from './store/lessons';
+
+// How many linked work items, at most, the gate reads to learn their type.
+const MAX_LINK_LOOKUPS = 5;
 
 // Field rules may name fields that the first read did not ask for.
 const missingFieldIds = (lessons, item) => [
@@ -22,7 +26,8 @@ const missingFieldIds = (lessons, item) => [
 // values count over the stored ones, components included, so the lessons are
 // chosen for the work item as the transition leaves it.
 export const evaluateItem = async (idOrKey, { as = 'user', modifiedFields = null } = {}) => {
-  let item = applyTransition(await readItem(idOrKey, { as }), modifiedFields);
+  const read = await readItem(idOrKey, { as });
+  let item = applyTransition(read, modifiedFields);
   if (!item) return null;
   const [lessons, versions, attestations, clearance] = await Promise.all([
     confirmedLessonsFor(item.components),
@@ -30,9 +35,19 @@ export const evaluateItem = async (idOrKey, { as = 'user', modifiedFields = null
     activeAttestations(item.id),
     activeClearance(item.id),
   ]);
-  const extraFields = missingFieldIds(lessons, item);
+  // Link rules read the stored links (the first read did not ask for them),
+  // whatever the transition screen added.
+  const extraFields = [...missingFieldIds(lessons, item), ...(hasLinkRules(lessons) && !('issuelinks' in read.fields) ? ['issuelinks'] : [])];
   if (extraFields.length) {
     item = applyTransition(await readItem(item.id, { as, extraFields }), modifiedFields) ?? item;
+  }
+  // A link added on the transition screen may name only the other work item:
+  // its type is read too, as the caller (the app, for the gate), at most a few.
+  const untyped = hasLinkRules(lessons) ? linksWithoutTargetType(item.fields?.issuelinks).slice(0, MAX_LINK_LOOKUPS) : [];
+  if (untyped.length) {
+    const others = await Promise.all(untyped.map((ref) => readItem(ref, { as })));
+    const typeByRef = new Map(untyped.map((ref, index) => [ref, others[index]?.issueTypeId ?? null]).filter(([, typeId]) => typeId));
+    item = { ...item, fields: { ...item.fields, issuelinks: withTargetTypes(item.fields.issuelinks, typeByRef) } };
   }
   // A field rule whose field looks empty: the edit metadata tells an empty
   // field from one the work item does not have. Asked only then, as the app.

@@ -3,6 +3,7 @@
 // The rules and their order are documented in docs/design/core-loop.md.
 import { createHash } from 'node:crypto';
 import { FIELD_STATES, fieldState, isEmptyValue } from './fieldrule.js';
+import { evaluateLinkRule } from './linkrule.js';
 import { intersects } from './components.js';
 import { truncate } from './extract.js';
 
@@ -34,6 +35,8 @@ const evaluateRule = (rule, item) => {
     if (state === FIELD_STATES.FILLED) return { passed: true, reason: null };
     return { passed: false, reason: state === FIELD_STATES.UNAVAILABLE ? 'FIELD_UNAVAILABLE' : 'FIELD_EMPTY' };
   }
+  // A link of the given type to a work item of the given type (core/linkrule.js).
+  if (rule?.type === 'link') return evaluateLinkRule(rule, item.fields?.issuelinks);
   return { passed: false, reason: 'UNKNOWN_RULE' };
 };
 

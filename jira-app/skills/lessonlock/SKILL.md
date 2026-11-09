@@ -45,7 +45,8 @@ work item.
 3. For each OPEN check:
    - ATTESTATION: say what has to be attested in the panel (**Attest…**, by any person who may edit the work item, not
      only its assignee) and that the evidence is a link or a short note they type. You cannot attest for them.
-   - FIELD_RULE: name the label or field the work item needs. The check passes live once it is set.
+   - FIELD_RULE: name the label, field or link the work item needs (the check's title says which). The check passes
+     live once it is set.
 4. When you mention an approval, quote its stamp hash so people can match it with the panel, the comment on the work
    item and the audit log.
 5. After the user reports a change, call the tool again. Do not infer the new state.

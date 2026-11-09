@@ -5,6 +5,7 @@
 // field list and the work item, service.js passes them in.
 import { adfToBlocks } from './adf.js';
 import { normalizeComponents } from './components.js';
+import { mergeLinks } from './linkrule.js';
 
 // Empty: nothing, blank text, an empty list or object, a rich text document
 // without any text (an empty document, empty paragraphs, line breaks only:
@@ -147,6 +148,8 @@ export const modifiedFieldsOf = (event) => {
 // Fields some screens cannot report (Summary, Due date, Environment …) are
 // not in modifiedFields; their stored value counts. `transitionFields` names
 // what the screen set; `storedComponents` keeps the components before it.
+// Links set on the screen are added to the stored ones (core/linkrule.js
+// mergeLinks): a screen adds links, it does not remove them.
 export const applyTransition = (item, modifiedFields) => {
   if (!item || !modifiedFields || typeof modifiedFields !== 'object' || Array.isArray(modifiedFields)) return item;
   const changed = Object.keys(modifiedFields);
@@ -154,7 +157,7 @@ export const applyTransition = (item, modifiedFields) => {
   const has = (key) => Object.hasOwn(modifiedFields, key);
   return {
     ...item,
-    fields: { ...item.fields, ...modifiedFields },
+    fields: { ...item.fields, ...modifiedFields, ...(has('issuelinks') ? { issuelinks: mergeLinks(item.fields?.issuelinks, modifiedFields.issuelinks) } : {}) },
     labels: has('labels') ? (Array.isArray(modifiedFields.labels) ? modifiedFields.labels.filter((label) => typeof label === 'string') : []) : item.labels,
     components: has('components') ? normalizeComponents(modifiedFields.components ?? []) : item.components,
     storedComponents: item.storedComponents ?? item.components,

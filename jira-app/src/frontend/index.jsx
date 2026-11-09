@@ -250,6 +250,13 @@ const CheckRow = ({ check, busy, attesting, setAttesting, act }) => {
       {check.kind === 'FIELD_RULE' && !check.passed && check.rule?.type === 'field' && check.reason !== 'FIELD_UNAVAILABLE' && (
         <Em>Fill in the field {check.rule.name ?? check.rule.fieldId}; the check reads it live.</Em>
       )}
+      {check.kind === 'FIELD_RULE' && !check.passed && check.rule?.type === 'link' && (
+        <Em>
+          {check.rule.targetTypeName
+            ? `Link a work item of type ${check.rule.targetTypeName} to this one (${check.rule.linkLabel}); the check reads the links live.`
+            : `Add a "${check.rule.linkLabel}" link to this work item; the check reads the links live.`}
+        </Em>
+      )}
       {check.kind === 'FIELD_RULE' && check.reason === 'FIELD_UNAVAILABLE' && (
         <Em>
           The field {check.rule?.name ?? check.rule?.fieldId} is not available on this work item (not on its screens, or not in
@@ -433,13 +440,15 @@ const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = 
 };
 
 // The edit form covers the two kinds of check the panel offers: one
-// attestation and one required label. Other checks (field rules) are kept.
+// attestation, one required label, one required field and one required link.
+// Other checks (further field and link rules) are kept.
 // With `replacing`, it starts from a confirmed lesson and proposes the new
 // wording as its replacement; the confirmed lesson itself never changes.
 const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
   const attestation = lesson.checks.find((check) => check.kind === 'ATTESTATION');
   const labelRule = lesson.checks.find((check) => check.kind === 'FIELD_RULE' && check.rule?.type === 'label');
   const fieldRule = lesson.checks.find((check) => check.kind === 'FIELD_RULE' && check.rule?.type === 'field');
+  const linkRule = lesson.checks.find((check) => check.kind === 'FIELD_RULE' && check.rule?.type === 'link');
   // The required field: the site's fields that a rule may name, loaded when
   // the form opens; the server matches the choice against Jira again.
   const [fieldOptions, setFieldOptions] = useState(null);
@@ -451,6 +460,25 @@ const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
       setFieldOptions(result?.ok ? result.fields.map((option) => ({ value: option.id, label: `${option.name} — ${option.fieldType}` })) : []);
     }).catch(() => setFieldOptions([]));
   }, []);
+  // The required link: a link type in one direction, and optionally the type
+  // of the work item at its other end, from the site's lists.
+  const [linkChoices, setLinkChoices] = useState(null);
+  const [link, setLink] = useState(
+    linkRule ? { value: `${linkRule.rule.linkTypeId}:${linkRule.rule.direction ?? 'any'}`, label: `${linkRule.rule.linkLabel} (${linkRule.rule.linkTypeName})` } : null,
+  );
+  const [target, setTarget] = useState(
+    linkRule?.rule.targetTypeId ? { value: linkRule.rule.targetTypeId, label: linkRule.rule.targetTypeName ?? linkRule.rule.targetTypeId } : null,
+  );
+  useEffect(() => {
+    invoke('listLinkOptions').then((result) => {
+      setLinkChoices(result?.ok
+        ? {
+          links: result.links.map((option) => ({ value: option.value, label: `${option.linkLabel} (${option.linkTypeName})` })),
+          targets: result.targets.map((type) => ({ value: type.id, label: type.name })),
+        }
+        : { links: [], targets: [] });
+    }).catch(() => setLinkChoices({ links: [], targets: [] }));
+  }, []);
   const [title, setTitle] = useState(lesson.title);
   const [statement, setStatement] = useState(lesson.statement);
   const [components, setComponents] = useState(lesson.components.join(', '));
@@ -458,13 +486,22 @@ const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
   const [label, setLabel] = useState(labelRule?.rule.label ?? '');
 
   const save = async () => {
+    const asLink = (value, targetTypeId) => {
+      const [linkTypeId, direction] = value.split(':');
+      return { kind: 'FIELD_RULE', link: { linkTypeId, direction: direction === 'any' ? null : direction, targetTypeId: targetTypeId ?? null } };
+    };
     const others = lesson.checks
-      .filter((check) => check !== attestation && check !== labelRule && check !== fieldRule && check.rule?.type === 'field')
-      .map((check) => ({ kind: 'FIELD_RULE', fieldId: check.rule.fieldId, title: check.title }));
+      .filter((check) => check !== attestation && check !== labelRule && check !== fieldRule && check !== linkRule)
+      .flatMap((check) => {
+        if (check.rule?.type === 'field') return [{ kind: 'FIELD_RULE', fieldId: check.rule.fieldId, title: check.title }];
+        if (check.rule?.type === 'link') return [asLink(`${check.rule.linkTypeId}:${check.rule.direction ?? 'any'}`, check.rule.targetTypeId)];
+        return [];
+      });
     const checks = [
       ...(attestationTitle.trim() ? [{ kind: 'ATTESTATION', title: attestationTitle }] : []),
       ...(label.trim() ? [{ kind: 'FIELD_RULE', label }] : []),
       ...(field ? [{ kind: 'FIELD_RULE', fieldId: field.value }] : []),
+      ...(link ? [asLink(link.value, target?.value)] : []),
       ...others,
     ];
     const fields = { lessonId: lesson.id, title, statement, components, checks };
@@ -510,6 +547,29 @@ const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
             options={fieldOptions ?? []}
             value={field}
             onChange={(option) => setField(option ?? null)}
+          />
+          <Label labelFor="lesson-link">Required link: must be linked by (leave empty for none)</Label>
+          <Select
+            inputId="lesson-link"
+            isClearable
+            isSearchable
+            isLoading={linkChoices === null}
+            placeholder="Search the link types of this site"
+            options={linkChoices?.links ?? []}
+            value={link}
+            onChange={(option) => setLink(option ?? null)}
+          />
+          <Label labelFor="lesson-link-target">…to a work item of type (optional)</Label>
+          <Select
+            inputId="lesson-link-target"
+            isClearable
+            isSearchable
+            isDisabled={!link}
+            isLoading={linkChoices === null}
+            placeholder="Any type"
+            options={linkChoices?.targets ?? []}
+            value={link ? target : null}
+            onChange={(option) => setTarget(option ?? null)}
           />
         </Stack>
       </ModalBody>

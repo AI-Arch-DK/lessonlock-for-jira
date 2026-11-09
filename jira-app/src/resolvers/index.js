@@ -7,9 +7,10 @@ import { isIncident, readIncidentMarkers } from '../core/incident.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, scanText, screenProposals } from '../core/input.js';
 import { fieldOptions, resolveFieldRules } from '../core/fieldrule.js';
+import { linkOptions, linkOptionValue, resolveLinkRules, targetTypeOptions } from '../core/linkrule.js';
 import { findQuote, pendingByComponent, provenanceView, redactSource } from '../core/provenance.js';
 import { queueExpiryNotices } from '../expiry';
-import { listFields, readItem, userCanEdit, visibleIssueIds } from '../jira';
+import { listFields, listIssueTypes, listLinkTypes, readItem, userCanEdit, visibleIssueIds } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
@@ -267,13 +268,33 @@ const lessonForEdit = async (lessonId, context) => {
 // The fields a field rule may name, for the lesson form's picker.
 define('listFields', async () => ({ fields: fieldOptions(await listFields()) }));
 
-// A lesson edit with its field rules matched against the site's fields: the
-// name and type of a required field come from Jira, never from the browser.
+// The links a link rule may require, and the work item types it may require
+// at the other end, for the lesson form's pickers.
+define('listLinkOptions', async () => {
+  const [linkTypes, issueTypes] = await Promise.all([listLinkTypes(), listIssueTypes()]);
+  return {
+    links: linkOptions(linkTypes).map((option) => ({ ...option, value: linkOptionValue(option) })),
+    targets: targetTypeOptions(issueTypes),
+  };
+});
+
+// A lesson edit with its field and link rules matched against the site: the
+// name and type of a required field, and the names of a required link and of
+// the work item type at its other end, come from Jira, never from the browser.
 const withFieldRules = async (edit) => {
-  if (!edit.checks.some((check) => check.rule?.type === 'field')) return edit;
-  const resolved = resolveFieldRules(edit.checks, await listFields());
-  if (!resolved.ok) throw new UserError('INVALID_INPUT', resolved.message);
-  return { ...edit, checks: resolved.checks };
+  let { checks } = edit;
+  if (checks.some((check) => check.rule?.type === 'field')) {
+    const resolved = resolveFieldRules(checks, await listFields());
+    if (!resolved.ok) throw new UserError('INVALID_INPUT', resolved.message);
+    checks = resolved.checks;
+  }
+  if (checks.some((check) => check.rule?.type === 'link')) {
+    const [linkTypes, issueTypes] = await Promise.all([listLinkTypes(), listIssueTypes()]);
+    const resolved = resolveLinkRules(checks, linkTypes, issueTypes);
+    if (!resolved.ok) throw new UserError('INVALID_INPUT', resolved.message);
+    checks = resolved.checks;
+  }
+  return { ...edit, checks };
 };
 
 define('updateLesson', async ({ payload, context, accountId }) => {

@@ -10,7 +10,7 @@ tables.
 |---|---|
 | Component | A Jira component **name**, compared after normalisation (trim, single spaces, lower case). Names, not IDs, because incidents and changes usually live in different projects, and every project has its own component IDs. Renaming a component in Jira detaches it from its lessons. |
 | Lesson | A statement learned from an incident, scoped to one or more components. States: `PROPOSED → CONFIRMED → RETIRED`, or `PROPOSED → REJECTED`. |
-| Check | A concrete condition that a confirmed lesson puts on every work item with one of its components. `ATTESTATION`: a person states it is done and gives evidence — any person who may edit the work item (`EDIT_ISSUES`, checked as that person), not only its assignee; the attestation records who did it and when (`attested_by`, `attested_at`), and a withdrawal records who and when too. `FIELD_RULE`: a label is present, or a field is not empty — read live from Jira (`core/fieldrule.js`: what counts as empty per field type; a field the work item does not have, by its absence from the work item or from its edit metadata, is `FIELD_UNAVAILABLE`, still `CHECKS_OPEN`, with its own message). The gate reads the work item as the transition leaves it: the event's `modifiedFields` over the stored fields, labels and components (`modifiedFieldsOf`, `applyTransition`; Jira sends them at the top of the event, while the module's documentation puts them inside `transition`, so both are read); a field set on the transition screen counts as available, and a lesson that applies only through a component set there says so in the gate message. |
+| Check | A concrete condition that a confirmed lesson puts on every work item with one of its components. `ATTESTATION`: a person states it is done and gives evidence — any person who may edit the work item (`EDIT_ISSUES`, checked as that person), not only its assignee; the attestation records who did it and when (`attested_by`, `attested_at`), and a withdrawal records who and when too. `FIELD_RULE`: a label is present, a field is not empty, or a link of a given type to a work item of a given type exists (`core/linkrule.js`, see "Link rules") — read live from Jira (`core/fieldrule.js`: what counts as empty per field type; a field the work item does not have, by its absence from the work item or from its edit metadata, is `FIELD_UNAVAILABLE`, still `CHECKS_OPEN`, with its own message). The gate reads the work item as the transition leaves it: the event's `modifiedFields` over the stored fields, labels and components (`modifiedFieldsOf`, `applyTransition`; Jira sends them at the top of the event, while the module's documentation puts them inside `transition`, so both are read); a field set on the transition screen counts as available, and a lesson that applies only through a component set there says so in the gate message. |
 | Knowledge version | Per component: the number of lessons ever confirmed for it. Shown as `payments-db v3`. It only grows. |
 | Clearance | A reviewer's approval of a work item, stamped with what was known and attested at that moment. |
 
@@ -567,6 +567,30 @@ lesson**, **Edit**, **Replace…**, the quote of **Link an existing lesson…**,
   and one it must leave alone (`test/core/scan-rules.test.mjs`).
 - **What it is not.** It is a guard against the common accident — a key pasted into a postmortem — not a data loss
   prevention system. It reads only what Lessonlock is about to store; the work item itself is Jira's.
+
+## Link rules (SCOPE stretch 5)
+
+Added 2026-11-09 (`core/linkrule.js`). A link rule is a `FIELD_RULE` with `rule.type` `link`, like label and field
+rules, so the checks table, the stamp and the export do not change: `rule_json` is `{ type: 'link', linkTypeId,
+linkTypeName, direction, linkLabel, targetTypeId, targetTypeName }`.
+
+- **The form.** *Required link* offers one choice per direction of each link type of the site
+  (`GET /rest/api/3/issueLinkType`): *blocks* and *is blocked by* are different requirements; a link type whose two
+  directions read the same (*relates to*) is one choice and matches either way. *…to a work item of type* is optional
+  and lists the site's work item types (`GET /rest/api/3/issuetype`, the whole site: a lesson is scoped by components,
+  not by project). The browser sends IDs only; the resolver names the rule and its check from Jira
+  (*Linked to a work item of type Rollback plan (has rollback plan)*, or *Has a "relates to" link*).
+- **The check.** It passes when the work item has a link of that type, in that direction, to a work item of that type
+  (`fields.issuelinks`; "outward" means this work item *<outward words>* the other one). Otherwise it is open with
+  `LINK_MISSING` and the usual `CHECKS_OPEN` message; the panel says which link to add. The state of the work item at
+  the other end is not checked.
+- **Reading.** `issuelinks` is asked for only when a lesson that may apply has a link rule (one more read, the
+  existing `extraFields` path). The gate reads as the app and sees every link; the panel reads as the person and Jira
+  leaves out links to work items they cannot see, so the panel may show open what the gate passes. No key of a linked
+  work item is shown, logged or sent to an AI client: answers name the check at most, at the levels that name checks.
+- **The transition screen.** *Linked Issues* is among the fields Jira sends in `modifiedFields`. A screen adds links;
+  `applyTransition` adds them to the stored ones (`mergeLinks`), in Jira's REST shape or wrapped as an edit
+  (`{ add: … }`). A link that names only the other work item gets its type read as the caller (at most five).
 
 ## Incident intake (rule-based)
 

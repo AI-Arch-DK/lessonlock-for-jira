@@ -1,6 +1,7 @@
 // Validation of what people type into the panel. Pure, so it is unit-tested;
 // the resolvers reject anything that does not pass, whatever the UI sent.
 import { normalizeComponents } from './components.js';
+import { parseLinkRule } from './linkrule.js';
 import { MAX_QUOTE, MIN_QUOTE } from './provenance.js';
 
 export const LIMITS = Object.freeze({
@@ -42,7 +43,9 @@ export const parseComponents = (value) => {
 };
 
 // A check as the panel sends it: { kind: 'ATTESTATION', title } or
-// { kind: 'FIELD_RULE', label } or { kind: 'FIELD_RULE', fieldId, title }.
+// { kind: 'FIELD_RULE', label } or { kind: 'FIELD_RULE', fieldId, title } or
+// { kind: 'FIELD_RULE', link: { linkTypeId, direction, targetTypeId } } (IDs
+// only: the resolver names it from Jira, core/linkrule.js).
 export const parseCheck = (check) => {
   if (check?.kind === 'ATTESTATION') {
     return { kind: 'ATTESTATION', title: text(check.title, 'The check', LIMITS.title), rule: null };
@@ -57,6 +60,11 @@ export const parseCheck = (check) => {
     if (!/^[A-Za-z0-9_]+$/.test(fieldId)) throw new InputError('INVALID_INPUT', 'The field ID is not valid.');
     const title = text(check.title ?? `Field ${fieldId} is filled in`, 'The check', LIMITS.title);
     return { kind: 'FIELD_RULE', title, rule: { type: 'field', fieldId } };
+  }
+  if (check?.kind === 'FIELD_RULE' && check.link !== undefined) {
+    const rule = parseLinkRule(check.link);
+    if (!rule) throw new InputError('INVALID_INPUT', 'The link is not valid.');
+    return { kind: 'FIELD_RULE', title: 'Link rule', rule };
   }
   throw new InputError('INVALID_INPUT', 'Unknown kind of check.');
 };

@@ -30,6 +30,7 @@ export const readItem = async (idOrKey, { as = 'user', extraFields = [] } = {}) 
     key: body.key,
     summary: values.summary ?? '',
     issueType,
+    issueTypeId: values.issuetype?.id === undefined ? null : String(values.issuetype.id),
     projectId: values.project?.id ?? null,
     projectKey: values.project?.key ?? null,
     components: normalizeComponents(values.components),
@@ -64,6 +65,24 @@ export const readComments = async (issueId) => {
 export const listFields = async () => {
   const response = await asUser().requestJira(route`/rest/api/3/field`, { headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error(`Jira answered ${response.status} when listing fields`);
+  const body = await response.json();
+  return Array.isArray(body) ? body : [];
+};
+
+// The site's link types ({ id, name, inward, outward }) and work item types,
+// for the panel's link picker (core/linkrule.js decides what it offers). Read
+// as the calling user; an empty list when Jira has linking turned off.
+export const listLinkTypes = async () => {
+  const response = await asUser().requestJira(route`/rest/api/3/issueLinkType`, { headers: { Accept: 'application/json' } });
+  if (response.status === 404) return [];
+  if (!response.ok) throw new Error(`Jira answered ${response.status} when listing link types`);
+  const body = await response.json();
+  return Array.isArray(body?.issueLinkTypes) ? body.issueLinkTypes : [];
+};
+
+export const listIssueTypes = async () => {
+  const response = await asUser().requestJira(route`/rest/api/3/issuetype`, { headers: { Accept: 'application/json' } });
+  if (!response.ok) throw new Error(`Jira answered ${response.status} when listing work item types`);
   const body = await response.json();
   return Array.isArray(body) ? body : [];
 };

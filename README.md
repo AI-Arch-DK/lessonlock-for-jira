@@ -363,9 +363,10 @@ grounds, and it keeps that record honest over time.
   (in the lesson form, *Required field*: text, paragraph, number, date, single or multiple choice, person or people;
   0 counts as filled, an empty paragraph as empty). It is a fact about the work item, not a judgement. A field the work
   item does not have — not in its project and type, or not on its screens — is not taken for an empty one: the check
-  stays open and the panel and the gate message say that the field is not available there. The gate decides about the
-  work item as the transition leaves it: a field, a label or a component set or cleared on the transition screen
-  counts.
+  stays open and the panel and the gate message say that the field is not available there. A field rule can also
+  require a link (*Required link*): the work item is linked by a given link type, in a given direction, to a work item
+  of a given type, say *has rollback plan* to a *Rollback plan*. The gate decides about the work item as the
+  transition leaves it: a field, a label, a component or a link set or cleared on the transition screen counts.
 - **An approval is a reviewer's judgement** over the checks as they were. It expires not because something changed,
   but because the team learned something: a person confirmed a lesson from an incident for one of its components
   after the approval. That one confirmation reaches every open work item on the component, not just one. An expired
@@ -534,8 +535,11 @@ License: [Apache License 2.0](LICENSE).
   (JRACLOUD-85534, fixed 2025-12-08), so this is a product choice, not a platform limit; see
   `docs/spikes/07-team-managed.md`.
 - Lessons are scoped by Jira component *names*; renaming a component in Jira detaches it from its lessons.
-- Two kinds of check: attestation with evidence, and a field rule (a label is present, or a field is not empty). Field
-  types such as checkboxes and the change management fields of Jira Service Management come in a later version.
+- Two kinds of check: attestation with evidence, and a field rule (a label is present, a field is not empty, or a link
+  to a work item of a given type exists). Field types such as checkboxes and the change management fields of Jira
+  Service Management come in a later version. A link rule checks that the link exists, not the state of the work item
+  it points to; removing the link after the transition is not prevented. The panel shows only the links its reader may
+  see, while the gate sees them all, so the panel may show a link check as open that the gate counts as done.
 - The validator must be added to the workflow by hand; Jira offers no API for it.
 - Jira does not pass every field of a transition screen to the validator: Summary, Due date and Environment, and the
   Affected services and Approver groups of Jira Service Management, set on the transition screen are not seen by the
