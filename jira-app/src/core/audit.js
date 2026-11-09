@@ -156,6 +156,7 @@ const LABELS = Object.freeze({
   CLEARANCE_APPROVED: 'Work item approved',
   CLEARANCE_REVOKED: 'Approval revoked',
   CLEARANCE_EXPIRED: 'Approval expired',
+  APPROVAL_SENT_BACK: 'Sent back from review',
   SETTING_CHANGED: 'Setting changed',
   SAMPLE_DATA_LOADED: 'Sample data loaded',
   AI_ACCESS: 'AI client request',
@@ -169,6 +170,7 @@ const EXTRACTORS = Object.freeze({
   rovo: 'drafted by the Rovo agent',
   mcp: 'drafted through an MCP client',
   confluence: 'quoted from a Confluence page',
+  review: 'from a review',
 });
 const PURPOSES = Object.freeze({ postmortem: 'incident text for drafting lessons', draft: 'lessons drafted by an AI client' });
 // For the drafting purposes the decision words differ from the status ones.
@@ -210,6 +212,7 @@ const BLOCKED_PATHS = Object.freeze({
   rovo: 'drafted by the Rovo agent',
   mcp: 'drafted through an MCP client',
   confluence: 'quoted from a Confluence page',
+  review: 'reason for sending a work item back',
 });
 
 // The Confluence page of a lesson proposed from one (decision R): "page 123
@@ -286,6 +289,13 @@ const detailOf = (action, detail) => {
         versionList(value.stamp?.components) && `Approved at ${versionList(value.stamp.components)}`,
         value.stamp ? `stamp ${stampHash(value.stamp)}` : '',
         value.selfApproved ? 'self-approved by the assignee' : '',
+      ].filter(Boolean).join('; ');
+    case 'APPROVAL_SENT_BACK':
+      return [
+        value.reason ? `reason: ${value.reason}` : '',
+        value.lessonId ? 'proposed as a lesson' : '',
+        value.comment === false ? 'the comment could not be posted' : value.comment === true ? 'comment posted' : '',
+        personalNote(value),
       ].filter(Boolean).join('; ');
     case 'CLEARANCE_REVOKED':
       // Entries written before the stamp was recorded have no detail.

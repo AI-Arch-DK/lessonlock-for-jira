@@ -21,7 +21,10 @@ no AI provider; Rovo, MCP clients and the Bitbucket companion app are optional e
 3. **A reviewer approves** a change once every check passes. The approval is stamped with the *knowledge version* of
    each component — the number of lessons ever confirmed for it, shown as `payments-db v3` — and gets a short
    **stamp hash** (`stamp 3f9a1c2b4d5e`). The panel, the gate message, the expiry comment, the audit log and the
-   answers to AI clients all quote it, so anyone can match what they read to the stored approval.
+   answers to AI clients all quote it, so anyone can match what they read to the stored approval. A reviewer who would
+   rather not approve presses **Send back…** and says why: the reason stays in the panel until the next approval, is
+   posted as the reviewer's comment on the work item, and becomes a proposed lesson for its components (another person
+   confirms it), so what a review catches is not lost. The gate does not change.
 4. **The workflow gate** on the release transition re-checks everything live and fails closed with a reason code.
 5. **When the team confirms a new lesson** for a component, every approval stamped with an older version of it
    expires: Lessonlock comments on the work item, the panel lists what is new since the approval, and the transition

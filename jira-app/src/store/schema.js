@@ -244,6 +244,20 @@ const V022_DROP_COMPANION_SECRET = `DELETE FROM settings WHERE setting_key IN ('
 // the export only, never on the gate path.
 const V023_LESSON_PAGE = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS source_page VARCHAR(255) NULL';
 
+// Work items sent back from review (SCOPE stretch 7, core/review.js): the
+// reviewer, the reason word for word, and the lesson it was proposed as, if
+// any. The panel shows the latest one until the work item is approved again;
+// the gate never reads it.
+const V024_REVIEW_SENDBACKS = `CREATE TABLE IF NOT EXISTS review_sendbacks (
+  id VARCHAR(36) NOT NULL PRIMARY KEY,
+  issue_id VARCHAR(32) NOT NULL,
+  reviewer VARCHAR(128) NULL,
+  reason TEXT NOT NULL,
+  lesson_id VARCHAR(36) NULL,
+  sent_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ix_review_sendbacks_issue (issue_id)
+)`;
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -270,6 +284,7 @@ export const MIGRATION_NAMES = Object.freeze([
   'v021_companion_nonces',
   'v022_drop_companion_secret',
   'v023_lesson_page',
+  'v024_review_sendbacks',
 ]);
 
 export const migrations = migrationRunner
@@ -295,7 +310,8 @@ export const migrations = migrationRunner
   .enqueue('v020_companion_keys', V020_COMPANION_KEYS)
   .enqueue('v021_companion_nonces', V021_COMPANION_NONCES)
   .enqueue('v022_drop_companion_secret', V022_DROP_COMPANION_SECRET)
-  .enqueue('v023_lesson_page', V023_LESSON_PAGE);
+  .enqueue('v023_lesson_page', V023_LESSON_PAGE)
+  .enqueue('v024_review_sendbacks', V024_REVIEW_SENDBACKS);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

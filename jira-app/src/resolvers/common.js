@@ -24,6 +24,7 @@ const MESSAGES = {
   NOT_ATTESTED: 'This check is not attested.',
   NOTHING_TO_APPROVE: 'No lessons apply to this work item, so there is nothing to approve.',
   ALREADY_CLEARED: 'This work item is already approved and the approval is current.',
+  SEND_BACK_APPROVED: 'This work item is approved and the approval is current. Revoke the approval first to send it back.',
   CHECKS_OPEN: 'Every check must pass before the work item can be approved.',
   SELF_APPROVAL_NOT_ALLOWED: 'You are the assignee. Another person has to approve, unless an admin allows self-approval.',
   SELF_CONFIRMATION_NOT_ALLOWED: 'You proposed this lesson, so another person confirms it, unless an admin allows one person to confirm their own proposals. You can still reject it.',

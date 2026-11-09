@@ -4,13 +4,14 @@ import { intersects } from '../core/components.js';
 import { pageView } from '../core/confluence.js';
 import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, stampHash } from '../core/evaluate.js';
 import { isIncident, readIncidentMarkers } from '../core/incident.js';
+import { parseReason, reviewDedupeText, reviewProposal, sendBackComment, sendBackDecision, standingSendBack } from '../core/review.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, scanText, screenProposals } from '../core/input.js';
 import { fieldOptions, resolveFieldRules } from '../core/fieldrule.js';
 import { linkOptions, linkOptionValue, resolveLinkRules, targetTypeOptions } from '../core/linkrule.js';
 import { findQuote, pendingByComponent, provenanceView, redactSource } from '../core/provenance.js';
 import { queueExpiryNotices } from '../expiry';
-import { listFields, listIssueTypes, listLinkTypes, readItem, userCanEdit, visibleIssueIds } from '../jira';
+import { addUserComment, listFields, listIssueTypes, listLinkTypes, readItem, userCanEdit, visibleIssueIds } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
@@ -34,6 +35,7 @@ import {
   transitionLesson,
   updateProposal,
 } from '../store/lessons';
+import { addSendBack, lastApprovedAt, latestSendBack } from '../store/sendbacks';
 import { getSettings, incidentMarkersStored } from '../store/settings';
 import { defineOn, UserError } from './common';
 import { personalDetail, personalWords, refuseSecrets } from './lessoninput';
@@ -132,11 +134,14 @@ define('getPanel', async ({ context, accountId }) => {
   // On a change (not an incident), proposals for its components that wait
   // for a person are a hint in the panel only: not checks, not in the gate,
   // its reason code or any AI answer (decision J, item 4).
-  const [sourced, linked, settings, proposed] = await Promise.all([
+  const [sourced, linked, settings, proposed, sendBack, approvedAt] = await Promise.all([
     lessonsFromSource(result.item.id),
     lessonsConfirmedBy(result.item.id),
     getSettings(),
     incident ? [] : proposedLessonsFor(result.item.components, result.item.id),
+    // The latest send-back from review, shown until it is approved again.
+    latestSendBack(result.item.id),
+    lastApprovedAt(result.item.id),
   ]);
   const [{ provenance, visible }, grounding, declared, pages] = await Promise.all([
     provenanceOf([...result.lessons, ...sourced, ...linked], { itemId: result.item.id, proposed }),
@@ -163,6 +168,7 @@ define('getPanel', async ({ context, accountId }) => {
     },
     evaluation: withEvidenceFlags(result.evaluation),
     reviewer: result.clearance?.reviewer ?? null,
+    sentBack: standingSendBack(sendBack, approvedAt),
     sourced: sourced.map((lesson) => ({
       ...withPage(withMine(lessonView(lesson), accountId), pages, context?.siteUrl),
       grounding: grounding.get(lesson.id) ?? null,
@@ -543,6 +549,54 @@ define('approve', async ({ context, accountId }) => {
   await audit({ actor: accountId, action: 'CLEARANCE_APPROVED', issueId: item.id, detail: { selfApproved: decision.selfApproved, stamp } });
   logEvent('clearance-approved', { issue: item.key, selfApproved: decision.selfApproved, lessons: stamp.lessons.length });
   return { id: outcome.id, stamp: stampHash(stamp), versions: stamp.components };
+});
+
+// Sends the work item back from review (SCOPE stretch 7, core/review.js):
+// the reason is kept and shown in the panel until the next approval, posted
+// as the reviewer's own comment, and proposed as a lesson of this work item
+// unless the reviewer unticks it. The gate does not change.
+define('sendBack', async ({ payload, context, accountId }) => {
+  if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
+  const { item, evaluation } = await evaluated(context);
+  const settings = await getSettings();
+  const decision = sendBackDecision({ evaluation, reviewer: accountId, assignee: item.assignee, allowSelfApproval: settings.allowSelfApproval });
+  if (!decision.ok) throw new UserError(decision.code);
+  const reason = parseReason(payload.reason);
+  const personal = await refuseSecrets({ fields: { reason }, path: 'review', issueId: item.id, accountId });
+  let lessonId = null;
+  if (payload.propose !== false) {
+    const outcome = await createProposal({
+      proposal: reviewProposal(reason, suggestChecks),
+      source: { issueId: item.id, issueKey: item.key, projectId: item.projectId, field: 'review' },
+      extractor: 'review',
+      components: item.components,
+      accountId,
+      dedupeOn: reviewDedupeText(reason),
+    });
+    // The same reason proposed on this work item before: no second lesson.
+    if (outcome.created) {
+      lessonId = outcome.id;
+      await audit({ actor: accountId, action: 'LESSON_PROPOSED', issueId: item.id, lessonId, detail: { extractor: 'review', ...personalDetail(personal) } });
+    }
+  }
+  await addSendBack({ issueId: item.id, reviewer: accountId, reason, lessonId });
+  let commented = true;
+  try {
+    await addUserComment(item.id, sendBackComment(reason));
+  } catch (error) {
+    commented = false;
+    logError('send-back-comment', error, { issue: item.key });
+  }
+  // The reason is kept word for word, as the evidence of an attestation is.
+  await audit({
+    actor: accountId,
+    action: 'APPROVAL_SENT_BACK',
+    issueId: item.id,
+    lessonId,
+    detail: { reason, ...(lessonId ? { lessonId } : {}), comment: commented, ...personalDetail(personal) },
+  });
+  logEvent('sent-back', { issue: item.key, proposed: Boolean(lessonId), commented });
+  return { lessonId, commented, personal: personalWords(personal) };
 });
 
 // The entry names the approval it ended, as the expiry entry does: its stamp

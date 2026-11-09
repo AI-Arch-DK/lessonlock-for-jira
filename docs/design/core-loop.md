@@ -428,6 +428,31 @@ proposals, and rule 1 applies as to any other.
   *(… · model not declared)*; the Rovo agent's lessons say *(drafted by the Lessonlock agent in Rovo, Atlassian-hosted
   model)*. Nothing about what a client receives changes in N1.
 
+## Sending a work item back from review (SCOPE stretch 7)
+
+Added 2026-11-09 (`core/review.js`, `store/sendbacks.js`, the `sendBack` resolver, the panel's approval block). A
+reviewer who would rather not approve presses **Send back…** next to **Approve** and says why.
+
+- **Who and when** (`sendBackDecision`): whoever may approve — the work item visible to them, `EDIT_ISSUES`, not its
+  assignee unless an admin allows self-approval; lessons must apply (no approval block on `NO_LESSONS`); a current
+  approval is revoked first (`SEND_BACK_APPROVED`); open checks do not stop it.
+- **The reason**: 10 to 2000 characters, kept word for word, scanned as in decision J (a secret refuses it with
+  `LESSON_BLOCKED` path `review`; personal data is flagged).
+- **The lesson** (unless the reviewer unticks *Propose this as a lesson*): `PROPOSED`, extractor and field `review`,
+  this work item as its source, the reason as its statement and its excerpt, the work item's components, the checks
+  suggested from the text; not marked as found in a postmortem — the panel says *(from a review)*. Rule 4 keeps it
+  from applying to this very work item; it applies to the next changes with those components once another person
+  confirms it (rule O: not its proposer, the reviewer). The same reason on the same work item is one proposal.
+- **Stored**: v024 `review_sendbacks` (work item, reviewer, reason, lesson, time); `reviewer` is in the personal data
+  job. The panel shows the latest one — *Sent back by … on …: "…"* — until an approval newer than it exists
+  (`standingSendBack`, any approval since, current or not). The gate, the reason codes, the stamp and the answers to
+  AI clients never read it.
+- **The comment**: the reason is posted as the reviewer's own comment (`asUser`, `write:jira-work`), so Jira names
+  them and they can edit or delete it; a refused comment keeps the send-back and the panel says so.
+- **Audit**: `APPROVAL_SENT_BACK` with the reason word for word (as the evidence of an attestation), the lesson if one
+  was proposed, whether the comment was posted, and personal data found; *Lesson proposed — from a review* for the
+  lesson.
+
 ## Lessons from a Confluence page (decision R)
 
 Added 2026-11-08 (`core/confluence.js`, `resolvers/confluence.js`, `frontend/confluence.jsx`; spike 09,
@@ -638,6 +663,7 @@ that a failure halfway leaves the gate closed, never open.
 | `checks` | `id`, `lesson_id`, `kind`, `title`, `rule_json` | Same condition as above. |
 | `attestations` | `id`, `issue_id`, `check_id`, `evidence`, `attested_*`, `active`, `withdrawn_*` | UNIQUE (`issue_id`, `check_id`, `active`): `active` is 1 or NULL, so one active row per check and any number of withdrawn ones. |
 | `clearances` | `id`, `issue_id`, `reviewer`, `self_approved`, `stamp_json`, `approved_at`, `active`, `ended_*` | UNIQUE (`issue_id`, `active`). A new approval first ends the active one; if the second statement fails, the item has no clearance and the gate stays closed. |
+| `review_sendbacks` | `id`, `issue_id`, `reviewer`, `reason`, `lesson_id`, `sent_at` | A reviewer's send-back with its reason as typed (v024); the latest one shows in the panel until an approval made after it. Never read by the gate. |
 | `audit_log` | `id`, `logged_at`, `actor`, `action`, `issue_id`, `lesson_id`, `detail_json` | Append-only: no entry is deleted or changed, except `actor` set to NULL when the personal data job erases a closed account. `detail_json` holds text (attestation evidence, lesson and check titles, component names, declared model names, companion workspace and repository). |
 | `expiry_notices` | `clearance_id` PK, `issue_id`, `lesson_id`, `state`, `comment_id`, `claimed_at`, `sent_at` | One notice per approval; no account IDs. |
 | `personal_data_reports` | `account_id` PK, `reported_at`, `refreshed_at` | The personal data job's own record (`docs/personal-data.md`). |

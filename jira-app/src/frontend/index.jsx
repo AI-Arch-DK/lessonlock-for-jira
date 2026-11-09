@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button,
   ButtonGroup,
+  Checkbox,
   Code,
   Em,
   Heading,
@@ -55,6 +56,7 @@ const SOURCE_WORDS = Object.freeze({
   rovo: '(drafted by the Lessonlock agent in Rovo, Atlassian-hosted model)',
   mcp: '(drafted through an MCP client)',
   confluence: '(quoted from a Confluence page)',
+  review: '(from a review)',
 });
 
 // What an MCP client declared about its model (N1), shown as text and as
@@ -292,14 +294,61 @@ const ChecksSection = ({ evaluation, provenance, busy, act }) => {
   );
 };
 
-const ApprovalSection = ({ item, evaluation, reviewer, settings, busy, act }) => {
+// A reviewer may send the work item back instead of approving it (SCOPE
+// stretch 7): the reason stays in this block until the next approval, is
+// posted as their comment, and is proposed as a lesson unless they untick it.
+const SendBackForm = ({ busy, act, onDone }) => {
+  const [reason, setReason] = useState('');
+  const [propose, setPropose] = useState(true);
+  return (
+    <Stack space="space.100">
+      <Label labelFor="send-back-reason">Why it goes back (at least 10 characters; posted as your comment on the work item)</Label>
+      <TextArea id="send-back-reason" value={reason} onChange={(event) => setReason(event.target.value)} />
+      <Checkbox
+        id="send-back-propose"
+        label="Propose this as a lesson for the work item's components (another person confirms it)"
+        isChecked={propose}
+        onChange={() => setPropose(!propose)}
+      />
+      <ButtonGroup>
+        <LoadingButton
+          appearance="warning"
+          isLoading={busy === 'sendBack'}
+          isDisabled={Boolean(busy) || reason.trim().length < 10}
+          onClick={() => act('sendBack', { reason, propose }, (result) =>
+            `Sent back.${result.lessonId ? ' The reason is proposed as a lesson below.' : ''}` +
+            `${result.commented ? '' : ' The comment could not be posted on the work item.'}` +
+            `${result.personal ? ` It looks like it contains ${result.personal}; the lesson is flagged.` : ''}`).then((result) => {
+            if (result?.ok) onDone();
+          })}
+        >
+          Send back
+        </LoadingButton>
+        <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={onDone}>Cancel</Button>
+      </ButtonGroup>
+    </Stack>
+  );
+};
+
+const ApprovalSection = ({ item, evaluation, reviewer, sentBack, settings, busy, act }) => {
+  const [sending, setSending] = useState(false);
   if (!evaluation.lessons.length) return null;
   const { clearance } = evaluation;
   const canApprove = evaluation.openChecks === 0 && clearance.status !== 'VALID';
   const blockedAsAssignee = item.viewerIsAssignee && !settings.allowSelfApproval;
+  // Send back is open whenever there is no current approval, open checks or not.
+  const canSendBack = clearance.status !== 'VALID' && !blockedAsAssignee;
   return (
     <Stack space="space.100">
       <Heading as="h4">Approval</Heading>
+      {sentBack && (
+        <Inline space="space.050" alignBlock="center" shouldWrap>
+          <Lozenge appearance="moved">Sent back</Lozenge>
+          <Text>by</Text>
+          {sentBack.reviewer ? <User accountId={sentBack.reviewer} /> : <Text>a former user</Text>}
+          <Text>on {formatTime(sentBack.sentAt)}: “{sentBack.reason}”{sentBack.lessonId ? ' — proposed as a lesson below' : ''}</Text>
+        </Inline>
+      )}
       {clearance.status === 'NONE' && <Text>Not approved yet.</Text>}
       {clearance.status !== 'NONE' && (
         <Inline space="space.100" alignBlock="center" shouldWrap>
@@ -336,7 +385,13 @@ const ApprovalSection = ({ item, evaluation, reviewer, settings, busy, act }) =>
             Revoke approval
           </Button>
         )}
+        {!sending && (
+          <Button appearance="subtle" isDisabled={!canSendBack || Boolean(busy)} onClick={() => setSending(true)}>
+            Send back…
+          </Button>
+        )}
       </ButtonGroup>
+      {sending && <SendBackForm busy={busy} act={act} onDone={() => setSending(false)} />}
     </Stack>
   );
 };
@@ -772,7 +827,7 @@ const App = () => {
       )}
       <ChecksSection evaluation={evaluation} provenance={provenance} busy={busy} act={act} />
       <PendingLessons pending={panel.pending} />
-      <ApprovalSection item={item} evaluation={evaluation} reviewer={panel.reviewer} settings={panel.settings} busy={busy} act={act} />
+      <ApprovalSection item={item} evaluation={evaluation} reviewer={panel.reviewer} sentBack={panel.sentBack} settings={panel.settings} busy={busy} act={act} />
       {rovoEnabled && evaluation.lessons.length > 0 && (
         <ButtonGroup>
           <Button onClick={() => rovo.open({ ...AGENT, prompt: `Why is ${item.key} blocked, and what is left to do?` }).catch(() => {})}>

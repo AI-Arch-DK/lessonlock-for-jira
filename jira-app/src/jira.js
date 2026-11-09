@@ -114,6 +114,19 @@ export const userCanEdit = async (issueId) => {
   return Boolean(body?.permissions?.EDIT_ISSUES?.havePermission);
 };
 
+// Adds a comment as the calling user: a reviewer's reason for sending a work
+// item back is their own words (core/review.js). Any failure throws; the
+// caller keeps the send-back and says the comment could not be posted.
+export const addUserComment = async (issueId, body) => {
+  const response = await asUser().requestJira(route`/rest/api/3/issue/${issueId}/comment`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body }),
+  });
+  if (!response.ok) throw new Error(`Jira answered ${response.status} when adding a comment`);
+  return String((await response.json()).id);
+};
+
 // Adds a comment as the app (the expiry notice has no user to act as).
 // Returns the comment ID; any failure throws, and the job retries.
 export const addAppComment = async (issueId, body) => {
