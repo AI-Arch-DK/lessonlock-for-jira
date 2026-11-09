@@ -1,4 +1,5 @@
 import { changedFlags, FLAG_LABELS, FLAGS, FOLLOW, LEGACY_CELL_LABELS, ROW_LABELS, VARIANT_LABELS, VARIANTS, variantOf } from './access.js';
+import { RECIPIENTS } from './appaccess.js';
 import { parseModel, parseRoute, routeWords, UNDECLARED_ROUTE } from './declared.js';
 import { GATEWAY_KIND_LABELS } from './gateway.js';
 import { describeIncidentMarkers } from './incident.js';
@@ -160,6 +161,7 @@ const LABELS = Object.freeze({
   OVERRIDE_GRANTED: 'Block overridden',
   OVERRIDE_USED: 'Override used',
   OVERRIDE_REVOKED: 'Override revoked',
+  APP_ACCESS_REQUESTED: 'Access for the app requested',
   SETTING_CHANGED: 'Setting changed',
   SAMPLE_DATA_LOADED: 'Sample data loaded',
   AI_ACCESS: 'AI client request',
@@ -293,6 +295,13 @@ const detailOf = (action, detail) => {
         versionList(value.stamp?.components) && `Approved at ${versionList(value.stamp.components)}`,
         value.stamp ? `stamp ${stampHash(value.stamp)}` : '',
         value.selfApproved ? 'self-approved by the assignee' : '',
+      ].filter(Boolean).join('; ');
+    case 'APP_ACCESS_REQUESTED':
+      // The app could not see the work item (S1); the request went as the
+      // person's comment to the administrators named.
+      return [
+        value.to ? `sent to ${RECIPIENTS[value.to] ?? value.to}` : '',
+        Number.isInteger(value.mentioned) ? `${value.mentioned} project ${value.mentioned === 1 ? 'administrator' : 'administrators'} mentioned` : '',
       ].filter(Boolean).join('; ');
     case 'APPROVAL_SENT_BACK':
       return [

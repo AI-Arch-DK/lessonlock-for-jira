@@ -35,6 +35,7 @@ const MESSAGES = {
   OVERRIDE_STANDING: 'This block is already overridden for one transition.',
   NOT_BLOCKED: 'There is no block to override: the work item passes, or Lessonlock cannot read its checks.',
   NO_OVERRIDE: 'There is no standing override to revoke.',
+  APP_CAN_READ: 'Lessonlock can see this work item now, so there is nothing to ask for. Reload the panel.',
   SCHEMA_PENDING: 'Lessonlock is setting up or updating its database. Reload the page in a minute.',
   NOT_ADMIN: 'Only Jira administrators can change Lessonlock settings.',
   PROJECT_NOT_FOUND: 'This project is not visible to you.',

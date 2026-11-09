@@ -43,6 +43,40 @@ export const readItem = async (idOrKey, { as = 'user', extraFields = [] } = {}) 
   };
 };
 
+// Whether the app itself can see the work item (decision S1): the gate reads
+// as the app, so a permission scheme or a security level that leaves the app
+// out blocks every gated transition. true, false (Jira answered 401, 403 or
+// 404 to the app), or null when Jira could not be asked.
+export const appCanRead = async (issueId) => {
+  try {
+    const response = await asApp().requestJira(route`/rest/api/3/issue/${issueId}?fields=none`, { headers: { Accept: 'application/json' } });
+    if ([401, 403, 404].includes(response.status)) return false;
+    return response.ok ? true : null;
+  } catch {
+    return null;
+  }
+};
+
+// The account IDs of the people in the project role Administrators, read as
+// the app (decision S1: they are mentioned in the request for access). Group
+// members are not expanded (that would need `read:jira-user`). An empty list
+// when the app may not read the role or the project has no such role.
+export const projectAdminIds = async (projectId) => {
+  try {
+    const roles = await asApp().requestJira(route`/rest/api/3/project/${projectId}/role`, { headers: { Accept: 'application/json' } });
+    if (!roles.ok) return [];
+    const url = (await roles.json())?.Administrators;
+    const roleId = typeof url === 'string' ? url.match(/\/role\/(\d+)$/)?.[1] : null;
+    if (!roleId) return [];
+    const role = await asApp().requestJira(route`/rest/api/3/project/${projectId}/role/${roleId}`, { headers: { Accept: 'application/json' } });
+    if (!role.ok) return [];
+    const actors = (await role.json())?.actors ?? [];
+    return [...new Set(actors.map((actor) => actor?.actorUser?.accountId).filter((id) => typeof id === 'string' && id))];
+  } catch {
+    return [];
+  }
+};
+
 // The newest comments of a work item, read as the calling user (P5: the Rovo
 // agent drafts lessons from them), and how many there are in all. Jira
 // returns their bodies in ADF. Any failure throws; the caller still has the

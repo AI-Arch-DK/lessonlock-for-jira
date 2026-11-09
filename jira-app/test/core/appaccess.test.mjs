@@ -1,0 +1,76 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  accessRequestComment,
+  APP_ROLE,
+  askJira,
+  askProject,
+  parseRecipients,
+  RECIPIENTS,
+  unreadableMessage,
+  unreadableWarning,
+} from '../../src/core/appaccess.js';
+import { describeAudit } from '../../src/core/audit.js';
+import { CODES } from '../../src/core/evaluate.js';
+
+const textOf = (node) => {
+  if (!node) return '';
+  if (node.type === 'text') return node.text;
+  if (node.type === 'mention') return `@${node.attrs.id}`;
+  return (node.content ?? []).map(textOf).join('');
+};
+const mentionsIn = (doc) => JSON.stringify(doc).match(/"type":"mention"/g)?.length ?? 0;
+
+test('S1: the gate message keeps the code and names the cause and the fix', () => {
+  const message = unreadableMessage('PAY-48');
+  assert.match(message, new RegExp(`^Lessonlock: ${CODES.CHECKS_UNVERIFIABLE}\\. Lessonlock cannot see PAY-48 as an app`));
+  assert.match(message, /Browse projects/);
+  assert.match(message, new RegExp(APP_ROLE));
+  assert.match(message, /security level/);
+  assert.doesNotMatch(message, /Try again/, 'waiting would not help');
+  assert.match(unreadableWarning('PAY-48'), /cannot see PAY-48 as an app/);
+  assert.match(unreadableWarning('PAY-48'), /every gated transition/);
+});
+
+test('S1: the recipients are the three choices and nothing else', () => {
+  assert.deepEqual(Object.keys(RECIPIENTS), ['project', 'jira', 'both']);
+  for (const value of ['project', 'jira', 'both']) assert.equal(parseRecipients(value), value);
+  for (const bad of ['', 'everyone', null, undefined, 42, { value: 'both' }]) assert.equal(parseRecipients(bad), null, String(bad));
+  assert.equal(askProject('project') && askProject('both') && !askProject('jira'), true);
+  assert.equal(askJira('jira') && askJira('both') && !askJira('project'), true);
+});
+
+test('S1: the comment mentions the project administrators the app could read, and addresses the Jira administrators by role', () => {
+  const both = accessRequestComment({ key: 'PAY-48', recipients: 'both', projectAdmins: ['a1', 'a2', 'a1'] });
+  assert.equal(both.type, 'doc');
+  assert.equal(mentionsIn(both), 2, 'each administrator once');
+  const text = textOf(both);
+  assert.match(text, /^Project administrators @a1 @a2 and Jira administrators: Lessonlock cannot see this work item as an app/);
+  assert.match(text, /transitions of PAY-48 with CHECKS_UNVERIFIABLE/);
+  assert.match(text, /Jira administrators: give the project role atlassian-addons-project-access "Browse projects"/);
+  assert.match(text, /Project administrators: if the work item has a security level/);
+  assert.match(text, /Sent from the Lessonlock panel/);
+
+  const jira = accessRequestComment({ key: 'PAY-48', recipients: 'jira', projectAdmins: ['a1'] });
+  assert.equal(mentionsIn(jira), 0, 'the Jira administrators cannot be looked up; the project ones were not asked');
+  assert.match(textOf(jira), /^Jira administrators: /);
+  assert.doesNotMatch(textOf(jira), /Project administrators:/);
+
+  const project = accessRequestComment({ key: 'PAY-48', recipients: 'project', projectAdmins: [] });
+  assert.equal(mentionsIn(project), 0);
+  assert.match(textOf(project), /^Project administrators: /, 'no one to mention: addressed by role');
+  assert.doesNotMatch(textOf(project), /Jira administrators: give/);
+
+  const unreadableRole = accessRequestComment({ key: 'PAY-48', recipients: 'both', projectAdmins: [null, '', 7] });
+  assert.equal(mentionsIn(unreadableRole), 0);
+  assert.match(textOf(unreadableRole), /^Project administrators and Jira administrators: /);
+});
+
+test('S1: the audit entry names the recipients and the mentions', () => {
+  const entry = { action: 'APP_ACCESS_REQUESTED', actor: 'someone', detail: { key: 'PAY-48', to: 'both', mentioned: 2 } };
+  const described = describeAudit(entry);
+  assert.equal(described.label, 'Access for the app requested');
+  assert.equal(described.detail, 'sent to the project and the Jira administrators; 2 project administrators mentioned');
+  assert.equal(describeAudit({ ...entry, detail: { to: 'jira', mentioned: 0 } }).detail, 'sent to the Jira administrators; 0 project administrators mentioned');
+  assert.equal(describeAudit({ ...entry, detail: { to: 'project', mentioned: 1 } }).detail, 'sent to the project administrators; 1 project administrator mentioned');
+});

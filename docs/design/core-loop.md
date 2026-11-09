@@ -62,7 +62,14 @@ Expiry (2–3) is reported before open checks because it is the cause: the new l
 lesson is new. Expiry compares lesson IDs, not version numbers, so the panel can show exactly which checks are new
 since the approval; the versions in the stamp are for people (`approved at payments-db v2, now v3`).
 
-Any error while reading the data blocks the transition with `CHECKS_UNVERIFIABLE` (fail closed).
+Any error while reading the data blocks the transition with `CHECKS_UNVERIFIABLE` (fail closed). When Jira answers
+403 or 404 to the app itself (decision S1, 2026-11-09, `core/appaccess.js`: a permission scheme that does not give the
+project role `atlassian-addons-project-access` *Browse projects*, or a security level without that role), the same code
+comes with a message that names the cause instead of "try again in a minute", since waiting would not help; the panel
+warns editors before they try (`appCanRead`, one read as the app) and lets them send the request for access to the
+project administrators (mentioned, when the app can read the role *Administrators*), the Jira administrators (addressed
+by role: looking them up would need `read:jira-user`) or both, as a comment of their own (`requestAppAccess`, audited
+as `APP_ACCESS_REQUESTED` with the recipients and the number of mentions, never the account IDs).
 
 ## Expiry notice
 

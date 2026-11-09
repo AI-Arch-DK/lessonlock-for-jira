@@ -173,6 +173,49 @@ const GateBanner = ({ item, evaluation }) => {
   );
 };
 
+// The app cannot see this work item (decision S1): the gate, which reads as the
+// app, blocks every gated transition of it. The warning says why, and a person
+// who may edit the work item sends the request for access as a comment of
+// their own, to the project administrators, the Jira administrators or both.
+const RECIPIENT_OPTIONS = [
+  { value: 'both', label: 'The project and the Jira administrators' },
+  { value: 'project', label: 'The project administrators' },
+  { value: 'jira', label: 'The Jira administrators' },
+];
+
+const AppAccessWarning = ({ item, busy, act }) => {
+  const [to, setTo] = useState(RECIPIENT_OPTIONS[0]);
+  if (item.appCanRead !== false) return null;
+  return (
+    <SectionMessage appearance="warning" title="Lessonlock cannot see this work item as an app">
+      <Stack space="space.100">
+        <Text>
+          The project&apos;s permission scheme does not give the project role <Code>atlassian-addons-project-access</Code> &quot;Browse
+          projects&quot;, or the work item&apos;s security level does not include that role. If the workflow has the Lessonlock gate,
+          every gated transition of {item.key} is blocked with CHECKS_UNVERIFIABLE until a Jira administrator changes that.
+        </Text>
+        {item.viewerCanEdit && (
+          <Stack space="space.050">
+            <Label labelFor="app-access-to">Ask for access, as a comment of yours on this work item, addressed to</Label>
+            <Select inputId="app-access-to" options={RECIPIENT_OPTIONS} value={to} onChange={(option) => setTo(option ?? RECIPIENT_OPTIONS[0])} />
+            <ButtonGroup>
+              <LoadingButton
+                appearance="warning"
+                isLoading={busy === 'requestAppAccess'}
+                isDisabled={Boolean(busy)}
+                onClick={() => act('requestAppAccess', { to: to.value }, (result) =>
+                  `Request posted as your comment${result.mentioned ? `, ${result.mentioned} project ${result.mentioned === 1 ? 'administrator' : 'administrators'} mentioned` : ''}.`)}
+              >
+                Ask for access
+              </LoadingButton>
+            </ButtonGroup>
+          </Stack>
+        )}
+      </Stack>
+    </SectionMessage>
+  );
+};
+
 // Proposals for this work item's components that wait for a person (decision
 // J). A hint only: they are not checks, and nothing here changes the gate.
 const PendingLessons = ({ pending }) => {
@@ -876,6 +919,7 @@ const App = () => {
   return (
     <Stack space="space.300">
       <GateBanner item={item} evaluation={evaluation} />
+      <AppAccessWarning item={item} busy={busy} act={act} />
       {notice && (
         <SectionMessage appearance={notice.appearance}>
           <Text>{notice.text}</Text>

@@ -1,3 +1,4 @@
+import { unreadableMessage } from './core/appaccess.js';
 import { CODES, unverifiableMessage } from './core/evaluate.js';
 import { modifiedFieldsOf } from './core/fieldrule.js';
 import { audit } from './store/audit';
@@ -19,8 +20,11 @@ export const gate = async (event) => {
     const modifiedFields = modifiedFieldsOf(event);
     const result = ref ? await evaluateItem(ref, { as: 'app', modifiedFields }) : null;
     if (!result) {
+      // Jira answered 403 or 404 to the app (decision S1): the project's
+      // permission scheme or the work item's security level leaves the app
+      // out. The message names that, since waiting would not help.
       logEvent('gate', { issue: issue?.key, code: CODES.CHECKS_UNVERIFIABLE, reason: 'item-unreadable', ms: Date.now() - started });
-      return { result: false, errorMessage: unverifiableMessage(issue?.key ?? 'this work item') };
+      return { result: false, errorMessage: unreadableMessage(issue?.key ?? 'this work item') };
     }
     let { gate: decision } = result.evaluation;
     // An override lets this one transition through: used up here, in one

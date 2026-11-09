@@ -12,7 +12,8 @@ import { fieldOptions, resolveFieldRules } from '../core/fieldrule.js';
 import { linkOptions, linkOptionValue, resolveLinkRules, targetTypeOptions } from '../core/linkrule.js';
 import { findQuote, pendingByComponent, provenanceView, redactSource } from '../core/provenance.js';
 import { queueExpiryNotices } from '../expiry';
-import { addUserComment, listFields, listIssueTypes, listLinkTypes, readItem, userCanEdit, userIsProjectAdmin, visibleIssueIds } from '../jira';
+import { accessRequestComment, askProject, parseRecipients } from '../core/appaccess.js';
+import { addUserComment, appCanRead, listFields, listIssueTypes, listLinkTypes, projectAdminIds, readItem, userCanEdit, userIsProjectAdmin, visibleIssueIds } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
@@ -136,7 +137,7 @@ define('getPanel', async ({ context, accountId }) => {
   // On a change (not an incident), proposals for its components that wait
   // for a person are a hint in the panel only: not checks, not in the gate,
   // its reason code or any AI answer (decision J, item 4).
-  const [sourced, linked, settings, proposed, sendBack, approvedAt] = await Promise.all([
+  const [sourced, linked, settings, proposed, sendBack, approvedAt, appReads] = await Promise.all([
     lessonsFromSource(result.item.id),
     lessonsConfirmedBy(result.item.id),
     getSettings(),
@@ -144,7 +145,11 @@ define('getPanel', async ({ context, accountId }) => {
     // The latest send-back from review, shown until it is approved again.
     latestSendBack(result.item.id),
     lastApprovedAt(result.item.id),
+    // Whether the gate, which reads as the app, can see this work item at all
+    // (decision S1); the panel warns the editors when it cannot.
+    appCanRead(result.item.id),
   ]);
+  const viewerCanEdit = appReads === false ? await userCanEdit(result.item.id) : null;
   const [{ provenance, visible }, grounding, declared, pages] = await Promise.all([
     provenanceOf([...result.lessons, ...sourced, ...linked], { itemId: result.item.id, proposed }),
     // Whether the lessons an AI client drafted on this incident were found in
@@ -172,6 +177,9 @@ define('getPanel', async ({ context, accountId }) => {
       looksLikeIncident: incident,
       hasAssignee: Boolean(result.item.assignee),
       viewerIsAssignee: Boolean(result.item.assignee) && result.item.assignee === accountId,
+      // false: the app cannot see this work item, so the gate blocks it (S1).
+      appCanRead: appReads,
+      viewerCanEdit,
     },
     evaluation: withEvidenceFlags(result.evaluation),
     reviewer: result.clearance?.reviewer ?? null,
@@ -197,6 +205,33 @@ define('getPanel', async ({ context, accountId }) => {
     // The panel needs only this setting; the rest is for the admin page (S2).
     settings: { allowSelfApproval: settings.allowSelfApproval === true, allowProjectAdminOverride: overrideAllowed },
   };
+});
+
+// The request for access when the app cannot see the work item (decision S1):
+// a comment posted as the person who asks, to the project administrators
+// (mentioned when the app can read the role), the Jira administrators or both.
+// Needs permission to edit the work item, like every write from the panel; the
+// comment itself is posted as the user, so Jira's own comment permission
+// applies as well.
+define('requestAppAccess', async ({ payload, context, accountId }) => {
+  const issue = issueOf(context);
+  const item = await readItem(issue.id ?? issue.key, { as: 'user' });
+  if (!item) throw new UserError('NOT_VISIBLE');
+  await requireEdit(item.id);
+  const recipients = parseRecipients(payload?.to);
+  if (!recipients) throw new UserError('INVALID_INPUT', 'Choose who the request goes to.');
+  // Nothing to ask for when the app can see the work item after all.
+  if ((await appCanRead(item.id)) !== false) throw new UserError('APP_CAN_READ');
+  const projectAdmins = askProject(recipients) && item.projectId ? await projectAdminIds(item.projectId) : [];
+  await addUserComment(item.id, accessRequestComment({ key: item.key, recipients, projectAdmins }));
+  await audit({
+    actor: accountId,
+    action: 'APP_ACCESS_REQUESTED',
+    issueId: item.id,
+    detail: { key: item.key, to: recipients, mentioned: projectAdmins.length },
+  });
+  logEvent('app-access-requested', { issue: item.key, to: recipients, mentioned: projectAdmins.length });
+  return { to: recipients, mentioned: projectAdmins.length };
 });
 
 // Runs the rule-based extractor on the description and stores what it finds

@@ -133,6 +133,15 @@ Lessonlock cannot read or change work items, its panel is hidden, and Jira says 
 in this project through a data security policy.* No such rule exists on a new site; use a project the policy does not
 cover.
 
+A transition refused with *Lessonlock cannot see … as an app*? The gate reads the work item as the app, because a
+transition carries no user. The project's permission scheme must give the project role
+`atlassian-addons-project-access` **Browse projects** (Jira adds that role to every permission when the app is
+installed; a hardened scheme may have removed it), and a work item with a **security level** is visible to the app only
+if that level's members include the same role. Until then every gated transition of the work item is blocked with
+`CHECKS_UNVERIFIABLE`. The Lessonlock panel on such a work item shows the same warning, and a person who may edit the
+work item can send the request to the project administrators, the Jira administrators or both from there: it is
+posted as that person's comment, naming the setting to change. Default schemes on a new site need nothing.
+
 Cleaning up: delete the two sample work items in Jira like any others. If you uninstall the app (Atlassian
 Administration → **Connected apps** → *Lessonlock for Jira* → **View app details** → **Uninstall**), remove the
 *Lessonlock gate* from the workflow first — while the app is gone, the rule shows as *Unavailable rule* and blocks the
@@ -361,7 +370,7 @@ The gate, the panel, the Rovo agent and the MCP tool share one evaluation, so th
 | `EVIDENCE_CHANGED` | A check was attested again after the approval. | blocked |
 | `CLEARED` | Every check passes and the approval is current. | allowed |
 | `OVERRIDDEN` | One of the five blocks above, overridden by a project admin with a written reason (off by default: *Settings* → *Overrides by project admins*). The checks and the approval do not change; the next transition through the gate uses the override up, and it lapses after 24 hours or when a lesson is confirmed for one of the work item's components. In Bitbucket the pull request stays blocked. | allowed once |
-| `CHECKS_UNVERIFIABLE` | The data could not be read. The gate fails closed. | blocked |
+| `CHECKS_UNVERIFIABLE` | The data could not be read, or the app cannot see the work item at all (the permission scheme or the work item's security level leaves the app role out; the message then says so). The gate fails closed. | blocked |
 
 Retiring a lesson removes its checks but does not expire approvals: an approval given under the stricter rule is
 still sound.
