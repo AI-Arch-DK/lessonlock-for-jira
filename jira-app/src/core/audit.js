@@ -1,6 +1,7 @@
 import { changedFlags, FLAG_LABELS, FLAGS, FOLLOW, LEGACY_CELL_LABELS, ROW_LABELS, VARIANT_LABELS, VARIANTS, variantOf } from './access.js';
 import { RECIPIENTS } from './appaccess.js';
 import { approverWords } from './approver.js';
+import { lessonScopeWords } from './scope.js';
 import { parseModel, parseRoute, routeWords, UNDECLARED_ROUTE } from './declared.js';
 import { GATEWAY_KIND_LABELS } from './gateway.js';
 import { describeIncidentMarkers } from './incident.js';
@@ -341,6 +342,7 @@ const detailOf = (action, detail) => {
     case 'SETTING_CHANGED':
       if (value.setting === 'allowSelfApproval') return `Self-confirmation and self-approval ${value.value ? 'allowed' : 'not allowed'}`;
       if (value.setting === 'approverPermission') return `Who may approve and send back: ${approverWords(value.value)}`;
+      if (value.setting === 'lessonScope') return lessonScopeWords(value.value);
       if (value.setting === 'gateSubtasks') return `The gate ${value.value === false ? 'no longer applies' : 'applies'} to sub-tasks`;
       if (value.setting === 'allowProjectAdminOverride') return `Overrides of a block by project admins ${value.value ? 'allowed' : 'not allowed'}`;
       if (value.setting === 'privacyLevel') return `Privacy level of project ${value.projectKey ?? value.projectId} set to ${value.value}`;

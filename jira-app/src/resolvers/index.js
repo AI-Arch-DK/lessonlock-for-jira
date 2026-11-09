@@ -3,6 +3,7 @@ import { adfToBlocks } from '../core/adf.js';
 import { intersects } from '../core/components.js';
 import { pageView } from '../core/confluence.js';
 import { approverWords, notApproverMessage, readApproverPermission, reviewPermission } from '../core/approver.js';
+import { readLessonScope, scopeProposals } from '../core/scope.js';
 import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, stampHash } from '../core/evaluate.js';
 import { isIncident, readIncidentMarkers } from '../core/incident.js';
 import { parseReason, reviewDedupeText, reviewProposal, sendBackComment, sendBackDecision, standingSendBack } from '../core/review.js';
@@ -139,7 +140,7 @@ define('getPanel', async ({ context, accountId }) => {
   // On a change (not an incident), proposals for its components that wait
   // for a person are a hint in the panel only: not checks, not in the gate,
   // its reason code or any AI answer (decision J, item 4).
-  const [sourced, linked, settings, proposed, sendBack, approvedAt, appReads, gateSeenAt] = await Promise.all([
+  const [sourced, linked, settings, waiting, sendBack, approvedAt, appReads, gateSeenAt] = await Promise.all([
     lessonsFromSource(result.item.id),
     lessonsConfirmedBy(result.item.id),
     getSettings(),
@@ -156,6 +157,9 @@ define('getPanel', async ({ context, accountId }) => {
     lastSightingIn(result.item.projectKey),
   ]);
   const viewerCanEdit = appReads === false ? await userCanEdit(result.item.id) : null;
+  // Under the project scope (decision S2), only proposals from this project
+  // could ever apply here, so only they are hinted at.
+  const proposed = scopeProposals(waiting, { scope: readLessonScope(settings.lessonScope), projectId: result.item.projectId });
   // Who may approve and send back (decision S3), asked only when lessons apply.
   const review = result.evaluation.lessons.length ? await reviewRule(result.item.id) : null;
   const [{ provenance, visible }, grounding, declared, pages] = await Promise.all([
@@ -215,7 +219,11 @@ define('getPanel', async ({ context, accountId }) => {
     pending: pendingByComponent(proposed, result.item.components, visible),
     provenance,
     // The panel needs only this setting; the rest is for the admin page (S2).
-    settings: { allowSelfApproval: settings.allowSelfApproval === true, allowProjectAdminOverride: overrideAllowed },
+    settings: {
+      allowSelfApproval: settings.allowSelfApproval === true,
+      allowProjectAdminOverride: overrideAllowed,
+      lessonScope: readLessonScope(settings.lessonScope),
+    },
   };
 });
 

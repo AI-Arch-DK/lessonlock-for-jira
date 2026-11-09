@@ -2,12 +2,13 @@ import { evaluate } from './core/evaluate.js';
 import { applyTransition, fieldRuleIds, needsAvailability } from './core/fieldrule.js';
 import { hasLinkRules, linksWithoutTargetType, withTargetTypes } from './core/linkrule.js';
 import { standingOverride } from './core/override.js';
+import { readLessonScope, scopeLessons } from './core/scope.js';
 import { SUBTASK_SKIPPED, skipsSubtask } from './core/subtask.js';
 import { availableFieldIds, readItem } from './jira';
 import { activeAttestations, activeClearance } from './store/items';
 import { logError } from './log';
 import { latestOverride } from './store/overrides';
-import { confirmedLessonsFor, knowledgeVersions } from './store/lessons';
+import { confirmedLessonsFor, knowledgeVersions, linkedProjects } from './store/lessons';
 import { getSettings } from './store/settings';
 
 // How many linked work items, at most, the gate reads to learn their type.
@@ -24,6 +25,24 @@ const missingFieldIds = (lessons, item) => [
   ),
 ];
 
+// The lessons that apply where the work item is (decision S2,
+// core/scope.js): all of them, unless an admin narrowed lessons to the
+// project of their incident. The setting is read only when lessons were found.
+const inScope = async (lessons, item) => {
+  if (!lessons.length) return lessons;
+  const scope = readLessonScope((await getSettings()).lessonScope);
+  if (scope !== 'project') return lessons;
+  let linkedOf;
+  try {
+    linkedOf = await linkedProjects(lessons.map((lesson) => lesson.id));
+  } catch (error) {
+    // Fail closed: when the further incidents cannot be read, every lesson applies.
+    logError('lesson-scope-unreadable', error);
+    return lessons;
+  }
+  return scopeLessons(lessons, { scope, projectId: item.projectId, linkedOf });
+};
+
 // Reads a work item and everything the gate needs, then evaluates it. The
 // workflow validator, the issue panel and the Rovo action all go through here,
 // so they always agree. Returns null when the work item is not visible.
@@ -38,7 +57,7 @@ export const evaluateItem = async (idOrKey, { as = 'user', modifiedFields = null
   // S4): no lesson applies, whatever its components. The setting is read only
   // for a sub-task.
   const skipped = item.subtask && skipsSubtask(item, (await getSettings()).gateSubtasks) ? SUBTASK_SKIPPED : null;
-  const [lessons, versions, attestations, clearance, lastOverride] = await Promise.all([
+  const [found, versions, attestations, clearance, lastOverride] = await Promise.all([
     skipped ? [] : confirmedLessonsFor(item.components),
     knowledgeVersions(item.components),
     activeAttestations(item.id),
@@ -50,6 +69,7 @@ export const evaluateItem = async (idOrKey, { as = 'user', modifiedFields = null
       return null;
     }),
   ]);
+  const lessons = await inScope(found, item);
   // A project admin's override of a block, while it stands (core/override.js).
   const { override } = standingOverride(lastOverride, versions, Date.now());
   // Link rules read the stored links (the first read did not ask for them),

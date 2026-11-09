@@ -687,6 +687,12 @@ const AiPrices = ({ admin, act, busy }) => {
 // What counts as an incident (TD-LL-012): the admin's work item types and
 // labels, or the default words. The preview applies the rule being edited to
 // the sample work items, so the admin sees which would stop counting.
+// Where lessons apply (decision S2, core/scope.js).
+const SCOPE_OPTIONS = [
+  { value: 'site', label: 'Across the site (default)' },
+  { value: 'project', label: 'Only in the project of the incident they came from' },
+];
+
 // Who may approve and send back (decision S3, core/approver.js).
 const Approvers = ({ admin, act, busy }) => {
   const { approver } = admin;
@@ -823,6 +829,27 @@ const Settings = ({ admin, act, busy }) => {
         </Text>
       </Stack>
       <Approvers admin={admin} act={act} busy={busy} />
+      <Stack space="space.100">
+        <Heading as="h3">Where lessons apply</Heading>
+        <Text>
+          Across the site (the default): a confirmed lesson applies to every work item with one of its components, in any
+          project. Only in the incident&apos;s project: a lesson applies to work items of the project of the incident it came
+          from, and of the projects of further incidents linked to it with Link an existing lesson; teams that share
+          component names but not their lessons keep them apart this way. A lesson whose project is not known still applies
+          everywhere. Approvals in other projects do not expire when such a lesson is confirmed, because it never applied
+          there.
+        </Text>
+        <Box>
+          <Label labelFor="lesson-scope">Lessons apply</Label>
+          <Select
+            inputId="lesson-scope"
+            options={SCOPE_OPTIONS}
+            value={SCOPE_OPTIONS.find((option) => option.value === settings.lessonScope)}
+            isDisabled={Boolean(busy)}
+            onChange={(option) => act('setLessonScope', { scope: option.value }, (result) => `${result.rule}.`)}
+          />
+        </Box>
+      </Stack>
       <Stack space="space.100">
         <Heading as="h3">Sub-tasks</Heading>
         <Inline space="space.100" alignBlock="center">

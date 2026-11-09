@@ -142,15 +142,20 @@ const LESSON_STATES = {
 // Why nothing applies. An incident whose own lessons are confirmed would
 // otherwise read "no confirmed lesson names payments-db", which is not what
 // happened: its lessons apply to other work items, never to their source.
-const noLessonsNote = (item) => {
+// lessonScope 'project' (decision S2): lessons from other projects never
+// apply here, so the note says "from this project".
+const noLessonsNote = (item, lessonScope) => {
   const components = item.components.join(', ');
   if (!item.components.length) return 'Lessons apply through components, and this work item has none.';
+  if (lessonScope === 'project' && !item.ownLessons) {
+    return `No confirmed lesson from this project names ${components}: on this site lessons apply only in the project of the incident they came from.`;
+  }
   if (!item.ownLessons) return `No confirmed lesson names ${components}.`;
   const lessons = item.ownLessons === 1 ? 'The lesson learned from this work item applies' : `The ${item.ownLessons} lessons learned from this work item apply`;
   return `No other confirmed lesson names ${components}. ${lessons} to other work items on ${components}, not to the incident ${item.ownLessons === 1 ? 'it' : 'they'} came from.`;
 };
 
-const GateBanner = ({ item, evaluation }) => {
+const GateBanner = ({ item, evaluation, lessonScope }) => {
   const { gate } = evaluation;
   if (gate.code === 'NO_LESSONS') {
     return (
@@ -158,7 +163,7 @@ const GateBanner = ({ item, evaluation }) => {
         <Text>
           {evaluation.skipped === 'SUBTASK'
             ? 'This is a sub-task, and on this site the gate does not apply to sub-tasks (a Lessonlock admin setting). Its parent and other work items are checked as usual.'
-            : noLessonsNote(item)}
+            : noLessonsNote(item, lessonScope)}
         </Text>
       </SectionMessage>
     );
@@ -928,7 +933,7 @@ const App = () => {
   const candidates = evaluation.lessons.filter((lesson) => !linked.some((other) => other.id === lesson.id));
   return (
     <Stack space="space.300">
-      <GateBanner item={item} evaluation={evaluation} />
+      <GateBanner item={item} evaluation={evaluation} lessonScope={panel.settings?.lessonScope} />
       <AppAccessWarning item={item} busy={busy} act={act} />
       {evaluation.lessons.length > 0 && item.gateSeenAt === null && (
         <SectionMessage appearance="information" title="The gate has not run in this project yet">

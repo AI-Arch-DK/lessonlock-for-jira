@@ -66,6 +66,17 @@ expires, and the expiry job leaves it alone. Only an explicit `false` turns it o
 cannot be read, keeps the gate on. `evaluateItem` decides it once, so the gate, the panel, the AI answers, the
 Bitbucket companion and the expiry job agree, and it reads the setting only for a sub-task.
 
+Where lessons apply (decision S2, `core/scope.js`): by default across the site, as component names are shared
+between projects (see *Component*). When a Jira admin chooses *only in the project of the incident they came from*,
+`evaluateItem` keeps a lesson only for work items of its source project (`source_project_id`) and of the projects of
+further incidents a person linked to it (`lesson_sources.source_project_id`); a lesson or a work item whose project is
+not known still applies, and so does every lesson when the further incidents cannot be read (fail closed). A lesson
+that does not apply in a project is not new knowledge there, so confirming it expires no approval in another project,
+and the expiry job, which evaluates every candidate through `evaluateItem`, comments nowhere else. The knowledge
+version stays per component across the site, so a stamp may show a version jump from lessons of another project. The
+panel's hint of proposals waiting for a person shows only proposals of the work item's project under that scope. Only
+an explicit `project` narrows; nothing stored, or anything else, is the site.
+
 Expiry (2–3) is reported before open checks because it is the cause: the new lesson's check is open *because* the
 lesson is new. Expiry compares lesson IDs, not version numbers, so the panel can show exactly which checks are new
 since the approval; the versions in the stamp are for people (`approved at payments-db v2, now v3`).

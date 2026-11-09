@@ -7,6 +7,7 @@ import { parseModel } from '../core/declared.js';
 import { summarizeAiUsage, USAGE_DAYS, USAGE_ROW_LIMIT, usageSince } from '../core/aiusage.js';
 import { APPROVER_OPTIONS, approverWords, parseApproverPermission, readApproverPermission } from '../core/approver.js';
 import { describeAudit } from '../core/audit.js';
+import { lessonScopeWords, parseLessonScope, readLessonScope } from '../core/scope.js';
 import { fingerprintOf, MAX_COMPANION_KEYS, parseCompanionKey, parseLabel } from '../core/companion.js';
 import { GATEWAY_KINDS, gatewayConfig, MAX_ACTIVE_GATEWAYS, newGatewayId, parseGatewayName, parsePublicKey } from '../core/gateway.js';
 import { auditCsv, cut, EXPORT_LIMITS, exportAuditDetail, exportSince, lessonsExport, parseExportRequest } from '../core/export.js';
@@ -97,7 +98,8 @@ define('getAdmin', async () => {
   // listed and refuses every AI request; the page shows the defaults in force.
   const fallback = fallbackLevel(settings.defaultPrivacyLevel);
   return {
-    settings: { ...settings, ...ai.settings },
+    // lessonScope as the gate reads it: anything but "project" is the site.
+    settings: { ...settings, ...ai.settings, lessonScope: readLessonScope(settings.lessonScope) },
     aiProblems: ai.invalid,
     // The level table in force (decision P), and which combinations each
     // client may take at each level, so the page offers only those.
@@ -172,6 +174,17 @@ define('setApproverPermission', async ({ payload, accountId }) => {
   await setApproverPermission(parsed.permission, accountId);
   await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'approverPermission', value: parsed.permission } });
   return { permission: parsed.permission, rule: approverWords(parsed.permission) };
+});
+
+// Where lessons apply (decision S2, core/scope.js): across the site (the
+// default) or only in the project of the incident they came from.
+define('setLessonScope', async ({ payload, accountId }) => {
+  await requireAdmin();
+  const parsed = parseLessonScope(payload.scope);
+  if (!parsed.ok) throw new UserError('INVALID_INPUT', parsed.message);
+  await setSetting('lessonScope', parsed.scope, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'lessonScope', value: parsed.scope } });
+  return { scope: parsed.scope, rule: lessonScopeWords(parsed.scope) };
 });
 
 // Whether the gate applies to sub-tasks (decision S4, core/subtask.js): on by

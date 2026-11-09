@@ -118,6 +118,9 @@ test('the gate path reads no column or table added for provenance', () => {
   assert.doesNotMatch(gatePath, /supersedes|lesson_sources/);
   const service = readFileSync(new URL('../../src/service.js', import.meta.url), 'utf8');
   assert.doesNotMatch(service, /lessonSources|replacementLinks|lessonsConfirmedBy/);
+  // The one exception (decision S2): the projects of further incidents, read
+  // only under the project scope, and every lesson applies when that fails.
+  assert.match(service, /if \(scope !== 'project'\) return lessons;[\s\S]*linkedProjects\([\s\S]*catch \(error\) \{[\s\S]*return lessons;/);
 });
 
 test('pending proposals are grouped by the work item\'s components, at most five named', () => {
@@ -205,11 +208,11 @@ test('S2: proposals from work items the viewer cannot see are only counted', () 
   assert.equal(pendingByComponent(rows, ['payments-db'])[0].hidden, 0);
 });
 
-test('S2: the panel gets only the self-approval and override switches', () => {
+test('S2: the panel gets only the self-approval and override switches and where lessons apply', () => {
   const source = readFileSync(new URL('../../src/resolvers/index.js', import.meta.url), 'utf8');
   const start = source.indexOf("define('getPanel'");
   const body = source.slice(start, source.indexOf('\n});\n', start));
-  assert.match(body, /settings: \{ allowSelfApproval: settings\.allowSelfApproval === true, allowProjectAdminOverride: overrideAllowed \}/);
+  assert.match(body, /settings: \{\s+allowSelfApproval: settings\.allowSelfApproval === true,\s+allowProjectAdminOverride: overrideAllowed,\s+lessonScope: readLessonScope\(settings\.lessonScope\),\s+\}/);
   assert.match(body, /const overrideAllowed = settings\.allowProjectAdminOverride === true;/);
   assert.doesNotMatch(body, /^\s+settings,$/m);
 });

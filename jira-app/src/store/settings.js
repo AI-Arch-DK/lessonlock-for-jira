@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   allowProjectAdminOverride: false,
   // The gate applies to sub-tasks (core/subtask.js); only false turns it off.
   gateSubtasks: true,
+  // Where lessons apply (core/scope.js): 'site' or 'project'.
+  lessonScope: 'site',
   // AI controls (core/aicontrols.js): every AI client allowed, no daily limit.
   ...AI_DEFAULTS,
   // Privacy level of projects without their own (core/privacy.js).

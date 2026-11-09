@@ -213,14 +213,22 @@ export const confirmedLessonsFor = async (components) => {
 export const proposedLessonsFor = async (components, excludeSourceId = null) => {
   if (!components.length) return [];
   const rows = await run(
-    `SELECT l.id AS id, l.title AS title, l.source_issue_id AS source_issue_id, l.source_issue_key AS source_issue_key, lc.component AS component
+    `SELECT l.id AS id, l.title AS title, l.source_issue_id AS source_issue_id, l.source_issue_key AS source_issue_key,
+            l.source_project_id AS source_project_id, lc.component AS component
      FROM lessons l JOIN lesson_components lc ON lc.lesson_id = l.id
      WHERE l.state = 'PROPOSED' AND lc.component IN (${placeholders(components.length)})
        AND (l.source_issue_id IS NULL OR l.source_issue_id <> ?)
      ORDER BY l.proposed_at, l.id`,
     ...components, excludeSourceId ?? '',
   );
-  return rows.map((row) => ({ id: row.id, title: row.title, sourceId: row.source_issue_id ?? null, sourceKey: row.source_issue_key ?? null, component: row.component }));
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    sourceId: row.source_issue_id ?? null,
+    sourceKey: row.source_issue_key ?? null,
+    projectId: row.source_project_id ?? null,
+    component: row.component,
+  }));
 };
 
 // Knowledge version per component: lessons ever confirmed for it (retired
@@ -271,6 +279,26 @@ export const setSourceProject = async (lessonId, projectId) => {
 
 // --- Provenance and replacements (v013, v014; decision J) -------------------
 // Read and written by the panel only; the gate never reads them.
+
+// The projects of the further incidents that confirm each lesson (decision
+// S2: under the project scope a lesson also applies there): Map(lessonId →
+// Set of project IDs). Lessons without any are missing from it. The gate reads
+// it only under the project scope, which an admin sets on the admin page (so
+// the schema is current), and applies every lesson if it fails.
+export const linkedProjects = async (lessonIds) => {
+  const projects = new Map();
+  if (!lessonIds.length) return projects;
+  const rows = await run(
+    `SELECT lesson_id, source_project_id FROM lesson_sources
+     WHERE lesson_id IN (${placeholders(lessonIds.length)}) AND source_project_id IS NOT NULL`,
+    ...lessonIds,
+  );
+  for (const row of rows) {
+    if (!projects.has(row.lesson_id)) projects.set(row.lesson_id, new Set());
+    projects.get(row.lesson_id).add(String(row.source_project_id));
+  }
+  return projects;
+};
 
 // Adds a work item as a further incident that confirms a lesson. One
 // statement: nothing is written unless the lesson is CONFIRMED and was not
