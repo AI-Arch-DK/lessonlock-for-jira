@@ -3,7 +3,7 @@ import { adfToBlocks } from '../core/adf.js';
 import { intersects } from '../core/components.js';
 import { pageView } from '../core/confluence.js';
 import { approverWords, notApproverMessage, readApproverPermission, reviewPermission } from '../core/approver.js';
-import { readLessonScope, scopeProposals } from '../core/scope.js';
+import { linkableElsewhere, readLessonScope, scopeProposals } from '../core/scope.js';
 import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, stampHash } from '../core/evaluate.js';
 import { isIncident, readIncidentMarkers } from '../core/incident.js';
 import { parseReason, reviewDedupeText, reviewProposal, sendBackComment, sendBackDecision, standingSendBack } from '../core/review.js';
@@ -110,9 +110,10 @@ const withMine = (view, accountId) => ({ ...view, mine: Boolean(view.proposedBy)
 // confirm it with their quotes, the lesson it replaces, its replacement. The
 // source work items the viewer cannot see are checked once, as the user, for
 // the provenance, the lessons this item confirms and the pending proposals
-// (S2); their keys and texts are left out. Returns the provenance and the
-// set of visible source IDs.
-const provenanceOf = async (lessons, { itemId, proposed = [] }) => {
+// (S2); their keys and texts are left out. others: lessons whose incident
+// only needs that check (no provenance). Returns the provenance and the set
+// of visible source IDs.
+const provenanceOf = async (lessons, { itemId, proposed = [], others = [] }) => {
   const byId = new Map(lessons.map((lesson) => [lesson.id, lesson]));
   const ids = [...byId.keys()];
   const [sources, links] = await Promise.all([lessonSources(ids), replacementLinks(ids)]);
@@ -120,6 +121,7 @@ const provenanceOf = async (lessons, { itemId, proposed = [] }) => {
     ...lessons.map((lesson) => lesson.source?.issueId),
     ...[...sources.values()].flat().map((source) => source.issueId),
     ...proposed.map((row) => row.sourceId),
+    ...others.map((lesson) => lesson.source?.issueId),
   ].filter((issueId) => issueId && String(issueId) !== String(itemId));
   const visible = await visibleIssueIds(sourceIds);
   visible.add(String(itemId));
@@ -160,10 +162,19 @@ define('getPanel', async ({ context, accountId }) => {
   // Under the project scope (decision S2), only proposals from this project
   // could ever apply here, so only they are hinted at.
   const proposed = scopeProposals(waiting, { scope: readLessonScope(settings.lessonScope), projectId: result.item.projectId });
+  // Under the project scope (S2), lessons learned in another project do not
+  // apply here, yet an incident may confirm one with Link an existing lesson,
+  // which makes it apply here too. Offered where the panel offers linking (on
+  // incidents and on work items lessons were learned from), and only when the
+  // viewer can see the incident it came from (core/scope.js linkableElsewhere).
+  const applying = new Set(result.evaluation.lessons.map((lesson) => lesson.id));
+  const elsewhere = incident || sourced.length
+    ? applicableLessons(result.sitewide, result.item.components, result.item.id).filter((lesson) => !applying.has(lesson.id))
+    : [];
   // Who may approve and send back (decision S3), asked only when lessons apply.
   const review = result.evaluation.lessons.length ? await reviewRule(result.item.id) : null;
   const [{ provenance, visible }, grounding, declared, pages] = await Promise.all([
-    provenanceOf([...result.lessons, ...sourced, ...linked], { itemId: result.item.id, proposed }),
+    provenanceOf([...result.lessons, ...sourced, ...linked], { itemId: result.item.id, proposed, others: elsewhere }),
     // Whether the lessons an AI client drafted on this incident were found in
     // its text (A7): the person sees it before confirming.
     groundingOf(sourced.map((lesson) => lesson.id)),
@@ -217,6 +228,8 @@ define('getPanel', async ({ context, accountId }) => {
     })),
     linked: linked.map((lesson) => withPage(lessonView(redactSource(lesson, visible)), pages, context?.siteUrl)),
     pending: pendingByComponent(proposed, result.item.components, visible),
+    // Lessons from another project this incident may confirm (S2).
+    elsewhere: linkableElsewhere(elsewhere, { applying, visible }).map((lesson) => ({ id: lesson.id, title: lesson.title })),
     provenance,
     // The panel needs only this setting; the rest is for the admin page (S2).
     settings: {
@@ -490,9 +503,10 @@ define('decideLesson', async ({ payload, context, accountId }) => {
 });
 
 // This work item is a further incident that confirms a lesson learned
-// elsewhere. Provenance only: the lesson, its checks, the knowledge version
-// and every approval stay as they are. The gate never reads lesson_sources,
-// so linking cannot take a check away from any work item, this one included.
+// elsewhere. Provenance: the lesson, its checks and the knowledge version stay
+// as they are. The gate reads lesson_sources only under the project scope
+// (S2), where a link can only make the lesson apply in one more project, so
+// linking never takes a check away from any work item, this one included.
 // The quote must stand word for word in the description; what is stored is
 // the text found there, not what was typed.
 define('linkLesson', async ({ payload, context, accountId }) => {
@@ -502,8 +516,8 @@ define('linkLesson', async ({ payload, context, accountId }) => {
   await requireEdit(item.id);
   const lesson = typeof payload.lessonId === 'string' ? await getLesson(payload.lessonId) : null;
   if (!lesson) throw new UserError('LESSON_NOT_FOUND');
-  // The lessons offered are the ones that apply here: confirmed, sharing a
-  // component, learned from another work item.
+  // The lessons offered are the ones that would apply here across the site:
+  // confirmed, sharing a component, learned from another work item.
   if (!applicableLessons([lesson], item.components, item.id).length) throw new UserError('NOT_LINKABLE');
   const quote = findQuote(adfToBlocks(item.fields.description), parseQuote(payload.quote));
   if (!quote) throw new UserError('QUOTE_NOT_FOUND');

@@ -93,5 +93,7 @@ export const evaluateItem = async (idOrKey, { as = 'user', modifiedFields = null
     item = { ...item, availableFields: await availableFieldIds(item.id) };
   }
   const evaluation = evaluate({ item, lessons, attestations, clearance, versions, override, skipped });
-  return { item, lessons, attestations, clearance, versions, evaluation, override, lastOverride };
+  // sitewide: the lessons found before the project scope, for the panel's
+  // Link an existing lesson only; the gate decides by `lessons`.
+  return { item, lessons, sitewide: found, attestations, clearance, versions, evaluation, override, lastOverride };
 };

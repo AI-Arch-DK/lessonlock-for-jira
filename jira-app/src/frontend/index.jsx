@@ -143,19 +143,23 @@ const LESSON_STATES = {
 // otherwise read "no confirmed lesson names payments-db", which is not what
 // happened: its lessons apply to other work items, never to their source.
 // lessonScope 'project' (decision S2): lessons from other projects never
-// apply here, so the note says "from this project".
-const noLessonsNote = (item, lessonScope) => {
+// apply here, so the note says "from this project", and on an incident that
+// could confirm one of them it says how to make it apply here.
+const noLessonsNote = (item, lessonScope, elsewhere = 0) => {
   const components = item.components.join(', ');
   if (!item.components.length) return 'Lessons apply through components, and this work item has none.';
-  if (lessonScope === 'project' && !item.ownLessons) {
-    return `No confirmed lesson from this project names ${components}: on this site lessons apply only in the project of the incident they came from.`;
-  }
-  if (!item.ownLessons) return `No confirmed lesson names ${components}.`;
+  const scoped = lessonScope === 'project';
+  const fromHere = scoped ? ' from this project' : '';
+  const why = scoped ? ': on this site lessons apply only in the project of the incident they came from.' : '.';
+  const link = scoped && elsewhere > 0
+    ? ` Lessons from another project name ${components}: if this incident confirms one, link it below with Link an existing lesson, and it applies in this project too.`
+    : '';
+  if (!item.ownLessons) return `No confirmed lesson${fromHere} names ${components}${why}${link}`;
   const lessons = item.ownLessons === 1 ? 'The lesson learned from this work item applies' : `The ${item.ownLessons} lessons learned from this work item apply`;
-  return `No other confirmed lesson names ${components}. ${lessons} to other work items on ${components}, not to the incident ${item.ownLessons === 1 ? 'it' : 'they'} came from.`;
+  return `No other confirmed lesson${fromHere} names ${components}${why} ${lessons} to other work items on ${components}, not to the incident ${item.ownLessons === 1 ? 'it' : 'they'} came from.${link}`;
 };
 
-const GateBanner = ({ item, evaluation, lessonScope }) => {
+const GateBanner = ({ item, evaluation, lessonScope, elsewhere }) => {
   const { gate } = evaluation;
   if (gate.code === 'NO_LESSONS') {
     return (
@@ -163,7 +167,7 @@ const GateBanner = ({ item, evaluation, lessonScope }) => {
         <Text>
           {evaluation.skipped === 'SUBTASK'
             ? 'This is a sub-task, and on this site the gate does not apply to sub-tasks (a Lessonlock admin setting). Its parent and other work items are checked as usual.'
-            : noLessonsNote(item, lessonScope)}
+            : noLessonsNote(item, lessonScope, elsewhere)}
         </Text>
       </SectionMessage>
     );
@@ -756,7 +760,8 @@ const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
 // lesson and paste the sentence of the description that shows it. The quote
 // is checked against the description on the server.
 const LinkLessonForm = ({ candidates, busy, act, onClose }) => {
-  const options = candidates.map((lesson) => ({ label: lesson.title, value: lesson.id }));
+  const options = candidates.map((lesson) => ({ label: lesson.elsewhere ? `${lesson.title} (another project)` : lesson.title, value: lesson.id }));
+  const fromElsewhere = new Set(candidates.filter((lesson) => lesson.elsewhere).map((lesson) => lesson.id));
   const [choice, setChoice] = useState(options[0] ?? null);
   const [quote, setQuote] = useState('');
   return (
@@ -772,7 +777,10 @@ const LinkLessonForm = ({ candidates, busy, act, onClose }) => {
           isLoading={busy === `linkLesson${choice?.value ?? ''}`}
           onClick={async () => {
             const result = await act('linkLesson', { lessonId: choice?.value, quote }, (outcome) =>
-              `Linked. The lesson is now confirmed by ${outcome.incidents} incidents. Its checks and every approval stay as they are.` +
+              `Linked. The lesson is now confirmed by ${outcome.incidents} incidents. ` +
+              (fromElsewhere.has(outcome.id)
+                ? 'It applies in this project from now on: work items here on its components get its checks, and an approval that did not cover it expires.'
+                : 'Its checks and every approval stay as they are.') +
               personalNote(outcome));
             if (result?.ok) onClose();
           }}
@@ -929,11 +937,14 @@ const App = () => {
   const provenance = panel.provenance ?? {};
   const linked = panel.linked ?? [];
   // Lessons this work item could confirm as a further incident: the ones that
-  // apply to it and that it does not confirm yet.
-  const candidates = evaluation.lessons.filter((lesson) => !linked.some((other) => other.id === lesson.id));
+  // apply to it and that it does not confirm yet, and under the project scope
+  // those from another project whose incident the viewer can see (S2; a
+  // lesson this item confirms applies in its project, so it is never one).
+  const elsewhere = (panel.elsewhere ?? []).map((lesson) => ({ ...lesson, elsewhere: true }));
+  const candidates = [...evaluation.lessons, ...elsewhere].filter((lesson) => !linked.some((other) => other.id === lesson.id));
   return (
     <Stack space="space.300">
-      <GateBanner item={item} evaluation={evaluation} lessonScope={panel.settings?.lessonScope} />
+      <GateBanner item={item} evaluation={evaluation} lessonScope={panel.settings?.lessonScope} elsewhere={elsewhere.length} />
       <AppAccessWarning item={item} busy={busy} act={act} />
       {evaluation.lessons.length > 0 && item.gateSeenAt === null && (
         <SectionMessage appearance="information" title="The gate has not run in this project yet">

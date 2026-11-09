@@ -49,4 +49,13 @@ export const scopeProposals = (proposals, { scope, projectId }) =>
     ? proposals.filter((proposal) => !proposal.projectId || !projectId || String(proposal.projectId) === String(projectId))
     : proposals);
 
+// The lessons an incident may confirm with Link an existing lesson although
+// they do not apply to it: under the project scope, lessons learned in another
+// project. Linking one is how a team says it holds here too, so the panel
+// offers them, but only those whose incident the viewer can see. lessons: the
+// ones that would apply across the site; applying: IDs of those that apply
+// here; visible: the source IDs the viewer can see.
+export const linkableElsewhere = (lessons, { applying, visible }) =>
+  lessons.filter((lesson) => !applying.has(lesson.id) && lesson.source?.issueId && visible.has(String(lesson.source.issueId)));
+
 export const lessonScopeWords = (scope) => `Lessons apply ${LESSON_SCOPES[readLessonScope(scope)]}`;

@@ -74,8 +74,11 @@ not known still applies, and so does every lesson when the further incidents can
 that does not apply in a project is not new knowledge there, so confirming it expires no approval in another project,
 and the expiry job, which evaluates every candidate through `evaluateItem`, comments nowhere else. The knowledge
 version stays per component across the site, so a stamp may show a version jump from lessons of another project. The
-panel's hint of proposals waiting for a person shows only proposals of the work item's project under that scope. Only
-an explicit `project` narrows; nothing stored, or anything else, is the site.
+panel's hint of proposals waiting for a person shows only proposals of the work item's project under that scope. On an
+incident, *Link an existing lesson* then also offers the lessons learned in another project whose incident the person
+can see (`linkableElsewhere`); linked, such a lesson applies in the incident's project from then on, and an approval
+there that did not cover it expires at its next evaluation (`KNOWLEDGE_CHANGED`, without an expiry comment: no lesson
+was confirmed). Only an explicit `project` narrows; nothing stored, or anything else, is the site.
 
 Expiry (2–3) is reported before open checks because it is the cause: the new lesson's check is open *because* the
 lesson is new. Expiry compares lesson IDs, not version numbers, so the panel can show exactly which checks are new
@@ -587,14 +590,16 @@ budget.
 
 - **Confirmed by N incidents.** On an incident (a work item that looks like one, or that lessons were learned from),
   **Link an existing lesson…** offers the lessons that apply to it
-  (confirmed, sharing a component, learned from another work item). The person picks one and pastes a sentence of the
+  (confirmed, sharing a component, learned from another work item), and when lessons apply only in their incident's
+  project (S2) also those learned in another project whose incident the person can see. The person picks one and pastes a sentence of the
   incident's description; the server reads the description as the user and stores the text **as found there**
   (word for word; only whitespace and letter case may differ, at least 12 characters), never what was typed. A row of
   `lesson_sources` (lesson, incident ID, key, project, quote, who, when); its primary key lets an incident confirm a
   lesson once, and the single `INSERT … SELECT` writes nothing unless the lesson is `CONFIRMED` and was not learned
   from that incident. It needs `EDIT_ISSUES` on the incident, as every write from the panel does. Audit:
   `LESSON_SOURCE_ADDED` with the lesson's title and the new count.
-- **Why it cannot loosen the gate.** The gate never reads `lesson_sources`, and rule 4 still excludes only the work
+- **Why it cannot loosen the gate.** The gate reads `lesson_sources` only when lessons apply only in their incident's
+  project (S2), and there a link can only add a project where the lesson applies; rule 4 still excludes only the work
   item a lesson was learned from. Linking a lesson to a work item therefore never removes its checks there; a change
   linked by mistake keeps every check it had.
 - **What the panel shows.** For every lesson it lists — the checks on a change and the lesson cards on an incident —
@@ -740,7 +745,7 @@ that a failure halfway leaves the gate closed, never open.
 | Table | Key columns | Notes |
 |---|---|---|
 | `lessons` | `id`, `state`, `title`, `statement`, `rationale`, `source_*`, `extractor`, `dedupe_key` UNIQUE, `proposed_*`, `confirmed_*`, `rejected_*`, `retired_*`, `supersedes_lesson_id`, `source_grounded`, `source_declared` | `confirmed_at` stays set after retirement, so the knowledge version never decreases. `supersedes_lesson_id` (v014): the confirmed lesson a replacement replaces. `source_grounded` (v015): for a lesson an AI client drafted, 1 if found in the incident's text, 0 if not, 2 if it could not be checked; NULL otherwise. Never read by the gate. `source_declared` (v016): for a lesson an MCP client drafted, the declared `{model, route}` as JSON. Never read by the gate. |
-| `lesson_sources` | PK (`lesson_id`, `source_issue_id`), `source_issue_key`, `source_project_id`, `source_excerpt`, `added_by`, `added_at` | Further incidents that confirm a confirmed lesson, with the quote found in the description (v013). Never read by the gate. |
+| `lesson_sources` | PK (`lesson_id`, `source_issue_id`), `source_issue_key`, `source_project_id`, `source_excerpt`, `added_by`, `added_at` | Further incidents that confirm a confirmed lesson, with the quote found in the description (v013). Read by the gate only when lessons apply only in their incident's project (S2), for the projects where a lesson applies. |
 | `lesson_components` | PK (`lesson_id`, `component`) | Changed only while the lesson is `PROPOSED` (conditional `INSERT … SELECT`). |
 | `checks` | `id`, `lesson_id`, `kind`, `title`, `rule_json` | Same condition as above. |
 | `attestations` | `id`, `issue_id`, `check_id`, `evidence`, `attested_*`, `active`, `withdrawn_*` | UNIQUE (`issue_id`, `check_id`, `active`): `active` is 1 or NULL, so one active row per check and any number of withdrawn ones. |

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describeAudit } from '../../src/core/audit.js';
 import { buildStamp, CODES, evaluate } from '../../src/core/evaluate.js';
-import { appliesInProject, lessonScopeWords, parseLessonScope, readLessonScope, scopeLessons, scopeProposals } from '../../src/core/scope.js';
+import { appliesInProject, lessonScopeWords, linkableElsewhere, parseLessonScope, readLessonScope, scopeLessons, scopeProposals } from '../../src/core/scope.js';
 import { lockTimeout, pay48, replicaLag, rollbackPlan } from './fixtures.mjs';
 
 // Lessons learned in project 100 (PAY); a change in project 200 shares the component name.
@@ -70,4 +70,28 @@ test('the audit log names the scope; one place decides, for every reader', () =>
   assert.match(read('resolvers/index.js'), /scopeProposals\(waiting, \{ scope: readLessonScope\(settings\.lessonScope\), projectId: result\.item\.projectId \}\)/);
   // The gate, the expiry job, Rovo and MCP and the companion all go through evaluateItem.
   for (const file of ['gate.js', 'expiry.js', 'rovo.js', 'companion.js']) assert.match(read(file), /evaluateItem\(/, file);
+});
+
+test('an incident in another project may link a lesson that does not apply there, if the viewer can see where it came from', () => {
+  // Under the project scope nothing from PAY applies in project 200, so linking is the only way in.
+  const applying = new Set(scopeLessons(pay, { scope: 'project', projectId: '200' }).map((l) => l.id));
+  assert.deepEqual(linkableElsewhere(pay, { applying, visible: new Set(['S-L1', 'S-L2']) }).map((l) => l.id), ['L1', 'L2']);
+  assert.deepEqual(linkableElsewhere(pay, { applying, visible: new Set(['S-L2']) }).map((l) => l.id), ['L2'], 'an incident the viewer cannot see is not offered');
+  assert.deepEqual(linkableElsewhere(pay, { applying: new Set(['L1', 'L2']), visible: new Set(['S-L1', 'S-L2']) }), [], 'across the site everything applies already');
+  assert.deepEqual(linkableElsewhere([lockTimeout], { applying: new Set(), visible: new Set(['undefined']) }), [], 'no source, nothing to see');
+  // Once linked from project 200, it applies there.
+  assert.deepEqual(scopeLessons(pay, { scope: 'project', projectId: '200', linkedOf: new Map([['L1', new Set(['200'])]]) }).map((l) => l.id), ['L1']);
+});
+
+test('the panel offers them on incidents; the gate still decides only by the lessons in scope', () => {
+  const read = (path) => readFileSync(new URL(`../../src/${path}`, import.meta.url), 'utf8');
+  assert.match(read('service.js'), /return \{ item, lessons, sitewide: found,/);
+  const panel = read('resolvers/index.js');
+  assert.match(panel, /applicableLessons\(result\.sitewide, result\.item\.components, result\.item\.id\)\.filter\(\(lesson\) => !applying\.has\(lesson\.id\)\)/);
+  assert.match(panel, /elsewhere: linkableElsewhere\(elsewhere, \{ applying, visible \}\)/);
+  assert.match(panel, /others: elsewhere/);
+  // The server takes any confirmed lesson sharing a component, as across the site.
+  assert.match(panel, /if \(!applicableLessons\(\[lesson\], item\.components, item\.id\)\.length\) throw new UserError\('NOT_LINKABLE'\)/);
+  assert.match(read('frontend/index.jsx'), /const candidates = \[\.\.\.evaluation\.lessons, \.\.\.elsewhere\]/);
+  for (const file of ['gate.js', 'expiry.js', 'rovo.js', 'companion.js']) assert.doesNotMatch(read(file), /sitewide/, file);
 });
