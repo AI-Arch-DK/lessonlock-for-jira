@@ -452,7 +452,9 @@ reviewer who would rather not approve presses **Send back…** next to **Approve
   lessons must apply (no approval block on `NO_LESSONS`); a current approval is revoked first (`SEND_BACK_APPROVED`);
   open checks do not stop it.
 - **The reason**: 10 to 2000 characters, kept word for word, scanned as in decision J (a secret refuses it with
-  `LESSON_BLOCKED` path `review`; personal data is flagged).
+  `LESSON_BLOCKED` path `review`, shown in the audit log as *Reason not stored*, and the refusal says why: the reason
+  is posted as a comment, shown in the panel, kept in the audit log and may become a lesson; the same for the reason
+  of an override, path `override`; personal data is flagged).
 - **The lesson** (unless the reviewer unticks *Propose this as a lesson*): `PROPOSED`, extractor and field `review`,
   this work item as its source, the reason as its statement and its excerpt, the work item's components, the checks
   suggested from the text; not marked as found in a postmortem — the panel says *(from a review)*. Rule 4 keeps it

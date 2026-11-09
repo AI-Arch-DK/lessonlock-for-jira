@@ -68,6 +68,13 @@ test('stretch 7: the reviewer\'s comment and the audit lines', () => {
   assert.equal(describeAudit({ action: 'APPROVAL_SENT_BACK', actor: 'rev', detail: {} }).label, 'Sent back from review');
   assert.equal(describeAudit({ action: 'LESSON_PROPOSED', actor: 'rev', detail: { extractor: 'review' } }).detail, 'from a review');
   assert.match(describeAudit({ action: 'LESSON_BLOCKED', actor: 'rev', detail: { path: 'review', kinds: [], fields: ['reason'] } }).detail, /^reason for sending a work item back/);
+  // A reason is not a lesson: the entry and the refusal say so (seen live 2026-11-09).
+  assert.equal(describeAudit({ action: 'LESSON_BLOCKED', actor: 'rev', detail: { path: 'review' } }).label, 'Reason not stored: it looked like it held a secret');
+  assert.equal(describeAudit({ action: 'LESSON_BLOCKED', actor: 'adm', detail: { path: 'override' } }).label, 'Reason not stored: it looked like it held a secret');
+  assert.equal(describeAudit({ action: 'LESSON_BLOCKED', actor: 'rev', detail: { path: 'manual' } }).label, 'Lesson not stored: it looked like it held a secret');
+  const input = readFileSync(new URL('../../src/resolvers/lessoninput.js', import.meta.url), 'utf8');
+  assert.match(input, /review: 'the reason is posted as your comment, shown in the panel, kept in the audit log and may become a lesson'/);
+  assert.match(input, /WHY_NO_SECRET\[path\] \?\? WHY_NO_SECRET_IN_A_LESSON/);
   // A reason with a key in it is blocked by the scan before anything is stored.
   const key = ['AKIA', 'IOSFODNN7', 'EXAMPLE'].join('');
   assert.deepEqual(scanFields({ reason: `rotate ${key} first` }).fields.secrets, ['reason']);

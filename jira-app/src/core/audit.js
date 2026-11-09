@@ -419,9 +419,17 @@ const unnamedByDetail = (entry) =>
   (entry.action === 'LESSON_PROPOSED' && entry.detail?.extractor === 'mcp') ||
   (entry.action === 'LESSON_BLOCKED' && entry.detail?.path === 'mcp');
 
+// A reason for sending a work item back or for overriding a block that held
+// a secret was not a lesson: its entry says so.
+const REASON_PATHS = new Set(['review', 'override']);
+const labelOf = (entry) =>
+  (entry.action === 'LESSON_BLOCKED' && REASON_PATHS.has(entry.detail?.path)
+    ? 'Reason not stored: it looked like it held a secret'
+    : LABELS[entry.action] ?? entry.action);
+
 // entry: { action, actor, detail } as recentAudit() returns it.
 export const describeAudit = (entry) => ({
-  label: LABELS[entry.action] ?? entry.action,
+  label: labelOf(entry),
   detail: detailOf(entry.action, entry.detail),
   by: entry.actor
     ? 'user'
