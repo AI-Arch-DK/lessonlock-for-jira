@@ -1,4 +1,5 @@
 import { asApp, asUser, route } from '@forge/api';
+import { commentPayload } from './core/comment.js';
 import { normalizeComponents } from './core/components.js';
 
 // Reads Jira work items. Resolvers and the Rovo action read as the calling
@@ -182,7 +183,7 @@ export const addUserComment = async (issueId, body) => {
   const response = await asUser().requestJira(route`/rest/api/3/issue/${issueId}/comment`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ body }),
+    body: JSON.stringify(commentPayload(body)),
   });
   if (!response.ok) throw new Error(`Jira answered ${response.status} when adding a comment`);
   return String((await response.json()).id);
@@ -194,7 +195,7 @@ export const addAppComment = async (issueId, body) => {
   const response = await asApp().requestJira(route`/rest/api/3/issue/${issueId}/comment`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ body }),
+    body: JSON.stringify(commentPayload(body)),
   });
   if (!response.ok) throw new Error(`Jira answered ${response.status} when adding a comment`);
   const comment = await response.json();

@@ -139,6 +139,8 @@ comment is an ordinary Jira comment, kept and deleted by Jira like any other.
   delete it in Jira. If Jira refuses it, the send-back is kept and the panel says the comment could not be posted.
 - When a project admin overrides a block, the app adds the reason as a comment on that work item **as the admin**, in
   the same way: their comment, which they can edit or delete in Jira.
+- In a Jira Service Management project every comment the app adds is **internal**: the team sees it, a customer does
+  not see it on the portal.
 
 ## What the companion reads and writes in Bitbucket
 

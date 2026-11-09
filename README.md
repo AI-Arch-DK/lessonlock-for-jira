@@ -574,6 +574,8 @@ License: [Apache License 2.0](LICENSE).
   it points to; removing the link after the transition is not prevented. The panel shows only the links its reader may
   see, while the gate sees them all, so the panel may show a link check as open that the gate counts as done.
 - The validator must be added to the workflow by hand; Jira offers no API for it.
+- In Jira Service Management projects Lessonlock's comments (reasons, expiry notices) are internal: customers do not
+  see them on the portal.
 - An override is used up when the gate lets the transition through; if another validator or a condition then stops the
   transition, the override is gone and a new one is needed.
 - Jira does not pass every field of a transition screen to the validator: Summary, Due date and Environment, and the
