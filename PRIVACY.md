@@ -43,6 +43,10 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   account ID of the reviewer, the reason they typed (scanned like a lesson: a secret is refused) and the time; the
   reason is also the excerpt of the lesson it was proposed as, unless the reviewer unticked that, and it is kept word
   for word in the audit log, as the evidence of an attestation is.
+- **Overrides of a block**: when a project admin overrides a block (off unless a Jira admin allows it), the work item
+  ID, the admin's account ID, the reason they typed (scanned like a lesson: a secret is refused; kept word for word in
+  the audit log), the reason code and knowledge versions at the time, when it lapses, when it was used and by which
+  transition, and, if it was revoked, the account ID of the person who revoked it.
 - **Expiry notices**: when the app comments on a work item because its approval expired (see below), the identifiers
   of the approval, the work item, the lesson and the comment, with the times. No account IDs.
 - **Audit log**: one entry per action above — the account ID of the person, the action, the time, the work item ID
@@ -133,6 +137,8 @@ comment is an ordinary Jira comment, kept and deleted by Jira like any other.
 - When a reviewer sends a work item back from review, the app adds the reason as a comment on that work item **as the
   reviewer**, with Jira's own permission checks: it is their comment, shown with their name, and they can edit or
   delete it in Jira. If Jira refuses it, the send-back is kept and the panel says the comment could not be posted.
+- When a project admin overrides a block, the app adds the reason as a comment on that work item **as the admin**, in
+  the same way: their comment, which they can edit or delete in Jira.
 
 ## What the companion reads and writes in Bitbucket
 

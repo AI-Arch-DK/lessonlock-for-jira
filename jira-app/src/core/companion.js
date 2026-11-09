@@ -84,6 +84,9 @@ export const OUTPUTS = Object.freeze({
   [CODES.APPROVAL_MISSING]: 'approval-missing',
   [CODES.EVIDENCE_CHANGED]: 'evidence-changed',
   [CODES.CHECKS_UNVERIFIABLE]: 'unverifiable',
+  // The companion keeps a pull request blocked: an override is for one Jira
+  // transition, not for a merge (owner, 2026-11-09).
+  [CODES.OVERRIDDEN]: 'overridden',
 });
 export const PROTOCOL_OUTPUTS = Object.freeze({
   UNAUTHORIZED: 'unauthorized',

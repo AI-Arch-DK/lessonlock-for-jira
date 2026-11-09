@@ -47,7 +47,8 @@ modules:
         a work item page, use that work item. Lead with whether the transition is allowed and the reason code:
         NO_LESSONS (nothing applies), CLEARED (allowed), CHECKS_OPEN, APPROVAL_MISSING, KNOWLEDGE_CHANGED (a lesson
         was confirmed after the approval), SCOPE_CHANGED (a component with lessons was added after the approval) or
-        EVIDENCE_CHANGED (a check was attested again after the approval). On NO_LESSONS say that there is nothing to
+        EVIDENCE_CHANGED (a check was attested again after the approval), or OVERRIDDEN (a project admin let one
+        transition through despite the block; the work item is still not approved). On NO_LESSONS say that there is nothing to
         do for Lessonlock and that this is not an approval. Then list the open checks and, after an expiry, the
         lessons marked new since the approval, and say that the earlier approval is not deleted: it stays in the
         history as what the team knew then, it just no longer lets the change through without a new review. Tell the
@@ -261,6 +262,10 @@ modules:
             statusCode: 200
             contentType: application/json
             body: '{"code":"CLEARED","pass":true}'
+          - key: overridden
+            statusCode: 200
+            contentType: application/json
+            body: '{"code":"OVERRIDDEN","pass":false}'
           - key: knowledge-changed
             statusCode: 200
             contentType: application/json

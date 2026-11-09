@@ -16,7 +16,16 @@ export const CODES = Object.freeze({
   APPROVAL_MISSING: 'APPROVAL_MISSING',
   EVIDENCE_CHANGED: 'EVIDENCE_CHANGED',
   CHECKS_UNVERIFIABLE: 'CHECKS_UNVERIFIABLE',
+  // A project admin let this work item through one transition despite the
+  // block (SCOPE stretch 8, core/override.js).
+  OVERRIDDEN: 'OVERRIDDEN',
 });
+
+// The blocks a project admin may override. Not CHECKS_UNVERIFIABLE: when the
+// data cannot be read, neither can the override.
+export const OVERRIDABLE = Object.freeze(new Set([
+  CODES.KNOWLEDGE_CHANGED, CODES.SCOPE_CHANGED, CODES.CHECKS_OPEN, CODES.APPROVAL_MISSING, CODES.EVIDENCE_CHANGED,
+]));
 
 // What counts as an empty field, and a field the work item does not have:
 // core/fieldrule.js, in one place.
@@ -92,13 +101,15 @@ const versionChange = (component, stamp, versions) => {
 // Builds the message Jira shows when the validator blocks, and the panel shows
 // as the item's status. It starts with the reason code so that people can
 // search for it and the Rovo agent can explain it.
-const messageFor = (code, { key, lesson, check, component, stamp, versions, extra }) => {
+const messageFor = (code, { key, lesson, check, component, stamp, versions, extra, overridden, expiresAt }) => {
   const more = extra > 0 ? ` (and ${extra} more)` : '';
   switch (code) {
     case CODES.NO_LESSONS:
       return `No Lessonlock lessons apply to ${key}.`;
     case CODES.CLEARED:
       return `${key} is cleared: every check passes and the approval is current (stamp ${stampHash(stamp)}).`;
+    case CODES.OVERRIDDEN:
+      return `${key} passes once: a project admin overrode the block (${overridden}) for one transition, until ${expiresAt}.`;
     case CODES.KNOWLEDGE_CHANGED:
       return `Lessonlock: KNOWLEDGE_CHANGED. The approval of ${key} expired: the lesson "${short(lesson.title)}" was confirmed for ${component} after it${versionChange(component, stamp, versions)}. Complete its checks in the Lessonlock panel and ask for a new review.`;
     case CODES.SCOPE_CHANGED:
@@ -129,8 +140,9 @@ export const unverifiableMessage = (key) =>
 //   attestations: active attestations on the item: [{ id, checkId, attestedAt }]
 //   clearance:    the active clearance or null: { id, approvedAt, selfApproved, stamp }
 //   versions:     current knowledge version per component of the item (for messages)
+//   override:     a standing override of a block, or null: { id, expiresAt }
 // Output: per-lesson check results, the clearance status and the gate decision.
-export const evaluate = ({ item, lessons, attestations = [], clearance = null, versions = {} }) => {
+export const evaluate = ({ item, lessons, attestations = [], clearance = null, versions = {}, override = null }) => {
   const components = item.components ?? [];
   const key = item.key ?? 'this work item';
   const attestationByCheck = new Map(attestations.map((attestation) => [attestation.checkId, attestation]));
@@ -206,6 +218,18 @@ export const evaluate = ({ item, lessons, attestations = [], clearance = null, v
   } else {
     gate = decide(CODES.CLEARED);
   }
+  // A standing override (core/override.js standingOverride) lets one
+  // transition through a block it may override; the block it overrides stays
+  // on record as `overridden`. Checks, approval and stamp are unchanged.
+  if (!gate.pass && override && OVERRIDABLE.has(gate.code)) {
+    gate = {
+      pass: true,
+      code: CODES.OVERRIDDEN,
+      lesson: null,
+      overridden: gate.code,
+      message: messageFor(CODES.OVERRIDDEN, { key, overridden: gate.code, expiresAt: override.expiresAt }),
+    };
+  }
 
   return {
     key,
@@ -224,6 +248,7 @@ export const evaluate = ({ item, lessons, attestations = [], clearance = null, v
       }
       : clearanceStatus,
     gate,
+    override: gate.code === CODES.OVERRIDDEN ? { id: override.id, expiresAt: override.expiresAt } : null,
   };
 };
 

@@ -39,6 +39,7 @@ work item.
 | `KNOWLEDGE_CHANGED` | a lesson was confirmed for a stamped component after the approval | the lessons marked `newSinceApproval` and their open checks, then a new approval; the earlier approval stays in the history |
 | `SCOPE_CHANGED` | a component with lessons was added after the approval | the same as above, for the new component |
 | `EVIDENCE_CHANGED` | a check was attested again after the approval | a new approval |
+| `OVERRIDDEN` | a project admin overrode the block for one transition, with a reason | the next transition is let through once; the checks and the approval are unchanged, so it is not approved, and a pull request stays blocked |
 | `CLEARED` | every check passes and the approval is current | allowed; quote the stamp hash |
 | `CHECKS_UNVERIFIABLE` | the data could not be read; the gate fails closed | say so and point to the panel |
 

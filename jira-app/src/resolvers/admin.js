@@ -135,6 +135,15 @@ define('setSelfApproval', async ({ payload, accountId }) => {
   return { value };
 });
 
+// Overrides of a block by project admins (core/override.js): off by default.
+define('setProjectAdminOverride', async ({ payload, accountId }) => {
+  await requireAdmin();
+  const value = payload.value === true;
+  await setSetting('allowProjectAdminOverride', value, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'allowProjectAdminOverride', value } });
+  return { value };
+});
+
 // AI controls (core/aicontrols.js): the three switches and the daily limit.
 define('setAiControl', async ({ payload, accountId }) => {
   await requireAdmin();

@@ -72,3 +72,14 @@ test('commits not all read: not cleared, and not "no work item" either', () => {
   // Everything read and cleared, as before.
   assert.equal(verdictFor({ paired: true, results: [{ key: 'PAY-48', code: 'CLEARED', pass: true }], commitsComplete: true }).success, true);
 });
+
+test('an override in Jira keeps the pull request blocked, and says why', async () => {
+  const { interpret } = await import('../src/core/protocol.js');
+  // The Jira app's static output for an override (its manifest).
+  const answer = interpret({ status: 200, body: '{"code":"OVERRIDDEN","pass":false}' });
+  assert.deepEqual(answer, { code: 'OVERRIDDEN', pass: false });
+  const verdict = verdictFor({ paired: true, results: [{ key: 'PAY-48', ...answer }] });
+  assert.equal(verdict.success, false);
+  assert.equal(verdict.state, 'BLOCKED');
+  assert.match(verdict.message, /PAY-48: the block was overridden in Jira for one transition; the merge stays blocked until the work item is approved/);
+});

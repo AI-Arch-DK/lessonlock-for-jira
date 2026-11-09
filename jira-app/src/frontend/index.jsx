@@ -123,6 +123,7 @@ const GATE_TITLES = {
   KNOWLEDGE_CHANGED: 'Blocked: the approval expired — the team learned something new',
   SCOPE_CHANGED: 'Blocked: the approval expired — the components changed',
   EVIDENCE_CHANGED: 'Blocked: the approval expired — evidence changed',
+  OVERRIDDEN: 'Passes once: a project admin overrode the block',
 };
 
 const EXPIRY_REASONS = {
@@ -158,11 +159,13 @@ const GateBanner = ({ item, evaluation }) => {
       </SectionMessage>
     );
   }
+  // An override lets one transition through, but the work item is not ready.
+  const overridden = gate.code === 'OVERRIDDEN';
   return (
-    <SectionMessage appearance={gate.pass ? 'success' : 'warning'} title={GATE_TITLES[gate.code] ?? gate.code}>
+    <SectionMessage appearance={gate.pass && !overridden ? 'success' : 'warning'} title={GATE_TITLES[gate.code] ?? gate.code}>
       <Stack space="space.050">
         <Inline space="space.100" alignBlock="center">
-          <Lozenge appearance={gate.pass ? 'success' : 'removed'}>{gate.code}</Lozenge>
+          <Lozenge appearance={overridden ? 'moved' : gate.pass ? 'success' : 'removed'}>{gate.code}</Lozenge>
           <Text>{plainMessage(gate.message)}</Text>
         </Inline>
       </Stack>
@@ -330,17 +333,59 @@ const SendBackForm = ({ busy, act, onDone }) => {
   );
 };
 
-const ApprovalSection = ({ item, evaluation, reviewer, sentBack, settings, busy, act }) => {
+// A project admin may override a block for one transition (SCOPE stretch 8),
+// with a reason that is posted as their comment and kept in the audit log.
+const OverrideForm = ({ busy, act, onDone }) => {
+  const [reason, setReason] = useState('');
+  return (
+    <Stack space="space.100">
+      <Label labelFor="override-reason">Why this work item goes through despite the block (at least 10 characters; posted as your comment)</Label>
+      <TextArea id="override-reason" value={reason} onChange={(event) => setReason(event.target.value)} />
+      <Em>The next transition through the gate uses it up; it lapses after 24 hours, or as soon as a lesson is confirmed for a component of this work item.</Em>
+      <ButtonGroup>
+        <LoadingButton
+          appearance="warning"
+          isLoading={busy === 'overrideBlock'}
+          isDisabled={Boolean(busy) || reason.trim().length < 10}
+          onClick={() => act('overrideBlock', { reason }, (result) =>
+            `Block overridden for one transition${result.expiresAt ? `, until ${formatTime(result.expiresAt)}` : ''}.` +
+            `${result.commented ? '' : ' The comment could not be posted on the work item.'}` +
+            `${result.personal ? ` It looks like it contains ${result.personal}.` : ''}`).then((result) => {
+            if (result?.ok) onDone();
+          })}
+        >
+          Override once
+        </LoadingButton>
+        <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={onDone}>Cancel</Button>
+      </ButtonGroup>
+    </Stack>
+  );
+};
+
+const ApprovalSection = ({ item, evaluation, reviewer, sentBack, override, viewerIsProjectAdmin, settings, busy, act }) => {
   const [sending, setSending] = useState(false);
+  const [overriding, setOverriding] = useState(false);
   if (!evaluation.lessons.length) return null;
   const { clearance } = evaluation;
   const canApprove = evaluation.openChecks === 0 && clearance.status !== 'VALID';
   const blockedAsAssignee = item.viewerIsAssignee && !settings.allowSelfApproval;
   // Send back is open whenever there is no current approval, open checks or not.
   const canSendBack = clearance.status !== 'VALID' && !blockedAsAssignee;
+  // Overrides: on in Settings, for a project admin, on a block (not on their
+  // own work item unless self-approval is allowed; the server checks again).
+  const canOverride = settings.allowProjectAdminOverride && viewerIsProjectAdmin && !override && !evaluation.gate.pass &&
+    evaluation.gate.code !== 'CHECKS_UNVERIFIABLE' && !blockedAsAssignee;
   return (
     <Stack space="space.100">
       <Heading as="h4">Approval</Heading>
+      {override && (
+        <Inline space="space.050" alignBlock="center" shouldWrap>
+          <Lozenge appearance="moved">Block overridden</Lozenge>
+          <Text>by</Text>
+          {override.grantedBy ? <User accountId={override.grantedBy} /> : <Text>a former user</Text>}
+          <Text>on {formatTime(override.grantedAt)}: “{override.reason}” (one transition past {override.code}, until {formatTime(override.expiresAt)})</Text>
+        </Inline>
+      )}
       {sentBack && (
         <Inline space="space.050" alignBlock="center" shouldWrap>
           <Lozenge appearance="moved">Sent back</Lozenge>
@@ -390,8 +435,19 @@ const ApprovalSection = ({ item, evaluation, reviewer, sentBack, settings, busy,
             Send back…
           </Button>
         )}
+        {canOverride && !overriding && (
+          <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => setOverriding(true)}>
+            Override this block…
+          </Button>
+        )}
+        {override && viewerIsProjectAdmin && (
+          <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => act('revokeOverride', {}, 'Override revoked: the block applies again.')}>
+            Revoke override
+          </Button>
+        )}
       </ButtonGroup>
       {sending && <SendBackForm busy={busy} act={act} onDone={() => setSending(false)} />}
+      {overriding && <OverrideForm busy={busy} act={act} onDone={() => setOverriding(false)} />}
     </Stack>
   );
 };
@@ -827,7 +883,17 @@ const App = () => {
       )}
       <ChecksSection evaluation={evaluation} provenance={provenance} busy={busy} act={act} />
       <PendingLessons pending={panel.pending} />
-      <ApprovalSection item={item} evaluation={evaluation} reviewer={panel.reviewer} sentBack={panel.sentBack} settings={panel.settings} busy={busy} act={act} />
+      <ApprovalSection
+        item={item}
+        evaluation={evaluation}
+        reviewer={panel.reviewer}
+        sentBack={panel.sentBack}
+        override={panel.override}
+        viewerIsProjectAdmin={panel.viewerIsProjectAdmin}
+        settings={panel.settings}
+        busy={busy}
+        act={act}
+      />
       {rovoEnabled && evaluation.lessons.length > 0 && (
         <ButtonGroup>
           <Button onClick={() => rovo.open({ ...AGENT, prompt: `Why is ${item.key} blocked, and what is left to do?` }).catch(() => {})}>

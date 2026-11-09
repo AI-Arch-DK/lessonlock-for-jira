@@ -694,6 +694,24 @@ const Settings = ({ admin, act, busy }) => {
         </Inline>
         <Text>Needed on single-user trial sites. Every self-confirmation and self-approval is marked in the audit log, and a self-approval in the approval too.</Text>
       </Stack>
+      <Stack space="space.100">
+        <Heading as="h3">Overrides by project admins</Heading>
+        <Inline space="space.100" alignBlock="center">
+          <Toggle
+            id="project-admin-override"
+            isChecked={settings.allowProjectAdminOverride}
+            isDisabled={Boolean(busy)}
+            onChange={() => act('setProjectAdminOverride', { value: !settings.allowProjectAdminOverride }, settings.allowProjectAdminOverride ? 'Project admins can no longer override a block.' : 'Project admins can override a block, once, with a reason.')}
+          />
+          <Label labelFor="project-admin-override">Allow project admins to override a block</Label>
+        </Inline>
+        <Text>
+          A person with Administer Projects on the work item&apos;s project lets it through its next transition despite the block,
+          with a written reason: once, for 24 hours at most, and void as soon as a lesson is confirmed for one of its components.
+          The override shows as OVERRIDDEN, is posted as their comment and kept in the audit log; the checks and the approval do
+          not change, and a pull request stays blocked in Bitbucket. Off by default.
+        </Text>
+      </Stack>
       <IncidentMarkers admin={admin} act={act} busy={busy} />
       <AiControls admin={admin} act={act} busy={busy} />
       <AiAccess admin={admin} act={act} busy={busy} />

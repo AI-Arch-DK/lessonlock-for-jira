@@ -205,10 +205,11 @@ test('S2: proposals from work items the viewer cannot see are only counted', () 
   assert.equal(pendingByComponent(rows, ['payments-db'])[0].hidden, 0);
 });
 
-test('S2: the panel gets only the self-approval setting', () => {
+test('S2: the panel gets only the self-approval and override switches', () => {
   const source = readFileSync(new URL('../../src/resolvers/index.js', import.meta.url), 'utf8');
   const start = source.indexOf("define('getPanel'");
   const body = source.slice(start, source.indexOf('\n});\n', start));
-  assert.match(body, /settings: \{ allowSelfApproval: settings\.allowSelfApproval === true \}/);
+  assert.match(body, /settings: \{ allowSelfApproval: settings\.allowSelfApproval === true, allowProjectAdminOverride: overrideAllowed \}/);
+  assert.match(body, /const overrideAllowed = settings\.allowProjectAdminOverride === true;/);
   assert.doesNotMatch(body, /^\s+settings,$/m);
 });

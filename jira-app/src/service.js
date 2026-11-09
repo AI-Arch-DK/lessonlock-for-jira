@@ -1,8 +1,11 @@
 import { evaluate } from './core/evaluate.js';
 import { applyTransition, fieldRuleIds, needsAvailability } from './core/fieldrule.js';
 import { hasLinkRules, linksWithoutTargetType, withTargetTypes } from './core/linkrule.js';
+import { standingOverride } from './core/override.js';
 import { availableFieldIds, readItem } from './jira';
 import { activeAttestations, activeClearance } from './store/items';
+import { logError } from './log';
+import { latestOverride } from './store/overrides';
 import { confirmedLessonsFor, knowledgeVersions } from './store/lessons';
 
 // How many linked work items, at most, the gate reads to learn their type.
@@ -29,12 +32,20 @@ export const evaluateItem = async (idOrKey, { as = 'user', modifiedFields = null
   const read = await readItem(idOrKey, { as });
   let item = applyTransition(read, modifiedFields);
   if (!item) return null;
-  const [lessons, versions, attestations, clearance] = await Promise.all([
+  const [lessons, versions, attestations, clearance, lastOverride] = await Promise.all([
     confirmedLessonsFor(item.components),
     knowledgeVersions(item.components),
     activeAttestations(item.id),
     activeClearance(item.id),
+    // An override only lets something through: when it cannot be read (the
+    // table not there yet, right after an upgrade), there is none.
+    latestOverride(item.id).catch((error) => {
+      logError('override-unreadable', error);
+      return null;
+    }),
   ]);
+  // A project admin's override of a block, while it stands (core/override.js).
+  const { override } = standingOverride(lastOverride, versions, Date.now());
   // Link rules read the stored links (the first read did not ask for them),
   // whatever the transition screen added.
   const extraFields = [...missingFieldIds(lessons, item), ...(hasLinkRules(lessons) && !('issuelinks' in read.fields) ? ['issuelinks'] : [])];
@@ -55,6 +66,6 @@ export const evaluateItem = async (idOrKey, { as = 'user', modifiedFields = null
   if (ruleFields.length && needsAvailability(ruleFields, item.fields)) {
     item = { ...item, availableFields: await availableFieldIds(item.id) };
   }
-  const evaluation = evaluate({ item, lessons, attestations, clearance, versions });
-  return { item, lessons, attestations, clearance, versions, evaluation };
+  const evaluation = evaluate({ item, lessons, attestations, clearance, versions, override });
+  return { item, lessons, attestations, clearance, versions, evaluation, override, lastOverride };
 };

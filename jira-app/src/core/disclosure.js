@@ -69,6 +69,7 @@ const plainStatus = (evaluation) => {
     case CODES.CHECKS_OPEN: return `Blocked: ${evaluation.openChecks} ${evaluation.openChecks === 1 ? 'check is' : 'checks are'} open.`;
     case CODES.APPROVAL_MISSING: return 'Blocked: every check passes, but nobody has approved the work item yet.';
     case CODES.EVIDENCE_CHANGED: return 'Blocked: a check was attested again after the approval.';
+    case CODES.OVERRIDDEN: return `Passes once: a project admin overrode the block (${evaluation.gate.overridden}) for one transition.`;
     default: return `Status: ${evaluation.gate.code}.`;
   }
 };

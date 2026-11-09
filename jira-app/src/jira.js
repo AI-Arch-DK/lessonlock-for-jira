@@ -114,6 +114,18 @@ export const userCanEdit = async (issueId) => {
   return Boolean(body?.permissions?.EDIT_ISSUES?.havePermission);
 };
 
+// Whether the calling user administers the work item's project (Administer
+// Projects): who may override a block (core/override.js).
+export const userIsProjectAdmin = async (issueId) => {
+  const query = new URLSearchParams({ issueId: String(issueId), permissions: 'ADMINISTER_PROJECTS' });
+  const response = await asUser().requestJira(route`/rest/api/3/mypermissions?${query}`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) return false;
+  const body = await response.json();
+  return Boolean(body?.permissions?.ADMINISTER_PROJECTS?.havePermission);
+};
+
 // Adds a comment as the calling user: a reviewer's reason for sending a work
 // item back is their own words (core/review.js). Any failure throws; the
 // caller keeps the send-back and says the comment could not be posted.

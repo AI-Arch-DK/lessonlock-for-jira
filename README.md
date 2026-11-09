@@ -24,7 +24,9 @@ no AI provider; Rovo, MCP clients and the Bitbucket companion app are optional e
    answers to AI clients all quote it, so anyone can match what they read to the stored approval. A reviewer who would
    rather not approve presses **Send back…** and says why: the reason stays in the panel until the next approval, is
    posted as the reviewer's comment on the work item, and becomes a proposed lesson for its components (another person
-   confirms it), so what a review catches is not lost. The gate does not change.
+   confirms it), so what a review catches is not lost. The gate does not change. When an admin allows it, a project
+   admin can **override** a block for one transition with a written reason (`OVERRIDDEN`): it is not an approval, it
+   lapses after 24 hours or when the team confirms a new lesson, and a pull request stays blocked.
 4. **The workflow gate** on the release transition re-checks everything live and fails closed with a reason code.
 5. **When the team confirms a new lesson** for a component, every approval stamped with an older version of it
    expires: Lessonlock comments on the work item, the panel lists what is new since the approval, and the transition
@@ -358,6 +360,7 @@ The gate, the panel, the Rovo agent and the MCP tool share one evaluation, so th
 | `APPROVAL_MISSING` | Every check passes, but nobody has approved. | blocked |
 | `EVIDENCE_CHANGED` | A check was attested again after the approval. | blocked |
 | `CLEARED` | Every check passes and the approval is current. | allowed |
+| `OVERRIDDEN` | One of the five blocks above, overridden by a project admin with a written reason (off by default: *Settings* → *Overrides by project admins*). The checks and the approval do not change; the next transition through the gate uses the override up, and it lapses after 24 hours or when a lesson is confirmed for one of the work item's components. In Bitbucket the pull request stays blocked. | allowed once |
 | `CHECKS_UNVERIFIABLE` | The data could not be read. The gate fails closed. | blocked |
 
 Retiring a lesson removes its checks but does not expire approvals: an approval given under the stricter rule is
@@ -389,7 +392,9 @@ grounds, and it keeps that record honest over time.
 - **Code and pull requests are not read by the Jira app.** It never inspects diffs, tests or build results. The
   Bitbucket companion carries the same reason codes to pull requests ("With Bitbucket" above), and nothing more.
 - **Lessonlock never approves on its own**, never marks a check done without a person or a live field, and never lets
-  a transition through when it cannot read the data (`CHECKS_UNVERIFIABLE`).
+  a transition through when it cannot read the data (`CHECKS_UNVERIFIABLE`). The one way past a block without an
+  approval is a project admin's **override** (`OVERRIDDEN`), off by default: one transition, a written reason posted
+  as their comment and kept in the audit log, and nothing marked done.
 
 ## Privacy levels
 
@@ -556,6 +561,8 @@ License: [Apache License 2.0](LICENSE).
   it points to; removing the link after the transition is not prevented. The panel shows only the links its reader may
   see, while the gate sees them all, so the panel may show a link check as open that the gate counts as done.
 - The validator must be added to the workflow by hand; Jira offers no API for it.
+- An override is used up when the gate lets the transition through; if another validator or a condition then stops the
+  transition, the override is gone and a new one is needed.
 - Jira does not pass every field of a transition screen to the validator: Summary, Due date and Environment, and the
   Affected services and Approver groups of Jira Service Management, set on the transition screen are not seen by the
   gate, which then reads the value stored before the transition. The gate checks the transition only: clearing a

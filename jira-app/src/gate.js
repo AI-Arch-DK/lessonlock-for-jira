@@ -1,5 +1,7 @@
 import { CODES, unverifiableMessage } from './core/evaluate.js';
 import { modifiedFieldsOf } from './core/fieldrule.js';
+import { audit } from './store/audit';
+import { consumeOverride } from './store/overrides';
 import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
 
@@ -20,7 +22,23 @@ export const gate = async (event) => {
       logEvent('gate', { issue: issue?.key, code: CODES.CHECKS_UNVERIFIABLE, reason: 'item-unreadable', ms: Date.now() - started });
       return { result: false, errorMessage: unverifiableMessage(issue?.key ?? 'this work item') };
     }
-    const { gate: decision } = result.evaluation;
+    let { gate: decision } = result.evaluation;
+    // An override lets this one transition through: used up here, in one
+    // statement, before the transition is let through. Another transition
+    // that used it first leaves this one blocked by the block it overrode.
+    if (decision.code === CODES.OVERRIDDEN) {
+      const used = await consumeOverride(result.evaluation.override.id, { from: transition?.from?.id, to: transition?.to?.id });
+      if (used) {
+        await audit({
+          actor: null,
+          action: 'OVERRIDE_USED',
+          issueId: result.item.id,
+          detail: { key: result.item.key, code: decision.overridden, from: transition?.from?.id ?? null, to: transition?.to?.id ?? null },
+        });
+      } else {
+        decision = { pass: false, code: decision.overridden, message: `Lessonlock: ${decision.overridden}. The override of this block was just used by another transition. Open the Lessonlock panel for details.` };
+      }
+    }
     logEvent('gate', {
       issue: result.item.key,
       from: transition?.from?.id,

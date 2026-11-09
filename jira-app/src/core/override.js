@@ -1,0 +1,66 @@
+// Overriding a block (SCOPE stretch 8, 2026-11-09). A project admin lets one
+// work item through its next transition despite the block, with a written
+// reason: off by default (an admin turns it on in Settings), once (the gate
+// uses it up when it lets the transition through), for 24 hours at most, and
+// void as soon as the team confirms a lesson for one of the work item's
+// components after it (the same rule that expires an approval). Outside it
+// shows as its own reason code, OVERRIDDEN; the approval, the checks and the
+// stamp do not change. Pure: no Forge imports.
+import { CODES, OVERRIDABLE } from './evaluate.js';
+import { InputError, LIMITS } from './input.js';
+
+export const OVERRIDE_HOURS = 24;
+export const MIN_REASON = 10;
+export const MAX_REASON = LIMITS.evidence;
+
+// Whether this person may override the block now. A project admin
+// (Administer Projects on the work item's project) with the setting on; not
+// on their own work item unless self-approval is allowed (decision O); only a
+// block that may be overridden, and not twice.
+export const overrideDecision = ({ enabled, isProjectAdmin, admin, assignee, allowSelfApproval, evaluation, standing }) => {
+  if (!enabled) return { ok: false, code: 'OVERRIDE_DISABLED' };
+  if (!isProjectAdmin) return { ok: false, code: 'NOT_PROJECT_ADMIN' };
+  if (standing) return { ok: false, code: 'OVERRIDE_STANDING' };
+  if (evaluation.gate.pass || !OVERRIDABLE.has(evaluation.gate.code)) return { ok: false, code: 'NOT_BLOCKED' };
+  if (Boolean(assignee) && admin === assignee && !allowSelfApproval) return { ok: false, code: 'SELF_APPROVAL_NOT_ALLOWED' };
+  return { ok: true, code: null };
+};
+
+// The reason as the admin typed it, ends trimmed; kept word for word.
+export const parseOverrideReason = (value) => {
+  const reason = typeof value === 'string' ? value.trim() : '';
+  if (reason.length < MIN_REASON) {
+    throw new InputError('INVALID_INPUT', `Say why in at least ${MIN_REASON} characters: an override is on record with its reason.`);
+  }
+  if (reason.length > MAX_REASON) throw new InputError('INVALID_INPUT', `The reason has at most ${MAX_REASON} characters.`);
+  return reason;
+};
+
+// The override that still stands, or null with why not: used, revoked,
+// expired, or stale (a component of the work item gained a lesson after it,
+// by knowledge version; a component added since counts when it has any).
+export const standingOverride = (override, versions, now) => {
+  if (!override) return { override: null, reason: null };
+  if (override.consumedAt) return { override: null, reason: 'USED' };
+  if (override.revokedAt) return { override: null, reason: 'REVOKED' };
+  if (!(Date.parse(override.expiresAt) > now)) return { override: null, reason: 'EXPIRED' };
+  const granted = override.versions ?? {};
+  const grew = Object.entries(versions ?? {}).some(([component, version]) => Number(version) > Number(granted[component] ?? 0));
+  if (grew) return { override: null, reason: 'KNOWLEDGE_CHANGED' };
+  return { override, reason: null };
+};
+
+// The admin's comment on the work item, in Atlassian Document Format.
+export const overrideComment = (reason, expiresAt) => ({
+  type: 'doc',
+  version: 1,
+  content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'Lessonlock block overridden for one transition: ', marks: [{ type: 'strong' }] }, { type: 'text', text: reason }] },
+    {
+      type: 'paragraph',
+      content: [{ type: 'text', text: `The override is used up by the next transition through the gate and lapses at ${expiresAt}; the checks and the approval stay as they are.` }],
+    },
+  ],
+});
+
+export const isOverridden = (evaluation) => evaluation?.gate?.code === CODES.OVERRIDDEN;

@@ -5,13 +5,14 @@ import { pageView } from '../core/confluence.js';
 import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, stampHash } from '../core/evaluate.js';
 import { isIncident, readIncidentMarkers } from '../core/incident.js';
 import { parseReason, reviewDedupeText, reviewProposal, sendBackComment, sendBackDecision, standingSendBack } from '../core/review.js';
+import { overrideComment, overrideDecision, parseOverrideReason } from '../core/override.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, scanText, screenProposals } from '../core/input.js';
 import { fieldOptions, resolveFieldRules } from '../core/fieldrule.js';
 import { linkOptions, linkOptionValue, resolveLinkRules, targetTypeOptions } from '../core/linkrule.js';
 import { findQuote, pendingByComponent, provenanceView, redactSource } from '../core/provenance.js';
 import { queueExpiryNotices } from '../expiry';
-import { addUserComment, listFields, listIssueTypes, listLinkTypes, readItem, userCanEdit, visibleIssueIds } from '../jira';
+import { addUserComment, listFields, listIssueTypes, listLinkTypes, readItem, userCanEdit, userIsProjectAdmin, visibleIssueIds } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
@@ -35,6 +36,7 @@ import {
   transitionLesson,
   updateProposal,
 } from '../store/lessons';
+import { addOverride, latestOverride, revokeOverride } from '../store/overrides';
 import { addSendBack, lastApprovedAt, latestSendBack } from '../store/sendbacks';
 import { getSettings, incidentMarkersStored } from '../store/settings';
 import { defineOn, UserError } from './common';
@@ -153,6 +155,11 @@ define('getPanel', async ({ context, accountId }) => {
     // The Confluence pages lessons were quoted from (decision R).
     pagesOf([...sourced, ...linked].map((lesson) => lesson.id)),
   ]);
+  // The standing override, and whether this person may override the block
+  // (asked of Jira only when overrides are on and there is a block).
+  const overrideAllowed = settings.allowProjectAdminOverride === true;
+  const blocked = !result.evaluation.gate.pass && result.evaluation.gate.code !== 'CHECKS_UNVERIFIABLE';
+  const viewerIsProjectAdmin = overrideAllowed && (blocked || Boolean(result.override)) ? await userIsProjectAdmin(result.item.id) : false;
   // Lessons learned from this very item never apply to it (core-loop rule 4).
   // The panel explains that instead of saying that no lesson names its components.
   const ownLessons = sourced.filter((lesson) => lesson.state === 'CONFIRMED' && intersects(lesson.components, result.item.components)).length;
@@ -169,6 +176,16 @@ define('getPanel', async ({ context, accountId }) => {
     evaluation: withEvidenceFlags(result.evaluation),
     reviewer: result.clearance?.reviewer ?? null,
     sentBack: standingSendBack(sendBack, approvedAt),
+    override: result.override
+      ? {
+        grantedBy: result.override.grantedBy,
+        grantedAt: result.override.grantedAt,
+        expiresAt: result.override.expiresAt,
+        reason: result.override.reason,
+        code: result.evaluation.gate.overridden ?? result.override.code,
+      }
+      : null,
+    viewerIsProjectAdmin,
     sourced: sourced.map((lesson) => ({
       ...withPage(withMine(lessonView(lesson), accountId), pages, context?.siteUrl),
       grounding: grounding.get(lesson.id) ?? null,
@@ -178,7 +195,7 @@ define('getPanel', async ({ context, accountId }) => {
     pending: pendingByComponent(proposed, result.item.components, visible),
     provenance,
     // The panel needs only this setting; the rest is for the admin page (S2).
-    settings: { allowSelfApproval: settings.allowSelfApproval === true },
+    settings: { allowSelfApproval: settings.allowSelfApproval === true, allowProjectAdminOverride: overrideAllowed },
   };
 });
 
@@ -597,6 +614,56 @@ define('sendBack', async ({ payload, context, accountId }) => {
   });
   logEvent('sent-back', { issue: item.key, proposed: Boolean(lessonId), commented });
   return { lessonId, commented, personal: personalWords(personal) };
+});
+
+// Overrides a block for one transition (SCOPE stretch 8, core/override.js): a
+// project admin with the setting on, with a reason that is scanned like
+// evidence, kept word for word in the audit log, shown in the panel and
+// posted as their own comment. The gate uses it up.
+define('overrideBlock', async ({ payload, context, accountId }) => {
+  if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
+  const { item, evaluation, versions, override } = await evaluated(context);
+  const settings = await getSettings();
+  const decision = overrideDecision({
+    enabled: settings.allowProjectAdminOverride === true,
+    isProjectAdmin: await userIsProjectAdmin(item.id),
+    admin: accountId,
+    assignee: item.assignee,
+    allowSelfApproval: settings.allowSelfApproval === true,
+    evaluation,
+    standing: override,
+  });
+  if (!decision.ok) throw new UserError(decision.code);
+  const reason = parseOverrideReason(payload.reason);
+  const personal = await refuseSecrets({ fields: { reason }, path: 'override', issueId: item.id, accountId });
+  await addOverride({ issueId: item.id, grantedBy: accountId, reason, code: evaluation.gate.code, versions });
+  const granted = await latestOverride(item.id);
+  let commented = true;
+  try {
+    await addUserComment(item.id, overrideComment(reason, granted?.expiresAt ?? 'in 24 hours'));
+  } catch (error) {
+    commented = false;
+    logError('override-comment', error, { issue: item.key });
+  }
+  // The reason is kept word for word, as the evidence of an attestation is.
+  await audit({
+    actor: accountId,
+    action: 'OVERRIDE_GRANTED',
+    issueId: item.id,
+    detail: { key: item.key, code: evaluation.gate.code, reason, versions, expiresAt: granted?.expiresAt ?? null, comment: commented, ...personalDetail(personal) },
+  });
+  logEvent('override-granted', { issue: item.key, code: evaluation.gate.code, commented });
+  return { expiresAt: granted?.expiresAt ?? null, commented, personal: personalWords(personal) };
+});
+
+// Revokes a standing override before the gate uses it: any project admin.
+define('revokeOverride', async ({ context, accountId }) => {
+  const { item, override } = await evaluated(context);
+  if (!(await userIsProjectAdmin(item.id))) throw new UserError('NOT_PROJECT_ADMIN');
+  if (!override || !(await revokeOverride(override.id, accountId))) throw new UserError('NO_OVERRIDE');
+  await audit({ actor: accountId, action: 'OVERRIDE_REVOKED', issueId: item.id, detail: { key: item.key } });
+  logEvent('override-revoked', { issue: item.key });
+  return {};
 });
 
 // The entry names the approval it ended, as the expiry entry does: its stamp

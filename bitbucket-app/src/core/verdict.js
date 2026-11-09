@@ -9,6 +9,9 @@ export const WORDS = Object.freeze({
   CHECKS_OPEN: 'checks are open',
   APPROVAL_MISSING: 'checks pass, nobody has approved',
   EVIDENCE_CHANGED: 'approval expired, a check was attested again',
+  // An override in Jira is for one Jira transition; the merge stays blocked
+  // until the work item is approved (owner, 2026-11-09).
+  OVERRIDDEN: 'the block was overridden in Jira for one transition; the merge stays blocked until the work item is approved',
   CHECKS_UNVERIFIABLE: 'Lessonlock could not verify the checks',
   NOT_FOUND: 'not found in Jira, or not readable by Lessonlock',
   UNAUTHORIZED: "Jira did not accept the companion's key (pair it again from the Jira admin page)",

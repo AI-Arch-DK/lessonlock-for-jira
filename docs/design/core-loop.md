@@ -56,6 +56,7 @@ Rovo action, so all three always agree. First match wins:
 | 5 | No clearance | block | `APPROVAL_MISSING` |
 | 6 | An active attestation is not in the stamp (re-attested after the approval) | block | `EVIDENCE_CHANGED` |
 | 7 | Otherwise | pass | `CLEARED` |
+| 8 | A block from 2–6, and a standing override (`core/override.js`) | pass once | `OVERRIDDEN` |
 
 Expiry (2–3) is reported before open checks because it is the cause: the new lesson's check is open *because* the
 lesson is new. Expiry compares lesson IDs, not version numbers, so the panel can show exactly which checks are new
@@ -459,6 +460,34 @@ reviewer who would rather not approve presses **Send back…** next to **Approve
   was proposed, whether the comment was posted, and personal data found; *Lesson proposed — from a review* for the
   lesson.
 
+## Overriding a block (SCOPE stretch 8)
+
+Added 2026-11-09 (`core/override.js`, `store/overrides.js`, the `overrideBlock` and `revokeOverride` resolvers, the
+gate, the panel's approval block). A project admin lets one work item through its next transition despite a block.
+
+- **Who** (`overrideDecision`): a person with *Administer Projects* on the work item's project (`mypermissions`, as
+  them), when a Jira admin turned on *Settings* → *Overrides by project admins* (`allowProjectAdminOverride`, off by
+  default, so a judge sees the gate fail closed); not on their own work item unless self-approval is allowed (rule O);
+  one standing override at a time. Any project admin may revoke it before it is used.
+- **What**: the five blocks `KNOWLEDGE_CHANGED`, `SCOPE_CHANGED`, `CHECKS_OPEN`, `APPROVAL_MISSING`,
+  `EVIDENCE_CHANGED` (`OVERRIDABLE`); never `CHECKS_UNVERIFIABLE`, since what cannot be read cannot be overridden. A
+  reason of 10 to 2000 characters, scanned as in decision J (a secret refuses it, `LESSON_BLOCKED` path `override`).
+- **While it stands** (`standingOverride`): not used, not revoked, less than 24 hours old (the database's clock), and
+  no knowledge version of the work item's components above the one recorded with it — confirming a lesson voids an
+  override as it expires an approval; a component added since counts when it has lessons.
+- **The decision**: `evaluate` turns a block it may lift into `OVERRIDDEN` (pass, `gate.overridden` keeps the block).
+  The checks, the approval and the stamp do not change; approving still needs every check done. The panel, the Rovo
+  agent, the MCP tool and the companion see `OVERRIDDEN`; only the gate uses it up, with one conditional `UPDATE`
+  (`consumed_at IS NULL`), so two transitions at once cannot both pass; the one that loses is blocked with the code it
+  overrode. An override that cannot be read (the table not created yet, right after an upgrade) counts as none.
+  blocked until the work item is approved; the companion says the block was overridden in Jira for one transition.
+- **Stored**: v025 `review_overrides` (work item, admin, reason, the code and knowledge versions at the time, granted,
+  expires, used with the transition's statuses, revoked and by whom); `granted_by` and `revoked_by` are in the
+  personal data job.
+- **Outside**: the panel shows *Block overridden by … on …: "…" (one transition past …, until …)*; the reason is posted
+  as the admin's own comment (`asUser`); the audit log keeps `OVERRIDE_GRANTED` with the reason word for word,
+  `OVERRIDE_USED` with the transition, `OVERRIDE_REVOKED`. AI answers name the code, never the reason.
+
 ## Lessons from a Confluence page (decision R)
 
 Added 2026-11-08 (`core/confluence.js`, `resolvers/confluence.js`, `frontend/confluence.jsx`; spike 09,
@@ -670,10 +699,11 @@ that a failure halfway leaves the gate closed, never open.
 | `attestations` | `id`, `issue_id`, `check_id`, `evidence`, `attested_*`, `active`, `withdrawn_*` | UNIQUE (`issue_id`, `check_id`, `active`): `active` is 1 or NULL, so one active row per check and any number of withdrawn ones. |
 | `clearances` | `id`, `issue_id`, `reviewer`, `self_approved`, `stamp_json`, `approved_at`, `active`, `ended_*` | UNIQUE (`issue_id`, `active`). A new approval first ends the active one; if the second statement fails, the item has no clearance and the gate stays closed. |
 | `review_sendbacks` | `id`, `issue_id`, `reviewer`, `reason`, `lesson_id`, `sent_at` | A reviewer's send-back with its reason as typed (v024); the latest one shows in the panel until an approval made after it. Never read by the gate. |
+| `review_overrides` | `id`, `issue_id`, `granted_by`, `reason`, `code_at_grant`, `versions_json`, `granted_at`, `expires_at`, `consumed_*`, `revoked_*` | A project admin's override of a block (v025). The gate reads the latest one and uses it up with a conditional `UPDATE`. |
 | `audit_log` | `id`, `logged_at`, `actor`, `action`, `issue_id`, `lesson_id`, `detail_json` | Append-only: no entry is deleted or changed, except `actor` set to NULL when the personal data job erases a closed account. `detail_json` holds text (attestation evidence, lesson and check titles, component names, declared model names, companion workspace and repository). |
 | `expiry_notices` | `clearance_id` PK, `issue_id`, `lesson_id`, `state`, `comment_id`, `claimed_at`, `sent_at` | One notice per approval; no account IDs. |
 | `personal_data_reports` | `account_id` PK, `reported_at`, `refreshed_at` | The personal data job's own record (`docs/personal-data.md`). |
-| `settings` | `setting_key`, `value_json`, `updated_by`, `updated_at` | `allowSelfApproval`; AI controls `aiEnabled`, `aiRovoEnabled`, `aiMcpEnabled`, `aiDailyCap`; `defaultPrivacyLevel` and `privacy.project.<id>`; trust switches `trust.internal.project.<id>` and `trust.hostlocal.project.<id>` (decision N); `aiPrices`, `aiMonthlyBudget` (N3); `companion.secret`, `companion.pairing`. |
+| `settings` | `setting_key`, `value_json`, `updated_by`, `updated_at` | `allowSelfApproval`; `allowProjectAdminOverride`; AI controls `aiEnabled`, `aiRovoEnabled`, `aiMcpEnabled`, `aiDailyCap`; `defaultPrivacyLevel` and `privacy.project.<id>`; trust switches `trust.internal.project.<id>` and `trust.hostlocal.project.<id>` (decision N); `aiPrices`, `aiMonthlyBudget` (N3); `companion.secret`, `companion.pairing`. |
 | `ai_daily_usage` | `usage_day` PK (UTC `YYYY-MM-DD`), `used` | The daily AI limit as a counter, raised by one conditional `UPDATE` per request (K3, v017); counts only. |
 
 Work items are referenced by ID (stable when a work item moves between projects); keys are looked up for display.

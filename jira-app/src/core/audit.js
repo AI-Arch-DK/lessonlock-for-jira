@@ -157,6 +157,9 @@ const LABELS = Object.freeze({
   CLEARANCE_REVOKED: 'Approval revoked',
   CLEARANCE_EXPIRED: 'Approval expired',
   APPROVAL_SENT_BACK: 'Sent back from review',
+  OVERRIDE_GRANTED: 'Block overridden',
+  OVERRIDE_USED: 'Override used',
+  OVERRIDE_REVOKED: 'Override revoked',
   SETTING_CHANGED: 'Setting changed',
   SAMPLE_DATA_LOADED: 'Sample data loaded',
   AI_ACCESS: 'AI client request',
@@ -213,6 +216,7 @@ const BLOCKED_PATHS = Object.freeze({
   mcp: 'drafted through an MCP client',
   confluence: 'quoted from a Confluence page',
   review: 'reason for sending a work item back',
+  override: 'reason for overriding a block',
 });
 
 // The Confluence page of a lesson proposed from one (decision R): "page 123
@@ -297,6 +301,19 @@ const detailOf = (action, detail) => {
         value.comment === false ? 'the comment could not be posted' : value.comment === true ? 'comment posted' : '',
         personalNote(value),
       ].filter(Boolean).join('; ');
+    case 'OVERRIDE_GRANTED':
+      return [
+        value.code ? `over ${value.code}` : '',
+        value.reason ? `reason: ${value.reason}` : '',
+        versionList(value.versions) && `at ${versionList(value.versions)}`,
+        value.expiresAt ? `until ${value.expiresAt}` : '',
+        value.comment === false ? 'the comment could not be posted' : value.comment === true ? 'comment posted' : '',
+        personalNote(value),
+      ].filter(Boolean).join('; ');
+    case 'OVERRIDE_USED':
+      return [value.code ? `${value.code} let through` : '', value.from && value.to ? `transition ${value.from} → ${value.to}` : ''].filter(Boolean).join('; ');
+    case 'OVERRIDE_REVOKED':
+      return 'before it was used';
     case 'CLEARANCE_REVOKED':
       // Entries written before the stamp was recorded have no detail.
       return [
@@ -313,6 +330,7 @@ const detailOf = (action, detail) => {
       ].filter(Boolean).join('; ');
     case 'SETTING_CHANGED':
       if (value.setting === 'allowSelfApproval') return `Self-confirmation and self-approval ${value.value ? 'allowed' : 'not allowed'}`;
+      if (value.setting === 'allowProjectAdminOverride') return `Overrides of a block by project admins ${value.value ? 'allowed' : 'not allowed'}`;
       if (value.setting === 'privacyLevel') return `Privacy level of project ${value.projectKey ?? value.projectId} set to ${value.value}`;
       if (value.setting === 'defaultPrivacyLevel') return `Privacy level of projects without their own set to ${value.value}`;
       if (value.setting === 'aiAccess') return accessChange(value);

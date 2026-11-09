@@ -16,6 +16,8 @@ export const ACCOUNT_COLUMNS = Object.freeze([
   { table: 'clearances', column: 'reviewer', at: 'approved_at' },
   { table: 'clearances', column: 'ended_by', at: 'ended_at' },
   { table: 'review_sendbacks', column: 'reviewer', at: 'sent_at' },
+  { table: 'review_overrides', column: 'granted_by', at: 'granted_at' },
+  { table: 'review_overrides', column: 'revoked_by', at: 'revoked_at' },
   { table: 'audit_log', column: 'actor', at: 'logged_at' },
   { table: 'settings', column: 'updated_by', at: 'updated_at' },
 ]);

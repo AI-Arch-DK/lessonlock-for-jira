@@ -258,6 +258,26 @@ const V024_REVIEW_SENDBACKS = `CREATE TABLE IF NOT EXISTS review_sendbacks (
   KEY ix_review_sendbacks_issue (issue_id)
 )`;
 
+// Overrides of a block by a project admin (SCOPE stretch 8, core/override.js):
+// one transition, a reason, the knowledge versions at the time, and when it
+// was used up or revoked.
+const V025_REVIEW_OVERRIDES = `CREATE TABLE IF NOT EXISTS review_overrides (
+  id VARCHAR(36) NOT NULL PRIMARY KEY,
+  issue_id VARCHAR(32) NOT NULL,
+  granted_by VARCHAR(128) NULL,
+  reason TEXT NOT NULL,
+  code_at_grant VARCHAR(32) NOT NULL,
+  versions_json TEXT NOT NULL,
+  granted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at TIMESTAMP NOT NULL,
+  consumed_at TIMESTAMP NULL,
+  consumed_from VARCHAR(32) NULL,
+  consumed_to VARCHAR(32) NULL,
+  revoked_at TIMESTAMP NULL,
+  revoked_by VARCHAR(128) NULL,
+  KEY ix_review_overrides_issue (issue_id)
+)`;
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -285,6 +305,7 @@ export const MIGRATION_NAMES = Object.freeze([
   'v022_drop_companion_secret',
   'v023_lesson_page',
   'v024_review_sendbacks',
+  'v025_review_overrides',
 ]);
 
 export const migrations = migrationRunner
@@ -311,7 +332,8 @@ export const migrations = migrationRunner
   .enqueue('v021_companion_nonces', V021_COMPANION_NONCES)
   .enqueue('v022_drop_companion_secret', V022_DROP_COMPANION_SECRET)
   .enqueue('v023_lesson_page', V023_LESSON_PAGE)
-  .enqueue('v024_review_sendbacks', V024_REVIEW_SENDBACKS);
+  .enqueue('v024_review_sendbacks', V024_REVIEW_SENDBACKS)
+  .enqueue('v025_review_overrides', V025_REVIEW_OVERRIDES);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();
