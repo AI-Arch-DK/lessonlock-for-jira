@@ -88,6 +88,11 @@ validator's message, then lists the new lessons with their checks; it names no i
 The notice is for people. The validator never reads `expiry_notices`; a lost or late comment changes nothing at the
 gate.
 
+The comment's first paragraph begins with `Lessonlock: KNOWLEDGE_CHANGED.`, and the optional Jira Automation template
+(`docs/automation/`, decision K) reacts to exactly that text in a comment an app posted: it adds the label
+`lessonlock-expired` and mentions the assignee. A unit test (`test/core/automation.test.mjs`) keeps the message and the
+template in step, so a change to the gate message's first words fails the tests rather than silently stopping the rule.
+
 ## Admin page
 
 `jira:adminPage` "Lessonlock" (UI Kit), also the app's *Get started* and *Configure* page in Manage apps. Jira shows

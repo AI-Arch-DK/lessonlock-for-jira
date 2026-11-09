@@ -1,0 +1,100 @@
+{
+  "cloud": true,
+  "rules": [
+    {
+      "name": "Lessonlock: when an approval expires",
+      "state": "ENABLED",
+      "description": "Reacts to the comment Lessonlock for Jira posts when an approval expires because the team confirmed a new lesson (reason code KNOWLEDGE_CHANGED): adds the label lessonlock-expired and mentions the assignee. Optional, no code; the gate blocks the transition either way.",
+      "trigger": {
+        "component": "TRIGGER",
+        "type": "jira.issue.event.trigger:commented",
+        "value": {
+          "eventTypes": [],
+          "eventFilters": []
+        },
+        "conditions": [],
+        "children": [],
+        "schemaVersion": 1
+      },
+      "components": [
+        {
+          "component": "CONDITION",
+          "type": "jira.comparator.condition",
+          "value": {
+            "first": "{{comment.body}}",
+            "second": "Lessonlock: KNOWLEDGE_CHANGED",
+            "operator": "CONTAINS"
+          },
+          "conditions": [],
+          "children": [],
+          "schemaVersion": 1
+        },
+        {
+          "component": "CONDITION",
+          "type": "jira.comparator.condition",
+          "value": {
+            "first": "{{comment.author.accountType}}",
+            "second": "app",
+            "operator": "EQUALS"
+          },
+          "conditions": [],
+          "children": [],
+          "schemaVersion": 1
+        },
+        {
+          "component": "ACTION",
+          "type": "jira.issue.edit",
+          "value": {
+            "operations": [
+              {
+                "field": {
+                  "type": "ID",
+                  "value": "labels"
+                },
+                "fieldType": "labels",
+                "type": "ADDREMOVE",
+                "value": {
+                  "ADD": [
+                    {
+                      "type": "FREE",
+                      "value": "lessonlock-expired"
+                    }
+                  ],
+                  "REMOVE": []
+                }
+              }
+            ],
+            "advancedFields": null,
+            "sendNotifications": true
+          },
+          "conditions": [],
+          "children": [],
+          "schemaVersion": 12
+        },
+        {
+          "component": "ACTION",
+          "type": "jira.issue.comment",
+          "value": {
+            "comment": "{{#issue.assignee}}[~accountid:{{accountId}}] {{/}}The Lessonlock approval of this work item expired because the team confirmed a new lesson for one of its components. Complete the new checks in the Lessonlock panel and ask for a new review. (Jira Automation, Lessonlock template: label lessonlock-expired added.)",
+            "publicComment": false,
+            "commentVisibility": null,
+            "sendNotifications": true,
+            "addCommentOnce": true
+          },
+          "conditions": [],
+          "children": [],
+          "schemaVersion": 2
+        }
+      ],
+      "canOtherRuleTrigger": false,
+      "notifyOnError": "FIRSTERROR",
+      "projects": [],
+      "labels": [],
+      "tags": [],
+      "writeAccessType": "OWNER_ONLY",
+      "readAccessType": "UNRESTRICTED",
+      "collaborators": [],
+      "billingType": "NORMAL"
+    }
+  ]
+}

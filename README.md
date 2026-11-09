@@ -334,6 +334,16 @@ or not they may see the work item in Jira; every request Jira accepts is in the 
 
 How the two apps talk, and why only a code crosses: [docs/design/bitbucket-companion.md](docs/design/bitbucket-companion.md).
 
+## With Jira Automation (optional)
+
+No code, and nothing to install: [docs/automation/](docs/automation/README.md) has one Jira Automation rule to import.
+When Lessonlock comments that an approval expired (step 9 of *Try it in ten minutes*), the rule adds the label
+`lessonlock-expired` to the work item and mentions its assignee, so the expiry shows on boards and in filters. It
+reacts only to a comment that an app posted and that contains `Lessonlock: KNOWLEDGE_CHANGED`. It moves no work item:
+the gate already blocks the release transition, and checks it live whether the rule is on or not. Importing rules
+takes a Jira global administrator; imported rules start disabled. The page says what to change: the label, the text,
+a status change if your team wants one.
+
 ## Reason codes
 
 The gate, the panel, the Rovo agent and the MCP tool share one evaluation, so they always agree. First match wins.
@@ -522,6 +532,7 @@ docs/design/core-loop.md  data model, gate rules, what was verified live
 docs/spikes/            platform experiments with their results
 docs/personal-data.md   what Atlassian requires from an app that stores account IDs
 docs/design/bitbucket-companion.md  the companion app and its channel to the Jira app
+docs/automation/        an optional Jira Automation rule that labels a work item whose approval expired
 bitbucket-app/          Lessonlock for Bitbucket: merge check, pull request card, "Merge with Lessonlock", pairing page
 tools/lessonlock-gateway/  the local MCP gateway that signs a self-hosted model's calls (Ed25519; Node 24, no dependencies)
 ```
