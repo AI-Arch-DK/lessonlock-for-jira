@@ -287,6 +287,12 @@ const detailOf = (action, detail) => {
         value.stamp ? `stamp ${stampHash(value.stamp)}` : '',
         value.selfApproved ? 'self-approved by the assignee' : '',
       ].filter(Boolean).join('; ');
+    case 'CLEARANCE_REVOKED':
+      // Entries written before the stamp was recorded have no detail.
+      return [
+        value.stamp ? `stamp ${value.stamp}` : '',
+        versionList(value.versions) && `approved at ${versionList(value.versions)}`,
+      ].filter(Boolean).join('; ');
     case 'CLEARANCE_EXPIRED':
       return [
         value.reason,

@@ -524,10 +524,17 @@ define('approve', async ({ context, accountId }) => {
   return { id: outcome.id, stamp: stampHash(stamp), versions: stamp.components };
 });
 
+// The entry names the approval it ended, as the expiry entry does: its stamp
+// hash and the knowledge versions it was given at.
 define('revoke', async ({ context, accountId }) => {
-  const { item } = await evaluated(context);
+  const { item, clearance } = await evaluated(context);
   if (!(await endClearance({ issueId: item.id, reason: 'REVOKED', accountId }))) throw new UserError('NO_APPROVAL');
-  await audit({ actor: accountId, action: 'CLEARANCE_REVOKED', issueId: item.id });
+  await audit({
+    actor: accountId,
+    action: 'CLEARANCE_REVOKED',
+    issueId: item.id,
+    detail: clearance ? { stamp: stampHash(clearance.stamp), versions: clearance.stamp?.components ?? {} } : null,
+  });
   return {};
 });
 
