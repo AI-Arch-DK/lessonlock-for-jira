@@ -134,6 +134,57 @@ Read through the REST API as the site's Jira administrator in the browser; nothi
   as `core/sample.js` says and the README describes.
 - **Fields**: `/rest/api/3/field` answers as the panel's field picker reads it.
 
+## Checked on the development site: a JSM project (S5) and the unreadable work item (S1), 2026-11-09
+
+Run on the development site on main `dd3d77f` (S1 and the override included) in a one-off, now permanent, test project
+**LJC** created from the *Basic IT service management* template (company-managed Jira Service Management). The project
+prefer JSM projects of this template when that does not get in the way of the check itself.
+
+### S5: Lessonlock in a Jira Service Management project
+
+- **What JSM creates.** The template creates the project with 16 components ("Created by Jira Service Management":
+  Billing Services and others) and with the issue security scheme *Default Issue Security Scheme for JSM* (level
+  *Sensitive Cases*: reporter and assignee; level *Service Desk Team*: reporter, assignee, project lead, the project
+  roles Administrators and Service Desk Team). JSM adds every app user, Lessonlock's included, to the project role
+  *Service Desk Team* and to `atlassian-addons-project-access`.
+- **The gate in the JSM workflow editor.** *Lessonlock gate* appears in the new JSM workflow editor (under *Validate
+  details*, next to JSM's own rules such as "form attached"). It was added to the transition *Mark as done* (Open,
+  Reopened, In progress → Done; screen *JIRA Service Desk Resolve Issue Screen*) of the workflow *LJC: Jira Service
+  Management default workflow*, which Task and Sub-task share. The transition's JSM switch *Customers can make this
+  transition* was off. The rule stays in the project.
+- **The panel in the agent view.** LJC-2, a *[System] Incident* created through the request type *Report a system
+  problem*, was recognised as an incident by the default rules. *Propose lessons from description* produced two
+  lessons (the headings were typed with the editor's shortcut; Markdown `## ` shortcuts do not work in Jira's editor),
+  both were confirmed: `billing services` v2. The first opening of the panel right after the request was created
+  answered `NOT_VISIBLE` once (log 12:59:03 UTC) and loaded a minute later: JSM is still indexing a request just after
+  its creation.
+- **The gate on an agent transition.** LJC-1 (Task, Billing Services): *Mark as done* was refused in the transition
+  dialog with "Lessonlock: CHECKS_OPEN …" (log: gate from 1 to 10005, one modified field, 1474 ms). After two
+  attestations, the label `rollback-plan` and *Approve* (stamp `43c0ce54fa7b`) the transition passed (`CLEARED`,
+  422 ms); LJC-1 is Done.
+- **Sample data.** The admin page hides the sample data loader once the site already has samples
+  (`samples.length > 0`), so a second project cannot load them from the UI; LJC's data was made by hand.
+  internal); its live check is recorded with S3 and S4.
+- **Not covered:** the customer portal itself (a customer's view of a request with an open gate), request types other
+  than *Report a system problem*, JSM approvals next to Lessonlock's approval.
+
+### S1: the work item the app itself cannot read
+
+- **Issue security did not hide the work item from the app.** LJC-4 (Task, Billing Services) got the field
+  *Security Level* on the screen *Request Fulfilment View/Edit* (shared by one project) and was set first to
+  *Service Desk Team*, then to *Sensitive Cases* (reporter and assignee only). In both cases the app still read the
+  work item: the panel showed no warning and the gate answered `CHECKS_OPEN`, not the S1 message. The first level is
+  explained by JSM putting the app user into the *Service Desk Team* role; the second is not, so either Forge's
+  `asApp()` read is not limited by issue security, or the app user has another path to the work item. The S1 code
+  path (`dd3d77f`) therefore **did not run live**.
+- **What remains to verify S1:** a project whose permission scheme gives the project role
+  `atlassian-addons-project-access` no *Browse projects* permission (a one-off copy of a scheme, assigned to a
+  throwaway project or to LJC for the duration of the check), and, separately, a Software project with its own issue
+  security scheme that leaves the app role out. Until then the S1 message, the panel warning and the access request
+  are covered by unit tests only (`test/core/appaccess.test.mjs`).
+- **State left on the development site:** LJC-1 Done, LJC-2 an incident with two confirmed lessons, LJC-4 with the
+  level *Sensitive Cases*. Nothing to clean up; the project stays.
+
 ## Sources (read 2026-11-09 unless dated otherwise)
 
 - Forge manifest reference, `jira:workflowValidator` (updated 2025-03-12): preview; `projectTypes` default
