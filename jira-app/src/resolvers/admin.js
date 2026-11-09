@@ -13,7 +13,9 @@ import { auditCsv, cut, EXPORT_LIMITS, exportAuditDetail, exportSince, lessonsEx
 import { DEFAULT_INCIDENT_WORDS, describeIncidentMarkers, isIncident, parseIncidentMarkers, readIncidentMarkers } from '../core/incident.js';
 import { fallbackLevel, isPrivacyLevel, levelOf } from '../core/privacy.js';
 import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
-import { createIssue, creatableIssueTypes, getProject, issueTypeNames, keysOf, listProjects, projectComponents, searchKeys, userIsJiraAdmin } from '../jira';
+import { coverageRows } from '../core/sightings.js';
+import { createIssue, creatableIssueTypes, getProject, issueTypeNames, keysOf, listProjects, projectComponents, searchKeys, statusNames, userIsJiraAdmin } from '../jira';
+import { listActivity, listSightings } from '../store/sightings';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { aiUsedOn } from '../store/aicap';
@@ -86,6 +88,10 @@ define('getAdmin', async () => {
     approverPermissionStored(),
   ]);
   const incident = readIncidentMarkers(incidentStored);
+  // Where the gate has been seen (S7): sightings and activity per project,
+  // status IDs named through Jira.
+  const [sightings, activity, statuses] = await Promise.all([listSightings(), listActivity(), statusNames()]);
+  const coverage = coverageRows({ projects, sightings, activity, statusNames: statuses });
   const approver = readApproverPermission(approverStored);
   // The AI controls as the gate reads them (K3): an invalid stored value is
   // listed and refuses every AI request; the page shows the defaults in force.
@@ -117,6 +123,7 @@ define('getAdmin', async () => {
     }),
     moreProjects: more,
     stats,
+    coverage,
     samples: samples.map((sample) => ({ ...sample, incident: isIncident(sample, incident.markers) })),
     // What counts as an incident (TD-LL-012): the rule in force, whether a
     // stored value was not valid, and the site's work item types to choose.

@@ -80,7 +80,11 @@ not needed.
 4. **Add the gate to the workflow.** Jira does not let an app do this. **Project settings** → **Workflows** → edit the
    workflow → **Text** view → the transition to **Done** → **Rules** → **Validate details** → **+** →
    **Lessonlock gate** → **Select** → **Add** → **Update workflow**, the same path as on the admin page's checklist.
-   The default *Software Simplified Workflow* works as it is.
+   The default *Software Simplified Workflow* works as it is. Jira does not let an app read which workflows carry the
+   gate, so Lessonlock records where its gate actually ran: the admin page's **Get started** tab ends with *Where the
+   gate has been seen*, one row per project with the transitions the gate ran on, a warning for a project where people
+   approve or attest but the gate never ran, and *Not observed yet* where nothing happened; the panel on a work item
+   that lessons apply to says so too while the gate has not run in its project.
 5. **Testing alone?** Admin page → **Settings** → *Allow one person to confirm their own proposals and approve their
    own work items (single-user sites)*. Normally the person who proposed a lesson cannot confirm it, and the assignee
    cannot approve their own change; alone, you need both in steps 7 to 9. Every self-confirmation and self-approval is
@@ -618,7 +622,10 @@ License: [Apache License 2.0](LICENSE).
   Service Management come in a later version. A link rule checks that the link exists, not the state of the work item
   it points to; removing the link after the transition is not prevented. The panel shows only the links its reader may
   see, while the gate sees them all, so the panel may show a link check as open that the gate counts as done.
-- The validator must be added to the workflow by hand; Jira offers no API for it.
+- The validator must be added to the workflow by hand; Jira offers no API for it, and reading where it is attached
+  would need a permission the app does not ask for. Lessonlock records where its gate ran instead (*Where the gate has
+  been seen* on the admin page) and warns where Lessonlock is used but the gate never ran; a project with nothing
+  observed is shown as not measured, never as covered.
 - In Jira Service Management projects Lessonlock's comments (reasons, expiry notices) are internal: customers do not
   see them on the portal.
 - An override is used up when the gate lets the transition through; if another validator or a condition then stops the

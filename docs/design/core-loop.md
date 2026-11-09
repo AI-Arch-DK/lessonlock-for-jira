@@ -165,6 +165,24 @@ in the description, and a change (a task, else a story), both with the chosen co
 `lessonlock-sample`. It writes no lessons: the judge proposes them from the incident. If sample work items already
 exist in the project, it returns them instead of creating more.
 
+### Where the gate has been seen (decision S7, 2026-11-09)
+
+The app cannot read which workflows carry the *Lessonlock gate*: `GET /rest/api/3/workflow/search` with the rules
+needs *Administer Jira* and the scope `manage:jira-project`, which is not among the frozen scopes. So Lessonlock judges
+by the traces of its own work (`core/sightings.js`, `store/sightings.js`): every run of the gate records, in one
+`INSERT … ON DUPLICATE KEY UPDATE`, the project (from the work item, or from its key when the app could not read it),
+the transition's status IDs, the outcome and the work item (`gate_sightings`, v026); every approval and attestation in
+the panel records the project it happened in (`project_activity`, v027). Neither write can fail the gate or the action.
+The admin page's **Get started** tab ends with *Where the gate has been seen*: per project (the admin's list, plus any
+project the sightings or the activity name), the transitions the gate ran on with their status names (`GET
+/rest/api/3/status`, as the admin), the runs, the last outcome and the last work item; three states, warnings first:
+**Gate seen**; **Gate not seen**, when Lessonlock is used in the project (approvals or attestations) but the gate never
+ran there, or when people approved or attested more than `STALE_DAYS` (7) after the gate last ran; **Not observed yet**,
+when nothing happened, which is never shown as covered. The panel adds one line on a work item that lessons apply to
+while the gate has never run in its project: the checks are advice until the workflow has the gate. The method, taken
+from the owner's other tooling: do not read the configuration, watch the work; a comforting "OK" is never printed from
+zero observations. Reading the workflows themselves stays a major version for after the judging.
+
 ## AI clients and privacy levels
 
 Two actions run the same evaluation for AI assistants, so the caller is known from the manifest, not guessed from the

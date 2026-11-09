@@ -124,6 +124,20 @@ export const listIssueTypes = async () => {
   return Array.isArray(body) ? body : [];
 };
 
+// The site's statuses by ID, for the admin page's "where the gate has been
+// seen" (the gate records status IDs). Read as the calling admin; an empty
+// map when Jira does not answer, and the page shows the IDs.
+export const statusNames = async () => {
+  try {
+    const response = await asUser().requestJira(route`/rest/api/3/status`, { headers: { Accept: 'application/json' } });
+    if (!response.ok) return {};
+    const body = await response.json();
+    return Object.fromEntries((Array.isArray(body) ? body : []).filter((status) => status?.id && status?.name).map((status) => [String(status.id), String(status.name)]));
+  } catch {
+    return {};
+  }
+};
+
 // The IDs of the fields a work item has, from its edit metadata, read as the
 // app: a field rule then tells a field that is empty from one the work item
 // does not have (core/fieldrule.js fieldState). null when Jira does not

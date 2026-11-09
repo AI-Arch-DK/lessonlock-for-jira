@@ -1,8 +1,10 @@
 import { unreadableMessage } from './core/appaccess.js';
 import { CODES, unverifiableMessage } from './core/evaluate.js';
 import { modifiedFieldsOf } from './core/fieldrule.js';
+import { sightingOf } from './core/sightings.js';
 import { audit } from './store/audit';
 import { consumeOverride } from './store/overrides';
+import { recordSighting } from './store/sightings';
 import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
 
@@ -24,6 +26,8 @@ export const gate = async (event) => {
       // permission scheme or the work item's security level leaves the app
       // out. The message names that, since waiting would not help.
       logEvent('gate', { issue: issue?.key, code: CODES.CHECKS_UNVERIFIABLE, reason: 'item-unreadable', ms: Date.now() - started });
+      // Seen even so (S7): the project comes from the work item's key.
+      await recordSighting(sightingOf({ issueKey: issue?.key, transition, code: CODES.CHECKS_UNVERIFIABLE, pass: false }));
       return { result: false, errorMessage: unreadableMessage(issue?.key ?? 'this work item') };
     }
     let { gate: decision } = result.evaluation;
@@ -53,6 +57,16 @@ export const gate = async (event) => {
       modified: modifiedFields ? Object.keys(modifiedFields).length : 0,
       ms: Date.now() - started,
     });
+    // Where the gate has been seen (S7): the admin page shows it per project
+    // and transition, since the app cannot read the workflows themselves.
+    await recordSighting(sightingOf({
+      issueKey: result.item.key,
+      projectId: result.item.projectId,
+      projectKey: result.item.projectKey,
+      transition,
+      code: decision.code,
+      pass: decision.pass,
+    }));
     return decision.pass ? { result: true } : { result: false, errorMessage: decision.message };
   } catch (error) {
     logError('gate-error', error, { issue: issue?.key, ms: Date.now() - started });

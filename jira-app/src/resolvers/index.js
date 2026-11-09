@@ -15,6 +15,7 @@ import { findQuote, pendingByComponent, provenanceView, redactSource } from '../
 import { queueExpiryNotices } from '../expiry';
 import { accessRequestComment, askProject, parseRecipients } from '../core/appaccess.js';
 import { addUserComment, appCanRead, listFields, listIssueTypes, listLinkTypes, projectAdminIds, readItem, userCanEdit, userHasPermission, userIsProjectAdmin, visibleIssueIds } from '../jira';
+import { lastSightingIn, recordActivity } from '../store/sightings';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
@@ -138,7 +139,7 @@ define('getPanel', async ({ context, accountId }) => {
   // On a change (not an incident), proposals for its components that wait
   // for a person are a hint in the panel only: not checks, not in the gate,
   // its reason code or any AI answer (decision J, item 4).
-  const [sourced, linked, settings, proposed, sendBack, approvedAt, appReads] = await Promise.all([
+  const [sourced, linked, settings, proposed, sendBack, approvedAt, appReads, gateSeenAt] = await Promise.all([
     lessonsFromSource(result.item.id),
     lessonsConfirmedBy(result.item.id),
     getSettings(),
@@ -149,6 +150,10 @@ define('getPanel', async ({ context, accountId }) => {
     // Whether the gate, which reads as the app, can see this work item at all
     // (decision S1); the panel warns the editors when it cannot.
     appCanRead(result.item.id),
+    // Whether the gate has ever run in this project (S7): when lessons apply
+    // and it has not, the panel says that nothing blocks until the workflow
+    // has the gate.
+    lastSightingIn(result.item.projectKey),
   ]);
   const viewerCanEdit = appReads === false ? await userCanEdit(result.item.id) : null;
   // Who may approve and send back (decision S3), asked only when lessons apply.
@@ -183,6 +188,9 @@ define('getPanel', async ({ context, accountId }) => {
       // false: the app cannot see this work item, so the gate blocks it (S1).
       appCanRead: appReads,
       viewerCanEdit,
+      // When the gate last ran in this project, or null: never (S7).
+      projectKey: result.item.projectKey,
+      gateSeenAt,
     },
     evaluation: withEvidenceFlags(result.evaluation),
     reviewer: result.clearance?.reviewer ?? null,
@@ -588,6 +596,7 @@ define('attest', async ({ payload, context, accountId }) => {
   const evidence = parseEvidence(payload.evidence);
   const personal = await refuseSecretEvidence({ evidence, item, lesson, check, accountId });
   const outcome = await attest({ issueId: item.id, checkId: check.id, evidence, accountId });
+  if (outcome.ok) await recordActivity({ projectKey: item.projectKey, projectId: item.projectId, kind: 'attestation' });
   if (!outcome.ok) throw new UserError(outcome.code);
   await audit({
     actor: accountId,
@@ -623,6 +632,9 @@ define('approve', async ({ context, accountId }) => {
   if (!outcome.ok) throw new UserError(outcome.code);
   await audit({ actor: accountId, action: 'CLEARANCE_APPROVED', issueId: item.id, detail: { selfApproved: decision.selfApproved, stamp } });
   logEvent('clearance-approved', { issue: item.key, selfApproved: decision.selfApproved, lessons: stamp.lessons.length });
+  // Lessonlock is used in this project (S7): the admin page warns when the
+  // gate never runs where people approve.
+  await recordActivity({ projectKey: item.projectKey, projectId: item.projectId, kind: 'approval' });
   return { id: outcome.id, stamp: stampHash(stamp), versions: stamp.components };
 });
 

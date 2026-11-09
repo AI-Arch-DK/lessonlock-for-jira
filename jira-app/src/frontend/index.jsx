@@ -930,6 +930,15 @@ const App = () => {
     <Stack space="space.300">
       <GateBanner item={item} evaluation={evaluation} />
       <AppAccessWarning item={item} busy={busy} act={act} />
+      {evaluation.lessons.length > 0 && item.gateSeenAt === null && (
+        <SectionMessage appearance="information" title="The gate has not run in this project yet">
+          <Text>
+            If the workflow of this work item does not have the Lessonlock gate, Jira will not block its transitions and
+            the checks here are advice only. A Jira administrator adds it in the workflow editor: Rules → Validate details →
+            Lessonlock gate. The admin page shows where the gate has been seen.
+          </Text>
+        </SectionMessage>
+      )}
       {notice && (
         <SectionMessage appearance={notice.appearance}>
           <Text>{notice.text}</Text>

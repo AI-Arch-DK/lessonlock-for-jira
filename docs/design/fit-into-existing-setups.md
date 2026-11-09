@@ -19,7 +19,7 @@ fields Jira does not pass (`docs/design/core-loop.md`, README "Limitations"), da
 
 | Situation | What happens today | Risk | Proposal |
 |---|---|---|---|
-| A project has several workflows (one per work item type) or one workflow per project in a shared scheme. | The gate is a rule on one transition of one workflow. A work item type mapped to another workflow has no gate, whatever its components; its transitions pass silently. The app cannot see where the gate is attached: reading workflow rules needs *Administer Jira* and the scope `manage:jira-project` (Jira REST, read 2026-11-09), which the app does not have. | J: the sample change is a Task on the default workflow, so the walkthrough holds. C: a Bug or a Change with its own workflow bypasses the gate, and nobody is told. | README: "add the gate to every workflow whose transition ships a change; a work item type on another workflow is not gated" (text, before the freeze). A **gate coverage** line on the admin page (which workflows and transitions carry the rule, which projects use them) needs `manage:jira-project`: **major, after the judging**. |
+| A project has several workflows (one per work item type) or one workflow per project in a shared scheme. | The gate is a rule on one transition of one workflow. A work item type mapped to another workflow has no gate, whatever its components; its transitions pass silently. The app cannot see where the gate is attached: reading workflow rules needs *Administer Jira* and the scope `manage:jira-project` (Jira REST, read 2026-11-09), which the app does not have. | J: the sample change is a Task on the default workflow, so the walkthrough holds. C: a Bug or a Change with its own workflow bypasses the gate, and nobody is told. | README: "add the gate to every workflow whose transition ships a change; a work item type on another workflow is not gated" (text, before the freeze). Reading which workflows carry the rule needs `manage:jira-project`: **major, after the judging**. Until then, **observed coverage** (decision S7, built 2026-11-09): the gate records every run (project, transition, outcome), the admin page shows *Where the gate has been seen* per project and warns where Lessonlock is used but the gate never ran; nothing observed is "not measured", never "covered". |
 | Other validators on the same transition (ScriptRunner, Jira Misc Workflow Extensions, ChangeGuard, Jira's own). | Jira runs validators in the order they were added and reports the **first** failure only; the request to run all and show every message was closed as *Won't Fix* (JRACLOUD-71672, 2021), and reordering is still a request. The user fixes the other app's complaint, tries again, and only then meets the Lessonlock block, or the other way round. | J: none (one validator). C: "staggered" errors; a team may blame Lessonlock for a block that another validator caused, since all of them say "Transition failed". | Nothing to build: this is Jira's behaviour. README: one sentence that Jira shows one validator's message at a time, and that every Lessonlock message starts with `Lessonlock:` and a reason code so it can be told apart (text, before the freeze). |
 | Conditions and post functions on the same transition. | Order is conditions → validators → post functions (Atlassian, *Configure advanced issue workflows*). A condition that hides the transition hides the gate with it. A post function that sets the resolution, assigns, or fires an event runs only after the gate passed. A post function that transitions the work item again (JMWE, Automation) runs the next transition's own rules; if the gate is there too, it is evaluated again, live. | None beyond what Jira does. | Nothing. |
 | A transition screen. | Handled: the gate reads the work item as the transition leaves it (`modifiedFields`); Summary, Due date, Environment, JSM's Affected services and Approver groups are not passed by Jira (README "Limitations"). | Known. | Nothing new. |
@@ -298,8 +298,8 @@ prefer JSM projects of this template when that does not get in the way of the ch
    or leave it for after the judging.
 8. **README section** "Fitting Lessonlock into an existing Jira" (the draft above): add it now, or keep it for the
    publication on 2026-12-18.
-9. **After the judging, to record as intentions**: gate coverage on the admin page (needs `manage:jira-project`, a
-   major version), import of the lessons export, expiry notices that skip work items already past the gate, C1
+9. **After the judging, to record as intentions**: gate coverage read from the workflows (needs `manage:jira-project`, a
+   major version; decision S7 below shows the observed coverage before the freeze), import of the lessons export, expiry notices that skip work items already past the gate, C1
    (labels as a second scope key), Compass components verified on a site with Compass, a Bitbucket Premium run.
 
 
@@ -317,7 +317,7 @@ Rejected on 2026-11-09: a switch that turns the expiry comment off (the comment 
 template's README carries the step cost), and the mapping of Atlassian Guard classification levels to privacy levels
 (not before the judging).
 
-Recorded as intentions for **after the judging** (2027-02-03): gate coverage on the admin page (needs
-`manage:jira-project`: a major version), import of the lessons export, expiry notices that skip work items already
+Recorded as intentions for **after the judging** (2027-02-03): gate coverage read from the workflows themselves
+(needs `manage:jira-project`: a major version; the observed coverage of S7 comes first), import of the lessons export, expiry notices that skip work items already
 past the gate, C1 (labels as a second scope key), Compass components verified on a site with Compass, a Bitbucket
 Premium run of *Merge with Lessonlock* against required builds.

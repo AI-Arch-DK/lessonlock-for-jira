@@ -278,6 +278,34 @@ const V025_REVIEW_OVERRIDES = `CREATE TABLE IF NOT EXISTS review_overrides (
   KEY ix_review_overrides_issue (issue_id)
 )`;
 
+// Where the gate has been seen (decision S7, core/sightings.js): one row per
+// project and transition the gate ran on. Lessonlock cannot read workflows,
+// so it records where its gate actually ran. Written by the gate in one
+// statement; read by the admin page and the panel.
+const V026_GATE_SIGHTINGS = `CREATE TABLE IF NOT EXISTS gate_sightings (
+  project_key VARCHAR(64) NOT NULL,
+  from_status VARCHAR(32) NOT NULL,
+  to_status VARCHAR(32) NOT NULL,
+  project_id VARCHAR(32) NULL,
+  first_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  seen_count INT NOT NULL DEFAULT 1,
+  last_code VARCHAR(32) NOT NULL,
+  last_pass TINYINT NOT NULL DEFAULT 0,
+  last_issue_key VARCHAR(64) NULL,
+  PRIMARY KEY (project_key, from_status, to_status)
+)`;
+
+// Lessonlock activity per project (approvals and attestations in the panel),
+// so the admin page can warn where Lessonlock is used but the gate never ran.
+const V027_PROJECT_ACTIVITY = `CREATE TABLE IF NOT EXISTS project_activity (
+  project_key VARCHAR(64) NOT NULL PRIMARY KEY,
+  project_id VARCHAR(32) NULL,
+  approvals INT NOT NULL DEFAULT 0,
+  attestations INT NOT NULL DEFAULT 0,
+  last_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`;
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -306,6 +334,8 @@ export const MIGRATION_NAMES = Object.freeze([
   'v023_lesson_page',
   'v024_review_sendbacks',
   'v025_review_overrides',
+  'v026_gate_sightings',
+  'v027_project_activity',
 ]);
 
 export const migrations = migrationRunner
@@ -333,7 +363,9 @@ export const migrations = migrationRunner
   .enqueue('v022_drop_companion_secret', V022_DROP_COMPANION_SECRET)
   .enqueue('v023_lesson_page', V023_LESSON_PAGE)
   .enqueue('v024_review_sendbacks', V024_REVIEW_SENDBACKS)
-  .enqueue('v025_review_overrides', V025_REVIEW_OVERRIDES);
+  .enqueue('v025_review_overrides', V025_REVIEW_OVERRIDES)
+  .enqueue('v026_gate_sightings', V026_GATE_SIGHTINGS)
+  .enqueue('v027_project_activity', V027_PROJECT_ACTIVITY);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

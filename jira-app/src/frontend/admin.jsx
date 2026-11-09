@@ -133,6 +133,82 @@ const SampleData = ({ admin, act, busy }) => {
   );
 };
 
+// Where the gate has been seen (decision S7). Lessonlock cannot read which
+// workflows carry its gate (that needs a permission the app does not have),
+// so it records every run of the gate and judges by those traces: seen,
+// used but never seen (a warning), or nothing observed yet, which is never
+// shown as covered.
+const COVERAGE_LOZENGE = {
+  SEEN: { appearance: 'success', text: 'Gate seen' },
+  NOT_SEEN: { appearance: 'removed', text: 'Gate not seen' },
+  NONE: { appearance: 'default', text: 'Not observed yet' },
+};
+
+const GateCoverage = ({ coverage }) => (
+  <Stack space="space.100">
+    <Heading as="h3">Where the gate has been seen</Heading>
+    <Text>
+      Jira does not let an app read which workflows carry the Lessonlock gate, so Lessonlock records every run of its gate
+      instead: the project, the transition and the outcome. A project where people approve or attest but the gate has never
+      run is a warning: its workflow has no gate, or lost it. A project with nothing observed is not covered; it is not
+      measured yet.
+    </Text>
+    {coverage.length === 0 ? (
+      <Em>No project to show yet.</Em>
+    ) : (
+      <DynamicTable
+        head={{
+          cells: [
+            { key: 'project', content: 'Project' },
+            { key: 'state', content: 'Gate' },
+            { key: 'transitions', content: 'Transitions the gate ran on' },
+            { key: 'activity', content: 'Lessonlock activity' },
+          ],
+        }}
+        rows={coverage.map((row) => {
+          const lozenge = COVERAGE_LOZENGE[row.state] ?? COVERAGE_LOZENGE.NONE;
+          return {
+            key: row.key,
+            cells: [
+              { key: 'project', content: <Text><Strong>{row.key}</Strong>{row.name && row.name !== row.key ? ` ${row.name}` : ''}</Text> },
+              {
+                key: 'state',
+                content: (
+                  <Stack space="space.050">
+                    <Lozenge appearance={lozenge.appearance}>{lozenge.text}</Lozenge>
+                    <Text>{row.note}</Text>
+                  </Stack>
+                ),
+              },
+              {
+                key: 'transitions',
+                content: row.transitions.length === 0
+                  ? <Em>None</Em>
+                  : (
+                    <Stack space="space.050">
+                      {row.transitions.map((transition) => (
+                        <Text key={`${transition.from}-${transition.to}`}>
+                          {transition.fromName} → {transition.toName}: {transition.count} {transition.count === 1 ? 'run' : 'runs'}, last {formatTime(transition.lastSeen)}
+                          {transition.lastCode ? ` (${transition.lastCode}` : ''}{transition.lastIssueKey ? `, ${transition.lastIssueKey}` : ''}{transition.lastCode ? ')' : ''}
+                        </Text>
+                      ))}
+                    </Stack>
+                  ),
+              },
+              {
+                key: 'activity',
+                content: row.activity
+                  ? <Text>{row.activity.approvals} {row.activity.approvals === 1 ? 'approval' : 'approvals'}, {row.activity.attestations} {row.activity.attestations === 1 ? 'attestation' : 'attestations'}; last {formatTime(row.activity.lastAt)}</Text>
+                  : <Em>None</Em>,
+              },
+            ],
+          };
+        })}
+      />
+    )}
+  </Stack>
+);
+
 const GetStarted = ({ admin, act, busy, reload }) => {
   const { stats, settings, samples } = admin;
   return (
@@ -198,6 +274,7 @@ const GetStarted = ({ admin, act, busy, reload }) => {
       <Inline>
         <Button onClick={reload} isDisabled={Boolean(busy)}>Refresh the checklist</Button>
       </Inline>
+      <GateCoverage coverage={admin.coverage ?? []} />
     </Stack>
   );
 };
