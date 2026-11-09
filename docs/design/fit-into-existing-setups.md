@@ -1,0 +1,252 @@
+# Fitting Lessonlock into an existing Jira and Bitbucket
+
+are already configured for its own way of working: several workflows, other apps' validators, components used
+differently or not at all, Jira Service Management, strict permission schemes, issue security, Automation rules,
+Atlassian Guard, several sites, an existing Bitbucket setup. For each situation: what happens today (code read on
+main `76d1250`), the risk for a judge (**J**) and for a real company (**C**), and a proposal with its version kind
+(**minor** keeps the frozen scopes and Runs on Atlassian; **major** needs a new scope) and its timing (**before the
+feature freeze of 2026-12-10**, or **after the judging ends on 2027-02-03**).
+
+What was checked live is listed at the end ("Checked on the development site"), with the sources read for the
+platform facts, dated. A draft of a README section for judges and a list of the decisions this review needs from the
+owner close the document. Nothing here is decided yet: proposals are proposals.
+
+2026-11-07"), team-managed projects (`docs/spikes/07-team-managed.md`), fields set on the transition screen and the
+fields Jira does not pass (`docs/design/core-loop.md`, README "Limitations"), data security policies that block apps
+(README), the Automation template (`docs/automation/README.md`).
+
+## 1. Workflows
+
+| Situation | What happens today | Risk | Proposal |
+|---|---|---|---|
+| A project has several workflows (one per work item type) or one workflow per project in a shared scheme. | The gate is a rule on one transition of one workflow. A work item type mapped to another workflow has no gate, whatever its components; its transitions pass silently. The app cannot see where the gate is attached: reading workflow rules needs *Administer Jira* and the scope `manage:jira-project` (Jira REST, read 2026-11-09), which the app does not have. | J: the sample change is a Task on the default workflow, so the walkthrough holds. C: a Bug or a Change with its own workflow bypasses the gate, and nobody is told. | README: "add the gate to every workflow whose transition ships a change; a work item type on another workflow is not gated" (text, before the freeze). A **gate coverage** line on the admin page (which workflows and transitions carry the rule, which projects use them) needs `manage:jira-project`: **major, after the judging**. |
+| Other validators on the same transition (ScriptRunner, Jira Misc Workflow Extensions, ChangeGuard, Jira's own). | Jira runs validators in the order they were added and reports the **first** failure only; the request to run all and show every message was closed as *Won't Fix* (JRACLOUD-71672, 2021), and reordering is still a request. The user fixes the other app's complaint, tries again, and only then meets the Lessonlock block, or the other way round. | J: none (one validator). C: "staggered" errors; a team may blame Lessonlock for a block that another validator caused, since all of them say "Transition failed". | Nothing to build: this is Jira's behaviour. README: one sentence that Jira shows one validator's message at a time, and that every Lessonlock message starts with `Lessonlock:` and a reason code so it can be told apart (text, before the freeze). |
+| Conditions and post functions on the same transition. | Order is conditions → validators → post functions (Atlassian, *Configure advanced issue workflows*). A condition that hides the transition hides the gate with it. A post function that sets the resolution, assigns, or fires an event runs only after the gate passed. A post function that transitions the work item again (JMWE, Automation) runs the next transition's own rules; if the gate is there too, it is evaluated again, live. | None beyond what Jira does. | Nothing. |
+| A transition screen. | Handled: the gate reads the work item as the transition leaves it (`modifiedFields`); Summary, Due date, Environment, JSM's Affected services and Approver groups are not passed by Jira (README "Limitations"). | Known. | Nothing new. |
+| "Done" is reached through a post function that sets the resolution, or through several Done-category statuses (Released, Closed). | The gate does not look at resolutions or status categories; it blocks the transition it is attached to. The expiry notice skips work items whose status category is *done* (`core/notice.js`), so a work item in *Released* (done category) gets no comment, while one in *Deploying* (in-progress category, past the gate) does. | C: an approval of a change that already shipped "expires" with a comment, because the gated transition was not the last one. Noise, not a wrong block: the gate never re-checks a transition the work item already took. | Minor, cheap: the gate already knows `transition.to`; record on a `CLEARED` pass the status the work item was let through to, and let the expiry job skip work items that passed the gate after their approval and have not come back before it. **After the judging** (it needs a table and a careful rule); until then a README sentence: "Expiry comments go to open work items; put the gate on the last transition before release, or expect a notice on work items past it." |
+| One workflow shared by many projects; a change of workflow scheme; drafts and publishing. | Adding the gate to a shared workflow gates every project on it (Jira warns about the projects a published draft touches). Moving a project to a scheme without the gate removes the gate silently; the app cannot notice (same scope as above). Editing an active workflow makes a draft; the gate works once the draft is published. | C: a project gated by accident (it shares component names: see section 2), or a project that lost its gate without anyone knowing. | README: "the gate lives in the workflow, not in the project; check it after a scheme change" (text, before the freeze). Coverage line: major, after the judging. |
+| The release transition is called differently everywhere (Deploy, Ship, Ready for release, Done). | The README names "the transition to Done" because the default workflow has no other. The gate works on any transition. | J: a judge with a richer template may put the gate on the wrong transition and see it block too early or never. | README wording: "the transition that ships a change: in the default Kanban workflow that is **Done**; in your own workflow pick the last transition before the change is live (Ready for release, Deploy, …)". Text, before the freeze. |
+| Jira Automation's own *Transition work item* action, bulk transitions, REST transitions. | All go through the validator; a refused transition fails with the gate's message in the rule's audit log or the REST error body. Automation's actor is the rule actor, not the person; the message still names the work item and the reason. | C: an Automation rule that moves work to Done at a schedule fails on gated items and keeps failing; a bulk transition of many items evaluates one by one and reports each refusal. | README sentence under Automation: rules that transition gated work items are refused like people are. Text, before the freeze. Not verified: a bulk transition of hundreds of items against the Forge SQL per-minute budget (section 9). |
+
+## 2. The scope key: components
+
+| Situation | What happens today | Risk | Proposal |
+|---|---|---|---|
+| The company does not use Jira components (labels, a Team or Service field, epics instead). | Lessons apply through component names only (`core/components.js`, rule 4 of the core loop). Without components nothing applies, every transition passes with `NO_LESSONS`, the panel says "Lessons apply through components, and this work item has none." | J: covered by the README (a component is step 3). C: a team that groups work by a custom field cannot use Lessonlock without adding components to its work items. | Decided 2026-11-07 (spike 07, option C deferred as **C1**): labels as a second scope key, minor, after the judging. A custom field as scope key is the same work plus a picker; same timing. Nothing before the freeze beyond the README's reason ("lessons are scoped by Jira component"). |
+| The same component name means different things in different projects (every project has a `backend`, an `api`, a `database`). | Names are compared after normalisation across the whole site, by design, so an incident in OPS can protect a change in PAY. The flip side: a lesson for `backend` learned in one team applies to every project with a `backend` component, and the knowledge version of `backend` is one site-wide counter. | J: the walkthrough uses one project. C: **high**. Big sites reuse generic names; a lesson from one team blocks another team's unrelated change, and the other team cannot see why it should attest to it. | **Decision needed.** Minor options, in rising cost: (a) README warning and a panel line "applies through `backend`, learned in OPS-12" (already shown as the source); (b) an admin setting "lessons apply: across the site (default) / only in the project the incident belongs to", read in `applicableLessons` and the expiry job; (c) per-lesson "applies in projects …" in the lesson form. (b) is about a day with tests and fits **before the freeze**; (c) after the judging. |
+| Archived components. | Jira Cloud has no archive flag for components (a request exists, JSWCLOUD-20833); the Marketplace offers apps that fake it by renaming to `[Archived] …`. A renamed component detaches from its lessons (README "Limitations"). | C: an app-style archive renames the component and silently detaches its lessons, which keep applying to nothing. | Nothing to build. README: note that renaming detaches (already there). Component IDs as a second key: after the judging, if ever (IDs differ per project, which is why names were chosen). |
+| Component leads and default assignees. | Not used. The reviewer is any editor who is not the assignee (section 4). | C: a company that already names an owner per component would expect that person to be the reviewer. | After the judging: an option "the component lead may approve" (the lead is in `GET /project/{id}/components`, `read:jira-work`, already called by the admin page). Minor. |
+| A work item with many components; components added on the transition screen. | Handled: all components count, and components set on the screen too (`applyTransition`); `SCOPE_CHANGED` when a component with lessons is added after the approval. | Known. | Nothing. |
+
+## 3. Work item types and hierarchy
+
+| Situation | What happens today | Risk | Proposal |
+|---|---|---|---|
+| Epics, Advanced Roadmaps hierarchy (initiatives). | Components do not flow down the hierarchy. An epic with a gated component is gated on its own transition; its children are judged on their own fields. | C: a company that puts components on epics only has nothing on the stories, so nothing is gated where the work is. | Nothing to build; README sentence "components on the work item that takes the gated transition count, not the parent's" (text). Inheriting the parent's components: after the judging, if asked. |
+| JSM change requests with their own approvals, CAB, risk assessment. | Independent of Lessonlock: JSM approvals belong to statuses, Lessonlock's approval to the work item's components and knowledge. Both can be required: the JSM approval step first, the Lessonlock gate on the transition out of *Awaiting implementation*. A field rule can already require *Approvers* to be filled (a people field). | C: two "approvals" in one workflow confuse; the panel's **Approve** is not the JSM approval. | README wording in the JSM paragraph: "Lessonlock's approval is a review of the checks, not a JSM approval; use both or either." Text, before the freeze. Reading the JSM approval status itself: after the judging (JSM API, scope). |
+
+## 4. Permissions and roles
+
+| Situation | What happens today | Risk | Proposal |
+|---|---|---|---|
+| A custom permission scheme that does not grant the app role `atlassian-addons-project-access` *Browse projects* or *Add comments*. | The gate reads the work item **as the app** (validators carry no user). With no *Browse projects* for the app role, the read returns 403 or 404, `readItem` returns `null`, and the gate blocks **every** transition it is on with `CHECKS_UNVERIFIABLE … Try again in a minute` (`src/gate.js`). The panel, which reads as the user, looks normal. Without *Add comments* the expiry comment fails and the job retries three times, then gives up; the gate is unaffected. Jira adds the role to every permission on install and re-adds it on upgrades (Atlassian KB, updated 2026-10-30; JRACLOUD-81601), so most sites are fine; a hardened scheme is not. | J: none (default scheme). C: **high and misleading**: a permanent block with a message that says "try again in a minute". | **Minor, before the freeze**: when the app's read of the work item returns 403/404 (not a thrown error), block with a message that names the cause: "Lessonlock cannot see this work item as an app: give the project role *atlassian-addons-project-access* Browse projects in the permission scheme, and add it to the work item's security level." Add the same warning to the panel (one `asApp` read, shown to editors only) so people see it before they try. |
+| Who may attest, approve, send back, confirm. | Any person with *Edit issues* on the work item (`userCanEdit`); the reviewer must not be the assignee unless the self-approval switch is on; the person who proposed a lesson does not confirm it (decision O). No role, group or permission beyond that. | C: medium. Companies have reviewers who may transition but not edit (release managers), and editors who should not approve (every developer). "Anyone who can edit may approve" is weaker than their existing release process. | **Decision needed.** Minor, cheap, **before the freeze**: an admin setting "Who may approve: anyone who can edit the work item (default) / people with this Jira permission on it", choosing from a short list of permissions the scheme already assigns (*Resolve issues*, *Close issues*, *Transition issues*, *Administer projects*), checked with `GET /rest/api/3/mypermissions` as the user (`read:jira-work`, already used). Project roles by name would need `GET /project/{id}/role/{roleId}` as the user with *Administer projects*, which most reviewers lack: not this way. |
+| JSM approvals and the *Approvers* field already in use. | Separate (section 3). A field rule can require *Approvers* to be filled. | — | README sentence (above). |
+| Organization admin versus Jira administrator. | Installing the app and enabling MCP tools happens in Atlassian Administration (org or site admin). The Lessonlock admin page needs the Jira global permission *Administer Jira* (`userIsJiraAdmin`, checked on every resolver). An org admin who is not a Jira admin installs the app and cannot open its page. | J: a judge who makes a fresh site is both. C: low; usually one person is both, or grants it. | README step 2: "you need to be a Jira administrator (not only an organization admin)" (text). |
+| Who sees the expiry comment. | Posted as the app, without a visibility restriction, so everyone who can see the work item sees it; it names no incident and no person. People who cannot see the work item see nothing. Notifications follow the project's notification scheme for *Issue commented*. | C: a mass expiry (one lesson, many approvals) sends one comment per approved open work item, up to 500, each firing the notification scheme (section 6). | Section 6. |
+
+## 5. Fields and screens
+
+| Situation | What happens today | Risk | Proposal |
+|---|---|---|---|
+| Two custom fields with the same name (a *Rollback plan* text field in two field contexts, or a text and a paragraph one). | The lesson form offers fields by name and type (`name — type`), stores the field ID, and shows the name Jira gives (`core/fieldrule.js`). Two fields with the same name and type are two identical rows in the picker. | C: the admin picks the wrong one, the rule reports `FIELD_UNAVAILABLE` on work items that have the other field. The message does say "not available on this work item". | Minor, cheap, **before the freeze**: when two offered fields share name and type, append the field ID (`customfield_10042`) to both labels. |
+| Field configurations and Jira's own required fields. | Independent. Jira enforces its required fields on its screens; Lessonlock's field rule reads the value on every evaluation. A field rule on a field that is already required by Jira is redundant but harmless. | — | Nothing. |
+| A screen without *Labels*; a required label. | A label rule reads `labels` directly, not the edit metadata, so a work item whose edit screen lacks *Labels* still passes once a label is set some other way (bulk edit, REST, Automation), and stays `LABEL_MISSING` otherwise; the message sends people to add the label, which the screen does not let them do. | C: low; *Labels* is on nearly every screen. | Minor: treat *Labels* like other fields (`FIELD_UNAVAILABLE` when the edit metadata lacks it) so the message says why. **Before the freeze** if cheap; otherwise after. |
+| A screen without *Linked issues*; the company's own link types. | Link rules offer the site's own link types by direction and read the links live (`core/linkrule.js`); links set on the transition screen count. A work item whose screens lack *Linked issues* can still be linked from the other side or from the link dialog. | Low. | Nothing. |
+| Issue security: what the panel, the agent and MCP clients see. | Panel, Rovo actions and MCP tools read as the user, so a hidden work item is "not found or not visible" for all of them (spike 02, question 7; spike 05, question 4). The gate and the expiry job read as the app (section 4). The panel shows a linked work item's type only if the reader may see it, while the gate sees them all (README "Limitations"). | Known. | Section 4's fix covers the app side. |
+
+## 6. Existing Automation and notifications
+
+| Situation | What happens today | Risk | Proposal |
+|---|---|---|---|
+| Rules that react to comments (*Work item commented*): notify Slack, reopen, assign, reply. | The expiry comment is a comment by the app user (display name *Lessonlock for Jira*), so every comment rule fires on it. Lessonlock's own template keys on the text `Lessonlock: KNOWLEDGE_CHANGED` and the author's display name (`{{comment.author.accountType}}` is empty in rules: `docs/automation/README.md`, checked 2026-11-09). Lessonlock posts at most one expiry comment per approval and none on done work items. A reviewer's send-back comment is posted as the reviewer. | C: medium. A rule that replies to every comment gets a comment from Lessonlock and replies; Lessonlock does not react to comments, so there is no loop with Lessonlock, but two such rules of the company's own can loop as they always could. A rule that reopens on comment reopens a done item? No: done items get no comment. | README under Automation: "the expiry comment fires your *commented* rules; exclude the author *Lessonlock for Jira* where that is unwanted" (text, before the freeze). |
+| Notification schemes. | Each expiry comment is an *Issue commented* event: watchers, assignee and reporter get e-mails as the scheme says. One confirmation can expire up to 500 approvals (`MAX_CANDIDATES`), one comment each, within a minute or two. | C: a mass expiry on a popular component means hundreds of e-mails at once. The gate does not need the comment. | **Decision needed.** Minor, cheap, **before the freeze**: an admin switch "Comment on work items when an approval expires" (default on), and the count of notices skipped in the audit entry; the panel already shows the expiry. A per-component cap is not needed with the switch. |
+| The label `lessonlock-expired` of the template against the company's labels. | The template's label is a suggestion; the README of the template says to change it. The template never removes it. | Low. | Nothing. |
+| Automation limits. | From 2026-12-03 Jira Automation meters **steps**: Free 150 per subscription per month, Standard 400 and Premium 750 per user, Enterprise 1000 per user, pooled across the organisation; a trigger, a condition and an action are three steps; with extra usage off, flows stop at 100 % (Atlassian, *How is my usage calculated*, read 2026-11-09). The template is three or four steps per expiry. | C: a mass expiry spends a few hundred steps of the company's allowance; on Free (150 steps a month) the template alone can use the month. | README of the template: one sentence on the step cost (text, before the freeze). |
+
+## 7. Data, Atlassian Guard, Rovo and MCP
+
+| Situation | What happens today | Risk | Proposal |
+|---|---|---|---|
+| Rovo is not available (generic e-mail domain, Free site) or blocked for an app or a group by the org admin (Enterprise *Rovo access*). | `rovo.isEnabled()` is tenant-level (Forge bridge reference, updated 2026-03-23): the panel hides **Analyze in Rovo** when it is false; the agent is not listed; everything else works (spike 03). An Enterprise block per group may leave `isEnabled()` true for a blocked user; what the button does then is **not verified**. MCP tools work without Rovo (spike 05). | J: covered. C: low. | README: "Rovo optional" already. Nothing to build. |
+| MCP tools switched off by the admin; the daily cap; AI controls. | Tools are exposed per installation by an org admin; off means the endpoint lists nothing; Lessonlock's own switches refuse with an audited reason (decision M). | None. | Nothing. |
+| Data residency. | Forge SQL is data-residency-enabled with the rest of Forge hosted storage (Forge data residency, updated 2026-09-28); the README's "under your site's data residency" holds. | None. | Nothing. |
+
+## 8. Bitbucket
+
+| Situation | What happens today | Risk | Proposal |
+|---|---|---|---|
+| Existing branch permissions and merge checks (minimum approvals, required builds, unresolved tasks). | The companion adds one custom merge check; on Free and Standard custom checks warn, on Premium an admin makes it *Required* (spike 04). *Merge with Lessonlock* merges as the app through REST, so Premium's "prevent a merge with unresolved merge checks" and required builds apply to the app's merge too: Bitbucket refuses and the dialog shows its message (`bitbucket-app/src/bitbucket.js`). **Not verified on Premium** (our workspaces are Free). | C: a Premium team sees the app's merge refused by their own checks; correct, but the dialog's wording was written for 401/403. | README "With Bitbucket": "your other merge checks and required builds still apply to *Merge with Lessonlock*" (text, before the freeze). A Premium live run: after the judging, if a workspace is available. |
+| Branch restriction "merge access only the app" against an existing list of allowed mergers. | The restriction's list is replaced by the admin; keeping admins in it keeps a bypass (README step 6). | Low. | Nothing. |
+| One repository serving several Jira projects; a monorepo. | Keys of any project are read from the branch, title, description and commits, each asked separately, at most 20 (`MAX_KEYS`); the pull request passes only when all pass. | C: a monorepo pull request naming 25 work items is *Not cleared* by design. | Nothing before the freeze; the cap is documented. |
+| Branch names without a key; squash merges. | The companion reads the same places Bitbucket uses to link pull requests to Jira (branch name, title, commit messages: Atlassian, *Use Jira Cloud with Bitbucket*). No key → pass, or fail if the workspace option says so. | Low. | Nothing. |
+| One workspace, two Jira sites. | The companion pairs with one Jira address per workspace. | C: low (rare). | After the judging, if asked. |
+
+## 9. Operations
+
+| Situation | What happens today | Risk | Proposal |
+|---|---|---|---|
+| Upgrades with new scopes. | A new scope is a major version that every admin must consent to; scopes are frozen until the submission; the section 1 coverage feature is the first candidate after the judging. | — | — |
+| Project created with shared configuration; a cloned work item. | A new project on a shared workflow scheme carries the gate; with no components it passes with `NO_LESSONS`; with reused component names it is gated at once (section 2). A cloned work item keeps components and labels (Atlassian, *Clone an issue*); Lessonlock's attestations and approvals are per work item ID, so a clone starts with none, which is right: it is a new change. | C: the shared-configuration surprise is section 2's. | Section 2. |
+| Site import/export, cloud-to-cloud migration. | "Forge currently does not support site-to-site migrations" (Atlassian staff, 2026-07-01; FRGE-2195). The lessons export (JSON) and the audit export (CSV) exist; there is no import. | C: a company that moves sites keeps a file, not its lessons. | Import of the lessons JSON (proposals and confirmed lessons, with provenance): minor, **after the judging**. |
+| Two environments of the same app on one site (development and production). | Each environment is its own installation with its own database; modules of a non-production environment carry a suffix. Whether Forge lets two environments of one app install on the same site was **not verified** and will not be tried on the judge's or the development site. | None for judges. | Nothing. |
+
+## 10. Team-managed projects
+
+| Situation | What happens today | Risk | Proposal |
+|---|---|---|---|
+| A judge creates a project with the defaults. | *How your space is managed* starts empty (spike 03, step 5), so there is no silent default; the README says company-managed and why. In a team-managed project the validator is not offered (the module's `projectTypes` default), the panel says the work item has no components, the admin page marks the project *team-managed* and keeps *Load sample data* disabled. | J: medium if the README is skimmed. C: team-managed teams cannot use Lessonlock (decided: C1 after the judging). | Nothing new before the freeze. C1 (labels as a second scope key) after the judging, as decided on 2026-11-07. |
+
+## Checked on the development site (2026-11-09, read only)
+
+Read through the REST API as the site's Jira administrator in the browser; nothing was changed.
+
+- **Permission scheme of the sample project** (*Default software scheme*): every permission the gate and the notices
+  need (*Browse projects*, *Edit issues*, *Add comments*, *Create issues*, *Link issues*) is granted to the project
+  role `atlassian-addons-project-access` (role id 10003 on that site) and to "any logged-in user"
+  (`applicationRole`); *Administer projects*, *Delete issues* and the other administrative permissions to the project
+  role *Administrators* and the app role. This is why the gate (as the app) and the expiry comment work on that site;
+  section 4 is about schemes that do not grant the app role.
+- **Project roles** of the sample project: `atlassian-addons-project-access`, *Administrators*, *Service Desk Team*,
+  *Service Desk Customers*, `jira-guest-member`: the site has Jira Service Management, so a service project for the
+  JSM check of section 3 could be created there.
+- **Issue security schemes**: one, created by a team-managed project; its members endpoint answers *Only issue security
+  schemes in context of classic projects are allowed*. No company-managed scheme exists, so the issue security
+  behaviour of section 4 could not be observed and needs a one-off scheme.
+- **The gate as Jira stores it** (`GET /rest/api/3/workflow/search?expand=transitions.rules`): on the sample project's
+  workflow the global transition *Done* (to status 10005) has one validator of type
+  `ari:cloud:ecosystem::extension/<appId>/<envId>/static/lessonlock-gate` with configuration `{ id, value: "" }`, and
+  the transition screen *Lessonlock test: Done*; the other transitions have no validators; every transition's post
+  functions clear the resolution, update the status, add the comment, write the history and fire an event. The three
+  other workflows on the site (Jira's defaults) carry `PermissionValidator` and `PermissionCondition` rules. Reading
+  this needs *Administer Jira* and, for an app, `manage:jira-project`, which Lessonlock does not have.
+- **Work item types**: Sub-task, Task, Story, Bug, Epic; no *Incident*, so sample data creates a Bug as the incident,
+  as `core/sample.js` says and the README describes.
+- **Fields**: `/rest/api/3/field` answers as the panel's field picker reads it.
+
+## Sources (read 2026-11-09 unless dated otherwise)
+
+- Forge manifest reference, `jira:workflowValidator` (updated 2025-03-12): preview; `projectTypes` default
+  `['company-managed']`; the new editor supports it the same way; the argument carries `issue`, `transition.from`,
+  `transition.to`, `modifiedFields`; it evaluates to false when the app is uninstalled or the expression fails.
+  <https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-workflow-validator/>
+- Forge manifest reference, `jira:issuePanel` (updated 2026-10-09): "can be used in Jira and Jira Service
+  Management", new issue view only. <https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-issue-panel/>
+- Atlassian, *Configure advanced issue workflows*: conditions → validators → post functions; a failed validator stops
+  the transition and its post functions. <https://support.atlassian.com/jira-cloud-administration/docs/configure-advanced-issue-workflows/>
+- JRACLOUD-71672 *Run all Validators (continue on failure) during workflow transition*: Closed, Won't Fix (created
+  2019-03-05, updated 2021-08-02): the transition fails at the first failing validator. Community answers: validators
+  run in the order they were added and the first failure is shown. <https://jira.atlassian.com/browse/JRACLOUD-71672>
+- Atlassian KB, *The atlassian-addons-project-access project role in Jira cloud* (updated 2026-10-30): a system role
+  for Connect and Forge apps; added to all permissions on install; changes are overwritten on an app installation
+  (JRACLOUD-81601). <https://support.atlassian.com/jira/kb/the-atlassian-addons-project-access-project-role-in-jira-cloud/>
+- Developer community, *How to an app can access issues that are secured* (2021-05 … 2022-10): a Forge app sees
+  secured issues after `atlassian-addons-project-access` (and `atlassian-addons-admins`) are added to the security
+  levels. <https://community.developer.atlassian.com/t/how-to-an-app-can-access-issues-that-are-secured/47907>
+- Atlassian, *Access to Forge apps for unlicensed Jira Service Management users*; ECO-1662; developer community
+  thread of 2025-09-01: the workflow module cannot be invoked by unlicensed users (JSM customers).
+  <https://developer.atlassian.com/platform/forge/access-to-forge-apps-for-unlicensed-jsm-users>
+- Jira Cloud REST API v3 OpenAPI (`swagger-v3.v3.json`): `GET /rest/api/3/workflow/search` needs *Administer Jira*
+  and scope `manage:jira-project`; `POST /rest/api/3/workflows` `manage:jira-configuration`; project role endpoints
+  `read:jira-work` with *Administer projects*; `GET /rest/api/3/permissionscheme` and `GET /rest/api/3/mypermissions`
+  `read:jira-work`; classification endpoints `read:jira-work`; `GET /rest/api/3/issuesecurityschemes`
+  `manage:jira-project`. <https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json>
+- Forge SQL limits (updated 2025-12-01): 1 GiB production, 256 MiB staging, 128 MiB development; 200 tables; 150 DML
+  requests a second; 25 DDL a minute; SELECT 5 s, DML 10 s, DDL 20 s; 62.5 s of query time per minute; 16 MiB per
+  query; 1 MiB request, 4 MiB response. <https://developer.atlassian.com/platform/forge/limits-sql/>
+- Forge data residency (updated 2026-09-28): the Key-Value Store, the Custom Entity Store, Forge SQL and the Object
+  Store are data-residency-enabled. <https://developer.atlassian.com/platform/forge/data-residency/>
+- Atlassian, *What data is copied to sandboxes*: "Marketplace apps and their data" are not copied.
+  <https://support.atlassian.com/organization-administration/docs/what-data-is-copied-to-sandboxes/>
+- Developer community, *Is Forge storage migrated during site-to-site transfer?* (Atlassian staff, 2026-07-01):
+  Forge does not support site-to-site migrations; FRGE-2195.
+  <https://community.developer.atlassian.com/t/is-forge-storage-migrated-during-site-to-site-transfer/101451>
+- Atlassian, *How is my usage calculated* (Automation): steps per month, Jira Free 150 per subscription, Standard 400
+  per user, Premium 750 per user, Enterprise 1000 per user, pooled at the organisation; usage-based billing from
+  2026-12-03; with extra usage off, flows stop at 100 %. <https://support.atlassian.com/cloud-automation/docs/how-is-my-usage-calculated/>
+- Atlassian, *What are Jira components?*: only in company-managed spaces, scoped to the space.
+  <https://support.atlassian.com/jira-software-cloud/docs/what-are-jira-components/>
+- Atlassian, *Link Jira issues to components* (Compass): the component "will appear in the issue's Components
+  field"; company-managed projects; Jira and Compass components cannot be used at the same time; "features are
+  currently rolling out". <https://support.atlassian.com/compass/docs/link-jira-issues-to-components/>
+- Atlassian, *Switch between Jira and Compass components*: a site admin chooses the default for new spaces; the
+  components switched away from stay visible on work items. <https://support.atlassian.com/jira-software-cloud/docs/switch-between-jira-and-compass-components/>
+- JSWCLOUD-20833: the request to archive components in Jira Cloud. <https://jira.atlassian.com/browse/JSWCLOUD-20833>
+- Forge bridge, Rovo (updated 2026-03-23): `isEnabled()` says whether Rovo is enabled in the current tenant.
+  <https://developer.atlassian.com/platform/forge/apis-reference/ui-api-bridge/rovo/>
+- Atlassian, *Manage Rovo access for Enterprise*: org admins block AI features per app or user group.
+  <https://support.atlassian.com/organization-administration/docs/manage-rovo-access-for-enterprise/>
+- Atlassian, *Block Marketplace and custom app access* (data security policies).
+  <https://support.atlassian.com/security-and-access-policies/docs/block-app-access/>
+- Atlassian, *Clone an issue*: components, versions and labels are kept; links and sub-tasks are optional.
+  <https://support.atlassian.com/jira-software-cloud/docs/clone-an-issue/>
+- Atlassian, *Suggest or require checks before a merge* (Bitbucket): preventing a merge with unresolved checks needs
+  Premium; otherwise checks warn. <https://support.atlassian.com/bitbucket-cloud/docs/suggest-or-require-checks-before-a-merge/>
+- Atlassian, *Use Jira Cloud with Bitbucket*: a key in the branch name, title or a commit message links the pull
+  request. <https://support.atlassian.com/jira-work-management/docs/use-jira-cloud-with-bitbucket/>
+- Atlassian, *Add, edit, and delete a work item workflow scheme*: editing an active scheme makes a draft; publishing
+  applies it to every project on the scheme. <https://support.atlassian.com/jira-cloud-administration/docs/add-edit-and-delete-an-issue-workflow-scheme>
+- Repository: `docs/spikes/02-rovo.md` (hidden work items), `docs/spikes/03-judge-install.md`,
+  2026-11-07 (validator after uninstall → reinstall …)".
+
+## Draft README section (not in the README yet; the owner decides)
+
+> ## Fitting Lessonlock into an existing Jira
+>
+> - **The gate lives in the workflow, not in the project.** Add *Lessonlock gate* to the transition that ships a
+>   change in **every** workflow whose work items should be checked; a work item type on another workflow is not
+>   gated. A workflow shared by several projects gates all of them. After a change of workflow scheme, check that the
+>   gate is still there.
+> - **Jira shows one validator's message at a time**, in the order the rules were added. Every Lessonlock message
+>   starts with `Lessonlock:` and a reason code.
+> - **The app must be able to see the work item.** The gate reads it as the app. Keep the project role
+>   *atlassian-addons-project-access* in *Browse projects* and *Add comments* of your permission scheme (Jira adds it
+>   on install), and add that role to every security level whose work items the gate should judge. A work item the
+>   app cannot see is blocked with `CHECKS_UNVERIFIABLE`.
+> - **Component names are compared across the whole site.** A lesson for `backend` learned in one project applies to
+>   every work item with a `backend` component in any project. Name components so that the same name means the same
+>   thing, or keep lessons to names that are specific.
+> - **Jira Service Management:** put the gate on an agent transition of the change workflow (Implementing, Deploy),
+>   never on a transition a customer triggers in the portal; Lessonlock's approval is a review of the checks, not a
+>   JSM approval, so use both or either.
+> - **Sub-tasks and parents** are judged on their own components; nothing is inherited.
+> - **Automation and notifications:** the expiry comment is an ordinary comment by *Lessonlock for Jira*, so your
+>   *Work item commented* rules and your notification scheme react to it; one confirmation can expire many approvals
+>   at once. Rules of your own that transition a gated work item are refused like a person would be.
+> - **Sandboxes and new sites:** Lessonlock's data stays on the site it was created on. A sandbox copy carries the
+>   gate in its workflows but not the app: install Lessonlock there too, or remove the gate from the sandbox's
+>   workflows.
+> - **Bitbucket:** your other merge checks and required builds still apply to *Merge with Lessonlock*.
+
+## Decisions this review needs from the owner (most important first)
+
+1. **The app cannot see the work item** (permission scheme without the app role, issue security level): replace the
+   "try again in a minute" message by one that names the cause, and warn in the panel. Minor, before the freeze. Plus
+   a live check with a one-off issue security scheme on the development site (a configuration change: the owner's
+   OK).
+2. **Component names across projects**: (a) README warning only; (b) an admin setting "lessons apply across the site
+   / only in the incident's project" (minor, before the freeze); (c) per-lesson project list (after the judging).
+3. **Who may approve**: keep "anyone who can edit, not the assignee", or add the admin setting "people with this
+   Jira permission on the work item" (minor, before the freeze).
+4. **Expiry comments**: add the switch "Comment on work items when an approval expires" (minor, before the freeze),
+   or leave the comment always on.
+5. **Sub-tasks**: add "The gate applies to sub-tasks: yes / no" (minor, before the freeze), or leave them gated like
+   any work item.
+6. **Jira Service Management**: a live check in a throwaway service project on the development site (a new project:
+7. **Atlassian Guard classification → privacy level**: offer the mapping on the admin page (minor, before the freeze),
+   or leave it for after the judging.
+8. **README section** "Fitting Lessonlock into an existing Jira" (the draft above): add it now, or keep it for the
+   publication on 2026-12-18.
+9. **After the judging, to record as intentions**: gate coverage on the admin page (needs `manage:jira-project`, a
+   major version), import of the lessons export, expiry notices that skip work items already past the gate, C1
+   (labels as a second scope key), Compass components verified on a site with Compass, a Bitbucket Premium run.
