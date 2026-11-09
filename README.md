@@ -339,10 +339,11 @@ How the two apps talk, and why only a code crosses: [docs/design/bitbucket-compa
 No code, and nothing to install: [docs/automation/](docs/automation/README.md) has one Jira Automation rule to import.
 When Lessonlock comments that an approval expired (step 9 of *Try it in ten minutes*), the rule adds the label
 `lessonlock-expired` to the work item and mentions its assignee, so the expiry shows on boards and in filters. It
-reacts only to a comment that an app posted and that contains `Lessonlock: KNOWLEDGE_CHANGED`. It moves no work item:
-the gate already blocks the release transition, and checks it live whether the rule is on or not. Importing rules
-takes a Jira global administrator; imported rules start disabled. The page says what to change: the label, the text,
-a status change if your team wants one.
+reacts only to a comment posted by *Lessonlock for Jira* (the author's display name) that contains
+`Lessonlock: KNOWLEDGE_CHANGED`. It moves no work item: the gate already blocks the release transition, and checks it
+live whether the rule is on or not. Importing takes a Jira global administrator (**Jira settings** → **System** →
+**Automation** → **Global automation** → **⋯** → **Import flows**); imported rules start disabled. The page says what to
+change: the label, the text, a status change if your team wants one. Checked on a development site on 2026-11-09.
 
 ## Reason codes
 

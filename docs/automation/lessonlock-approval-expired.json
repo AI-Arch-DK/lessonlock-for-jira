@@ -2,6 +2,9 @@
   "cloud": true,
   "rules": [
     {
+      "id": 1,
+      "created": 0,
+      "updated": 0,
       "name": "Lessonlock: when an approval expires",
       "state": "ENABLED",
       "description": "Reacts to the comment Lessonlock for Jira posts when an approval expires because the team confirmed a new lesson (reason code KNOWLEDGE_CHANGED): adds the label lessonlock-expired and mentions the assignee. Optional, no code; the gate blocks the transition either way.",
@@ -33,9 +36,9 @@
           "component": "CONDITION",
           "type": "jira.comparator.condition",
           "value": {
-            "first": "{{comment.author.accountType}}",
-            "second": "app",
-            "operator": "EQUALS"
+            "first": "{{comment.author.displayName}}",
+            "second": "Lessonlock",
+            "operator": "CONTAINS"
           },
           "conditions": [],
           "children": [],

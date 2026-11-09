@@ -34,8 +34,13 @@ test('the template is one rule on a new comment, with both conditions', () => {
   assert.equal(template.rules.length, 1);
   assert.equal(rule.trigger.type, 'jira.issue.event.trigger:commented');
   assert.deepEqual(trigger, { first: '{{comment.body}}', second: 'Lessonlock: KNOWLEDGE_CHANGED', operator: 'CONTAINS' });
-  assert.ok(conditions.some((value) => value.first === '{{comment.author.accountType}}' && value.second === 'app' && value.operator === 'EQUALS'));
+  // {{comment.author.accountType}} is empty in a rule (seen live 2026-11-09):
+  // the author is told by the app's display name, "Lessonlock for Jira".
+  assert.ok(conditions.some((value) => value.first === '{{comment.author.displayName}}' && value.second === 'Lessonlock' && value.operator === 'CONTAINS'));
+  assert.ok(!conditions.some((value) => value.first.includes('accountType')));
   assert.equal(rule.canOtherRuleTrigger, false);
+  // Jira's import refuses a rule without these; their values do not matter.
+  for (const field of ['id', 'created', 'updated']) assert.ok(Object.hasOwn(rule, field), field);
 });
 
 test('the expiry comment opens with the text the template looks for', () => {

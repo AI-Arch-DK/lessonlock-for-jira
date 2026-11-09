@@ -89,8 +89,9 @@ The notice is for people. The validator never reads `expiry_notices`; a lost or 
 gate.
 
 The comment's first paragraph begins with `Lessonlock: KNOWLEDGE_CHANGED.`, and the optional Jira Automation template
-(`docs/automation/`, decision K) reacts to exactly that text in a comment an app posted: it adds the label
-`lessonlock-expired` and mentions the assignee. A unit test (`test/core/automation.test.mjs`) keeps the message and the
+(`docs/automation/`, decision K) reacts to exactly that text in a comment whose author's display name contains
+*Lessonlock* (the app posts as *Lessonlock for Jira*; `{{comment.author.accountType}}` is empty in a rule): it adds the
+label `lessonlock-expired` and mentions the assignee. A unit test (`test/core/automation.test.mjs`) keeps the message and the
 template in step, so a change to the gate message's first words fails the tests rather than silently stopping the rule.
 
 ## Admin page
