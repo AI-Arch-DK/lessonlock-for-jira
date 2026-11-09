@@ -405,15 +405,18 @@ const OverrideForm = ({ busy, act, onDone }) => {
   );
 };
 
-const ApprovalSection = ({ item, evaluation, reviewer, sentBack, override, viewerIsProjectAdmin, settings, busy, act }) => {
+const ApprovalSection = ({ item, evaluation, reviewer, sentBack, override, viewerIsProjectAdmin, review, settings, busy, act }) => {
   const [sending, setSending] = useState(false);
   const [overriding, setOverriding] = useState(false);
   if (!evaluation.lessons.length) return null;
   const { clearance } = evaluation;
   const canApprove = evaluation.openChecks === 0 && clearance.status !== 'VALID';
   const blockedAsAssignee = item.viewerIsAssignee && !settings.allowSelfApproval;
+  // Who may approve and send back is an admin setting (decision S3); the
+  // server checks it again.
+  const notReviewer = review?.allowed === false;
   // Send back is open whenever there is no current approval, open checks or not.
-  const canSendBack = clearance.status !== 'VALID' && !blockedAsAssignee;
+  const canSendBack = clearance.status !== 'VALID' && !blockedAsAssignee && !notReviewer;
   // Overrides: on in Settings, for a project admin, on a block (not on their
   // own work item unless self-approval is allowed; the server checks again).
   const canOverride = settings.allowProjectAdminOverride && viewerIsProjectAdmin && !override && !evaluation.gate.pass &&
@@ -456,11 +459,14 @@ const ApprovalSection = ({ item, evaluation, reviewer, sentBack, override, viewe
       {canApprove && blockedAsAssignee && (
         <Em>You are the assignee, so another person approves this work item.</Em>
       )}
+      {notReviewer && clearance.status !== 'VALID' && (
+        <Em>On this site only {review.rule} may approve it or send it back (a Lessonlock admin setting).</Em>
+      )}
       {evaluation.openChecks > 0 && <Em>Approval opens once every check is done ({evaluation.openChecks} open).</Em>}
       <ButtonGroup>
         <LoadingButton
           appearance="primary"
-          isDisabled={!canApprove || blockedAsAssignee || Boolean(busy)}
+          isDisabled={!canApprove || blockedAsAssignee || notReviewer || Boolean(busy)}
           isLoading={busy === 'approve'}
           onClick={() => act('approve', {}, (result) =>
             `Approved at ${versionList(result.versions) || 'the current knowledge versions'}; stamp ${result.stamp}. ` +
@@ -934,6 +940,7 @@ const App = () => {
         sentBack={panel.sentBack}
         override={panel.override}
         viewerIsProjectAdmin={panel.viewerIsProjectAdmin}
+        review={panel.review}
         settings={panel.settings}
         busy={busy}
         act={act}

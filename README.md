@@ -397,7 +397,11 @@ grounds, and it keeps that record honest over time.
   but because the team learned something: a person confirmed a lesson from an incident for one of its components
   after the approval. That one confirmation reaches every open work item on the component, not just one. An expired
   approval is not deleted. It stays in the history as what the team knew then; it just no longer lets the change
-  through without a re-review.
+  through without a re-review. Who may approve, and send a work item back from review, is an admin setting
+  (*Settings* → *Who may approve and send back*): anyone who may edit the work item (the default), or only people with
+  one Jira permission on it — *Resolve issues*, *Close issues*, *Transition issues* or *Administer projects* — as the
+  project's permission scheme grants it, edit or not. The assignee does not approve their own work item either way,
+  unless self-approval is allowed.
 - **Code and pull requests are not read by the Jira app.** It never inspects diffs, tests or build results. The
   Bitbucket companion carries the same reason codes to pull requests ("With Bitbucket" above), and nothing more.
 - **Lessonlock never approves on its own**, never marks a check done without a person or a live field, and never lets

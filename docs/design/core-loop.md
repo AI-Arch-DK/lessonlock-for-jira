@@ -12,7 +12,7 @@ tables.
 | Lesson | A statement learned from an incident, scoped to one or more components. States: `PROPOSED → CONFIRMED → RETIRED`, or `PROPOSED → REJECTED`. |
 | Check | A concrete condition that a confirmed lesson puts on every work item with one of its components. `ATTESTATION`: a person states it is done and gives evidence — any person who may edit the work item (`EDIT_ISSUES`, checked as that person), not only its assignee; the attestation records who did it and when (`attested_by`, `attested_at`), and a withdrawal records who and when too. `FIELD_RULE`: a label is present, a field is not empty, or a link of a given type to a work item of a given type exists (`core/linkrule.js`, see "Link rules") — read live from Jira (`core/fieldrule.js`: what counts as empty per field type; a field the work item does not have, by its absence from the work item or from its edit metadata, is `FIELD_UNAVAILABLE`, still `CHECKS_OPEN`, with its own message). The gate reads the work item as the transition leaves it: the event's `modifiedFields` over the stored fields, labels and components (`modifiedFieldsOf`, `applyTransition`; Jira sends them at the top of the event, while the module's documentation puts them inside `transition`, so both are read); a field set on the transition screen counts as available, and a lesson that applies only through a component set there says so in the gate message. |
 | Knowledge version | Per component: the number of lessons ever confirmed for it. Shown as `payments-db v3`. It only grows. |
-| Clearance | A reviewer's approval of a work item, stamped with what was known and attested at that moment. |
+| Clearance | A reviewer's approval of a work item, stamped with what was known and attested at that moment. The reviewer is anyone who may edit the work item (`EDIT_ISSUES`), or, when a Jira admin chose a permission on the admin page (decision S3, `core/approver.js`), anyone who holds that permission on it (`RESOLVE_ISSUES`, `CLOSE_ISSUES`, `TRANSITION_ISSUES` or `ADMINISTER_PROJECTS`, checked as the person through `mypermissions`), edit or not; a stored choice that cannot be read falls back to `ADMINISTER_PROJECTS`. Not the assignee unless self-approval is allowed (decision O). |
 
 ## Rules
 
@@ -447,9 +447,10 @@ proposals, and rule 1 applies as to any other.
 Added 2026-11-09 (`core/review.js`, `store/sendbacks.js`, the `sendBack` resolver, the panel's approval block). A
 reviewer who would rather not approve presses **Send back…** next to **Approve** and says why.
 
-- **Who and when** (`sendBackDecision`): whoever may approve — the work item visible to them, `EDIT_ISSUES`, not its
-  assignee unless an admin allows self-approval; lessons must apply (no approval block on `NO_LESSONS`); a current
-  approval is revoked first (`SEND_BACK_APPROVED`); open checks do not stop it.
+- **Who and when** (`sendBackDecision`): whoever may approve — the work item visible to them, `EDIT_ISSUES` or the
+  permission an admin chose for approving (decision S3), not its assignee unless an admin allows self-approval;
+  lessons must apply (no approval block on `NO_LESSONS`); a current approval is revoked first (`SEND_BACK_APPROVED`);
+  open checks do not stop it.
 - **The reason**: 10 to 2000 characters, kept word for word, scanned as in decision J (a secret refuses it with
   `LESSON_BLOCKED` path `review`; personal data is flagged).
 - **The lesson** (unless the reviewer unticks *Propose this as a lesson*): `PROPOSED`, extractor and field `review`,

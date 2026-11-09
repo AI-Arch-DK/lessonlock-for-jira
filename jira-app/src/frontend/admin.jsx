@@ -610,6 +610,39 @@ const AiPrices = ({ admin, act, busy }) => {
 // What counts as an incident (TD-LL-012): the admin's work item types and
 // labels, or the default words. The preview applies the rule being edited to
 // the sample work items, so the admin sees which would stop counting.
+// Who may approve and send back (decision S3, core/approver.js).
+const Approvers = ({ admin, act, busy }) => {
+  const { approver } = admin;
+  const current = approver.options.find((option) => option.value === (approver.permission ?? 'EDIT_ISSUES'));
+  return (
+    <Stack space="space.100">
+      <Heading as="h3">Who may approve and send back</Heading>
+      <Text>
+        By default anyone who may edit a work item may approve it or send it back from review. Choose a Jira permission
+        instead and only people who hold it on the work item may, whether or not they may edit it: a release manager who may
+        resolve or close issues, for example. Jira&apos;s permission scheme of each project decides who holds it. The
+        assignee still does not approve their own work item, unless self-approval is allowed above. Attesting checks,
+        revoking an approval and proposing or deciding lessons still need Edit issues.
+      </Text>
+      {approver.invalid && (
+        <SectionMessage appearance="warning">
+          <Text>The stored choice could not be read, so only {approver.rule} may approve until you choose again.</Text>
+        </SectionMessage>
+      )}
+      <Box>
+        <Label labelFor="approver-permission">Who may approve and send back</Label>
+        <Select
+          inputId="approver-permission"
+          options={approver.options}
+          value={current}
+          isDisabled={Boolean(busy)}
+          onChange={(option) => act('setApproverPermission', { permission: option.value }, (result) => `Now ${result.rule} may approve and send back.`)}
+        />
+      </Box>
+    </Stack>
+  );
+};
+
 const IncidentMarkers = ({ admin, act, busy }) => {
   const config = admin.incidentMarkers;
   const [types, setTypes] = useState(config?.markers?.types ?? []);
@@ -712,6 +745,7 @@ const Settings = ({ admin, act, busy }) => {
           not change, and a pull request stays blocked in Bitbucket. Off by default.
         </Text>
       </Stack>
+      <Approvers admin={admin} act={act} busy={busy} />
       <IncidentMarkers admin={admin} act={act} busy={busy} />
       <AiControls admin={admin} act={act} busy={busy} />
       <AiAccess admin={admin} act={act} busy={busy} />

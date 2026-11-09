@@ -2,6 +2,7 @@ import Resolver from '@forge/resolver';
 import { adfToBlocks } from '../core/adf.js';
 import { intersects } from '../core/components.js';
 import { pageView } from '../core/confluence.js';
+import { approverWords, notApproverMessage, readApproverPermission, reviewPermission } from '../core/approver.js';
 import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, stampHash } from '../core/evaluate.js';
 import { isIncident, readIncidentMarkers } from '../core/incident.js';
 import { parseReason, reviewDedupeText, reviewProposal, sendBackComment, sendBackDecision, standingSendBack } from '../core/review.js';
@@ -13,7 +14,7 @@ import { linkOptions, linkOptionValue, resolveLinkRules, targetTypeOptions } fro
 import { findQuote, pendingByComponent, provenanceView, redactSource } from '../core/provenance.js';
 import { queueExpiryNotices } from '../expiry';
 import { accessRequestComment, askProject, parseRecipients } from '../core/appaccess.js';
-import { addUserComment, appCanRead, listFields, listIssueTypes, listLinkTypes, projectAdminIds, readItem, userCanEdit, userIsProjectAdmin, visibleIssueIds } from '../jira';
+import { addUserComment, appCanRead, listFields, listIssueTypes, listLinkTypes, projectAdminIds, readItem, userCanEdit, userHasPermission, userIsProjectAdmin, visibleIssueIds } from '../jira';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
@@ -39,7 +40,7 @@ import {
 } from '../store/lessons';
 import { addOverride, latestOverride, revokeOverride } from '../store/overrides';
 import { addSendBack, lastApprovedAt, latestSendBack } from '../store/sendbacks';
-import { getSettings, incidentMarkersStored } from '../store/settings';
+import { approverPermissionStored, getSettings, incidentMarkersStored } from '../store/settings';
 import { defineOn, UserError } from './common';
 import { personalDetail, personalWords, refuseSecrets } from './lessoninput';
 
@@ -150,6 +151,8 @@ define('getPanel', async ({ context, accountId }) => {
     appCanRead(result.item.id),
   ]);
   const viewerCanEdit = appReads === false ? await userCanEdit(result.item.id) : null;
+  // Who may approve and send back (decision S3), asked only when lessons apply.
+  const review = result.evaluation.lessons.length ? await reviewRule(result.item.id) : null;
   const [{ provenance, visible }, grounding, declared, pages] = await Promise.all([
     provenanceOf([...result.lessons, ...sourced, ...linked], { itemId: result.item.id, proposed }),
     // Whether the lessons an AI client drafted on this incident were found in
@@ -194,6 +197,7 @@ define('getPanel', async ({ context, accountId }) => {
       }
       : null,
     viewerIsProjectAdmin,
+    review: review ? { allowed: review.allowed, restricted: review.permission !== null, rule: approverWords(review.permission) } : null,
     sourced: sourced.map((lesson) => ({
       ...withPage(withMine(lessonView(lesson), accountId), pages, context?.siteUrl),
       grounding: grounding.get(lesson.id) ?? null,
@@ -521,6 +525,25 @@ const evaluated = async (context) => {
   return result;
 };
 
+// Who may approve and send back (decision S3, core/approver.js): the admin's
+// rule, and whether this person holds its Jira permission on the work item,
+// asked of Jira as the person.
+const reviewRule = async (issueId) => {
+  const { permission } = readApproverPermission(await approverPermissionStored());
+  return { permission, allowed: await userHasPermission(issueId, reviewPermission(permission)) };
+};
+
+// Approve and Send back check that rule in place of Edit issues: with a
+// permission chosen, a release manager who may resolve but not edit reviews.
+const reviewed = async (context) => {
+  const issue = issueOf(context);
+  const result = await evaluateItem(issue.id ?? issue.key, { as: 'user' });
+  if (!result) throw new UserError('NOT_VISIBLE');
+  const rule = await reviewRule(result.item.id);
+  if (!rule.allowed) throw new UserError('NOT_APPROVER', notApproverMessage(rule.permission, result.item.key));
+  return result;
+};
+
 // The evidence of an attestation is shown in the panel to everyone who can see
 // the work item and kept word for word in the audit log and its export, so it
 // is scanned like a lesson (decision J, E1): a secret refuses the attestation,
@@ -591,7 +614,7 @@ define('withdraw', async ({ payload, context, accountId }) => {
 });
 
 define('approve', async ({ context, accountId }) => {
-  const { item, evaluation } = await evaluated(context);
+  const { item, evaluation } = await reviewed(context);
   const settings = await getSettings();
   const decision = approvalDecision({ evaluation, reviewer: accountId, assignee: item.assignee, allowSelfApproval: settings.allowSelfApproval });
   if (!decision.ok) throw new UserError(decision.code);
@@ -609,7 +632,7 @@ define('approve', async ({ context, accountId }) => {
 // unless the reviewer unticks it. The gate does not change.
 define('sendBack', async ({ payload, context, accountId }) => {
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
-  const { item, evaluation } = await evaluated(context);
+  const { item, evaluation } = await reviewed(context);
   const settings = await getSettings();
   const decision = sendBackDecision({ evaluation, reviewer: accountId, assignee: item.assignee, allowSelfApproval: settings.allowSelfApproval });
   if (!decision.ok) throw new UserError(decision.code);

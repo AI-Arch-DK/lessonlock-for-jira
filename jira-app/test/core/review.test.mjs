@@ -77,7 +77,8 @@ test('stretch 7: the resolver scans before it stores; the gate never reads send-
   const read = (path) => readFileSync(new URL(`../../src/${path}`, import.meta.url), 'utf8');
   const source = read('resolvers/index.js');
   const sendBack = source.slice(source.indexOf("define('sendBack'"), source.indexOf("define('revoke'"));
-  assert.ok(sendBack.indexOf('evaluated(context)') < sendBack.indexOf('sendBackDecision('), 'visible and editable first');
+  // Visible, and the reviewer passes the admin's rule (decision S3), first.
+  assert.ok(sendBack.indexOf('reviewed(context)') >= 0 && sendBack.indexOf('reviewed(context)') < sendBack.indexOf('sendBackDecision('), 'visible and a reviewer first');
   assert.ok(sendBack.indexOf("refuseSecrets({ fields: { reason }, path: 'review'") < sendBack.indexOf('createProposal('));
   assert.ok(sendBack.indexOf('refuseSecrets(') < sendBack.indexOf('addSendBack('));
   assert.match(sendBack, /extractor: 'review'/);

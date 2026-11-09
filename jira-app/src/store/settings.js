@@ -126,3 +126,22 @@ export const setIncidentMarkers = async (markers, accountId) => {
   }
   await writeSetting(INCIDENT_MARKERS, markers, accountId);
 };
+
+// Who may approve and send back (core/approver.js): one row with a Jira
+// permission key; no row means anyone who may edit. Read with UNREADABLE for
+// JSON that cannot be parsed, so it fails closed and the admin page says so.
+const APPROVER_PERMISSION = 'approverPermission';
+
+export const approverPermissionStored = async () => {
+  const rows = await run('SELECT value_json FROM settings WHERE setting_key = ?', APPROVER_PERMISSION);
+  return rows.length ? parseJson(rows[0].value_json, UNREADABLE) : undefined;
+};
+
+// permission null removes the row: back to anyone who may edit.
+export const setApproverPermission = async (permission, accountId) => {
+  if (permission === null) {
+    await run('DELETE FROM settings WHERE setting_key = ?', APPROVER_PERMISSION);
+    return;
+  }
+  await writeSetting(APPROVER_PERMISSION, permission, accountId);
+};

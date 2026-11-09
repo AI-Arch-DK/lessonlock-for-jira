@@ -160,6 +160,19 @@ export const userIsProjectAdmin = async (issueId) => {
   return Boolean(body?.permissions?.ADMINISTER_PROJECTS?.havePermission);
 };
 
+// Whether the calling user holds one Jira permission on the work item: who
+// may approve and send back when an admin chose a permission (core/approver.js).
+// The key comes from the admin's list, never from the browser.
+export const userHasPermission = async (issueId, permission) => {
+  const query = new URLSearchParams({ issueId: String(issueId), permissions: permission });
+  const response = await asUser().requestJira(route`/rest/api/3/mypermissions?${query}`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) return false;
+  const body = await response.json();
+  return Boolean(body?.permissions?.[permission]?.havePermission);
+};
+
 // Adds a comment as the calling user: a reviewer's reason for sending a work
 // item back is their own words (core/review.js). Any failure throws; the
 // caller keeps the send-back and says the comment could not be posted.

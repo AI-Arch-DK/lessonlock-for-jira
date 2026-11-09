@@ -5,6 +5,7 @@ import { aiSettingsState, EDITABLE_AI_SETTINGS, MAX_DAILY_CAP, parseCap, utcDay 
 import { MAX_PRICE, MAX_PRICED_MODELS, monthStart, parsePrice, priceKey, pricesOf, summarizeAiCost } from '../core/aicost.js';
 import { parseModel } from '../core/declared.js';
 import { summarizeAiUsage, USAGE_DAYS, USAGE_ROW_LIMIT, usageSince } from '../core/aiusage.js';
+import { APPROVER_OPTIONS, approverWords, parseApproverPermission, readApproverPermission } from '../core/approver.js';
 import { describeAudit } from '../core/audit.js';
 import { fingerprintOf, MAX_COMPANION_KEYS, parseCompanionKey, parseLabel } from '../core/companion.js';
 import { GATEWAY_KINDS, gatewayConfig, MAX_ACTIVE_GATEWAYS, newGatewayId, parseGatewayName, parsePublicKey } from '../core/gateway.js';
@@ -20,7 +21,7 @@ import { aiAccessSince, audit, auditSince, recentAudit } from '../store/audit';
 import { addGateway, listGateways, revokeGateway } from '../store/gateways';
 import { allKnowledgeVersions, allLessons, declaredOf, groundingOf, lessonSources, pagesOf, replacementLinks } from '../store/lessons';
 import { addCompanionKey, listCompanionKeys, revokeCompanionKey } from '../store/companionKeys';
-import { aiSettingsStored, defaultPrivacyLevel, getSettings, incidentMarkersStored, privacyLevels, projectAccessStored, setAiAccessLevels, setIncidentMarkers, setPrivacyLevel, setProjectAccess, setSetting } from '../store/settings';
+import { aiSettingsStored, approverPermissionStored, defaultPrivacyLevel, getSettings, incidentMarkersStored, privacyLevels, projectAccessStored, setAiAccessLevels, setApproverPermission, setIncidentMarkers, setPrivacyLevel, setProjectAccess, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
 
@@ -71,7 +72,7 @@ const aiStateNow = async () => {
 define('getAdmin', async () => {
   await requireAdmin();
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
-  const [settings, levels, { projects, more }, stats, samples, aiToday, ai, gateways, incidentStored, issueTypes] = await Promise.all([
+  const [settings, levels, { projects, more }, stats, samples, aiToday, ai, gateways, incidentStored, issueTypes, approverStored] = await Promise.all([
     getSettings(),
     privacyLevels(),
     listProjects(),
@@ -82,8 +83,10 @@ define('getAdmin', async () => {
     listGateways(),
     incidentMarkersStored(),
     issueTypeNames().catch(() => []),
+    approverPermissionStored(),
   ]);
   const incident = readIncidentMarkers(incidentStored);
+  const approver = readApproverPermission(approverStored);
   // The AI controls as the gate reads them (K3): an invalid stored value is
   // listed and refuses every AI request; the page shows the defaults in force.
   const fallback = fallbackLevel(settings.defaultPrivacyLevel);
@@ -117,6 +120,14 @@ define('getAdmin', async () => {
     samples: samples.map((sample) => ({ ...sample, incident: isIncident(sample, incident.markers) })),
     // What counts as an incident (TD-LL-012): the rule in force, whether a
     // stored value was not valid, and the site's work item types to choose.
+    // Who may approve and send back (decision S3): the rule in force, and
+    // whether a stored value could not be read (then the strictest choice).
+    approver: {
+      permission: approver.permission,
+      invalid: approver.invalid,
+      rule: approverWords(approver.permission),
+      options: APPROVER_OPTIONS,
+    },
     incidentMarkers: {
       markers: incident.markers,
       invalid: incident.invalid,
@@ -142,6 +153,18 @@ define('setProjectAdminOverride', async ({ payload, accountId }) => {
   await setSetting('allowProjectAdminOverride', value, accountId);
   await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'allowProjectAdminOverride', value } });
   return { value };
+});
+
+// Who may approve and send back (decision S3, core/approver.js): anyone who
+// may edit the work item (the default; the row is removed) or people with one
+// Jira permission on it.
+define('setApproverPermission', async ({ payload, accountId }) => {
+  await requireAdmin();
+  const parsed = parseApproverPermission(payload.permission);
+  if (!parsed.ok) throw new UserError('INVALID_INPUT', parsed.message);
+  await setApproverPermission(parsed.permission, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'approverPermission', value: parsed.permission } });
+  return { permission: parsed.permission, rule: approverWords(parsed.permission) };
 });
 
 // AI controls (core/aicontrols.js): the three switches and the daily limit.
