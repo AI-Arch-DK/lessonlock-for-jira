@@ -250,3 +250,23 @@ Read through the REST API as the site's Jira administrator in the browser; nothi
 9. **After the judging, to record as intentions**: gate coverage on the admin page (needs `manage:jira-project`, a
    major version), import of the lessons export, expiry notices that skip work items already past the gate, C1
    (labels as a second scope key), Compass components verified on a site with Compass, a Bitbucket Premium run.
+
+
+
+| # | Decision |
+|---|---|
+| S1 | **The app cannot read the work item.** When the app's own read of a work item answers 403 or 404 (a permission scheme that does not grant the project role `atlassian-addons-project-access` *Browse projects*, or an issue security level without that role), the gate blocks with a message that names the cause instead of "try again in a minute", and the panel warns the people who may edit the work item before they try. From that warning a person can **send the request for access** to the project administrators, to the Jira administrators, or to both at once: a comment on the work item posted as that person, which names the setting to change; the project administrators are mentioned when the app can read the project role *Administrators* (as the app, with *Administer projects*), and the Jira administrators are addressed by role, since looking them up would need the scope `read:jira-user`, which is frozen out. The README states the requirement to the permission scheme and to the security levels. **Verified live** with a one-off issue security scheme on the development site before it ships (a throwaway project, so the shared sample project is not disturbed). |
+| S2 | **Where lessons apply.** An admin setting *Lessons apply: across the site (default) / only in the project the incident belongs to*, read by the gate (`applicableLessons`) and by the expiry job; audited as a setting change. Per-lesson project lists stay for after the judging. |
+| S3 | **Who may approve.** An admin setting *Who may approve: anyone who may edit the work item (default) / people with this Jira permission on it*, with *Resolve issues*, *Close issues*, *Transition issues* and *Administer projects* to choose from, checked as the user with `GET /rest/api/3/mypermissions`. The assignee still does not approve their own work item unless the self-approval switch is on. *Send back* follows the same rule as *Approve*. |
+| S4 | **Sub-tasks.** An admin setting *The gate applies to sub-tasks: yes (default) / no*, decided from the work item's type (`issuetype.subtask`); a sub-task the gate skips passes with `NO_LESSONS`, and the panel says why. |
+| S5 | **Jira Service Management.** A live check in a one-off company-managed service project on the development site: the panel in the agent view, the gate on an agent transition of the change workflow, sample data (the JSM *Incident* type), the refusal path; the result goes into "Checked on the development site" above and into the README. |
+| S6 | **README.** The draft section *Fitting Lessonlock into an existing Jira* goes into the README now, in the same change as S1–S4, with its wording corrected by the live checks of S1 and S5. |
+
+Rejected on 2026-11-09: a switch that turns the expiry comment off (the comment stays always on; the Automation
+template's README carries the step cost), and the mapping of Atlassian Guard classification levels to privacy levels
+(not before the judging).
+
+Recorded as intentions for **after the judging** (2027-02-03): gate coverage on the admin page (needs
+`manage:jira-project`: a major version), import of the lessons export, expiry notices that skip work items already
+past the gate, C1 (labels as a second scope key), Compass components verified on a site with Compass, a Bitbucket
+Premium run of *Merge with Lessonlock* against required builds.
