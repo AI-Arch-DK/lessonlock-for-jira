@@ -6,6 +6,7 @@ import { FIELD_STATES, fieldState, isEmptyValue } from './fieldrule.js';
 import { evaluateLinkRule } from './linkrule.js';
 import { intersects } from './components.js';
 import { truncate } from './extract.js';
+import { SUBTASK_NOTE } from './subtask.js';
 
 export const CODES = Object.freeze({
   NO_LESSONS: 'NO_LESSONS',
@@ -101,11 +102,11 @@ const versionChange = (component, stamp, versions) => {
 // Builds the message Jira shows when the validator blocks, and the panel shows
 // as the item's status. It starts with the reason code so that people can
 // search for it and the Rovo agent can explain it.
-const messageFor = (code, { key, lesson, check, component, stamp, versions, extra, overridden, expiresAt }) => {
+const messageFor = (code, { key, lesson, check, component, stamp, versions, extra, overridden, expiresAt, skipped }) => {
   const more = extra > 0 ? ` (and ${extra} more)` : '';
   switch (code) {
     case CODES.NO_LESSONS:
-      return `No Lessonlock lessons apply to ${key}.`;
+      return `No Lessonlock lessons apply to ${key}${skipped ? `: ${SUBTASK_NOTE}` : ''}.`;
     case CODES.CLEARED:
       return `${key} is cleared: every check passes and the approval is current (stamp ${stampHash(stamp)}).`;
     case CODES.OVERRIDDEN:
@@ -142,7 +143,9 @@ export const unverifiableMessage = (key) =>
 //   versions:     current knowledge version per component of the item (for messages)
 //   override:     a standing override of a block, or null: { id, expiresAt }
 // Output: per-lesson check results, the clearance status and the gate decision.
-export const evaluate = ({ item, lessons, attestations = [], clearance = null, versions = {}, override = null }) => {
+// skipped: why no lesson may apply at all (core/subtask.js SUBTASK_SKIPPED), or
+// null; the caller then passes no lessons.
+export const evaluate = ({ item, lessons, attestations = [], clearance = null, versions = {}, override = null, skipped = null }) => {
   const components = item.components ?? [];
   const key = item.key ?? 'this work item';
   const attestationByCheck = new Map(attestations.map((attestation) => [attestation.checkId, attestation]));
@@ -151,7 +154,7 @@ export const evaluate = ({ item, lessons, attestations = [], clearance = null, v
   const stampedComponents = new Set(Object.keys(stamp?.components ?? {}));
   const stampedAttestations = new Set(stamp?.attestations ?? []);
 
-  const applicable = applicableLessons(lessons, components, item.id ?? null).map((lesson) => {
+  const applicable = applicableLessons(skipped ? [] : lessons, components, item.id ?? null).map((lesson) => {
     const via = (lesson.components ?? []).filter((component) => components.includes(component));
     // A lesson the approval did not cover is "new". It is new knowledge when it
     // applies through a component the reviewer already saw, and a scope change
@@ -204,7 +207,7 @@ export const evaluate = ({ item, lessons, attestations = [], clearance = null, v
 
   let gate;
   if (!applicable.length) {
-    gate = decide(CODES.NO_LESSONS);
+    gate = decide(CODES.NO_LESSONS, { skipped });
   } else if (knowledge) {
     gate = decide(CODES.KNOWLEDGE_CHANGED, { lesson: knowledge, component: knowledge.novelty.component });
   } else if (scope) {
@@ -249,6 +252,7 @@ export const evaluate = ({ item, lessons, attestations = [], clearance = null, v
       : clearanceStatus,
     gate,
     override: gate.code === CODES.OVERRIDDEN ? { id: override.id, expiresAt: override.expiresAt } : null,
+    skipped,
   };
 };
 

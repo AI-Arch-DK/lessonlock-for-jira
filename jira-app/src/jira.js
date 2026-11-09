@@ -31,6 +31,8 @@ export const readItem = async (idOrKey, { as = 'user', extraFields = [] } = {}) 
     summary: values.summary ?? '',
     issueType,
     issueTypeId: values.issuetype?.id === undefined ? null : String(values.issuetype.id),
+    // A sub-task type (decision S4: the admin may leave sub-tasks ungated).
+    subtask: values.issuetype?.subtask === true,
     projectId: values.project?.id ?? null,
     projectKey: values.project?.key ?? null,
     components: normalizeComponents(values.components),

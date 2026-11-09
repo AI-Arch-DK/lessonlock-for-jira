@@ -155,7 +155,11 @@ const GateBanner = ({ item, evaluation }) => {
   if (gate.code === 'NO_LESSONS') {
     return (
       <SectionMessage appearance="information" title={GATE_TITLES.NO_LESSONS}>
-        <Text>{noLessonsNote(item)}</Text>
+        <Text>
+          {evaluation.skipped === 'SUBTASK'
+            ? 'This is a sub-task, and on this site the gate does not apply to sub-tasks (a Lessonlock admin setting). Its parent and other work items are checked as usual.'
+            : noLessonsNote(item)}
+        </Text>
       </SectionMessage>
     );
   }

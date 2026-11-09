@@ -362,7 +362,7 @@ The gate, the panel, the Rovo agent and the MCP tool share one evaluation, so th
 
 | Code | Meaning | Transition |
 |---|---|---|
-| `NO_LESSONS` | No confirmed lesson shares a component with the work item. Lessons never apply to the incident they were learned from, so an incident is not blocked by its own lessons. Unrelated work is never blocked. | allowed |
+| `NO_LESSONS` | No confirmed lesson shares a component with the work item. Lessons never apply to the incident they were learned from, so an incident is not blocked by its own lessons. Unrelated work is never blocked. A sub-task passes this way too when an admin turned the gate off for sub-tasks (*Settings* → *Sub-tasks*; on by default), and its message says so. | allowed |
 | `KNOWLEDGE_CHANGED` | A lesson was confirmed for a stamped component after the approval. The approval has expired. | blocked |
 | `SCOPE_CHANGED` | A component with lessons was added to the work item after the approval. | blocked |
 | `CHECKS_OPEN` | An applicable check is not done. | blocked |

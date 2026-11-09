@@ -49,7 +49,7 @@ Rovo action, so all three always agree. First match wins:
 
 | Order | Condition | Result | Code |
 |---|---|---|---|
-| 1 | No applicable checks | pass | `NO_LESSONS` |
+| 1 | No applicable checks (or a sub-task the admin left ungated, see below) | pass | `NO_LESSONS` |
 | 2 | A clearance exists, and an applicable lesson is not in its stamp, and that lesson shares a component that was already stamped | block | `KNOWLEDGE_CHANGED` |
 | 3 | A clearance exists, and an applicable lesson is not in its stamp, and the lesson's components were all added to the item after the approval | block | `SCOPE_CHANGED` |
 | 4 | An applicable check does not pass | block | `CHECKS_OPEN` |
@@ -57,6 +57,14 @@ Rovo action, so all three always agree. First match wins:
 | 6 | An active attestation is not in the stamp (re-attested after the approval) | block | `EVIDENCE_CHANGED` |
 | 7 | Otherwise | pass | `CLEARED` |
 | 8 | A block from 2–6, and a standing override (`core/override.js`) | pass once | `OVERRIDDEN` |
+
+Sub-tasks (decision S4, `core/subtask.js`): by default a sub-task is gated like any work item. When a Jira admin turns
+*Apply the gate to sub-tasks* off, a work item whose type Jira marks as a sub-task (`issuetype.subtask`) gets no
+applicable lessons, whatever its components: it passes at order 1 with the message *No Lessonlock lessons apply to
+PAY-50: it is a sub-task, and on this site the gate does not apply to sub-tasks*, an approval it had neither blocks nor
+expires, and the expiry job leaves it alone. Only an explicit `false` turns it off; nothing stored, or a value that
+cannot be read, keeps the gate on. `evaluateItem` decides it once, so the gate, the panel, the AI answers, the
+Bitbucket companion and the expiry job agree, and it reads the setting only for a sub-task.
 
 Expiry (2–3) is reported before open checks because it is the cause: the new lesson's check is open *because* the
 lesson is new. Expiry compares lesson IDs, not version numbers, so the panel can show exactly which checks are new

@@ -746,6 +746,24 @@ const Settings = ({ admin, act, busy }) => {
         </Text>
       </Stack>
       <Approvers admin={admin} act={act} busy={busy} />
+      <Stack space="space.100">
+        <Heading as="h3">Sub-tasks</Heading>
+        <Inline space="space.100" alignBlock="center">
+          <Toggle
+            id="gate-subtasks"
+            isChecked={settings.gateSubtasks !== false}
+            isDisabled={Boolean(busy)}
+            onChange={() => act('setGateSubtasks', { value: settings.gateSubtasks === false }, settings.gateSubtasks === false ? 'The gate applies to sub-tasks again.' : 'The gate no longer applies to sub-tasks.')}
+          />
+          <Label labelFor="gate-subtasks">Apply the gate to sub-tasks</Label>
+        </Inline>
+        <Text>
+          On by default: a sub-task with a component that has lessons needs its own checks and its own approval, like any work
+          item. Off: no lesson applies to a sub-task (a work item type Jira marks as a sub-task), whatever its components; it
+          passes with NO_LESSONS and its panel says why. Its parent and every other work item are checked as before, so with
+          this off, put the components on the parent.
+        </Text>
+      </Stack>
       <IncidentMarkers admin={admin} act={act} busy={busy} />
       <AiControls admin={admin} act={act} busy={busy} />
       <AiAccess admin={admin} act={act} busy={busy} />

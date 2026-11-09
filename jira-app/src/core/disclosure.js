@@ -55,7 +55,11 @@ export const summarize = (evaluation) => ({
     })),
   })),
   ...(evaluation.gate.code === CODES.NO_LESSONS
-    ? { note: 'No confirmed Lessonlock lessons apply to the components of this work item.' }
+    ? {
+      note: evaluation.skipped
+        ? 'This work item is a sub-task, and on this site the Lessonlock gate does not apply to sub-tasks.'
+        : 'No confirmed Lessonlock lessons apply to the components of this work item.',
+    }
     : {}),
 });
 

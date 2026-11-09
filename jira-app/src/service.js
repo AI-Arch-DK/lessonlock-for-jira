@@ -2,11 +2,13 @@ import { evaluate } from './core/evaluate.js';
 import { applyTransition, fieldRuleIds, needsAvailability } from './core/fieldrule.js';
 import { hasLinkRules, linksWithoutTargetType, withTargetTypes } from './core/linkrule.js';
 import { standingOverride } from './core/override.js';
+import { SUBTASK_SKIPPED, skipsSubtask } from './core/subtask.js';
 import { availableFieldIds, readItem } from './jira';
 import { activeAttestations, activeClearance } from './store/items';
 import { logError } from './log';
 import { latestOverride } from './store/overrides';
 import { confirmedLessonsFor, knowledgeVersions } from './store/lessons';
+import { getSettings } from './store/settings';
 
 // How many linked work items, at most, the gate reads to learn their type.
 const MAX_LINK_LOOKUPS = 5;
@@ -32,8 +34,12 @@ export const evaluateItem = async (idOrKey, { as = 'user', modifiedFields = null
   const read = await readItem(idOrKey, { as });
   let item = applyTransition(read, modifiedFields);
   if (!item) return null;
+  // A sub-task on a site where the gate does not apply to sub-tasks (decision
+  // S4): no lesson applies, whatever its components. The setting is read only
+  // for a sub-task.
+  const skipped = item.subtask && skipsSubtask(item, (await getSettings()).gateSubtasks) ? SUBTASK_SKIPPED : null;
   const [lessons, versions, attestations, clearance, lastOverride] = await Promise.all([
-    confirmedLessonsFor(item.components),
+    skipped ? [] : confirmedLessonsFor(item.components),
     knowledgeVersions(item.components),
     activeAttestations(item.id),
     activeClearance(item.id),
@@ -66,6 +72,6 @@ export const evaluateItem = async (idOrKey, { as = 'user', modifiedFields = null
   if (ruleFields.length && needsAvailability(ruleFields, item.fields)) {
     item = { ...item, availableFields: await availableFieldIds(item.id) };
   }
-  const evaluation = evaluate({ item, lessons, attestations, clearance, versions, override });
+  const evaluation = evaluate({ item, lessons, attestations, clearance, versions, override, skipped });
   return { item, lessons, attestations, clearance, versions, evaluation, override, lastOverride };
 };

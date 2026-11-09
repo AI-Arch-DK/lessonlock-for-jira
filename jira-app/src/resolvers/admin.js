@@ -167,6 +167,16 @@ define('setApproverPermission', async ({ payload, accountId }) => {
   return { permission: parsed.permission, rule: approverWords(parsed.permission) };
 });
 
+// Whether the gate applies to sub-tasks (decision S4, core/subtask.js): on by
+// default.
+define('setGateSubtasks', async ({ payload, accountId }) => {
+  await requireAdmin();
+  if (typeof payload.value !== 'boolean') throw new UserError('INVALID_INPUT', 'A switch is on or off.');
+  await setSetting('gateSubtasks', payload.value, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'gateSubtasks', value: payload.value } });
+  return { value: payload.value };
+});
+
 // AI controls (core/aicontrols.js): the three switches and the daily limit.
 define('setAiControl', async ({ payload, accountId }) => {
   await requireAdmin();

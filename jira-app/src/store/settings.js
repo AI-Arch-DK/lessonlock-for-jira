@@ -10,6 +10,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Project admins may let a work item through one transition despite a
   // block, with a reason (core/override.js); off by default.
   allowProjectAdminOverride: false,
+  // The gate applies to sub-tasks (core/subtask.js); only false turns it off.
+  gateSubtasks: true,
   // AI controls (core/aicontrols.js): every AI client allowed, no daily limit.
   ...AI_DEFAULTS,
   // Privacy level of projects without their own (core/privacy.js).

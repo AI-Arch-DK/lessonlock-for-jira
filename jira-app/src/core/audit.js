@@ -341,6 +341,7 @@ const detailOf = (action, detail) => {
     case 'SETTING_CHANGED':
       if (value.setting === 'allowSelfApproval') return `Self-confirmation and self-approval ${value.value ? 'allowed' : 'not allowed'}`;
       if (value.setting === 'approverPermission') return `Who may approve and send back: ${approverWords(value.value)}`;
+      if (value.setting === 'gateSubtasks') return `The gate ${value.value === false ? 'no longer applies' : 'applies'} to sub-tasks`;
       if (value.setting === 'allowProjectAdminOverride') return `Overrides of a block by project admins ${value.value ? 'allowed' : 'not allowed'}`;
       if (value.setting === 'privacyLevel') return `Privacy level of project ${value.projectKey ?? value.projectId} set to ${value.value}`;
       if (value.setting === 'defaultPrivacyLevel') return `Privacy level of projects without their own set to ${value.value}`;
