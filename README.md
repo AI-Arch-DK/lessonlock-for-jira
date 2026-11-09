@@ -356,6 +356,51 @@ live whether the rule is on or not. Importing takes a Jira global administrator 
 **Automation** → **Global automation** → **⋯** → **Import flows**); imported rules start disabled. The page says what to
 change: the label, the text, a status change if your team wants one. Checked on a development site on 2026-11-09.
 
+## Fitting Lessonlock into an existing Jira
+
+The walkthrough above uses a fresh project. A Jira that is already set up for a team behaves the same, with these
+things to know (the reasoning and the sources are in
+[docs/design/fit-into-existing-setups.md](docs/design/fit-into-existing-setups.md)):
+
+- **The gate lives in the workflow, not in the project.** Add *Lessonlock gate* to the transition that ships a change
+  in **every** workflow whose work items should be checked: a work item type mapped to another workflow is not gated,
+  and a workflow shared by several projects gates all of them. In the default Kanban workflow that transition is
+  **Done**; in your own workflow pick the last transition before the change is live (*Ready for release*, *Deploy*,
+  …). After a change of workflow scheme, check that the gate is still there.
+- **Other validators on the same transition** (Jira's own, ScriptRunner, other apps) are evaluated together, and the
+  transition dialog lists every one that fails; Lessonlock's messages are the ones that start with `Lessonlock:` and
+  a reason code. Conditions run before validators, post functions after them, so a post function that sets the
+  resolution or assigns runs only once the gate has passed.
+- **The app must be able to see the work item.** The gate reads it as the app, because a transition carries no user.
+  Keep the project role `atlassian-addons-project-access` in *Browse projects* and *Add comments* of your permission
+  scheme (Jira adds it on install), and add that role to the security levels whose work items the gate should judge.
+  A work item the app cannot see is blocked with `CHECKS_UNVERIFIABLE`, the message says why, and the panel lets a
+  person send the request to the project or Jira administrators (see *Try it in ten minutes*, after the data security
+  policy note).
+- **Component names are compared across the whole site.** A lesson for `backend` learned in one project applies to
+  every work item with a `backend` component in any project, and the knowledge version of `backend` is one counter for
+  the site. Name components so that the same name means the same thing, or keep lessons to names that are specific.
+  Renaming a component detaches it from its lessons.
+- **Jira Service Management.** Lessonlock works in company-managed service projects: the panel is in the agent view,
+  and the gate goes on an agent transition of the workflow (*Mark as done*, the implementation step of a change),
+  never on a transition a customer makes from the portal: a Forge validator cannot run for a portal customer, so the
+  gate would block them. A
+  service project comes with components and with JSM's default security scheme; JSM puts the app user into the
+  project role *Service Desk Team*. Lessonlock's **Approve** is a review of the checks, not a JSM approval: use both
+  or either. Lessonlock's comments in a service project are internal, so customers do not see them on the portal.
+- **Sub-tasks and parents** are judged on their own components; nothing is inherited. If a story's sub-tasks should
+  not need approvals of their own, turn the gate off for sub-tasks (*Settings* → *Sub-tasks*).
+- **Who may approve** is an admin setting (*Settings* → *Who may approve and send back*): anyone who may edit the work
+  item, or only people with one Jira permission on it, so your permission scheme decides who the reviewers are.
+- **Automation and notifications.** The expiry comment is an ordinary comment by *Lessonlock for Jira*, so your
+  *Work item commented* rules and your notification scheme react to it, and one confirmed lesson can expire many
+  approvals at once. Rules of your own that transition a gated work item are refused like a person would be.
+- **Sandboxes and new sites.** Lessonlock's data stays on the site it was created on: a sandbox copy carries the gate
+  in its workflows but not the app, so install Lessonlock there too, or remove the gate from the sandbox's workflows
+  (until then the rule shows as unavailable and blocks the transition).
+- **Bitbucket.** Your other merge checks and required builds still apply to *Merge with Lessonlock*: the companion
+  merges as the app, and Bitbucket applies its rules to that merge as to any other.
+
 ## Reason codes
 
 The gate, the panel, the Rovo agent and the MCP tool share one evaluation, so they always agree. First match wins.
