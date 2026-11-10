@@ -243,6 +243,18 @@ modules:
       events:
         - avi:forge:installed:app
         - avi:forge:upgraded:app
+    # Decision S8: the detector of transitions that bypass the gate. Jira sends
+    # one event per update of a work item; the filter keeps only those with a
+    # status change, and the function counts every invocation it gets, so an
+    # admin can read the cost on the admin page before switching detection on.
+    - key: lessonlock-issue-updated
+      function: detect-bypass
+      events:
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+        expression: event.changelog?.items?.some(item => item.field == 'status') == true
+        onError: RECEIVE_AND_LOG
   scheduledTrigger:
     - key: lessonlock-personal-data
       function: report-personal-data
@@ -316,6 +328,8 @@ modules:
       handler: index.adminHandler
     - key: gate
       handler: index.gate
+    - key: detect-bypass
+      handler: index.detectBypass
     - key: enqueue-migration
       handler: index.enqueueMigration
     - key: run-migration

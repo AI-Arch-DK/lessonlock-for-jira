@@ -53,6 +53,17 @@ export const lastSightingIn = async (projectKey) => {
   return isoTime(rows[0]?.last_seen);
 };
 
+// When the gate last ran on one transition of a project, or null: never. The
+// detector of decision S8 asks this right after a status change.
+export const lastSightingOf = async ({ projectKey, fromStatus, toStatus }) => {
+  if (!projectKey || !fromStatus || !toStatus) return null;
+  const rows = await run(
+    `SELECT last_seen FROM gate_sightings WHERE project_key = ? AND from_status = ? AND to_status = ?`,
+    projectKey, fromStatus, toStatus,
+  );
+  return isoTime(rows[0]?.last_seen);
+};
+
 // An approval or an attestation in a project (core/sightings.js ACTIVITY_KINDS).
 export const recordActivity = async ({ projectKey, projectId = null, kind }) => {
   if (!projectKey || (kind !== 'approval' && kind !== 'attestation')) return;

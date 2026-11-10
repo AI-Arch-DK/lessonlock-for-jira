@@ -31,6 +31,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { isIncident, parseIncidentMarkers } from '../core/incident.js';
+import { invocationWords } from '../core/bypass.js';
 
 // The admin page: a getting-started checklist with sample data, the settings
 // (self-approval, AI controls, privacy level per project), the audit log and the AI usage. Every button
@@ -137,21 +138,34 @@ const SampleData = ({ admin, act, busy }) => {
 // workflows carry its gate (that needs a permission the app does not have),
 // so it records every run of the gate and judges by those traces: seen,
 // used but never seen (a warning), or nothing observed yet, which is never
-// shown as covered.
+// shown as covered. Bypassed (decision S8) comes from the detector: a status
+// change of a work item that lessons apply to went through without the gate.
 const COVERAGE_LOZENGE = {
+  BYPASSED: { appearance: 'removed', text: 'Bypassed' },
   SEEN: { appearance: 'success', text: 'Gate seen' },
-  NOT_SEEN: { appearance: 'removed', text: 'Gate not seen' },
+  NOT_SEEN: { appearance: 'moved', text: 'Gate not seen' },
   NONE: { appearance: 'default', text: 'Not observed yet' },
 };
 
-const GateCoverage = ({ coverage }) => (
+// What the detector of decision S8 costs and whether it is on: one line
+// under the coverage table, and again next to its switch on the Settings tab.
+const DetectorLine = ({ detector }) =>
+  detector ? (
+    <Text>
+      <Strong>Detector of transitions that bypass the gate:</Strong> {detector.enabled ? 'on.' : 'off; counting only.'}{' '}
+      {invocationWords(detector)}
+    </Text>
+  ) : null;
+
+const GateCoverage = ({ coverage, detector }) => (
   <Stack space="space.100">
     <Heading as="h3">Where the gate has been seen</Heading>
     <Text>
       Jira does not let an app read which workflows carry the Lessonlock gate, so Lessonlock records every run of its gate
       instead: the project, the transition and the outcome. A project where people approve or attest but the gate has never
       run is a warning: its workflow has no gate, or lost it. A project with nothing observed is not covered; it is not
-      measured yet.
+      measured yet. With the detector on (Settings → Transitions that bypass the gate), a status change of a work item
+      that lessons apply to with no run of the gate on that transition is a failure: Bypassed.
     </Text>
     {coverage.length === 0 ? (
       <Em>No project to show yet.</Em>
@@ -162,6 +176,7 @@ const GateCoverage = ({ coverage }) => (
             { key: 'project', content: 'Project' },
             { key: 'state', content: 'Gate' },
             { key: 'transitions', content: 'Transitions the gate ran on' },
+            { key: 'bypasses', content: 'Without the gate' },
             { key: 'activity', content: 'Lessonlock activity' },
           ],
         }}
@@ -196,6 +211,21 @@ const GateCoverage = ({ coverage }) => (
                   ),
               },
               {
+                key: 'bypasses',
+                content: (row.bypasses ?? []).length === 0
+                  ? <Em>None seen</Em>
+                  : (
+                    <Stack space="space.050">
+                      {row.bypasses.map((bypass) => (
+                        <Text key={`${bypass.from}-${bypass.to}`}>
+                          {bypass.fromName} → {bypass.toName}: {bypass.count} {bypass.count === 1 ? 'status change' : 'status changes'}, last {formatTime(bypass.lastSeen)}
+                          {bypass.lastIssueKey ? ` (${bypass.lastIssueKey})` : ''}{bypass.open ? '' : '; the gate has run on this transition since'}
+                        </Text>
+                      ))}
+                    </Stack>
+                  ),
+              },
+              {
                 key: 'activity',
                 content: row.activity
                   ? <Text>{row.activity.approvals} {row.activity.approvals === 1 ? 'approval' : 'approvals'}, {row.activity.attestations} {row.activity.attestations === 1 ? 'attestation' : 'attestations'}; last {formatTime(row.activity.lastAt)}</Text>
@@ -206,6 +236,7 @@ const GateCoverage = ({ coverage }) => (
         })}
       />
     )}
+    <DetectorLine detector={detector} />
   </Stack>
 );
 
@@ -274,7 +305,7 @@ const GetStarted = ({ admin, act, busy, reload }) => {
       <Inline>
         <Button onClick={reload} isDisabled={Boolean(busy)}>Refresh the checklist</Button>
       </Inline>
-      <GateCoverage coverage={admin.coverage ?? []} />
+      <GateCoverage coverage={admin.coverage ?? []} detector={admin.detector} />
     </Stack>
   );
 };
@@ -867,6 +898,27 @@ const Settings = ({ admin, act, busy }) => {
           passes with NO_LESSONS and its panel says why. Its parent and every other work item are checked as before, so with
           this off, put the components on the parent.
         </Text>
+      </Stack>
+      <Stack space="space.100">
+        <Heading as="h3">Transitions that bypass the gate</Heading>
+        <Inline space="space.100" alignBlock="center">
+          <Toggle
+            id="detect-bypasses"
+            isChecked={settings.detectBypasses === true}
+            isDisabled={Boolean(busy)}
+            onChange={() => act('setDetectBypasses', { value: settings.detectBypasses !== true }, settings.detectBypasses === true ? 'The detector is off again: it only counts status changes now.' : 'The detector is on: a status change without the gate is recorded as Bypassed.')}
+          />
+          <Label labelFor="detect-bypasses">Detect transitions that bypass the gate</Label>
+        </Inline>
+        <Text>
+          Off by default. Jira sends Lessonlock an event for every status change of a work item on this site, on or off;
+          each one is a function invocation that counts against the app&apos;s Forge allowance. Off, the detector only counts
+          them, so you can read what it would cost here and under Where the gate has been seen. On, it reads the work item
+          as the gate would, and when confirmed lessons apply to it and the gate did not run on that transition in that
+          project within a minute, it records the transition as Bypassed: the workflow lacks the gate there. Nothing is
+          blocked after the fact, and no account ID is stored.
+        </Text>
+        <DetectorLine detector={admin.detector} />
       </Stack>
       <IncidentMarkers admin={admin} act={act} busy={busy} />
       <AiControls admin={admin} act={act} busy={busy} />

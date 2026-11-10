@@ -15,8 +15,10 @@ import { DEFAULT_INCIDENT_WORDS, describeIncidentMarkers, isIncident, parseIncid
 import { fallbackLevel, isPrivacyLevel, levelOf } from '../core/privacy.js';
 import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
 import { coverageRows } from '../core/sightings.js';
+import { TRIGGER_KEY } from '../core/bypass.js';
 import { createIssue, creatableIssueTypes, getProject, issueTypeNames, keysOf, listProjects, projectComponents, searchKeys, statusNames, userIsJiraAdmin } from '../jira';
 import { listActivity, listSightings } from '../store/sightings';
+import { invocationsOf, listBypasses } from '../store/detector';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { aiUsedOn } from '../store/aicap';
@@ -90,9 +92,17 @@ define('getAdmin', async () => {
   ]);
   const incident = readIncidentMarkers(incidentStored);
   // Where the gate has been seen (S7): sightings and activity per project,
-  // status IDs named through Jira.
-  const [sightings, activity, statuses] = await Promise.all([listSightings(), listActivity(), statusNames()]);
-  const coverage = coverageRows({ projects, sightings, activity, statusNames: statuses });
+  // status IDs named through Jira; with the transitions the detector saw go
+  // through without the gate, and what the detector costs (S8).
+  const today = utcDay();
+  const [sightings, activity, statuses, bypasses, invocations] = await Promise.all([
+    listSightings(),
+    listActivity(),
+    statusNames(),
+    listBypasses(),
+    invocationsOf(TRIGGER_KEY, { day: today, month: today.slice(0, 7) }),
+  ]);
+  const coverage = coverageRows({ projects, sightings, activity, bypasses, statusNames: statuses });
   const approver = readApproverPermission(approverStored);
   // The AI controls as the gate reads them (K3): an invalid stored value is
   // listed and refuses every AI request; the page shows the defaults in force.
@@ -126,6 +136,9 @@ define('getAdmin', async () => {
     moreProjects: more,
     stats,
     coverage,
+    // The detector of transitions that bypass the gate (S8): its switch and
+    // its invocations today and this month, UTC.
+    detector: { enabled: settings.detectBypasses === true, ...invocations },
     samples: samples.map((sample) => ({ ...sample, incident: isIncident(sample, incident.markers) })),
     // What counts as an incident (TD-LL-012): the rule in force, whether a
     // stored value was not valid, and the site's work item types to choose.
@@ -194,6 +207,16 @@ define('setGateSubtasks', async ({ payload, accountId }) => {
   if (typeof payload.value !== 'boolean') throw new UserError('INVALID_INPUT', 'A switch is on or off.');
   await setSetting('gateSubtasks', payload.value, accountId);
   await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'gateSubtasks', value: payload.value } });
+  return { value: payload.value };
+});
+
+// The detector of transitions that bypass the gate (decision S8,
+// core/bypass.js): off by default, then it only counts its invocations.
+define('setDetectBypasses', async ({ payload, accountId }) => {
+  await requireAdmin();
+  if (typeof payload.value !== 'boolean') throw new UserError('INVALID_INPUT', 'A switch is on or off.');
+  await setSetting('detectBypasses', payload.value, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'detectBypasses', value: payload.value } });
   return { value: payload.value };
 });
 

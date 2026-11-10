@@ -1,0 +1,93 @@
+// Transitions that bypass the gate (decision S8, 2026-11-09). The gate records
+// where it ran (core/sightings.js), but a transition whose workflow has no
+// gate leaves no trace there. Jira tells the app about every status change
+// through the event avi:jira:updated:issue, so a detector can compare: a
+// status change of a work item that lessons apply to, with no run of the gate
+// on that transition in that project around the same time, went through
+// without the gate. The detector costs one function invocation per status
+// change on the site, so it is off by default and only counts its invocations
+// then (the measurement an admin reads before switching it on). Pure: no
+// Forge imports; detector.js receives the event, store/detector.js keeps the
+// rows.
+import { projectKeyOf } from './sightings.js';
+
+// The trigger module's key in the manifest, as the invocation counter files it.
+export const TRIGGER_KEY = 'lessonlock-issue-updated';
+
+// A run of the gate this close to the status change means the gate judged
+// it: the validator runs during the transition, the event arrives after it.
+// Either side, since the database clock and the function clock can differ.
+export const BYPASS_WINDOW_MS = 60 * 1000;
+
+const text = (value, max) => (value === undefined || value === null || value === '' ? null : String(value).slice(0, max));
+
+// The status change an issue-updated event carries, from its changelog: the
+// status IDs before and after, as the gate's sightings key them, and the
+// names Jira put in the changelog. Null when the event changed no status.
+export const statusChangeOf = (event) => {
+  const items = Array.isArray(event?.changelog?.items) ? event.changelog.items : [];
+  const change = items.find((item) => item?.field === 'status' || item?.fieldId === 'status');
+  if (!change) return null;
+  const from = text(change.from, 32);
+  const to = text(change.to, 32);
+  if (!from || !to) return null;
+  return {
+    from,
+    to,
+    fromName: text(change.fromString, 255),
+    toName: text(change.toString, 255),
+  };
+};
+
+// The work item the event is about: its ID, key and project, as far as the
+// event says (the project key falls back to the prefix of the work item key).
+export const subjectOf = (event) => {
+  const issue = event?.issue ?? {};
+  const key = text(issue.key, 64);
+  const project = issue.fields?.project ?? {};
+  return {
+    id: text(issue.id, 32),
+    key,
+    projectId: text(project.id, 32),
+    projectKey: text(project.key, 64) ?? projectKeyOf(key),
+  };
+};
+
+// Whether the gate ran on this transition close enough to the status change
+// to have judged it. lastSeen: when the gate last ran on the same project
+// and transition (store/sightings.js lastSightingOf), or null: never.
+export const gateRanAround = (lastSeen, now = Date.now(), windowMs = BYPASS_WINDOW_MS) => {
+  const seen = Date.parse(lastSeen ?? '');
+  if (Number.isNaN(seen)) return false;
+  return Math.abs(now - seen) <= windowMs;
+};
+
+// The row a bypass records: the project, the transition and the work item;
+// no account ID (who moved it is in Jira's own history). Null when the event
+// names no project.
+export const bypassOf = ({ subject, change }) => {
+  if (!subject?.projectKey || !change) return null;
+  return {
+    projectKey: subject.projectKey,
+    projectId: subject.projectId ?? null,
+    fromStatus: change.from,
+    toStatus: change.to,
+    issueKey: subject.key ?? null,
+  };
+};
+
+// What the detector did with an event, for its log line and its tests. The
+// order matters: the invocation is counted before anything else, so the
+// measurement is complete whether the switch is on or off.
+export const OUTCOMES = Object.freeze({
+  COUNTED: 'counted',             // the switch is off: counted, nothing read
+  NO_STATUS_CHANGE: 'no-status-change',
+  UNREADABLE: 'item-unreadable',  // the app cannot read the work item (S1)
+  NO_LESSONS: 'no-lessons',       // nothing applies: the gate would have passed
+  GATE_SEEN: 'gate-seen',         // the gate ran on this transition just now
+  BYPASSED: 'bypassed',
+});
+
+// The measurement as the admin page words it.
+export const invocationWords = ({ today = 0, month = 0 }) =>
+  `${today} ${today === 1 ? 'status change' : 'status changes'} received today, ${month} this month (UTC); each one is one invocation of the detector function.`;

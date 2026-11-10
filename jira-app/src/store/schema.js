@@ -306,6 +306,32 @@ const V027_PROJECT_ACTIVITY = `CREATE TABLE IF NOT EXISTS project_activity (
   last_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`;
 
+// Invocations of a trigger per UTC day (decision S8, core/bypass.js): the
+// detector of transitions that bypass the gate is invoked once per status
+// change on the site, on or off, and counts itself here so an admin can read
+// the cost before switching it on. Counts only.
+const V028_TRIGGER_USAGE = `CREATE TABLE IF NOT EXISTS trigger_usage (
+  usage_day CHAR(10) NOT NULL,
+  trigger_key VARCHAR(64) NOT NULL,
+  invocations INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (usage_day, trigger_key)
+)`;
+
+// Status changes that went through without the gate (decision S8): one row
+// per project and transition, like gate_sightings, with the last work item.
+// No account ID: who moved the work item is in Jira's own history.
+const V029_GATE_BYPASSES = `CREATE TABLE IF NOT EXISTS gate_bypasses (
+  project_key VARCHAR(64) NOT NULL,
+  from_status VARCHAR(32) NOT NULL,
+  to_status VARCHAR(32) NOT NULL,
+  project_id VARCHAR(32) NULL,
+  first_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  seen_count INT NOT NULL DEFAULT 1,
+  last_issue_key VARCHAR(64) NULL,
+  PRIMARY KEY (project_key, from_status, to_status)
+)`;
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -336,6 +362,8 @@ export const MIGRATION_NAMES = Object.freeze([
   'v025_review_overrides',
   'v026_gate_sightings',
   'v027_project_activity',
+  'v028_trigger_usage',
+  'v029_gate_bypasses',
 ]);
 
 export const migrations = migrationRunner
@@ -365,7 +393,9 @@ export const migrations = migrationRunner
   .enqueue('v024_review_sendbacks', V024_REVIEW_SENDBACKS)
   .enqueue('v025_review_overrides', V025_REVIEW_OVERRIDES)
   .enqueue('v026_gate_sightings', V026_GATE_SIGHTINGS)
-  .enqueue('v027_project_activity', V027_PROJECT_ACTIVITY);
+  .enqueue('v027_project_activity', V027_PROJECT_ACTIVITY)
+  .enqueue('v028_trigger_usage', V028_TRIGGER_USAGE)
+  .enqueue('v029_gate_bypasses', V029_GATE_BYPASSES);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

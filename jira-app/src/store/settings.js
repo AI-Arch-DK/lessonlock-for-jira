@@ -14,6 +14,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   gateSubtasks: true,
   // Where lessons apply (core/scope.js): 'site' or 'project'.
   lessonScope: 'site',
+  // The detector of transitions that bypass the gate (core/bypass.js): off,
+  // it only counts the status-change events it receives.
+  detectBypasses: false,
   // AI controls (core/aicontrols.js): every AI client allowed, no daily limit.
   ...AI_DEFAULTS,
   // Privacy level of projects without their own (core/privacy.js).

@@ -5,8 +5,11 @@
 // admin page shows, project by project, where the gate was seen, where
 // Lessonlock is used but the gate never ran (a warning: the workflow lacks the
 // gate, or lost it), and where nothing was observed yet, which is said as
-// such and never shown as covered. Pure: no Forge imports; store/sightings.js
-// keeps the rows, gate.js and the resolvers record them.
+// such and never shown as covered. A fourth state comes from the detector of
+// decision S8 (core/bypass.js): a status change of a work item that lessons
+// apply to went through without the gate, which is a failure of coverage, not
+// a warning. Pure: no Forge imports; store/sightings.js and store/detector.js
+// keep the rows, gate.js, detector.js and the resolvers record them.
 
 // A Jira project key, as the prefix of a work item key ("PAY-48" → "PAY").
 const ISSUE_KEY = /^([A-Z][A-Z0-9_]*)-\d+$/;
@@ -49,6 +52,7 @@ export const ACTIVITY_KINDS = Object.freeze(['approval', 'attestation']);
 export const STALE_DAYS = 7;
 
 export const COVERAGE = Object.freeze({
+  BYPASSED: 'BYPASSED', // a gated-looking transition went through without the gate (S8)
   SEEN: 'SEEN',        // the gate ran in this project
   NOT_SEEN: 'NOT_SEEN', // Lessonlock is used here, the gate never ran (or not since)
   NONE: 'NONE',        // nothing observed yet: not measured, not "covered"
@@ -61,17 +65,39 @@ const parseTime = (value) => {
 
 const name = (statusNames, id) => (id === '?' ? 'unknown status' : statusNames?.[id] ?? `status ${id}`);
 
+// A transition the detector saw go through without the gate (S8). It is
+// still open while the gate has not run on that transition since; a run of
+// the gate after the last bypass means the workflow has the gate now, and the
+// bypass stays listed as history.
+const bypassView = (bypass, statusNames, sightingsOfProject) => {
+  const since = sightingsOfProject.find((sighting) => sighting.fromStatus === bypass.fromStatus && sighting.toStatus === bypass.toStatus);
+  const seenAfter = since && (parseTime(since.lastSeen) ?? 0) > (parseTime(bypass.lastSeen) ?? 0);
+  return {
+    from: bypass.fromStatus,
+    to: bypass.toStatus,
+    fromName: name(statusNames, bypass.fromStatus),
+    toName: name(statusNames, bypass.toStatus),
+    firstSeen: bypass.firstSeen ?? null,
+    lastSeen: bypass.lastSeen ?? null,
+    count: Number(bypass.count ?? 0),
+    lastIssueKey: bypass.lastIssueKey ?? null,
+    open: !seenAfter,
+  };
+};
+
+const emptyRow = (key, projectId, projectName = null) => ({ projectId: projectId ?? null, key, name: projectName, transitions: [], bypasses: [], activity: null });
+
 // One row per project for the admin page, from the projects the admin sees
-// (listProjects), the sightings and the activity. A project with sightings
-// or activity that the admin's list does not have (an archived or hidden
-// project) still gets a row, named by its key.
-export const coverageRows = ({ projects = [], sightings = [], activity = [], statusNames = {}, now = Date.now() }) => {
+// (listProjects), the sightings, the activity and the bypasses. A project
+// with sightings, activity or bypasses that the admin's list does not have
+// (an archived or hidden project) still gets a row, named by its key.
+export const coverageRows = ({ projects = [], sightings = [], activity = [], bypasses = [], statusNames = {}, now = Date.now() }) => {
   const byKey = new Map();
   for (const project of projects) {
-    byKey.set(project.key, { projectId: project.id ?? null, key: project.key, name: project.name ?? project.key, transitions: [], activity: null });
+    byKey.set(project.key, emptyRow(project.key, project.id, project.name ?? project.key));
   }
   for (const sighting of sightings) {
-    const row = byKey.get(sighting.projectKey) ?? { projectId: sighting.projectId ?? null, key: sighting.projectKey, name: null, transitions: [], activity: null };
+    const row = byKey.get(sighting.projectKey) ?? emptyRow(sighting.projectKey, sighting.projectId);
     byKey.set(sighting.projectKey, row);
     row.transitions.push({
       from: sighting.fromStatus,
@@ -87,7 +113,7 @@ export const coverageRows = ({ projects = [], sightings = [], activity = [], sta
     });
   }
   for (const entry of activity) {
-    const row = byKey.get(entry.projectKey) ?? { projectId: entry.projectId ?? null, key: entry.projectKey, name: null, transitions: [], activity: null };
+    const row = byKey.get(entry.projectKey) ?? emptyRow(entry.projectKey, entry.projectId);
     byKey.set(entry.projectKey, row);
     row.activity = {
       approvals: Number(entry.approvals ?? 0),
@@ -95,15 +121,30 @@ export const coverageRows = ({ projects = [], sightings = [], activity = [], sta
       lastAt: entry.lastAt ?? null,
     };
   }
+  for (const bypass of bypasses) {
+    const row = byKey.get(bypass.projectKey) ?? emptyRow(bypass.projectKey, bypass.projectId);
+    byKey.set(bypass.projectKey, row);
+    row.bypasses.push(bypass);
+  }
   const staleMs = STALE_DAYS * 24 * 60 * 60 * 1000;
   return [...byKey.values()]
     .map((row) => {
       row.transitions.sort((left, right) => (parseTime(right.lastSeen) ?? 0) - (parseTime(left.lastSeen) ?? 0));
+      const sightingRows = sightings.filter((sighting) => sighting.projectKey === row.key);
+      row.bypasses = row.bypasses
+        .map((bypass) => bypassView(bypass, statusNames, sightingRows))
+        .sort((left, right) => (parseTime(right.lastSeen) ?? 0) - (parseTime(left.lastSeen) ?? 0));
       const lastSeen = row.transitions[0]?.lastSeen ?? null;
       const used = Boolean(row.activity && (row.activity.approvals > 0 || row.activity.attestations > 0));
+      const open = row.bypasses.filter((bypass) => bypass.open);
       let state = COVERAGE.NONE;
       let note = 'Nothing observed yet: no gated transition and no approval or attestation in this project.';
-      if (row.transitions.length) {
+      if (open.length) {
+        state = COVERAGE.BYPASSED;
+        const changes = open.reduce((sum, bypass) => sum + bypass.count, 0);
+        const latest = open[0];
+        note = `${changes} ${changes === 1 ? 'status change' : 'status changes'} of work items that lessons apply to went through without the gate (last: ${latest.lastIssueKey ?? 'a work item'}, ${latest.fromName} → ${latest.toName}, ${latest.lastSeen ?? 'unknown date'}). Add the Lessonlock gate to ${open.length === 1 ? 'that transition' : 'those transitions'} in the workflow.`;
+      } else if (row.transitions.length) {
         state = COVERAGE.SEEN;
         note = `The gate last ran here on ${lastSeen ?? 'an unknown date'} (${row.transitions.reduce((sum, transition) => sum + transition.count, 0)} runs on ${row.transitions.length} ${row.transitions.length === 1 ? 'transition' : 'transitions'}).`;
         const lastActivity = parseTime(row.activity?.lastAt);
@@ -119,7 +160,7 @@ export const coverageRows = ({ projects = [], sightings = [], activity = [], sta
       return { ...row, state, lastSeen, note };
     })
     .sort((left, right) => {
-      const order = { [COVERAGE.NOT_SEEN]: 0, [COVERAGE.SEEN]: 1, [COVERAGE.NONE]: 2 };
+      const order = { [COVERAGE.BYPASSED]: 0, [COVERAGE.NOT_SEEN]: 1, [COVERAGE.SEEN]: 2, [COVERAGE.NONE]: 3 };
       return order[left.state] - order[right.state] || left.key.localeCompare(right.key);
     });
 };
