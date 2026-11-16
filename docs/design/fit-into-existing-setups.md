@@ -248,6 +248,69 @@ and in **PAY**, the company-managed Software project that carries the sample dat
   replica lag on payments-db checked before the backfill (test evidence)"), so the PAY row stays *Gate not seen*
   until the gate runs in PAY; LJC-4 is still *Open*, since its transition was refused. Nothing else was changed.
 
+## Checked on the development site: the work item the app cannot read, second attempt (S1), 2026-11-16
+
+The S1 code path (the gate's `CHECKS_UNVERIFIABLE` with "cannot see … as an app", the panel's warning and *Ask for
+access*) had never run live: on the JSM project's own security levels the app kept reading the work item
+approved it on 2026-11-16. **It did not reproduce either.** What follows is what was built, what was observed and what
+that leaves.
+
+**The project.** A permanent company-managed Software project **LLS** ("Lessonlock security check", Kanban template,
+its own schemes), created 2026-11-16 at 09:28 UTC with one component named `payments-db` — the same name the sample
+project uses, so the lessons confirmed there apply here while *Lessons apply* stands at its default, across the site.
+The *Lessonlock gate* was added to the transition **Done** (any status → Done) in the workflow editor, and the work
+item LLS-1 (Task, `payments-db`) was created.
+
+- **The baseline, before anything was restricted.** The panel answered `CHECKS_OPEN` with ten checks from the
+  component's lessons and the hint *The gate has not run in this project yet*; the gate refused *Done* with
+  `CHECKS_OPEN` (log `{"event":"gate","issue":"LLS-1","from":"10003","to":"10005","code":"CHECKS_OPEN",…}` at
+  09:43:18Z). So the app reads the work item here as it does anywhere.
+- **An issue security scheme that leaves the app out.** A new scheme *LLS: app cannot see* with one level,
+  *People only*, whose only member is **Reporter** — no project role at all, so not
+  `atlassian-addons-project-access` — was associated with LLS, and LLS-1 was set to that level at 09:41 UTC
+  (`GET /rest/api/3/issue/LLS-1?fields=security` confirms `"name":"People only"`). **The app still read the work
+  item**: the panel kept answering `CHECKS_OPEN` with every check, and the gate refused *Done* with `CHECKS_OPEN`
+  again at 09:43:18Z, not with the S1 message.
+- **A permission scheme that leaves the app out.** LLS was moved to its own copy of the software permission scheme
+  (the sample project kept the shared one), and in that copy *Browse Projects* was taken away from the project role
+  `atlassian-addons-project-access` at 09:44 UTC and from *Any logged in user* at 09:47 UTC, so only the project role
+  *Administrators* keeps it; *Administer Projects* was taken from the app role at 09:50 UTC as well. **The app still
+  read the work item**: the panel answered `CHECKS_OPEN` on reloads at 09:45, 09:47 and 09:50 UTC, and the gate
+  refused *Done* with `CHECKS_OPEN` at 09:51:28Z — three to four minutes after the last change, so this is not the
+  minute a permission change needs to settle.
+- **What this means.** On this site a Forge app reading **as the app** with `read:jira-work` is not stopped by an
+  issue security level that leaves its project role out, nor by a permission scheme that gives that role neither
+  *Browse Projects* nor *Administer Projects*. Both configurations the S1 decision names were built and observed, and
+  neither produced a 403 or a 404. The S1 code is therefore still covered by unit tests only
+  (`test/core/appaccess.test.mjs`), and nothing about it has been shown to run in a real Jira.
+- **What is left open.** The S1 path may still be reached another way — a work item type or project the app is not
+  installed for, a site where the app was installed without the project-access role, or a Jira that revokes app access
+  altogether — but none of that was reproduced here, so the README's requirement to the permission scheme and the
+  security levels rests on the documented behaviour, not on anything seen. Worth deciding before the freeze: keep the
+  code as the fail-closed answer to a 403/404 whatever its cause (it costs nothing and the gate must not pass a work
+  item it cannot read), and say in the README only what was observed.
+
+### The panel is not on a work item of a new project until someone adds it
+
+Found while building LLS, and it touches the README walkthrough more than S1 does. In this freshly created
+company-managed project **the Lessonlock panel did not appear on a work item by itself**. On LLS-1 the issue view had
+no panel at all until it was added once from the work item's app-actions button (the toolbar above the description) →
+*Lessonlock*; after that it rendered and behaved normally, across reloads. A second work item of the same project,
+LLS-2 (also `payments-db`), came up **without** the panel as well, so adding it once does not cover the project: it is
+per work item. In the sample project and in the JSM project the panel has always been there, which is why earlier
+checks never met this.
+
+The README's walkthrough tells a judge to pick or create a company-managed project of their own and then, on step 5,
+to "press *Propose lessons from description* in the Lessonlock panel". On a project they create, that panel will not
+and it is noted here so it is not lost.
+
+**State left on the development site:** the project LLS stays, with the component `payments-db`, the gate on *Done*,
+LLS-1 (level *People only*, status Backlog, the panel added) and LLS-2 (no panel); the issue security scheme
+*LLS: app cannot see*; the permission scheme *Copy of Default software scheme*, used by LLS alone, with *Browse
+Projects*, *Administer Projects* and *Set Issue Security* as described above. The sample project's schemes were not
+touched. LLS now also appears in *Where the gate has been seen* as **Gate seen**, from the two refused transitions of
+this check.
+
 ## Sources (read 2026-11-09 unless dated otherwise)
 
 - Forge manifest reference, `jira:workflowValidator` (updated 2025-03-12): preview; `projectTypes` default
