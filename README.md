@@ -94,14 +94,17 @@ not needed.
    `lessonlock-sample`. No lessons are written: that is your part. (The sample incident counts as one because of its
    labels `incident` and `postmortem`; nothing needs setting. A team that names incidents otherwise lists its work item
    types and labels under **Settings** → *What counts as an incident*.)
-7. **Propose and confirm lessons.** Open the sample incident. Under its title, the apps icon → **Lessonlock**. Press
-   **Propose lessons from description**: two proposed lessons appear, each with the root cause as its rationale and
-   the description as its source. **Edit** one if you like, then **Confirm** both. The panel reports the knowledge
-   version: `payments-db v2`.
-8. **See the gate block, then clear it.** Open the sample change. Its Lessonlock panel shows three open checks. Try to
-   move it to **Done**: Jira refuses with *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. First add
-   the label `rollback-plan` to the work item (the third check reads it live). Then, in the panel, **Attest…** the two
-   attestation checks with a short note of evidence: the panel reads the work item again after each of its own
+7. **Propose and confirm lessons.** Open the sample incident. Under its title, press the apps icon →
+   **Lessonlock**: that puts the Lessonlock panel on this work item. Jira adds an app's panel to one work item at a
+   time, so do the same on every work item you want it on — the next step, and any change of your own. The panel then
+   stays on that work item. Press **Propose lessons from description**: two proposed lessons appear, each with the
+   root cause as its rationale and the description as its source. **Edit** one if you like, then **Confirm** both.
+   The panel reports the knowledge version: `payments-db v2`.
+8. **See the gate block, then clear it.** Open the sample change and add its panel the same way (apps icon →
+   **Lessonlock**): it shows three open checks. Try to move it to **Done**: Jira refuses with
+   *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. First add the label `rollback-plan` to the work
+   item (the third check reads it live). Then, in the panel, **Attest…** the two attestation checks with a short note
+   of evidence: the panel reads the work item again after each of its own
    actions, so the label check turns **Done** too (if the panel still shows it open, reload the work item). Press
    **Approve**: the panel shows **CLEARED**, and the approval line ends with the knowledge version and a stamp hash,
    for example `at payments-db v2 · stamp 3f9a1c2b4d5e`. Leave the work item open for the next step.
@@ -131,20 +134,22 @@ not needed.
 - Admin page → **Settings** → **AI controls** → turn off *AI assistants may use Lessonlock*: the Rovo agent and MCP
   clients are refused, and **AI usage** counts the denials.
 
-No Lessonlock panel on a work item? An organization admin can block apps in chosen projects with a data security
-policy (Atlassian Administration → **Security** → **Data security policy** → app access). In the projects it covers,
+No Lessonlock panel on a work item? Usually it has not been added to that one yet: the apps icon under the title →
+**Lessonlock** (step 7), on each work item. If the panel is not offered there at all, an organization admin can block
+apps in chosen projects with a data security policy (Atlassian Administration → **Security** → **Data security
+policy** → app access). In the projects it covers,
 Lessonlock cannot read or change work items, its panel is hidden, and Jira says *Some apps are blocked by your admin
 in this project through a data security policy.* No such rule exists on a new site; use a project the policy does not
 cover.
 
 A transition refused with *Lessonlock cannot see … as an app*? The gate reads the work item as the app, because a
-transition carries no user. The project's permission scheme must give the project role
-`atlassian-addons-project-access` **Browse projects** (Jira adds that role to every permission when the app is
-installed; a hardened scheme may have removed it), and a work item with a **security level** is visible to the app only
-if that level's members include the same role. Until then every gated transition of the work item is blocked with
-`CHECKS_UNVERIFIABLE`. The Lessonlock panel on such a work item shows the same warning, and a person who may edit the
-work item can send the request to the project administrators, the Jira administrators or both from there: it is
-posted as that person's comment, naming the setting to change. Default schemes on a new site need nothing.
+transition carries no user, and when Jira refuses that read the gate blocks the transition with
+`CHECKS_UNVERIFIABLE` rather than letting a change through unchecked. The Lessonlock panel on such a work item shows
+the same warning, and a person who may edit the work item can send the request for access to the project
+administrators, the Jira administrators or both from there: it is posted as that person's comment, naming what to
+change. Default schemes on a new site need nothing, and this message should be rare: in our own testing the app still
+read the work item both with a permission scheme that gave its project role no *Browse projects* and with an issue
+security level that left that role out.
 
 Cleaning up: delete the two sample work items in Jira like any others. If you uninstall the app (Atlassian
 Administration → **Connected apps** → *Lessonlock for Jira* → **View app details** → **Uninstall**), remove the
@@ -376,11 +381,13 @@ things to know (the reasoning and the sources are in
   a reason code. Conditions run before validators, post functions after them, so a post function that sets the
   resolution or assigns runs only once the gate has passed.
 - **The app must be able to see the work item.** The gate reads it as the app, because a transition carries no user.
-  Keep the project role `atlassian-addons-project-access` in *Browse projects* and *Add comments* of your permission
-  scheme (Jira adds it on install), and add that role to the security levels whose work items the gate should judge.
-  A work item the app cannot see is blocked with `CHECKS_UNVERIFIABLE`, the message says why, and the panel lets a
-  person send the request to the project or Jira administrators (see *Try it in ten minutes*, after the data security
-  policy note).
+  If Jira refuses that read, the work item is blocked with `CHECKS_UNVERIFIABLE` instead of passing unchecked, the
+  message says so, and the panel lets a person send the request for access to the project or Jira administrators (see
+  *Try it in ten minutes*, after the data security policy note). Jira puts the project role
+  `atlassian-addons-project-access` into your permission scheme when the app is installed, and we would leave it
+  there — the expiry comment needs *Add comments* — but we could not make Jira hide a work item from the app by
+  taking that role out of *Browse projects*, or by an issue security level that leaves it out: in both cases the app
+  still read the work item. The case we do know of is a data security policy that blocks apps in a project.
 - **Component names are compared across the whole site.** A lesson for `backend` learned in one project applies to
   every work item with a `backend` component in any project, and the knowledge version of `backend` is one counter for
   the site. Name components so that the same name means the same thing, or keep lessons to names that are specific.
@@ -430,7 +437,7 @@ The gate, the panel, the Rovo agent and the MCP tool share one evaluation, so th
 | `EVIDENCE_CHANGED` | A check was attested again after the approval. | blocked |
 | `CLEARED` | Every check passes and the approval is current. | allowed |
 | `OVERRIDDEN` | One of the five blocks above, overridden by a project admin with a written reason (off by default: *Settings* → *Overrides by project admins*). The checks and the approval do not change; the next transition through the gate uses the override up, and it lapses after 24 hours or when a lesson is confirmed for one of the work item's components. In Bitbucket the pull request stays blocked. | allowed once |
-| `CHECKS_UNVERIFIABLE` | The data could not be read, or the app cannot see the work item at all (the permission scheme or the work item's security level leaves the app role out; the message then says so). The gate fails closed. | blocked |
+| `CHECKS_UNVERIFIABLE` | The data could not be read, or Jira refused the app's own read of the work item (the message then says so). The gate fails closed. | blocked |
 
 Retiring a lesson removes its checks but does not expire approvals: an approval given under the stricter rule is
 still sound.
