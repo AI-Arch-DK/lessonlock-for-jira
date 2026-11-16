@@ -195,6 +195,59 @@ prefer JSM projects of this template when that does not get in the way of the ch
 - **State left on the development site:** LJC-1 Done, LJC-2 an incident with two confirmed lessons, LJC-4 with the
   level *Sensitive Cases*. Nothing to clean up; the project stays.
 
+## Checked on the development site: where the gate has been seen (S7), 2026-11-16
+
+Run on the development site on the deployed code of main `76542b0` (deployed 2026-11-09T18:11:52Z; main `b59f20a`
+adds documentation only, so the deployed code is the one that ships S7). Checked between 09:05 and 09:25 UTC on
+2026-11-16 in **LJC**, the standing company-managed Jira Service Management project (*Basic IT service management*),
+and in **PAY**, the company-managed Software project that carries the sample data. The migrations v026
+(`gate_sightings`) and v027 (`project_activity`) were already applied; the section renders on the *Get started* tab.
+
+- **The baseline.** Before anything was done the table had two rows: **LJC — Gate seen**, "The gate last ran here on
+  2026-11-09T18:00:52.000Z (2 runs on 2 transitions)", with *Open → Pending: 1 run, last 11/9/2026, 12:00:52 PM
+  (NO_LESSONS, LJC-6)* and *Open → Done: 1 run, last 11/9/2026, 11:59:51 AM (CHECKS_OPEN, LJC-6)*; **PAY — Not
+  observed yet**. Lessonlock activity was *None* in both, although LJC-1 and the sample change were approved days
+  earlier: both tables start empty on the version that ships them, and nothing from before it appears.
+- **Gate not seen, after an attestation in a project with no sighting.** One check of PAY-4 was attested from the
+  panel at 09:10:36Z (resolver `attest`, 1470 ms). The admin page then put **PAY** first, as a warning: "Lessonlock
+  is used here (0 approvals, 1 attestation), but the gate has never run in this project: add the Lessonlock gate to
+  the workflow of the work items you approve here, or check that it is still there", with the activity column
+  "0 approvals, 1 attestation; last 11/16/2026, 3:10:36 AM" (the browser shows local time, UTC−6). PAY's workflow
+  does carry the gate on *Done*; the state says what Lessonlock has observed since v026, not what the workflow holds,
+  and the warning reads correctly for that.
+- **Gate seen, after a run of the gate.** LJC-4 (Task, *Billing Services*, three open checks, security level
+  *Sensitive Cases*) was moved towards *Pending* at 09:12 UTC. The transition dialog refused it with both validators
+  at once, as on 2026-11-09: `ORDER TEST: Description is required before Pending.` and `Lessonlock: CHECKS_OPEN …`.
+  The function log has the run: `{"event":"gate","issue":"LJC-4","from":"1","to":"10011","code":"CHECKS_OPEN",
+  "pass":false,"modified":0,"ms":1393}` at 2026-11-16T09:12:03.242Z. The admin page then read **LJC — Gate seen**,
+  "The gate last ran here on 2026-11-16T09:12:03.000Z (3 runs on 2 transitions)", with *Open → Pending: 2 runs, last
+  11/16/2026, 3:12:03 AM (CHECKS_OPEN, LJC-4)*. A refused transition is a run of the gate and counts as one.
+- **Status names, not identifiers.** The transitions read *Open → Pending* and *Open → Done*, so the status names
+  from `GET /rest/api/3/status` (read as the admin) were substituted for the identifiers 1, 10011 and 10005 that the
+  rows store.
+- **The panel's hint.** On PAY-4, a work item that lessons apply to in a project with no sighting, the panel showed
+  the section message *The gate has not run in this project yet* under the gate status, with the sentence that the
+  checks are advice only until a Jira administrator adds the gate. On LJC-4, where the gate has been seen, the panel
+  showed no such message.
+- **AI usage during the check.** None of this touches an AI provider, and the *AI usage* tab agrees: "Today: 0
+  requests (0 full, 0 code and counts, 0 denied), 0 characters sent"; the last 30 days still hold the 77 requests of
+  the earlier AI check, estimated at about 18,839 tokens in and 458 out, about $0.0021 for 2026-11, of which $0.0007
+  for the 22 requests priced at the highest price in the table. On the *Settings* tab the daily limit and the monthly
+  budget are both back at 0 (no limit, no warning) after that check, the AI switch is on, the default privacy level
+  is FILTERED, and the price table keeps `qwen2.5:7b-instruct` at 0.1 / 0.4 dollars per million tokens.
+- **Both tables start empty, and on a large site it shows.** On the demo site with Rovo, which gets the same
+  development deploys, the section lists **27 projects, every one of them "Not observed yet"** — PAYM included,
+  although the README walkthrough ran the gate there and an approval of that walkthrough is in its history; neither
+  the sighting nor the activity predates the version that added the tables. For the same reason PAYM-4 carries the
+  panel's *The gate has not run in this project yet*, on a work item whose workflow does have the gate. The code
+  reports exactly what it has observed, and the wording of both states is conditional, so nothing here is wrong; but
+  on a site with many projects the table is a screen of "Not observed yet" with no signal in it, and the panel's hint
+  are **not decided and not built**: collapse the rows with nothing observed behind a count ("N projects with nothing
+  observed", expandable), or list only the projects that have lessons, activity or sightings.
+- **State left on the development site:** PAY-4 carries one more attestation (evidence "S7 live check 2026-11-16:
+  replica lag on payments-db checked before the backfill (test evidence)"), so the PAY row stays *Gate not seen*
+  until the gate runs in PAY; LJC-4 is still *Open*, since its transition was refused. Nothing else was changed.
+
 ## Sources (read 2026-11-09 unless dated otherwise)
 
 - Forge manifest reference, `jira:workflowValidator` (updated 2025-03-12): preview; `projectTypes` default
