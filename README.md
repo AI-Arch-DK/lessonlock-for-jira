@@ -94,14 +94,15 @@ not needed.
    `lessonlock-sample`. No lessons are written: that is your part. (The sample incident counts as one because of its
    labels `incident` and `postmortem`; nothing needs setting. A team that names incidents otherwise lists its work item
    types and labels under **Settings** → *What counts as an incident*.)
-7. **Propose and confirm lessons.** Open the sample incident. Under its title, press the apps icon →
-   **Lessonlock**: that puts the Lessonlock panel on this work item. Jira adds an app's panel to one work item at a
-   time, so do the same on every work item you want it on — the next step, and any change of your own. The panel then
-   stays on that work item. Press **Propose lessons from description**: two proposed lessons appear, each with the
-   root cause as its rationale and the description as its source. **Edit** one if you like, then **Confirm** both.
-   The panel reports the knowledge version: `payments-db v2`.
-8. **See the gate block, then clear it.** Open the sample change and add its panel the same way (apps icon →
-   **Lessonlock**): it shows three open checks. Try to move it to **Done**: Jira refuses with
+7. **Propose and confirm lessons.** Open the sample incident. Jira shows an app's panel only where someone put it,
+   so put it there: under the title, press the apps icon → **Lessonlock**. Then open the panel's own menu (the ⋯ on
+   its header) → **Show for all work items**: as a Jira administrator, which you are on your own site, that one click
+   gives the panel to every work item of this project, the ones that already exist included — otherwise you would be
+   adding it work item by work item. Press **Propose lessons from description**: two proposed lessons appear, each
+   with the root cause as its rationale and the description as its source. **Edit** one if you like, then **Confirm**
+   both. The panel reports the knowledge version: `payments-db v2`.
+8. **See the gate block, then clear it.** Open the sample change: its Lessonlock panel is there from step 7 and
+   shows three open checks. Try to move it to **Done**: Jira refuses with
    *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. First add the label `rollback-plan` to the work
    item (the third check reads it live). Then, in the panel, **Attest…** the two attestation checks with a short note
    of evidence: the panel reads the work item again after each of its own
@@ -134,8 +135,10 @@ not needed.
 - Admin page → **Settings** → **AI controls** → turn off *AI assistants may use Lessonlock*: the Rovo agent and MCP
   clients are refused, and **AI usage** counts the denials.
 
-No Lessonlock panel on a work item? Usually it has not been added to that one yet: the apps icon under the title →
-**Lessonlock** (step 7), on each work item. If the panel is not offered there at all, an organization admin can block
+No Lessonlock panel on a work item? Usually it has not been put there yet: the apps icon under the title →
+**Lessonlock** adds it to that one work item, and the panel's ⋯ menu → **Show for all work items** gives it to the
+whole project at once (Jira administrators only; **Hide from all work items** takes it back). Switching it on in one
+project does not switch it on in another. If the panel is not offered there at all, an organization admin can block
 apps in chosen projects with a data security policy (Atlassian Administration → **Security** → **Data security
 policy** → app access). In the projects it covers,
 Lessonlock cannot read or change work items, its panel is hidden, and Jira says *Some apps are blocked by your admin
