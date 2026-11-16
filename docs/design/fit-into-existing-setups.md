@@ -324,6 +324,39 @@ touched. In the sample project, PAY-13 ("Panel probe (temporary) …") was creat
 go with the rest of the probe data. LLS now also appears in *Where the gate has been seen* as **Gate seen**, from
 the two refused transitions of this check.
 
+## Checked on the development site: transitions that bypass the gate (S8), 2026-11-16
+
+Development site on main `7e31f59` (deployed 09:38–09:39 UTC), in the standing Jira Service Management project **LJC**
+(company-managed; the gate on *Pending* and *Mark as done* of the workflow that Task and Sub-task share). Project PAY
+shows them in the browser's time zone. Migrations `v028_trigger_usage` and `v029_gate_bypasses` were applied at
+09:40:10, right after the first panel request of the new version answered `SCHEMA_PENDING` (09:40:07); the admin page
+then showed the column *Without the gate* and the line *Detector of transitions that bypass the gate: off; counting
+only. 0 status changes received today, 0 this month (UTC)*.
+
+| Step | Result |
+|---|---|
+| Detector off (the default). LJC-1 (Task, *Billing Services*, approved, Done) → *Reopen issue* (Done → Reopened, no gate, no screen) at ~09:44:00 | Log 09:44:16 `detector LJC-1 10005 → 4 outcome counted` (820 ms): the event reached the function 16 s after the change and only the counter moved. Admin page: *off; counting only. 1 status change received today, 1 this month*. |
+| *Settings* → *Transitions that bypass the gate* switched on (09:45:31) | *The detector is on: a status change without the gate is recorded as Bypassed.* Audit entry *Setting changed — detectBypasses* (the wording is generic in this build; fixed in the branch of this record). |
+| LJC-4 (Task, *Billing Services*, 3 open checks, security level **Sensitive Cases**: reporter and assignee) → *Start progress* (Open → Work in progress, no gate; the transition screen submitted with *Update*) at ~09:48:50; REST confirms status 10010 | **No event reached the app** within 10 minutes: no `detector` line, the counter unchanged. The gate itself reads LJC-4 as the app (S1 record above), so the security level that does not stop the app's REST read does stop the delivery of `avi:jira:updated:issue`. Atlassian's Jira events page (updated 2026-11-13) says it for comment events: the app does not receive events "for issues it can't browse". The detector therefore cannot see status changes of work items under a security level that leaves the app's role out; a bypass there goes unrecorded, which is a missed bypass, never a false one. |
+| LJC-5 (Sub-task of LJC-1, *Billing Services*, no security level, Open) → *Start progress* at ~09:50:43 | Log 09:50:53 `detector LJC-5 1 → 10010 outcome bypassed, lessons 2` (1369 ms). Admin page: LJC first with the lozenge **Bypassed**: *1 status change of work items that lessons apply to went through without the gate (last: LJC-5, Open → Work in progress, 2026-11-16T09:50:53.000Z). Add the Lessonlock gate to that transition in the workflow.*; column *Without the gate*: *Open → Work in progress: 1 status change, last … (LJC-5)*; *2 status changes received today*. |
+| Through the gate, refused: LJC-5 (Work in progress) → *Pending* | The transition dialog lists both validators (*ORDER TEST: Description is required before Pending.* and *Lessonlock: CHECKS_OPEN …*); log 09:52:30 `gate LJC-5 10010 → 10011 CHECKS_OPEN`; no status change, so no event and no detector line; *Transitions the gate ran on* gains *Work in progress → Pending*. |
+| Through the gate, passed: LJC-1 (Reopened, approval current, stamp `43c0ce54fa7b`) → *Mark as done* with resolution *Done* | Log 09:53:32 `gate LJC-1 4 → 10005 CLEARED` (modified 1: the resolution), then 09:53:35 `detector LJC-1 4 → 10005 outcome gate-seen` (618 ms): the sighting 2.4 s earlier lies within the window, nothing recorded; *3 status changes received today*; LJC-1 is Done again. |
+| The gate added to *Start progress* (11) in the workflow editor (*Validate details* → *Lessonlock gate*, *This rule requires no configuration*, *Update workflow*: *Workflow updated*, ~09:55) | — |
+| Detector switched off (09:56:53), LJC-5 → *Back to open* (Work in progress → Open, no gate, no screen) | Log 09:57:15 `detector LJC-5 10010 → 1 outcome counted` (226 ms): off, the function counts and reads nothing; *4 status changes received today*. |
+| LJC-5 (Open) → *Start progress*, now gated | The dialog: *Lessonlock: CHECKS_OPEN …*; log 09:57:56 `gate LJC-5 1 → 10010 CHECKS_OPEN`; REST: LJC-5 still Open. Admin page: LJC back to **Gate seen** (*6 runs on 5 transitions*, the newest *Open → Work in progress: 1 run … (CHECKS_OPEN, LJC-5)*), and under *Without the gate*: *Open → Work in progress: 1 status change, last … (LJC-5); the gate has run on this transition since*. |
+| The gate removed from *Start progress* again (*Workflow updated*), so LJC keeps its gates on *Pending* and *Mark as done* only | — |
+| *AI usage* tab during the check | *Today: 0 requests*; last 30 days 77 requests, 75,242 characters; estimate for 2026-11 about $0.0021 (55 requests priced by the table, 22 at the highest price); *Rovo agent: 0 requests this month*: the detector involves no AI client and no provider. |
+
+What the check says about the design: the filter expression on `status` passed `forge lint` and delivered exactly the
+status changes (four invocations for four status changes); the measurement counts every invocation whether the switch
+is on or off; the window of a minute separated a gated pass (2.4 s) from an ungated change; a later run of the gate on
+the same transition closes the bypass as history. What it adds: a work item under a security level that leaves out
+the app's role is invisible to the detector, while the gate still judges it; the record names that in the design
+notes. Left on the site: LJC-1 Done (resolution *Done*), LJC-4 in *Work in progress*, LJC-5 Open, the detector **off**
+(the default), the workflow of LJC as before, one bypass row for LJC (*Open → Work in progress*, closed) and four
+counted invocations on 2026-11-16.
+
+
 ## Sources (read 2026-11-09 unless dated otherwise)
 
 - Forge manifest reference, `jira:workflowValidator` (updated 2025-03-12): preview; `projectTypes` default

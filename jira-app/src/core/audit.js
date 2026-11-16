@@ -345,6 +345,7 @@ const detailOf = (action, detail) => {
       if (value.setting === 'lessonScope') return lessonScopeWords(value.value);
       if (value.setting === 'gateSubtasks') return `The gate ${value.value === false ? 'no longer applies' : 'applies'} to sub-tasks`;
       if (value.setting === 'allowProjectAdminOverride') return `Overrides of a block by project admins ${value.value ? 'allowed' : 'not allowed'}`;
+      if (value.setting === 'detectBypasses') return `Detector of transitions that bypass the gate ${value.value ? 'on: a status change without the gate is recorded as Bypassed' : 'off: it only counts status changes'}`;
       if (value.setting === 'privacyLevel') return `Privacy level of project ${value.projectKey ?? value.projectId} set to ${value.value}`;
       if (value.setting === 'defaultPrivacyLevel') return `Privacy level of projects without their own set to ${value.value}`;
       if (value.setting === 'aiAccess') return accessChange(value);

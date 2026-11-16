@@ -235,6 +235,11 @@ that fails delivers the event and the function decides). The new module is a min
   event (the switch itself is a `SETTING_CHANGED` entry); it does not call `ensureSchema`, so between a deploy and the
   first opening of the panel or the admin page the function logs `detector-error` and counts nothing. Logs carry the
   work item key, the status IDs, the outcome and the timing, never an account ID.
+- **What it cannot see** (checked live 2026-11-16, `docs/design/fit-into-existing-setups.md`): Jira delivers no
+  `avi:jira:updated:issue` for a work item under a security level that leaves out the app's role, even though the gate
+  reads such a work item as the app. A status change there is neither counted nor judged: a missed bypass, never a
+  false one. The events page (updated 2026-11-13) states the rule for comment events: no events "for issues it can't
+  browse".
 
 Platform facts, read 2026-11-09: trigger module reference (updated 2026-10-09: `filter.ignoreSelf`, `filter.expression`,
 `filter.onError`, the example `event.issue.fields?.issueType.name == 'Bug'`); Atlassian app events (updated 2026-08-06:

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BYPASS_WINDOW_MS, bypassOf, gateRanAround, invocationWords, OUTCOMES, statusChangeOf, subjectOf, TRIGGER_KEY } from '../../src/core/bypass.js';
 import { COVERAGE, coverageRows } from '../../src/core/sightings.js';
+import { describeAudit } from '../../src/core/audit.js';
 
 // An avi:jira:updated:issue event as Jira sends it for a transition.
 const transitionEvent = (overrides = {}) => ({
@@ -51,6 +52,12 @@ test('S8: a bypass row names the project, the transition and the work item, neve
   assert.equal(Object.keys(row).some((key) => /account|actor|user/i.test(key)), false);
   assert.equal(bypassOf({ subject: subjectOf({}), change: statusChangeOf(transitionEvent()) }), null, 'no project, nothing to record');
   assert.equal(bypassOf({ subject: subjectOf(transitionEvent()), change: null }), null);
+});
+
+test('S8: the audit log words the switch', () => {
+  const line = (value) => describeAudit({ action: 'SETTING_CHANGED', detail: { setting: 'detectBypasses', value } }).detail;
+  assert.match(line(true), /^Detector of transitions that bypass the gate on/);
+  assert.match(line(false), /^Detector of transitions that bypass the gate off/);
 });
 
 test('S8: the measurement is worded for the admin page and the trigger key matches the manifest', () => {

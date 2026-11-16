@@ -638,8 +638,9 @@ License: [Apache License 2.0](LICENSE).
   would need a permission the app does not ask for. Lessonlock records where its gate ran instead (*Where the gate has
   been seen* on the admin page) and warns where Lessonlock is used but the gate never ran; a project with nothing
   observed is shown as not measured, never as covered. The optional detector of transitions that bypassed the gate
-  reports a status change after the fact; it does not block it, and it cannot tell whether lessons apply to a work item
-  the app cannot read.
+  reports a status change after the fact; it does not block it, it cannot tell whether lessons apply to a work item
+  the app cannot read, and Jira sends it no event for a work item under a security level that leaves out the app's
+  role.
 - In Jira Service Management projects Lessonlock's comments (reasons, expiry notices) are internal: customers do not
   see them on the portal.
 - An override is used up when the gate lets the transition through; if another validator or a condition then stops the
