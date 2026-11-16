@@ -290,26 +290,39 @@ item LLS-1 (Task, `payments-db`) was created.
   code as the fail-closed answer to a 403/404 whatever its cause (it costs nothing and the gate must not pass a work
   item it cannot read), and say in the README only what was observed.
 
-### The panel is not on a work item of a new project until someone adds it
+### The panel is not on a work item until someone adds it, and the project layout cannot carry it
 
-Found while building LLS, and it touches the README walkthrough more than S1 does. In this freshly created
-company-managed project **the Lessonlock panel did not appear on a work item by itself**. On LLS-1 the issue view had
-no panel at all until it was added once from the work item's app-actions button (the toolbar above the description) →
-*Lessonlock*; after that it rendered and behaved normally, across reloads. A second work item of the same project,
-LLS-2 (also `payments-db`), came up **without** the panel as well, so adding it once does not cover the project: it is
-per work item. In the sample project and in the JSM project the panel has always been there, which is why earlier
-checks never met this.
+Found while building LLS, measured afterwards in the sample project, and it touches the README walkthrough more than
+S1 does.
+
+- **On a work item of the new project there was no panel.** LLS-1 showed no Lessonlock panel at all until it was
+  added once from the work item's app-actions button (the toolbar above the description) → *Lessonlock*; after that
+  it rendered and behaved normally, across reloads. LLS-2, a second work item of the same project with the same
+  component, came up **without** the panel, so adding it on one work item does not cover the project.
+- **The project's work item layout cannot carry it.** *Project settings → Work items → Layout* (the layouts named
+  "LLS: Kanban Default Issue Screen", and in the sample project "PAY: Kanban Default Issue Screen" and "PAY: Kanban
+  Bug Screen") has only *Description fields* and *Context fields*, and its catalogue on the right offers fields only:
+  there is no Lessonlock entry anywhere in it, in any of the three, and no section for app panels. So the panel
+  cannot be put into a project's layout once and for all, and the projects where it has always been there do not have
+  it there either.
+- **It is not about the project being new.** A work item created in the **sample** project on 2026-11-16 (PAY-13,
+  made for this measurement) also came up **without** the panel, although every older work item of that project has
+  it. So the placement is kept per work item, wherever the project came from, and the work items that show the panel
+  today are the ones on which somebody added it at some point.
 
 The README's walkthrough tells a judge to pick or create a company-managed project of their own and then, on step 5,
-to "press *Propose lessons from description* in the Lessonlock panel". On a project they create, that panel will not
-and it is noted here so it is not lost.
+to "press *Propose lessons from description* in the Lessonlock panel". On the work item they create, that panel will
+not be there until they add it from the app-actions button, and they will have to do it again on the next work item.
+The fix is a line in the walkthrough, at the step where a work item is first opened, not a change in the code; it is
+item is then visible to everyone else on it, which needs a second account.
 
 **State left on the development site:** the project LLS stays, with the component `payments-db`, the gate on *Done*,
 LLS-1 (level *People only*, status Backlog, the panel added) and LLS-2 (no panel); the issue security scheme
 *LLS: app cannot see*; the permission scheme *Copy of Default software scheme*, used by LLS alone, with *Browse
 Projects*, *Administer Projects* and *Set Issue Security* as described above. The sample project's schemes were not
-touched. LLS now also appears in *Where the gate has been seen* as **Gate seen**, from the two refused transitions of
-this check.
+touched. In the sample project, PAY-13 ("Panel probe (temporary) …") was created for the measurement above and can
+go with the rest of the probe data. LLS now also appears in *Where the gate has been seen* as **Gate seen**, from
+the two refused transitions of this check.
 
 ## Sources (read 2026-11-09 unless dated otherwise)
 
