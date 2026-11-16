@@ -1,6 +1,6 @@
 # Lessonlock for Jira — Privacy Policy
 
-Last updated: 2026-11-08 (what the audit log holds, who may read an incident's text, the companion's permissions)
+Last updated: 2026-11-16 (where the gate ran and the detector of transitions that bypass it; before: what the audit log holds, who may read an incident's text, the companion's permissions)
 
 This policy covers **Lessonlock for Jira** ("the app"), an app for Jira Cloud built on Atlassian Forge, and its
 companion app **Lessonlock for Bitbucket** ("the companion") for Bitbucket Cloud. Both run entirely on Atlassian's cloud.
@@ -49,6 +49,12 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   transition, and, if it was revoked, the account ID of the person who revoked it.
 - **Expiry notices**: when the app comments on a work item because its approval expired (see below), the identifiers
   of the approval, the work item, the lesson and the comment, with the times. No account IDs.
+- **Where the gate ran, and what went past it**: for each project and transition, when the app's workflow rule first
+  and last ran there, how often, its last reason code and the key of the last work item; per project, how many
+  approvals and attestations happened there and when the last one did; and, when a Jira admin switches the detector
+  of transitions that bypass the gate on, for each project and transition, when a work item that lessons apply to
+  changed status without the gate, how often and the key of the last one. The detector also counts, per day, how
+  often Jira invoked it. No account IDs: who moved a work item is in Jira's own history.
 - **Audit log**: one entry per action above — the account ID of the person, the action, the time, the work item ID
   and lesson identifier, and the details of the action. The details hold text: the evidence of an attestation as the
   person typed it, the titles of the lesson and check concerned (and of the lesson a replacement replaces), component

@@ -396,6 +396,17 @@ things to know (the reasoning and the sources are in
   not need approvals of their own, turn the gate off for sub-tasks (*Settings* → *Sub-tasks*).
 - **Who may approve** is an admin setting (*Settings* → *Who may approve and send back*): anyone who may edit the work
   item, or only people with one Jira permission on it, so your permission scheme decides who the reviewers are.
+- **Where lessons apply** is an admin setting too (*Settings* → *Where lessons apply*): across the site (the default),
+  or only in the project of the incident a lesson came from, for teams that share component names but not their
+  lessons. A lesson applies in another project once a person links an incident of that project to it.
+- **Is the gate really in every workflow?** Jira does not let an app read that, so Lessonlock watches its own work:
+  the admin page's *Where the gate has been seen* lists, per project, the transitions the gate ran on (*Gate seen*),
+  the projects where people approve or attest but the gate never ran (*Gate not seen*, a warning), and the projects
+  with nothing observed, which are never shown as covered. With *Detect transitions that bypass the gate* switched on
+  (*Settings*, off by default), a status change of a work item that lessons apply to, with no run of the gate on that
+  transition, is recorded as *Bypassed*: the workflow lacks the gate there. The detector costs one function invocation
+  per status change on the site, so while it is off it only counts them, and the admin page shows the count for today
+  and the month before you switch it on.
 - **Automation and notifications.** The expiry comment is an ordinary comment by *Lessonlock for Jira*, so your
   *Work item commented* rules and your notification scheme react to it, and one confirmed lesson can expire many
   approvals at once. Rules of your own that transition a gated work item are refused like a person would be.
@@ -575,7 +586,8 @@ the controls say.
 
 Everything lives in Forge SQL, one database per site, under your site's data residency. The app stores lessons, checks,
 attestations, approvals, settings (including the public keys of paired Bitbucket companions) and the audit log, with the
-Atlassian account IDs of the people who acted; for a lesson proposed from a Confluence page, the selected text as its
+Atlassian account IDs of the people who acted; where its gate ran and which status changes bypassed it, by project,
+transition and work item key, without account IDs; for a lesson proposed from a Confluence page, the selected text as its
 quote and the page's ID, type and space key. It stores no names or emails, keeps account IDs out of its logs, reports
 stored IDs to Atlassian's personal data API once a day and erases the IDs of closed accounts. It makes no calls outside
 Atlassian. The Bitbucket companion keeps its pairing and options in Forge storage on the Bitbucket side. Details:
@@ -625,7 +637,9 @@ License: [Apache License 2.0](LICENSE).
 - The validator must be added to the workflow by hand; Jira offers no API for it, and reading where it is attached
   would need a permission the app does not ask for. Lessonlock records where its gate ran instead (*Where the gate has
   been seen* on the admin page) and warns where Lessonlock is used but the gate never ran; a project with nothing
-  observed is shown as not measured, never as covered.
+  observed is shown as not measured, never as covered. The optional detector of transitions that bypassed the gate
+  reports a status change after the fact; it does not block it, and it cannot tell whether lessons apply to a work item
+  the app cannot read.
 - In Jira Service Management projects Lessonlock's comments (reasons, expiry notices) are internal: customers do not
   see them on the portal.
 - An override is used up when the gate lets the transition through; if another validator or a condition then stops the

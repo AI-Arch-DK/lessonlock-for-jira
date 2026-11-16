@@ -197,6 +197,53 @@ while the gate has never run in its project: the checks are advice until the wor
 from the owner's other tooling: do not read the configuration, watch the work; a comforting "OK" is never printed from
 zero observations. Reading the workflows themselves stays a major version for after the judging.
 
+### Transitions that bypass the gate (decision S8, 2026-11-09)
+
+A transition whose workflow has no gate leaves no sighting, so S7 can only say "not seen", never "went through
+without the gate". Jira tells the app about every change of a work item through the event `avi:jira:updated:issue`
+(scope `read:jira-work`, already frozen in), so a `trigger` module (`lessonlock-issue-updated`, function
+`detect-bypass`, `detector.js`, pure logic in `core/bypass.js`) compares the two: a status change of a work item that
+confirmed lessons apply to, with no run of the gate on that transition in that project around the same time, went
+through without the gate. The module's filter keeps only events whose changelog has an item for the field `status`
+(`filter.expression`, a Jira expression over `event`; `ignoreSelf` on; `onError: RECEIVE_AND_LOG`, so an expression
+that fails delivers the event and the function decides). The new module is a minor version: no new scope.
+
+- **Cost first.** Every invocation is counted before anything else is read (`trigger_usage`, v028: one row per UTC
+  day and trigger key, raised in one statement), whether the detector is on or off, because one function invocation
+  per status change on the whole site is what the detector costs. The admin page shows the count for today and for
+  the month (*Where the gate has been seen* and *Settings* → *Transitions that bypass the gate*), so an admin reads
+  the cost before switching detection on. Forge bills functions by GB-seconds, with 200,000 GB-seconds free per app
+  and month (pricing page, read 2026-11-09); whether an event the filter drops counts at all is not documented, so the
+  measurement is of the invocations that reached the function: status changes.
+- **The switch** *Detect transitions that bypass the gate* (`settings.detectBypasses`) is **off by default**; off, the
+  function counts and returns (`counted`). On, it reads the work item as the gate would (`evaluateItem` as the app).
+  No work item or no applicable lesson: nothing recorded (`no-lessons`; the gate would have passed with
+  `NO_LESSONS`). A work item the app cannot read (S1): nothing recorded either (`item-unreadable`), since whether
+  lessons apply is unknown and the panel already warns there.
+- **The window.** The validator runs during the transition and the event arrives after it, so a sighting on the same
+  project and transition (`gate_sightings`, by status IDs) within **±60 s** (`BYPASS_WINDOW_MS`) of the event means
+  the gate judged it (`gate-seen`); both sides, because the database clock and the function clock can differ. Two
+  work items on the same transition within a minute, one through the gate and one past it, hide the second: a missed
+  bypass, never a false one. A sighting older than the window says nothing about this change.
+- **The record** (`gate_bypasses`, v029): one row per project and transition, like a sighting, with first and last
+  time, a count and the last work item key; no account ID, since who moved the work item is in Jira's own history.
+  The admin page shows it as the fourth state **Bypassed** (a failure, sorted before the warnings) with the column
+  *Without the gate*. A bypass is **open** while the gate has not run on that transition since; a run of the gate on
+  the same transition after the last bypass closes it (the workflow has the gate now), the row is *Gate seen* again
+  and the bypass stays listed as history.
+- **What it does not do.** It blocks nothing after the fact and changes no work item; it writes no audit entry per
+  event (the switch itself is a `SETTING_CHANGED` entry); it does not call `ensureSchema`, so between a deploy and the
+  first opening of the panel or the admin page the function logs `detector-error` and counts nothing. Logs carry the
+  work item key, the status IDs, the outcome and the timing, never an account ID.
+
+Platform facts, read 2026-11-09: trigger module reference (updated 2026-10-09: `filter.ignoreSelf`, `filter.expression`,
+`filter.onError`, the example `event.issue.fields?.issueType.name == 'Bug'`); Atlassian app events (updated 2026-08-06:
+the expression is a subset of Jira expressions over `event`, at most 10,000 characters and 50,000 steps, must return a
+Boolean); Jira events reference (updated 2026-11-09: the payload of `avi:jira:updated:issue` has `eventType`,
+`selfGenerated`, `issue`, `atlassianId`, `changelog.items[]` with `field`, `fieldId`, `from`, `to`, `fromString`,
+`toString`, `associatedUsers`, `associatedStatuses`; no event timestamp, so the function's own clock is the time of the
+change); Forge platform pricing (updated 2026-08-12).
+
 ## AI clients and privacy levels
 
 Two actions run the same evaluation for AI assistants, so the caller is known from the manifest, not guessed from the
@@ -755,8 +802,12 @@ that a failure halfway leaves the gate closed, never open.
 | `audit_log` | `id`, `logged_at`, `actor`, `action`, `issue_id`, `lesson_id`, `detail_json` | Append-only: no entry is deleted or changed, except `actor` set to NULL when the personal data job erases a closed account. `detail_json` holds text (attestation evidence, lesson and check titles, component names, declared model names, companion workspace and repository). |
 | `expiry_notices` | `clearance_id` PK, `issue_id`, `lesson_id`, `state`, `comment_id`, `claimed_at`, `sent_at` | One notice per approval; no account IDs. |
 | `personal_data_reports` | `account_id` PK, `reported_at`, `refreshed_at` | The personal data job's own record (`docs/personal-data.md`). |
-| `settings` | `setting_key`, `value_json`, `updated_by`, `updated_at` | `allowSelfApproval`; `allowProjectAdminOverride`; AI controls `aiEnabled`, `aiRovoEnabled`, `aiMcpEnabled`, `aiDailyCap`; `defaultPrivacyLevel` and `privacy.project.<id>`; trust switches `trust.internal.project.<id>` and `trust.hostlocal.project.<id>` (decision N); `aiPrices`, `aiMonthlyBudget` (N3); `companion.secret`, `companion.pairing`. |
+| `settings` | `setting_key`, `value_json`, `updated_by`, `updated_at` | `allowSelfApproval`; `allowProjectAdminOverride`; AI controls `aiEnabled`, `aiRovoEnabled`, `aiMcpEnabled`, `aiDailyCap`; `defaultPrivacyLevel` and `privacy.project.<id>`; trust switches `trust.internal.project.<id>` and `trust.hostlocal.project.<id>` (decision N); `aiPrices`, `aiMonthlyBudget` (N3); `companion.secret`, `companion.pairing`; `lessonScope` (S2), `approverPermission` (S3), `gateSubtasks` (S4), `detectBypasses` (S8). |
 | `ai_daily_usage` | `usage_day` PK (UTC `YYYY-MM-DD`), `used` | The daily AI limit as a counter, raised by one conditional `UPDATE` per request (K3, v017); counts only. |
+| `gate_sightings` | PK (`project_key`, `from_status`, `to_status`), `project_id`, `first_seen`, `last_seen`, `seen_count`, `last_code`, `last_pass`, `last_issue_key` | Where the gate ran (S7, v026): one row per project and transition, raised in one `INSERT … ON DUPLICATE KEY UPDATE`; the project comes from the work item's key when the app could not read it. No account ID. Never read by the gate. |
+| `project_activity` | `project_key` PK, `project_id`, `approvals`, `attestations`, `last_at` | Approvals and attestations per project (S7, v027), so the admin page can warn where Lessonlock is used but the gate never ran. No account ID. |
+| `trigger_usage` | PK (`usage_day`, `trigger_key`), `invocations` | Invocations of the detector of decision S8 per UTC day (v028): the measurement an admin reads before switching detection on; counts only. |
+| `gate_bypasses` | PK (`project_key`, `from_status`, `to_status`), `project_id`, `first_seen`, `last_seen`, `seen_count`, `last_issue_key` | Status changes of work items that lessons apply to that went through without the gate (S8, v029), one row per project and transition. No account ID. Never read by the gate. |
 
 Work items are referenced by ID (stable when a work item moves between projects); keys are looked up for display.
 Every column that holds an account ID is nullable, so the personal data job can erase IDs of closed accounts and
@@ -778,6 +829,6 @@ the submission.
 
 - `jira-app/src/core/` — pure functions, no Forge imports, unit-tested with `node --test` (`npm test`):
   `components.js`, `adf.js`, `extract.js`, `draft.js`, `evaluate.js`, `input.js`, `notice.js`, `privacy.js`,
-  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`, `export.js`, `access.js` (`input.js` also holds the secret
+  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`, `export.js`, `access.js`, `sightings.js`, `bypass.js` (`input.js` also holds the secret
   and personal data scan).
 - Store, resolvers, validator and Rovo actions call `core/` and only add I/O.
