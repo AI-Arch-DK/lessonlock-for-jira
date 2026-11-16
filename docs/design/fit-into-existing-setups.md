@@ -314,7 +314,23 @@ The README's walkthrough tells a judge to pick or create a company-managed proje
 to "press *Propose lessons from description* in the Lessonlock panel". On the work item they create, that panel will
 not be there until they add it from the app-actions button, and they will have to do it again on the next work item.
 The fix is a line in the walkthrough, at the step where a work item is first opened, not a change in the code; it is
-item is then visible to everyone else on it, which needs a second account.
+
+There is a shorter way, and it was measured the same day. The panel's own menu (the ⋯ on its header) offers a Jira
+administrator **Show for all work items**, marked *New* and standing next to *Collapse* and *Remove*, and
+**Hide from all work items**; the manifest reference for `jira:issuePanel` (page updated 2026-10-09) describes both
+and says only Jira administrators see them. Pressed on LLS-1, it put the panel on **LLS-2** too — a work item that
+had none and that nothing else was done to — so the switch reaches work items that already exist, not only ones made
+after it. It did **not** reach the other project: in the sample project, PAY-2's panel menu still offered
+*Show for all work items* rather than *Hide from all work items*. Two points are not a rule, and the reference does
+not describe the scope, so the observation goes exactly this far: switching it on in one project did not switch it on
+in another, and inside that project it covered a work item that had no panel. For the walkthrough that is the
+difference between one administrator's click in the project a judge works in and an action on every work item they
+open; the app-actions button stays as the way for someone who is not an administrator to add the panel to a single
+work item.
+
+**Left on the development site:** the switch is **on** in LLS; it was not turned off again, since turning it off
+would bring the inconvenience back and the state of the site belongs in this record. Still not measured: whether a
+panel one person adds to a work item is then visible to everyone else on it, which needs a second account.
 
 **State left on the development site:** the project LLS stays, with the component `payments-db`, the gate on *Done*,
 LLS-1 (level *People only*, status Backlog, the panel added) and LLS-2 (no panel); the issue security scheme
