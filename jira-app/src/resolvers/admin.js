@@ -16,9 +16,12 @@ import { fallbackLevel, isPrivacyLevel, levelOf } from '../core/privacy.js';
 import { SAMPLE_LABEL, sampleItems } from '../core/sample.js';
 import { coverageRows } from '../core/sightings.js';
 import { TRIGGER_KEY } from '../core/bypass.js';
+import { CLEARANCE_READ_LIMIT, lessonMap } from '../core/lessonmap.js';
 import { createIssue, creatableIssueTypes, getProject, issueTypeNames, keysOf, listProjects, projectComponents, searchKeys, statusNames, userIsJiraAdmin } from '../jira';
 import { listActivity, listSightings } from '../store/sightings';
 import { invocationsOf, listBypasses } from '../store/detector';
+import { lastAttestationRows, lessonRows, noticeRows, overrideRows, recentClearanceRows, sourceRows } from '../store/lessonmap';
+import { listMigrations } from '../store/schema';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { aiUsedOn } from '../store/aicap';
@@ -218,6 +221,28 @@ define('setDetectBypasses', async ({ payload, accountId }) => {
   await setSetting('detectBypasses', payload.value, accountId);
   await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'detectBypasses', value: payload.value } });
   return { value: payload.value };
+});
+
+// The lesson map (core/lessonmap.js): what the lessons add up to by
+// component, from the tables as they are; each number since the date this
+// installation created its table. Read only, no account IDs.
+define('getLessonMap', async () => {
+  await requireAdmin();
+  if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
+  const [lessons, sources, attestations, { clearances, total }, overrides, notices, versions, migrations] = await Promise.all([
+    lessonRows(),
+    sourceRows(),
+    lastAttestationRows(),
+    recentClearanceRows(CLEARANCE_READ_LIMIT),
+    overrideRows(),
+    noticeRows(),
+    allKnowledgeVersions(),
+    listMigrations(),
+  ]);
+  return {
+    ...lessonMap({ lessons, sources, attestations, clearances, clearancesTotal: total, overrides, notices, versions, migrations, now: Date.now() }),
+    readLimit: CLEARANCE_READ_LIMIT,
+  };
 });
 
 // AI controls (core/aicontrols.js): the three switches and the daily limit.

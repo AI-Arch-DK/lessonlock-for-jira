@@ -138,6 +138,11 @@ not needed.
   incidents*); **Replace…** proposes a new wording, and the old lesson keeps applying until you confirm the new one.
 - Admin page → **Settings** → **AI controls** → turn off *AI assistants may use Lessonlock*: the Rovo agent and MCP
   clients are refused, and **AI usage** counts the denials.
+- Admin page → **Lesson map**: what the lessons add up to by component (confirmed, retired, waiting; the incidents
+  behind them; approvals current, expired or ended; overrides), lessons not exercised for 180 days by a definition
+  printed next to the list, and lessons confirmed by one incident only. Every number says since when it counts on your
+  site, an empty table is shown as empty, and the page says what is not counted: how often the gate refused a
+  transition, which Lessonlock logs but does not count.
 
 No Lessonlock panel on a work item? Usually it has not been put there yet: the apps icon under the title →
 **Lessonlock** adds it to that one work item, and the panel's ⋯ menu → **Show for all work items** gives it to the

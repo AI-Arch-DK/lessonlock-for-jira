@@ -508,4 +508,6 @@ template's README carries the step cost), and the mapping of Atlassian Guard cla
 Recorded as intentions for **after the judging** (2027-02-03): gate coverage read from the workflows themselves
 (needs `manage:jira-project`: a major version; the observed coverage of S7 comes first), import of the lessons export, expiry notices that skip work items already
 past the gate, C1 (labels as a second scope key), Compass components verified on a site with Compass, a Bitbucket
-Premium run of *Merge with Lessonlock* against required builds.
+Premium run of *Merge with Lessonlock* against required builds, and a counter of gate outcomes per project, code and
+UTC day (one more write on the gate's path and a migration, about an hour; 2026-11-17: the *Lesson map* says
+"not counted" until then rather than showing a surrogate).

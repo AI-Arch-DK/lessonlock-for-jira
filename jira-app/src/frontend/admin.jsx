@@ -32,6 +32,7 @@ import ForgeReconciler, {
 import { invoke } from '@forge/bridge';
 import { isIncident, parseIncidentMarkers } from '../core/incident.js';
 import { invocationWords } from '../core/bypass.js';
+import { staleDefinition } from '../core/lessonmap.js';
 
 // The admin page: a getting-started checklist with sample data, the settings
 // (self-approval, AI controls, privacy level per project), the audit log and the AI usage. Every button
@@ -1469,6 +1470,159 @@ const AiUsage = ({ token }) => {
   );
 };
 
+// The lesson map: what the lessons of this site add up to, by component,
+// counted from what Lessonlock stores. Each number names the date it counts
+// from on this installation (the day its table was created here), an empty
+// table is said to be empty, and what is not stored is named as not counted.
+const formatDay = (isoDate) => (isoDate ? new Date(isoDate).toLocaleDateString() : 'unknown');
+
+const Since = ({ at }) => (at ? <Em>since {formatDay(at)}</Em> : <Em>no table yet</Em>);
+
+const LessonList = ({ rows, empty }) => (
+  rows.length === 0 ? <Em>{empty}</Em> : (
+    <DynamicTable
+      head={{
+        cells: [
+          { key: 'lesson', content: 'Lesson' },
+          { key: 'components', content: 'Components' },
+          { key: 'confirmed', content: 'Confirmed' },
+          { key: 'incidents', content: 'Incidents' },
+          { key: 'attested', content: 'Last attestation' },
+          { key: 'approved', content: 'Last approval covering it' },
+        ],
+      }}
+      rows={rows.map((lesson) => ({
+        key: lesson.id,
+        cells: [
+          { key: 'lesson', content: lesson.title },
+          { key: 'components', content: lesson.components.join(', ') },
+          { key: 'confirmed', content: formatDay(lesson.confirmedAt) },
+          { key: 'incidents', content: String(lesson.incidents) },
+          { key: 'attested', content: lesson.lastAttestedAt ? formatDay(lesson.lastAttestedAt) : 'never' },
+          { key: 'approved', content: lesson.lastApprovedAt ? formatDay(lesson.lastApprovedAt) : 'never' },
+        ],
+      }))}
+    />
+  )
+);
+
+const LessonMap = ({ token }) => {
+  const [map, setMap] = useState(null);
+  const load = useCallback(async () => {
+    setMap(null);
+    setMap(await invoke('getLessonMap'));
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load, token]);
+
+  if (!map) return <Spinner label="Adding up the lessons" />;
+  if (!map.ok) return <Notice notice={{ appearance: 'error', text: map.message }} />;
+  const { since, components, approvals, overrides, totals } = map;
+  const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+  return (
+    <Stack space="space.300">
+      <Inline spread="space-between" alignBlock="center">
+        <Text>
+          What the lessons of this site add up to, by component, counted from what Lessonlock stores here. Every number
+          says since when it counts: the day this installation created the table it comes from. An empty table is shown as
+          empty, never as zero.
+        </Text>
+        <Button onClick={load}>Refresh</Button>
+      </Inline>
+      <Text>
+        <Strong>Lessons:</Strong> {totals.confirmed} confirmed, {totals.retired} retired, {totals.proposed} waiting for a
+        person, on {plural(totals.components, 'component')} (<Since at={since.lessons} />).{' '}
+        <Strong>Approvals:</Strong> {approvals.current} current, {approvals.expired} expired because the team learned
+        something, {approvals.ended} superseded or revoked (<Since at={since.approvals} />
+        {approvals.truncated ? `; the newest ${approvals.read} of ${approvals.total} read, older ones are not in these counts` : ''}).
+      </Text>
+      <SectionMessage appearance="information" title="Not counted: how often the gate refused a transition">
+        <Text>
+          The gate writes each outcome to the app&apos;s log and keeps no count of its refusals, so this page cannot say how
+          many times lessons blocked a change. Where the gate has been seen (Get started) shows where it ran and how its
+          last run ended, not how often it refused.
+        </Text>
+      </SectionMessage>
+      <Stack space="space.100">
+        <Heading as="h3">By component</Heading>
+        <Text>
+          Lessons and their knowledge version (<Since at={since.lessons} />); incidents behind the lessons: the distinct
+          incidents the component&apos;s lessons were learned from or confirmed by (<Since at={since.sources} /> for further
+          incidents), not every incident of the site, since an incident without a lesson is not seen; approvals whose stamp
+          names the component (<Since at={since.approvals} />); approvals that expired because a lesson on it was confirmed,
+          as notices sent (<Since at={since.notices} />); overrides granted while it had lessons (<Since at={since.overrides} />).
+        </Text>
+        {components.length === 0 ? <Em>No lesson names a component yet.</Em> : (
+          <DynamicTable
+            head={{
+              cells: [
+                { key: 'component', content: 'Component' },
+                { key: 'lessons', content: 'Lessons (confirmed / retired / waiting)' },
+                { key: 'version', content: 'Knowledge version' },
+                { key: 'incidents', content: 'Incidents behind the lessons' },
+                { key: 'approvals', content: 'Approvals (current / expired / ended)' },
+                { key: 'expiries', content: 'Expired by a new lesson' },
+                { key: 'overrides', content: 'Overrides' },
+              ],
+            }}
+            rows={components.map((row) => ({
+              key: row.component,
+              cells: [
+                { key: 'component', content: <Text><Strong>{row.component}</Strong></Text> },
+                { key: 'lessons', content: `${row.confirmed} / ${row.retired} / ${row.proposed}` },
+                { key: 'version', content: `v${row.version}` },
+                { key: 'incidents', content: String(row.incidents) },
+                { key: 'approvals', content: since.approvals ? `${row.approvals.current} / ${row.approvals.expired} / ${row.approvals.ended}` : 'no data yet' },
+                { key: 'expiries', content: since.notices ? String(row.expiries) : 'no data yet' },
+                { key: 'overrides', content: since.overrides ? String(row.overrides) : 'no data yet' },
+              ],
+            }))}
+          />
+        )}
+      </Stack>
+      <Stack space="space.100">
+        <Heading as="h3">Lessons not exercised for {map.staleDays} days</Heading>
+        <Text>{staleDefinition(map.staleDays)}</Text>
+        {!map.staleWindowOpensAt ? (
+          <Em>No confirmed lesson yet, so nothing can be stale.</Em>
+        ) : !map.staleEligible ? (
+          <Text>
+            <Em>
+              No lesson can qualify before {formatDay(map.staleWindowOpensAt)}: the oldest confirmed lesson on this site is
+              from {formatDay(new Date(Date.parse(map.staleWindowOpensAt) - map.staleDays * 86400000).toISOString())}, and the
+              window is {map.staleDays} days. An empty list here is not a clean bill; it is a young site.
+            </Em>
+          </Text>
+        ) : (
+          <LessonList rows={map.stale} empty={`None: every lesson confirmed ${map.staleDays} days ago or earlier was attested or approved against within the window.`} />
+        )}
+        {approvals.truncated ? (
+          <Text><Em>Approvals older than the newest {approvals.read} were not read, so a lesson covered only by one of those may appear here although it was approved against.</Em></Text>
+        ) : null}
+      </Stack>
+      <Stack space="space.100">
+        <Heading as="h3">Lessons confirmed by one incident only</Heading>
+        <Text>
+          Confirmed lessons that no further incident confirms (<Since at={since.sources} /> for further incidents, added with
+          Link an existing lesson). One incident is where every lesson starts; a second one is evidence that it holds.
+        </Text>
+        <LessonList rows={map.singleSource} empty="None: every confirmed lesson is confirmed by at least two incidents." />
+      </Stack>
+      <Stack space="space.100">
+        <Heading as="h3">Overrides of a block</Heading>
+        {since.overrides ? (
+          <Text>
+            <Since at={since.overrides} />: {plural(overrides.granted, 'override')} granted by project admins; {overrides.used} used by a
+            transition, {overrides.revoked} revoked, {overrides.lapsed} lapsed unused, {overrides.standing} standing now.
+            {overrides.granted === 0 ? ' No override has been granted on this site since the table exists.' : ''}
+          </Text>
+        ) : <Em>No table yet.</Em>}
+      </Stack>
+    </Stack>
+  );
+};
+
 const App = () => {
   const [admin, setAdmin] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -1528,6 +1682,7 @@ const App = () => {
             <Tab>Bitbucket</Tab>
             <Tab>Audit log</Tab>
             <Tab>AI usage</Tab>
+            <Tab>Lesson map</Tab>
           </TabList>
           <TabPanel>
             <Box paddingBlock="space.200">
@@ -1552,6 +1707,11 @@ const App = () => {
           <TabPanel>
             <Box paddingBlock="space.200">
               <AiUsage token={auditToken} />
+            </Box>
+          </TabPanel>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <LessonMap token={auditToken} />
             </Box>
           </TabPanel>
         </Tabs>

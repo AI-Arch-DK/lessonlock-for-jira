@@ -131,7 +131,7 @@ template in step, so a change to the gate message's first words fails the tests 
 
 `jira:adminPage` "Lessonlock" (UI Kit), also the app's *Get started* and *Configure* page in Manage apps. Jira shows
 it only to administrators, and every resolver checks `ADMINISTER` again, because a resolver can be called without the
-page. Five tabs (the Bitbucket tab is described in `docs/design/bitbucket-companion.md`):
+page. Six tabs (the Bitbucket tab is described in `docs/design/bitbucket-companion.md`; the Lesson map below):
 
 - **Get started**: what the app does, the steps a judge follows (component, the validator — a manual step Jira does
   not let an app do, self-approval, sample data, propose and confirm, the blocked transition, the expiry), each with a
@@ -255,6 +255,37 @@ Boolean); Jira events reference (updated 2026-11-09: the payload of `avi:jira:up
 `selfGenerated`, `issue`, `atlassianId`, `changelog.items[]` with `field`, `fieldId`, `from`, `to`, `fromString`,
 `toString`, `associatedUsers`, `associatedStatuses`; no event timestamp, so the function's own clock is the time of the
 change); Forge platform pricing (updated 2026-08-12).
+
+### Lesson map (admin page, 2026-11-17)
+
+A sixth tab, **Lesson map** (`core/lessonmap.js`, `store/lessonmap.js`, resolver `getLessonMap`), adds up what the
+lessons of a site amount to, by component, from the tables as they are. It writes nothing and selects no column that
+holds an account ID. Three rules shape it, learned from the coverage tables: **every number says since when it
+counts**, and the date is this installation's own: the day it applied the migration that created the table
+(`listMigrations`, `migratedAt`), so a judge's site and a customer's site each read their own truth; **an empty table
+is said to be empty** ("no data yet", "no table yet"), never shown as a zero; and **what is not stored is named as not
+counted**: the gate writes each outcome to the log and keeps no count of its refusals, so "how often did lessons block a
+change" is stated as not counted on the page itself, instead of a surrogate that would be quoted (a counter of gate
+outcomes per project, code and day is a candidate for after the judging: one more write on the gate's path and a
+migration, about an hour).
+
+- **By component**: confirmed, retired and waiting lessons and the knowledge version (`lessons`, `lesson_components`,
+  since v002); the distinct **incidents behind the lessons** (`lessons.source_issue_id` plus `lesson_sources`, since
+  v013 for the further ones), worded so, because an incident without a lesson is never seen; approvals whose stamp
+  names the component, classified against today's versions as current, expired (a component moved on) or ended
+  (superseded or revoked; `clearances`, since v006); approvals that expired because a lesson on the component was
+  confirmed, as the notices sent (`expiry_notices`, since v010); overrides granted while the component had lessons
+  (`review_overrides.versions_json`, since v025).
+- **Not exercised for 180 days** (`STALE_DAYS`): a confirmed lesson is never edited (it is replaced or retired), so
+  "old" is defined by use and the definition is printed next to the list: confirmed at least 180 days ago, none of
+  its checks attested in 180 days (`attestations` joined through `checks`, withdrawn ones included), no approval in
+  180 days whose stamp lists it. While the oldest confirmed lesson is younger than the window the page says that no
+  lesson can qualify before a named date, so an empty list on a young site is not read as a clean bill.
+- **Confirmed by one incident only**: confirmed lessons without a further incident.
+- **Overrides**: granted, used, revoked, lapsed, standing, since v025.
+- **Limits, named on the page**: approvals are read newest first, `CLEARANCE_READ_LIMIT` (500) at most, because each
+  stamp is JSON to open; when the limit is reached the page says how many of how many were read, and that a lesson
+  covered only by an older approval may appear as not exercised.
 
 ## AI clients and privacy levels
 
@@ -857,6 +888,6 @@ the submission.
 - `jira-app/src/core/` — pure functions, no Forge imports, unit-tested with `node --test` (`npm test`):
   `components.js`, `adf.js`, `extract.js`, `draft.js`, `evaluate.js`, `input.js`, `notice.js`, `privacy.js`,
   `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`, `export.js`, `access.js`, `sightings.js`, `bypass.js`,
-  `postmortem.js` (`input.js` also holds the secret
+  `postmortem.js`, `lessonmap.js` (`input.js` also holds the secret
   and personal data scan).
 - Store, resolvers, validator and Rovo actions call `core/` and only add I/O.
