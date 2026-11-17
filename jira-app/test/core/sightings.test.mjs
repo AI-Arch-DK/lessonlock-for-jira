@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COVERAGE, coverageRows, notSeenHint, projectKeyOf, sightingOf, STALE_DAYS } from '../../src/core/sightings.js';
+import { COVERAGE, coverageRows, NOT_SEEN_TITLE, notSeenHint, projectKeyOf, sightingOf, STALE_DAYS } from '../../src/core/sightings.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const at = (base, days) => new Date(base + days * DAY).toISOString();
@@ -68,6 +68,13 @@ test('S7: a project the admin cannot list still gets a row from its sightings', 
   assert.equal(rows[0].key, 'HID');
   assert.equal(rows[0].name, null);
   assert.equal(rows[0].state, COVERAGE.SEEN);
-  assert.match(notSeenHint('PAY'), /has not run in PAY yet/);
-  assert.match(notSeenHint(null), /this project/);
+});
+
+test('S7: the panel\'s hint is one text, shown and tested: it tells the reader what to do and does not repeat its title', () => {
+  const body = notSeenHint();
+  assert.match(body, /Rules → Validate details → Lessonlock gate/, 'the path to the rule, or the reader does not know what to do');
+  assert.match(body, /advice only/);
+  assert.match(body, /admin page shows where the gate has been seen/i);
+  assert.equal(body.includes(NOT_SEEN_TITLE), false, 'the title is the panel\'s, the body does not say it again');
+  assert.equal(NOT_SEEN_TITLE, 'The gate has not run in this project yet');
 });

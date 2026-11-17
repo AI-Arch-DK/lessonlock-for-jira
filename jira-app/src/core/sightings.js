@@ -167,6 +167,10 @@ export const coverageRows = ({ projects = [], sightings = [], activity = [], byp
 
 // What the panel says on a work item that lessons apply to when the gate has
 // never run in its project: the checks are shown, but no transition will be
-// blocked until the workflow has the gate.
-export const notSeenHint = (projectKey) =>
-  `The Lessonlock gate has not run in ${projectKey ?? 'this project'} yet. If the workflow of this work item does not have it, Jira will not block the transition: the checks here are then advice only. A Jira administrator adds the gate in the workflow editor (Validate details → Lessonlock gate).`;
+// blocked until the workflow has the gate. The body of the panel's message;
+// its title ("The gate has not run in this project yet") is the panel's own,
+// so the body does not repeat it. One text, shown and tested.
+export const NOT_SEEN_TITLE = 'The gate has not run in this project yet';
+
+export const notSeenHint = () =>
+  'If the workflow of this work item does not have the Lessonlock gate, Jira will not block its transitions and the checks here are advice only. A Jira administrator adds it in the workflow editor: Rules → Validate details → Lessonlock gate. The admin page shows where the gate has been seen.';
