@@ -67,12 +67,14 @@
           "type": "jira.issue.outgoing.webhook",
           "value": {
             "url": "https://example.com/replace-me-with-your-own-webhook",
-            "httpMethod": "POST",
+            "urlSecure": false,
             "headers": [],
-            "body": "CUSTOM_DATA",
-            "customData": "{\n  \"event\": \"lessonlock-override\",\n  \"issue\": \"{{issue.key}}\",\n  \"project\": \"{{issue.project.key}}\",\n  \"link\": \"{{baseUrl}}/browse/{{issue.key}}\"\n}",
-            "sendAsFormData": false,
-            "delayExecution": false
+            "sendIssue": false,
+            "contentType": "custom",
+            "customBody": "{\"event\": \"lessonlock-override\", \"issue\": \"{{issue.key}}\", \"project\": \"{{issue.project.key}}\", \"link\": \"{{baseUrl}}/browse/{{issue.key}}\"}",
+            "method": "POST",
+            "responseEnabled": false,
+            "continueOnErrorEnabled": false
           },
           "conditions": [],
           "children": [],

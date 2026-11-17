@@ -434,8 +434,10 @@ where the gate is in the workflow it already blocks the release transition and c
 or not — and where it is not there yet (*Install now, gate later*, below), Lessonlock writes the same comments, so
 these rules work from the first day. Importing takes a Jira
 global administrator (**Jira settings** → **System** → **Automation** → **Global automation** → **⋯** → **Import
-flows**); imported rules start disabled. The expiry rule was checked on a development site on 2026-11-09; the other
-three have not been imported on a live site yet, and the page says so.
+flows**); imported rules start disabled. All four were imported on a development site, the expiry rule on
+2026-11-09 and the rest on 2026-11-17. Three came through intact; the fourth was accepted with the body of its web
+request silently dropped, which is how we learned that the documented field names for that action are not the ones
+the importer reads. The page records both the failure and the fix.
 
 ## Install now, gate later
 

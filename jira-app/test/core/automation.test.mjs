@@ -125,10 +125,18 @@ test('no template answers another template\'s comment, or its own', () => {
 test('the override payload names the work item but not the written reason', () => {
   const webhook = override.rules[0].components.find((part) => part.type === 'jira.issue.outgoing.webhook').value;
   assert.match(webhook.url, /^https:\/\/example\.com\//);
-  assert.ok(webhook.customData.includes('{{issue.key}}'));
+  // The field names are the ones Jira writes itself, read back from a rule
+  // configured by hand on the development site (2026-11-17). The documented
+  // names body/customData/httpMethod are not them: an import accepted the file
+  // and silently left the body Empty, so the webhook would have posted nothing.
+  assert.equal(webhook.method, 'POST');
+  assert.equal(webhook.contentType, 'custom');
+  assert.ok(webhook.customBody.includes('{{issue.key}}'));
+  assert.equal(webhook.sendIssue, false);
+  for (const gone of ['httpMethod', 'body', 'customData']) assert.ok(!(gone in webhook), gone);
   // The reason can hold personal data: the scan blocks secrets but only flags names.
-  assert.ok(!webhook.customData.includes('{{comment.body}}'));
-  assert.doesNotMatch(webhook.customData, /reason/i);
+  assert.ok(!webhook.customBody.includes('{{comment.body}}'));
+  assert.doesNotMatch(webhook.customBody, /reason/i);
 });
 
 test('the other templates name no project, owner or account either', () => {

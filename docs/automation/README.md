@@ -39,15 +39,23 @@ the person acting, and a rule for them has to match on the wording alone: **thei
 stops a person from typing the same words in a comment of their own**, and such a comment would set the rule off.
 Weigh that before adding an action that does more than label a work item.
 
-## Not yet imported on a live site
+## What has been imported on a live site
 
-The import of `lessonlock-approval-expired.json` was followed step by step on a development site (below).
-**The other three files have not been imported on a live site yet**: they are built on the same verified shape and
-their trigger phrases are kept in step with the code by unit tests, but the import itself is unproven for them. Two
-parts are furthest from the verified file, so check them first if an import complains: the *Send web request* action
-in `lessonlock-override-alert.json`, and the **Work item transitioned** trigger in
-`lessonlock-postmortem-questions.json` (the three rules above it all trigger on a comment, which is the shape that
-was imported successfully).
+All four files have now been imported on a development site and the rules read through afterwards:
+`lessonlock-approval-expired.json` on 2026-11-09, the other three on 2026-11-17 (both runs below).
+
+Three of the four came through with everything intact. The fourth did not, and the way it failed is worth knowing
+before you write a rule file of your own: **Jira accepted `lessonlock-override-alert.json` and silently dropped the
+body of its web request.** The import reported success, the rule appeared, its URL and method were right — and *Web
+request body* stood at **Empty**, so the rule would have posted nothing at all. The action's field names in that file
+were taken from the documentation (`httpMethod`, `body`, `customData`); the names the importer reads are the ones
+Jira itself writes (`method`, `contentType: "custom"`, `customBody`). The file now carries Jira's own names, read
+back from a rule configured by hand, and a unit test holds them there.
+
+**One thing is still unproven, and we say so rather than imply otherwise:** the corrected file has not itself been
+through an import. Its shape comes from what Jira wrote for the same action, which is the strongest evidence short of
+a round trip, but it is not a round trip. If you import it, the one thing worth opening is the *Send web request*
+step: *Web request body* should read **Custom data** and hold the payload, not **Empty**.
 
 ## `lessonlock-approval-expired.json`: when an approval expires
 
@@ -126,8 +134,8 @@ That is the work item's key, its project and a link — enough for a person to o
 **The written reason is deliberately not in the payload.** Lessonlock scans a reason before storing it and refuses
 one that contains a secret, but personal data is only flagged, not blocked, so a reason can hold a name or an address
 that the person who typed it never meant to send outside Atlassian. If your team wants the reason in the channel,
-add it yourself — `"reason": "{{comment.body}}"` in the custom data — knowing that the text then leaves Atlassian
-with every override.
+add it yourself — a `"reason": "{{comment.body}}"` line in *Custom data* — knowing that the text then leaves
+Atlassian with every override.
 
 The URL in the file is the placeholder `https://example.com/replace-me-with-your-own-webhook`, which goes nowhere.
 Replace it with your own incoming webhook (Slack, Teams, or anything that accepts a POST), or **delete the web
@@ -262,6 +270,23 @@ actor.
   since an approval, their checks, the stamp hash of the expired approval, and the reason written for a send-back or
   an override.
 - **Their runs count towards your site's Automation usage**, like any other rule's.
+
+## Checked on development (2026-11-17): the other three rules
+
+Imported one file at a time through ⚙ → **System** → **Automation** → **Global automation** → **⋯** → **Import
+flows**, each restricted to one project, *Import flow owners* left unticked.
+
+| What | Result |
+|---|---|
+| Upload JSON | All three accepted. The placeholder `id`, `created` and `updated` did their job: no "could not be parsed". |
+| Select flows → Process | "1 out of 1 flows completed" each time. |
+| State after import | All three **disabled**, as the import screen itself promises. |
+| Names | No "Copy of …": none of the three collides with the rule already on the site, which stayed **enabled** and untouched. |
+| Owner and scope | The importing administrator; the project chosen in *Restrict to spaces*. The files name neither. |
+| **Work item transitioned** (postmortem) | Rendered as that trigger, with **From status** and **To status** empty — "leave blank to match all statuses". No status ID was substituted, so the file stays tied to no site. |
+| Conditions and comment (postmortem) | `{{issue.status.statusCategory.key}} equals done`, `{{issue.labels}} contains incident`, and the three questions word for word. |
+| Labels (send-back, override) | `lessonlock-sent-back` and `lessonlock-overridden`, both present. |
+| **Send web request** (override) | URL and `POST` survived; **the body did not** — *Web request body* stood at *Empty*. See above. |
 
 ## Checked on development (2026-11-09): the expiry rule
 
