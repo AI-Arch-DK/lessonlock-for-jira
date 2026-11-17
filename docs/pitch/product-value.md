@@ -115,7 +115,10 @@ What we did not find elsewhere is the **cause** and the **reach**:
    A valid signature proves the request passed through a gateway the admin registered — not where the hardware
    stands, and we say exactly that.
 8. **The app itself calls no AI and nothing outside Atlassian.** Its manifest asks for three Jira scopes and declares
-   no external permissions; lessons are extracted by rules, or drafted by an assistant the customer already has. The
+   no external permission of any kind — not one address — which is also what keeps the app eligible for Atlassian's
+   *Runs on Atlassian* programme, as the CLI reported when it was first deployed to production. There is no model to
+   point at a provider and no egress to configure: lessons are extracted by rules, or drafted by an assistant the
+   customer already has, under their own account and their own cost. The
    cost of AI is therefore the customer's own, and the admin page shows it: a daily cap on AI requests that actually
    refuses (measured: at a cap of eight, the ninth request refused), an estimate of tokens and dollars for MCP
    clients against prices the admin keeps, marked as a lower bound because the client's own prompts are not visible,

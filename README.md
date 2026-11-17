@@ -619,6 +619,8 @@ jira-app/               the Forge app (manifest, source, tests)
   src/personal.js       personal data reporting
   test/                 unit tests (node --test)
 docs/SCOPE.md           what the judged build contains and what was cut
+docs/pitch/product-value.md  what the app is worth to a team, and the limits that are part of it
+docs/pitch/how-it-works.md   the mechanics end to end, with what has been exercised live and what has not
 docs/design/core-loop.md  data model, gate rules, what was verified live
 docs/spikes/            platform experiments with their results
 docs/personal-data.md   what Atlassian requires from an app that stores account IDs
