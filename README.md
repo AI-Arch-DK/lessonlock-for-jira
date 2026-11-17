@@ -422,9 +422,9 @@ import.
 - **A project admin overrode a block**: adds `lessonlock-overridden` and, if you give it an address, sends a web
   request to a chat channel. Its payload names the work item, its project and a link — not the written reason, which
   can hold personal data and stays in Jira unless you add it yourself.
-- **An incident reached Done**: asks for a postmortem in three questions — what broke, what would have caught it
-  before the release, and **which component must carry that check from now on**. The third turns a story into a
-  lesson. The answers go on the incident, where Lessonlock reads them when it proposes lessons; asked once.
+- **An incident reached Done**: asks for a postmortem in the three questions quoted under *No postmortem process?
+  One sentence is enough* above — the same words the panel uses. The answers go on the incident, where Lessonlock
+  reads them when it proposes lessons; asked once.
 
 Automation cannot see a Lessonlock decision: a refused transition, a confirmed lesson and an expiring approval are
 not Jira events. The first three rules therefore match the opening words of a comment, and only the expiry comment is

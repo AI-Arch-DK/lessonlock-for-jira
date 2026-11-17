@@ -147,11 +147,9 @@ request action and keep the label**: the rule is useful with the label alone, an
 An incident that closes without a postmortem teaches nobody. This rule asks for one, in three questions chosen so
 that their answers are usable rather than merely wise:
 
-> **1. What broke?** — in one sentence, in plain words.
->
-> **2. What would have caught it before the release?** — the check a person could have made.
->
-> **3. Which component must carry that check from now on?** — this is the one that turns the story into a rule.
+> 1. **What broke?** — in one sentence, in plain words.
+> 2. **What would have caught it before the release?** — the check a person could have made.
+> 3. **Which component must carry that check from now on?** — this is the one that turns the story into a rule.
 
 The third question is the one that makes this a Lessonlock procedure rather than a retrospective: it turns a story
 into a rule attached to a component, which is what a lesson is. Without it a postmortem stays a story.
