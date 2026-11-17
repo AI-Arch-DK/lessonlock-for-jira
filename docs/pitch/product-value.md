@@ -98,7 +98,9 @@ What we did not find elsewhere is the **cause** and the **reach**:
    *Confirmed by 2 incidents*.
 5. **AI proposes; a person confirms — and the app says which drafts it could find in the postmortem.** Rules, the
    Rovo agent, an MCP client (including a model on the user's own machine) or a sentence selected on a Confluence
-   page can all propose a lesson. None of them can confirm, attest or approve anything: the app exposes six actions
+   page can all propose a lesson — the Confluence path by code and unit tests; its live run was made with a separate
+   throwaway app, not with Lessonlock itself. None of them can confirm, attest or approve anything: the app exposes
+   six actions
    and not one of them writes an approval or a check. Each AI-drafted lesson is matched back against the incident's
    own text and marked **Found in the postmortem** with the quote, **Not in the postmortem**, or **Not checked
    against the postmortem** when the text could not be read — a check that did not run is never reported as "not
@@ -153,6 +155,13 @@ Both tables start empty on the version that added them, so after an upgrade a pr
 without a recorded run of the gate, which is the guarantee we are willing to make; it is not a guarantee that the
 release transition is gated, and the text above says which is which.
 
+One more thing belongs next to that honesty rather than in a list of limitations further down: because lessons are
+scoped by component **name**, renaming a component in Jira detaches it from its lessons, and the gate then answers
+`NO_LESSONS` — truthfully, since no lesson applies any more, but silently. It is the one way the checks stop applying
+without anyone deciding so. The cost was accepted knowingly: names, not IDs, are what let a lesson learned in the
+incident's project apply to a change in another one, where the same component has a different ID. Taking component
+IDs as a second key is written down for after the judging.
+
 The detector behind *Bypassed* is off by default, because it costs one function invocation per status change on the
 site; while it is off it only counts those invocations, and the admin page shows the count for today and the month so
 an administrator can judge the cost before switching it on. And it has a blind spot we name rather than hide: Jira
@@ -189,8 +198,9 @@ behind a schema check and deliberately never stop the gate.
   privacy levels do not apply to it; the admin page and the README say so. A knowledge change in Jira reaches an open
   pull request at its next push, rerun or merge attempt, not immediately.
 - **Lessonlock never approves on its own.** The only way past a block without an approval is a project admin's
-  **override**, off by default: one transition, a written reason posted as their own comment, void as soon as a lesson
-  is confirmed for one of the work item's components, and a pull request stays blocked.
+  **override**, off by default: one transition, a written reason posted as their own comment, and only for a block
+  that stands when it is granted — it is void as soon as a lesson is confirmed for one of the work item's components,
+  so nothing can be carried past knowledge that arrived after it. A pull request stays blocked either way.
 - **Team-managed projects are out of scope in this version**, because lessons are scoped by Jira component. Renaming
   a component in Jira detaches it from its lessons. The gate module itself is an Atlassian **Preview** module, enabled
   for company-managed projects by default.

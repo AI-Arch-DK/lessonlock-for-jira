@@ -18,7 +18,8 @@ document; where the record says "unit tests only", so does this document.
 | **Lesson** | A statement learned from an incident, scoped to one or more Jira **components**. States: `PROPOSED → CONFIRMED → RETIRED`, or `PROPOSED → REJECTED`. Carries provenance: the work item it came from, the field, who proposed it, how (rules, by hand, the Rovo agent, an MCP client, a Confluence selection) and — where it could be located in the incident's text — the sentence it came from, word for word. |
 | **Check** | A condition a confirmed lesson puts on every work item sharing one of its components. Two kinds: an **attestation** (a person states it is done and types evidence) and a **field rule** (a label is present, a field is not empty, or a link of a given type and direction to a work item of a given type exists), read live from Jira on every evaluation. |
 | **Knowledge version** | Per component: the number of lessons ever confirmed for it, shown as `payments-db v3`. It only grows — retiring a lesson does not lower it. |
-| **Clearance (approval)** | A reviewer's approval of one work item, stamped with the components and their knowledge versions, the IDs of the lessons that applied and the IDs of the active attestations. Approvals are never overwritten: a new one supersedes the old, a revocation ends it, both stay in history. |
+| **Clearance (approval)** | A reviewer's approval of one work item, stamped with the components and their knowledge versions, the IDs of the lessons that applied and the IDs of the active attestations. Approvals are never deleted: a new one supersedes the one in force, a revocation ends it, and both stay in the
+history. |
 
 Components are matched by **name**, normalised (trim, single spaces, lower case), because an incident and the change
 it teaches usually live in different projects and every project has its own component IDs. One consequence, stated in
@@ -109,7 +110,10 @@ a validator: by Atlassian's documentation of the event, Summary, Due date and En
 services and Approver groups, are not in it, and there the stored value counts — we have not tried those fields live,
 and the one thing we did find live is that Jira sends the changed fields at the top of the event rather than inside
 `transition` as the documentation says. The gate, the panel, the Rovo agent, the MCP tool, the Bitbucket companion
-and the expiry job all call the same `evaluateItem`, so they cannot disagree.
+and the expiry job all call the same `evaluateItem`, so there is one rule and they cannot differ in their logic.
+They can still see different data: each reads as whoever asked, and Jira shows a person only what that person may
+see. Links are where this shows — the gate reads as the app and sees them all, so the panel can report a link check
+open that the gate counts as done.
 
 First match wins:
 
@@ -142,9 +146,10 @@ cannot be read falls back to *Administer projects*, the narrower option. The ass
 item unless self-approval is allowed.
 
 The stamp is hashed: SHA-256 of its canonical JSON (keys sorted at every level, arrays in stored order, no
-whitespace), first 12 hex digits. It is derived, never stored, and the panel, the gate message, the expiry comment,
-the audit log and the answers to AI clients all quote it, so a reader can match any of them to one stored approval and
-recompute it. Two approvals of an unchanged set of components, lessons and attestations give the same hash — seen
+whitespace), first 12 hex digits. It is not a stored field of the approval: it is computed when needed, and it
+appears only in the texts that quote it — the panel, the gate message, the expiry comment, the audit log and the
+answers to AI clients — so a reader can match any of them to one stored approval and recompute the hash from it.
+Two approvals of an unchanged set of components, lessons and attestations give the same hash — seen
 live: an approval revoked and given again at 21:00:57 UTC on 2026-11-08 carried the same stamp `8d6e9d478496`.
 
 A reviewer who would rather not approve presses **Send back…** with a reason of 10–2000 characters. The reason stays
@@ -188,7 +193,8 @@ not deleted: it remains in the history as what the team knew then.
 
 With the admin switch *Overrides by project admins* on (off by default), a person with *Administer Projects* on the
 work item's project may let one work item through **one** gated transition with a written reason (10–2000 characters,
-scanned for secrets). It covers the five blocks, never `CHECKS_UNVERIFIABLE`. It lasts 24 hours, is used up by the
+scanned for secrets). It covers the five blocks that stand when it is granted, never `CHECKS_UNVERIFIABLE`. It lasts
+24 hours, is used up by the
 gate on the first transition it lets through (one conditional update, so a race lets exactly one through — covered by
 unit tests against the store's contract, not exercised live). It is used up when the gate lets the transition
 through, so if another validator or a condition then refuses the same transition, the override is spent and a new one

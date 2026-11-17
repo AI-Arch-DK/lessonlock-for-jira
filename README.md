@@ -428,7 +428,9 @@ things to know (the reasoning and the sources are in
 
 ## Reason codes
 
-The gate, the panel, the Rovo agent and the MCP tool share one evaluation, so they always agree. First match wins.
+The gate, the panel, the Rovo agent and the MCP tool share one evaluation, so the rule behind the codes is the same
+everywhere. What each of them sees can differ, because each reads as whoever asked: the panel shows a person only the
+links they may see, while the gate reads as the app and sees them all. First match wins.
 
 | Code | Meaning | Transition |
 |---|---|---|
