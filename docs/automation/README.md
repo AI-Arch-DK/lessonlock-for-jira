@@ -27,12 +27,16 @@ apply to it.
 
 **Who posts the comment matters**, and it is not the same for all of them:
 
-| Comment | It opens with | Posted as |
+| Comment | The words to match | Posted as |
 |---|---|---|
 | An approval expired | `Lessonlock: KNOWLEDGE_CHANGED.` | **the app**, display name *Lessonlock for Jira* |
 | A work item was sent back | `Sent back in Lessonlock:` | the reviewer, a person |
 | A block was overridden | `Lessonlock block overridden for one transition:` | the administrator, a person |
 | Lessonlock cannot read the work item | `Lessonlock cannot see this work item as an app` | the person who asked for access |
+
+The first three words also open their comment; the fourth does not. That request begins by addressing the people who
+can grant the access — *Project administrators @…and Jira administrators:* — and the phrase above follows. So match
+on **contains**, as every rule here does, rather than on the text a comment starts with.
 
 Only the first is posted by the app, so only its rule can also check the comment's author. The others are posted as
 the person acting, and a rule for them has to match on the wording alone: **their wording is distinctive, but nothing
