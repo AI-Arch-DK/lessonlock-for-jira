@@ -9,6 +9,7 @@ templates let a team react to those comments. Change them as you like; nothing i
 | [`lessonlock-approval-expired.json`](lessonlock-approval-expired.json) | an approval expiring because the team confirmed a new lesson | adds the label `lessonlock-expired`, mentions the assignee |
 | [`lessonlock-sent-back.json`](lessonlock-sent-back.json) | a reviewer sending a work item back | adds the label `lessonlock-sent-back` |
 | [`lessonlock-override-alert.json`](lessonlock-override-alert.json) | a project admin overriding a block | adds the label `lessonlock-overridden`, sends a web request |
+| [`lessonlock-postmortem-questions.json`](lessonlock-postmortem-questions.json) | an incident reaching Done | asks the three questions that turn it into a check |
 
 Each file is one rule in Jira Automation's import format. None holds an account ID, a project or a site. Their `id`,
 `created` and `updated` are placeholders: Jira's import refuses a rule without them ("Rules with the following ids
@@ -18,7 +19,11 @@ could not be parsed"), whatever their values, and gives the imported rule its ow
 
 Automation cannot see a Lessonlock decision. The gate refusing a transition, a person confirming a lesson, an
 approval expiring — none of these is a Jira event. What Automation sees is the **comments Lessonlock writes** and the
-fields and labels people change. Every rule here is therefore built on the opening words of one comment.
+fields and labels people change. Three of the four rules here are therefore built on the opening words of one comment.
+
+The fourth, `lessonlock-postmortem-questions.json`, is the exception and the sturdier for it: a work item reaching
+Done is Jira's own event, so that rule depends on no wording of ours and the caveat below about authorship does not
+apply to it.
 
 **Who posts the comment matters**, and it is not the same for all of them:
 
@@ -37,10 +42,12 @@ Weigh that before adding an action that does more than label a work item.
 ## Not yet imported on a live site
 
 The import of `lessonlock-approval-expired.json` was followed step by step on a development site (below).
-**`lessonlock-sent-back.json` and `lessonlock-override-alert.json` have not been imported on a live site yet**: they
-are built on the same verified shape and their trigger phrases are kept in step with the code by unit tests, but the
-import itself is unproven for them. In `lessonlock-override-alert.json` the *Send web request* action is the part
-least like the verified file, so check it first if the import complains.
+**The other three files have not been imported on a live site yet**: they are built on the same verified shape and
+their trigger phrases are kept in step with the code by unit tests, but the import itself is unproven for them. Two
+parts are furthest from the verified file, so check them first if an import complains: the *Send web request* action
+in `lessonlock-override-alert.json`, and the **Work item transitioned** trigger in
+`lessonlock-postmortem-questions.json` (the three rules above it all trigger on a comment, which is the shape that
+was imported successfully).
 
 ## `lessonlock-approval-expired.json`: when an approval expires
 
@@ -127,6 +134,66 @@ Replace it with your own incoming webhook (Slack, Teams, or anything that accept
 request action and keep the label**: the rule is useful with the label alone, and sends nothing anywhere.
 
 **No author condition**, for the same reason as the send-back rule: the comment is the administrator's.
+
+## `lessonlock-postmortem-questions.json`: when an incident is done
+
+| Part | Setting |
+|---|---|
+| Trigger | **Work item transitioned** (any status to any status) |
+| Condition | `{{issue.status.statusCategory.key}}` equals `done` |
+| Condition | `{{issue.labels}}` contains `incident` |
+| Action | **Comment on work item**: the three questions, mentioning the assignee; *Prevent duplicates* on |
+
+An incident that closes without a postmortem teaches nobody. This rule asks for one, in three questions chosen so
+that their answers are usable rather than merely wise:
+
+> **1. What broke?** — in one sentence, in plain words.
+>
+> **2. What would have caught it before the release?** — the check a person could have made.
+>
+> **3. Which component must carry that check from now on?** — this is the one that turns the story into a rule.
+
+The third question is the one that makes this a Lessonlock procedure rather than a retrospective: it turns a story
+into a rule attached to a component, which is what a lesson is. Without it a postmortem stays a story.
+
+These are the same words the Lessonlock panel uses when it asks for a postmortem, and the same words the README
+quotes. The procedure is meant to read as one thing wherever a person meets it, so change them in all three places
+or in none.
+
+**Why a comment on the incident, and not a postmortem task.** Lessonlock proposes lessons from an incident's
+**description and its comments** (`jira-app/src/core/draft.js`). Answers written on the incident are therefore
+material the app can use; answers written in another work item's description are invisible to it, and the team would
+have to copy them over. A sub-task would be worse still: by default the gate applies to sub-tasks, so a postmortem
+sub-task would want its own checks and approval. If your team wants the postmortem tracked as work, add a **Create
+work item** action to the rule and keep the comment — the answers still belong on the incident.
+
+**How the rule decides something is an incident, and where it differs from the app.** Lessonlock counts a work item
+as an incident when its **type or one of its labels contains** `incident`, `postmortem`, `post-mortem` or
+`post-incident`, and an administrator can replace that with a list of types and labels of their own
+(`jira-app/src/core/incident.js`, and *What counts as an incident* on the admin page). **Automation cannot read that
+setting, and no single Automation condition expresses "type or label contains one of four words".** The rule
+therefore approximates it with one condition, `{{issue.labels}}` contains `incident` — one of the app's own four
+words, so the rule never asks for a postmortem on a work item Lessonlock would not call an incident (a unit test
+holds it to that). It is **narrower** than the app, not wider: a work item marked only by the label `postmortem`, or
+by its type, is an incident to Lessonlock and gets no reminder from this rule until you widen the condition below. Change it to suit your site:
+
+- incidents are a **work item type**: use `{{issue.issuetype.name}}` contains `Incident` instead;
+- incidents carry a **different label**: change the word, or add the rule a second time for each one;
+- you changed *What counts as an incident* in Lessonlock: **change this condition to match**, since nothing keeps the
+  two in step for you. The word in the rule is one of the four the app uses by default; an admin who replaces that
+  list on the admin page replaces the app's definition only, and this rule goes on asking by its own.
+
+A work item that this rule misses still works in Lessonlock exactly as before; it simply gets no reminder.
+
+**Done, not a named status.** The rule matches the status **category** `done`, not a status called *Done*, so it
+works whatever your workflow's last statuses are called and in whatever language. It fires on any transition and
+then checks the category, which is why the file names no status ID: a status ID belongs to one site, and this file
+belongs to none.
+
+**Asked once.** *Prevent duplicates* is on, so a work item gets the questions once however often it re-enters Done.
+Jira counts a comment that was later deleted as already added (Atlassian issue AUTO-1949), so the rule will not ask
+again even if someone removes the comment. Untick it if your team reopens incidents and wants the questions each
+time.
 
 ## A rule we did not ship: when Lessonlock cannot read a work item
 

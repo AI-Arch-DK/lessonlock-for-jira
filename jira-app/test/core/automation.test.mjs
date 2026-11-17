@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildStamp, evaluate } from '../../src/core/evaluate.js';
+import { DEFAULT_INCIDENT_WORDS, isIncident } from '../../src/core/incident.js';
 import { noticeComment } from '../../src/core/notice.js';
 import { overrideComment } from '../../src/core/override.js';
 import { sendBackComment } from '../../src/core/review.js';
@@ -140,4 +141,57 @@ test('the other templates name no project, owner or account either', () => {
     assert.doesNotMatch(raw, /ari:cloud|atlassian\.net/);
     assert.doesNotMatch(raw, /\b[0-9a-f]{24}\b|\b\d{6}:[0-9a-f-]{36}\b/);
   }
+});
+
+// The postmortem template (decision K) is the one rule here that does not
+// depend on our own wording: a work item reaching Done is Jira's own event.
+
+const postmortem = load('lessonlock-postmortem-questions');
+const pmRule = postmortem.rules[0];
+const pmConditions = pmRule.components.filter((part) => part.component === 'CONDITION').map((part) => part.value);
+const pmComment = pmRule.components.find((part) => part.type === 'jira.issue.comment').value;
+
+test('the postmortem rule triggers on a transition and tests the Done category', () => {
+  assert.equal(pmRule.trigger.type, 'jira.issue.event.trigger:transitioned');
+  // No status ID: those belong to one site, and this file belongs to none.
+  assert.deepEqual(pmRule.trigger.value, { fromStatus: [], toStatus: [] });
+  assert.deepEqual(
+    pmConditions.find((value) => value.first.includes('statusCategory')),
+    { first: '{{issue.status.statusCategory.key}}', second: 'done', operator: 'EQUALS' },
+  );
+});
+
+test('what the rule calls an incident is something the app calls an incident too', () => {
+  const label = pmConditions.find((value) => value.first === '{{issue.labels}}');
+  assert.equal(label.operator, 'CONTAINS');
+  // The rule matches one word; the app matches any of four, in the type or a
+  // label. The rule must not be wider than the app, or it would ask for a
+  // postmortem on work items Lessonlock does not treat as incidents.
+  assert.ok(DEFAULT_INCIDENT_WORDS.includes(label.second), label.second);
+  assert.ok(isIncident({ issueType: 'Task', labels: [label.second] }));
+});
+
+test('the questions ask what broke, what would have caught it, and which component', () => {
+  // The wording is canonical: the panel and the README say the same words.
+  for (const phrase of [
+    'What broke?* — in one sentence, in plain words.',
+    'What would have caught it before the release?* — the check a person could have made.',
+    'Which component must carry that check from now on?* — this is the one that turns the story into a rule.',
+  ]) {
+    assert.ok(pmComment.comment.includes(phrase), phrase);
+  }
+  // Asked once however often an incident re-enters Done.
+  assert.equal(pmComment.addCommentOnce, true);
+});
+
+test('the postmortem rule sets no other rule off, and names no account', () => {
+  const phrases = [trigger.second, phraseOf(sentBack), phraseOf(override)];
+  for (const phrase of phrases) assert.ok(!pmComment.comment.includes(phrase), phrase);
+  assert.equal(pmRule.canOtherRuleTrigger, false);
+  assert.deepEqual(pmRule.projects, []);
+  const raw = JSON.stringify(postmortem);
+  assert.doesNotMatch(raw, /ari:cloud|atlassian\.net/);
+  assert.doesNotMatch(raw, /\b[0-9a-f]{24}\b|\b\d{6}:[0-9a-f-]{36}\b/);
+  assert.ok(raw.includes('[~accountid:{{accountId}}]'));
+  for (const field of ['id', 'created', 'updated']) assert.ok(Object.hasOwn(pmRule, field), field);
 });
