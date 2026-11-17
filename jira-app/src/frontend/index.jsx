@@ -29,6 +29,7 @@ import ForgeReconciler, {
   User,
 } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
+import { UNREADABLE_TITLE, unreadableWarning } from '../core/appaccess.js';
 import { emptyProposal, INVITATION_LEAD, invitesPostmortem, NO_COMPONENT_NOTE, POSTMORTEM_QUESTIONS } from '../core/postmortem.js';
 import { NOT_SEEN_TITLE, notSeenHint } from '../core/sightings.js';
 
@@ -202,13 +203,10 @@ const AppAccessWarning = ({ item, busy, act }) => {
   const [to, setTo] = useState(RECIPIENT_OPTIONS[0]);
   if (item.appCanRead !== false) return null;
   return (
-    <SectionMessage appearance="warning" title="Lessonlock cannot see this work item as an app">
+    <SectionMessage appearance="warning" title={UNREADABLE_TITLE}>
       <Stack space="space.100">
-        <Text>
-          The project&apos;s permission scheme does not give the project role <Code>atlassian-addons-project-access</Code> &quot;Browse
-          projects&quot;, or the work item&apos;s security level does not include that role. If the workflow has the Lessonlock gate,
-          every gated transition of {item.key} is blocked with CHECKS_UNVERIFIABLE until a Jira administrator changes that.
-        </Text>
+        {/* One wording for the gate and the panel: core/appaccess.js. */}
+        <Text>{unreadableWarning(item.key)}</Text>
         {item.viewerCanEdit && (
           <Stack space="space.050">
             <Label labelFor="app-access-to">Ask for access, as a comment of yours on this work item, addressed to</Label>

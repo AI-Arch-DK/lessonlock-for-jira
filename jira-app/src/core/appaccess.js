@@ -27,12 +27,17 @@ export const unreadableMessage = (key) =>
   '"Browse projects" and that the work item\'s security level includes that role; the Lessonlock panel on the work item ' +
   'can send that request.';
 
-// The panel's warning, shown before anyone tries the transition.
+// The panel's warning, shown before anyone tries the transition. The panel
+// holds no copy of these words: it renders the title and the body from here,
+// so the gate and the panel cannot drift apart.
+export const UNREADABLE_TITLE = 'Lessonlock cannot see this work item as an app';
+
 export const unreadableWarning = (key) =>
-  `Lessonlock cannot see ${key} as an app. The cause we know of is an organization's data security policy that blocks ` +
-  `apps in this project; also check that the project's permission scheme gives the project role ${APP_ROLE} ` +
-  '"Browse projects" and that the work item\'s security level includes that role. If the workflow has the Lessonlock ' +
-  'gate, every gated transition of this work item is blocked until that changes.';
+  'The cause we know of is an organization\'s data security policy that blocks apps in this project ' +
+  '(Atlassian Administration → Security → Data security policy). Also check that the project\'s permission scheme ' +
+  `gives the project role ${APP_ROLE} "Browse projects" and that the work item's security level includes that ` +
+  `role, though neither hid a work item from the app in our own checks. If the workflow has the Lessonlock gate, ` +
+  `every gated transition of ${key} is blocked with CHECKS_UNVERIFIABLE until that changes.`;
 
 // Who the request goes to. The project administrators can change the work
 // item's security level (or ask on); the Jira administrators change the

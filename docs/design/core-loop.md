@@ -88,10 +88,13 @@ lesson is new. Expiry compares lesson IDs, not version numbers, so the panel can
 since the approval; the versions in the stamp are for people (`approved at payments-db v2, now v3`).
 
 Any error while reading the data blocks the transition with `CHECKS_UNVERIFIABLE` (fail closed). When Jira answers
-403 or 404 to the app itself (decision S1, 2026-11-09, `core/appaccess.js`: a permission scheme that does not give the
-project role `atlassian-addons-project-access` *Browse projects*, or a security level without that role), the same code
-comes with a message that names the cause instead of "try again in a minute", since waiting would not help; the panel
-warns editors before they try (`appCanRead`, one read as the app) and lets them send the request for access to the
+403 or 404 to the app itself (decision S1, 2026-11-09, `core/appaccess.js`: an organization's data security policy
+that blocks apps in the project is the cause we know of; a permission scheme without *Browse projects* for the project
+role `atlassian-addons-project-access`, or a security level without that role, is the other thing to check, though
+neither hid a work item from the app in the live checks), the same code comes with a message that names the cause
+instead of "try again in a minute", since waiting would not help; the panel warns editors before they try
+(`appCanRead`, one read as the app) with the same words — the title and the body come from `core/appaccess.js`
+(`UNREADABLE_TITLE`, `unreadableWarning`), so the gate and the panel cannot drift apart — and lets them send the request for access to the
 project administrators (mentioned, when the app can read the role *Administrators*), the Jira administrators (addressed
 by role: looking them up would need `read:jira-user`) or both, as a comment of their own (`requestAppAccess`, audited
 as `APP_ACCESS_REQUESTED` with the recipients and the number of mentions, never the account IDs).

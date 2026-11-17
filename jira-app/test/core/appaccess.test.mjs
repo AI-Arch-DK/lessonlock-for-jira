@@ -7,6 +7,7 @@ import {
   askProject,
   parseRecipients,
   RECIPIENTS,
+  UNREADABLE_TITLE,
   unreadableMessage,
   unreadableWarning,
 } from '../../src/core/appaccess.js';
@@ -28,8 +29,11 @@ test('S1: the gate message keeps the code and names the cause and the fix', () =
   assert.match(message, new RegExp(APP_ROLE));
   assert.match(message, /security level/);
   assert.doesNotMatch(message, /Try again/, 'waiting would not help');
-  assert.match(unreadableWarning('PAY-48'), /cannot see PAY-48 as an app/);
-  assert.match(unreadableWarning('PAY-48'), /every gated transition/);
+  // The panel shows the title and this body, and holds no words of its own.
+  assert.match(UNREADABLE_TITLE, /cannot see this work item as an app/);
+  assert.match(unreadableWarning('PAY-48'), /every gated transition of PAY-48/);
+  assert.match(unreadableWarning('PAY-48'), /CHECKS_UNVERIFIABLE/);
+  assert.doesNotMatch(unreadableWarning('PAY-48'), /^Lessonlock cannot see/, 'the title says that; the body does not repeat it');
   // The data security policy comes first: the permission scheme and the security level did not hide a work item from
   // the app in the live checks, so they are what to check as well, not the cause.
   for (const text of [message, unreadableWarning('PAY-48')]) {
