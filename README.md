@@ -65,7 +65,10 @@ Lessonlock is often read as something for teams that already run postmortem revi
 an incident is **one sentence about what broke and what to do differently** — the rest of the machinery is about not
 losing that sentence.
 
-Three questions are the whole procedure, and the panel asks them on the incident:
+Three questions are the whole procedure. The panel asks them on an incident that is **closed** and that no lesson
+has come out of yet — the case where a postmortem is most likely to be skipped. On an open incident, the sample of
+step 7 included, it offers the shorter invitation to propose lessons from the description instead. The questions are
+the same wherever you meet them: here, in the panel and in the optional Automation rule.
 
 1. **What broke?** — in one sentence, in plain words.
 2. **What would have caught it before the release?** — the check a person could have made.
@@ -97,12 +100,16 @@ Where that sentence can come from:
   review rather than from an incident.
 - **A sentence selected on a Confluence page**, if your postmortems live there.
 
-The check against the incident's text asks only that the quote **exist**, not that the text be good. A description
-too thin to check against gives **Not checked against the postmortem** — never a false *not found*.
+The check against the incident's text asks only that the quote **exist**, not that the text be good. A short
+description with a sentence in it is checked like any other, and the lesson is marked *Not in the postmortem* if it
+is not there; **Not checked against the postmortem** is for the case where there was nothing to check against — no
+text, no sentence in it, or comments Lessonlock could not read — so a check that did not run is never reported as a
+failed one.
 
 **Never written a postmortem?** Admin page → **Load sample data** creates one: the sample incident's description is
 a short postmortem — a summary, a root cause, two things the team will do differently, a timeline — and step 7 of
-the walkthrough turns it into the two checks that then block the sample change. It is there as an example to copy,
+the walkthrough turns it into the three checks that then block the sample change (two attestations and the label
+rule, as step 8 lists them). It is there as an example to copy,
 not only as test data.
 
 ## Try it in ten minutes
@@ -154,15 +161,18 @@ not needed.
 8. **See the gate block, then clear it.** Open the sample change: its Lessonlock panel is there from step 7 and
    shows three open checks. Try to move it to **Done**: Jira refuses with
    *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. First add the label `rollback-plan` to the work
-   item (the third check reads it live). Then, in the panel, **Attest…** the two attestation checks with a short note
+   item (that check reads the work item live; which of the three it is depends on the order you confirmed the
+   lessons in). Then, in the panel, **Attest…** the two attestation checks with a short note
    of evidence: the panel reads the work item again after each of its own
    actions, so the label check turns **Done** too (if the panel still shows it open, reload the work item). Press
-   **Approve**: the panel shows **CLEARED**, and the approval line ends with the knowledge version and a stamp hash,
-   for example `at payments-db v2 · stamp 3f9a1c2b4d5e`. Leave the work item open for the next step.
+   **Approve**: the panel shows **CLEARED**, and the approval line carries the knowledge version and a stamp hash,
+   for example `at payments-db v2 · stamp 3f9a1c2b4d5e`, the lozenge **Current**, and — when you approved your own
+   work item under step 5 — a note that it was self-approved. Leave the work item open for the next step.
 9. **Watch the approval expire.** Back on the incident, **Write a lesson**, type for example *Check replica lag on
    payments-db before running a backfill.*, press **Propose**, then **Confirm** it: `payments-db v3`. Within seconds
    Lessonlock comments on the change; its panel now shows the approval as **Expired** and the new lesson as **New since
-   approval**, and moving it to Done is refused with *"Lessonlock: KNOWLEDGE_CHANGED … (payments-db v2 → v3)"*. The
+   approval**, and moving it to Done is refused with *"Lessonlock: KNOWLEDGE_CHANGED … (payments-db v2 → v3, stamp
+   3f9a1c2b4d5e)"*. The
    comment names the expired approval by the stamp hash from step 8, and the audit log quotes the same hash: the old
    approval stays on record as what the team knew then. Attest the new check, **Approve again**, move to Done:
    allowed.
@@ -179,9 +189,14 @@ not needed.
 
 - `EVIDENCE_CHANGED`: on an approved change, **Withdraw** an attestation and **Attest…** it again; the approval no
   longer covers the evidence, so a new approval is needed.
-- `SCOPE_CHANGED`: add to an approved change another component that has confirmed lessons.
-- On a second incident with the same component, **Link an existing lesson…** adds its quote (*Confirmed by 2
-  incidents*); **Replace…** proposes a new wording, and the old lesson keeps applying until you confirm the new one.
+- `SCOPE_CHANGED`: add to an approved change another component whose confirmed lessons are not in the approval
+  already; a component whose lessons the stamp covers changes nothing.
+- On a second work item that counts as an incident (by its type or label) and shares the component,
+  **Link an existing lesson…** adds that incident's own quote: paste a sentence of **its** description, at least 12
+  characters and word for word, or Lessonlock refuses it. The lesson then reads *Confirmed by 2 incidents*, and it
+  now applies to that second incident too — its checks appear there, which is what linking means.
+- **Replace…** sits on the card of the incident a lesson was learned from, not on a linked one, where lessons are
+  read-only. It proposes a new wording, and the old lesson keeps applying until you confirm the new one.
 - Admin page → **Settings** → **AI controls** → turn off *AI assistants may use Lessonlock*: the Rovo agent and MCP
   clients are refused, and **AI usage** counts the denials.
 - Admin page → **Lesson map**: what the lessons add up to by component (confirmed, retired, waiting; the incidents
@@ -213,8 +228,11 @@ Cleaning up: delete the two sample work items in Jira like any others. If you un
 Administration → **Connected apps** → *Lessonlock for Jira* → **View app details** → **Uninstall**), remove the
 *Lessonlock gate* from the workflow first — while the app is gone, the rule shows as *Unavailable rule* and blocks the
 transition. Uninstalling deletes Lessonlock's lessons, approvals, settings and audit log. If you reinstall by the same
-link, a gate left in the workflow works again by itself about a minute after the install, so only redo step 5 and
-continue from step 7 (if the editor still shows *Unavailable rule*, delete it and add the gate again as in step 4).
+link, a gate left in the workflow works again by itself about a minute after the install (if the editor still shows
+*Unavailable rule*, delete it and add the gate again as in step 4). The data is gone, so redo step 5, and then step
+6 if you deleted the sample work items — while any work item labelled `lessonlock-sample` is left anywhere on the
+site, **Load sample data** offers you those instead of making new ones. If you kept them, the sample change is
+already in Done with its label, so move it back first and expect two open checks rather than three.
 
 [install]: https://developer.atlassian.com/console/install/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6?signature=AYABeE6CJPwVFcysVUeQJit78qgAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBYHEt8yEwPiRE3n6fWU%2BwGwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDLO54PmSIvbIJDR4bQIBEIA7A6lnklJ37U1EQ35VEvEGlBNdTUUJa6clha92oo0ThZwbIvGdzjki7HbT%2BK5at7dMRrchqienkxxD1DcAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEkc2qrf0KUd9ORteu7A8UOAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMsVpXgNF5TwxGeXCYAgEQgDt0ZYw00eilpspjsZh3P%2BqEdAu9g0oVlFtc3Rs%2Fakc%2F1i7g3Hy3UL9j2LfpflJKKbSxjBhR6WAY6xLbdwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAXwxj1MHR1L3k8oWij4l%2BS0AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwwd7Hr%2BKjBufP6wQUCARCAO%2FQIZlq3ZlOLR7r6BJ6MH3ysxPN7A1D%2FPCLELcwWT1HNNrolFwvyHtPkUUVOMFO9USIQurY1mfKt6mo3AgAAAAAMAAAQAAAAAAAAAAAAAAAAALhjoZmU0yii%2BcROPg7tpxL%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLOcy6P6jU5UhoNBQEEsE2h3rt%2BsqsB%2BXaEAGVNwde4smZalRU3m4F0GeQhgeRIt3C9d231YS1Bwgp5Laq3h80L6O4%3D&product=jira
 [install-bitbucket]: https://developer.atlassian.com/console/install/847fcc4d-4fce-4ad5-89c2-9905daa8b004?signature=AYABeEVjdosv%2FTkMWavMsD6G%2BscAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBVA10t8NVJBITUshS%2F44IVQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDDdJ93kVH7Yw2aawqwIBEIA7dKsvtvS6Mr6HlfIVDUVqIrssPXvUMMO%2Bw4Jm4UyLth6gJdk1pjzcVUyDd6V63k8LlfJSfy%2FjBD43nHAAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF4YzZetwdSOi%2BzDD%2B2a%2F5UAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMUx4qy%2FeNRgu0e%2F5hAgEQgDuC1eVXT5BtIAXhMMgVNaKRy7ARuNrD%2BbggViKeqxaHB6BIC8fubfo39vzMSv4nRJvQQnqTYfaqwfzD3wAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAd2OwO1ENGIrbxfTh%2BvIf0gAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzuauAeeij2SqUNWhYCARCAO9%2FauAhwRuUxQx3qVu6OZGIN0hQMpkUEFfoh0xHubwz9zayNUL9sX9pN0x9mJS9GtnNPmHIIPsKzZY4oAgAAAAAMAAAQAAAAAAAAAAAAAAAAAJy6Ky3%2B4KQjLh2MaEOWo%2Bv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJG6k3f8ec%2FFNnaHVn%2FqagsBX8Hs5H1JolYItHGm1acTa7QUg%2FP5nt4tbbWS1ojgIsVM8VkYCKRmImF5rePqveCUSM%3D&product=bitbucket
@@ -229,10 +247,12 @@ much it is told depends on the project's privacy level (below).
 The agent can also draft lessons from an incident. Open the sample incident from step 6 and ask the Lessonlock agent
 *"Draft lessons from this incident"* (one of its conversation starters; in a chat outside the work item, give its
 key). The agent reads the postmortem and the incident's comments through the app (secrets removed, no author names),
-writes up to five one-sentence lessons, shows them and asks whether to save them. On your yes it calls
+writes one-sentence lessons — its prompt asks for at most five, and the app stores up to ten per call — shows them
+and asks whether to save them. On your yes it calls
 `draft-lessons`, a *create* action, so Rovo asks you to confirm it before it runs. The lessons then appear in the incident's Lessonlock panel as **Proposed · not verified**, with the incident
-as their source *(drafted by the Rovo agent)*, and you **Edit**, **Confirm** or **Reject** them like any rule-based
-proposal. Drafting is where the agent's power ends: it can propose, never attest, approve or confirm, and nothing it
+as their source *(drafted by the Lessonlock agent in Rovo, Atlassian-hosted model)*, and they are edited, confirmed
+or rejected like any rule-based proposal — by somebody else, since asking the agent makes you the proposer and a
+proposer does not confirm their own lesson unless an admin allowed it (step 5). Drafting is where the agent's power ends: it can propose, never attest, approve or confirm, and nothing it
 drafts is a check until you confirm it. The same lesson drafted twice on the same incident is stored once.
 
 Each drafted lesson is checked against the incident's own text. One found in the description or the comments (word
@@ -261,24 +281,27 @@ lessons your assistant drafts from them, stored as proposals for a person to con
   by Atlassian's MCP server for every Forge app; two of the Lessonlock tools only read, and `propose-lessons` writes
   proposals, never checks. The tools answer only about work items you can see in Jira; `propose-lessons` also needs
   your permission to edit the incident.
-- Each tool also takes two optional inputs that the client fills in: `model`, the model doing the work as the client
-  names it (for example `qwen2.5:7b-instruct`), and `route`, where that model runs: `vendor-api`, `openrouter`,
+- Each tool also takes three optional inputs that the client fills in: `model`, the model doing the work as the
+  client names it (for example `qwen2.5:7b-instruct`); `route`, where that model runs: `vendor-api`, `openrouter`,
   `huggingface`, `org-internal` or `host-local`. The route decides, not the model family: an open model reached through
-  OpenRouter or Hugging Face leaves your organisation like any vendor's API. A missing or unknown route is recorded as
-  *undeclared* and counted as external. Lessonlock cannot check either input, so the audit log and the panel show them
-  as **declared, not verified**. They change nothing about what the client receives: only a call signed by a local AI
-  gateway the admin registered is answered as a model on the user's machine or inside the organisation (see *Through
-  the Lessonlock gateway* below and *Privacy levels*).
+  OpenRouter or Hugging Face leaves your organisation like any vendor's API. A missing or unknown route counts as
+  external, and the panel and the audit log say *route not declared*. And `attestation`, titled *Gateway signature*,
+  which a client fills in only through the gateway below. Lessonlock cannot check what a client says about itself, so
+  the audit log and the panel show the model and the route as **declared, not verified**, and neither changes what
+  the client receives: only a call signed by a local AI gateway the admin registered is answered as a model on the
+  user's machine or inside the organisation (see *Through the Lessonlock gateway* below and *Privacy levels*).
 
 ### Draft lessons with your own model
 
 The MCP tools run with your account, and the model runs wherever your client runs. So a local model can draft lessons
 with no AI provider on Atlassian's side: Lessonlock hands the incident text to Atlassian's MCP server, the server to
 your client, your client to the model. Any MCP client that connects to remote servers with OAuth 2.1 works, for
-example a terminal client over Ollama (`ollmcp`), LibreChat or Goose. The flow is the one `skills/lessonlock/SKILL.md`
-teaches an agent: `read-incident-postmortem` with the incident key → the model writes at most five one-sentence lessons
+example a terminal client over Ollama (`ollmcp`), LibreChat or Goose. The flow is the one the agent skill
+teaches an agent (`jira-app/skills/lessonlock/SKILL.md`): `read-incident-postmortem` with the incident key → the
+model writes one-sentence lessons, at most ten of which are stored
 → `propose-lessons` with them one per line and the root cause as the rationale → the proposals appear in the
-incident's Lessonlock panel as **Proposed · not verified**, source *(drafted through an MCP client · qwen2.5:7b, on
+incident's Lessonlock panel as **Proposed · not verified**, source *(drafted through an MCP client ·
+qwen2.5:7b-instruct, on
 the user's machine — declared, not verified)* or *(… · model not declared)*, and a person
 **Edits**, **Confirms** or **Rejects** them. Each proposal is marked **Found in the postmortem** (with the sentence it
 came from) or **Not in the postmortem**, as for the Rovo agent: a small local model tends to add lessons of its own.
@@ -335,6 +358,11 @@ signature is answered as an external client's, never refused.
    gateway prints, sign in once by running the upstream command (`npx -y mcp-remote …`) alone: it prints the consent
    URL and keeps the tokens for the gateway's later runs.
 
+Registering a gateway proves who signed; it grants nothing by itself. Out of the box the rows *Models on the user's
+machine* and *Models inside your organisation* are set to follow external clients, so a signed request is answered
+exactly as an unsigned one until an administrator presses **Set its own levels** for that row and chooses what it
+may have (*Privacy levels* below).
+
 Each signature covers the gateway, the time, a one-time random value, the tool, the work item key, the route and the
 model, so it cannot be moved to another call or replayed; Lessonlock accepts it within five minutes of its own clock.
 The audit log says which: *signed by gateway "<name>" (on the user's machine)*, *attestation missing: decided as an
@@ -371,7 +399,8 @@ reads nothing of the page but the selection, needs no extra permission, and no A
 **Lessonlock for Bitbucket** is a companion Forge app for Bitbucket Cloud with its own [installation link][install-bitbucket].
 It brings the same gate to pull requests and learns from Jira only the **reason code** of a work item, never lesson,
 check or component names, at every privacy level, and shows that code to everyone who can see the pull request, whether
-or not they may see the work item in Jira; every request Jira accepts is in the Jira audit log.
+or not they may see the work item in Jira; every request Jira answers is in the Jira audit log, except one whose
+evaluation failed outright — that one is answered `CHECKS_UNVERIFIABLE` and leaves no entry.
 
 1. **Install it.** Open the companion's [installation link][install-bitbucket], choose your Bitbucket workspace and
    install it. The installation page lists the app's scopes and one domain outside Atlassian it shares data with: the
@@ -383,8 +412,8 @@ or not they may see the work item in Jira; every request Jira accepts is in the 
    workspace's last request. The companion signs every request with its private key, which never leaves Bitbucket;
    Jira keeps only the public key, so the two sites share no secret. **Revoke** on the Jira tab cuts a companion off at
    once.
-3. **Try it first (optional).** On the companion's settings page, **Dry run**: pick a repository and see what the check
-   would say about its open pull requests. Nothing is written in Bitbucket; in Jira, each work item it asks about is
+3. **Try it first (optional).** On the companion's settings page, **Dry run**: pick a repository and see what the
+   check would say about its ten most recently updated open pull requests. Nothing is written in Bitbucket; in Jira, each work item it asks about is
    a companion request in the audit log.
 4. **Add the merge check.** **Workspace settings** → **Workflow** → **Custom merge checks** → **Enable**; then in the
    repository → **Repository settings** → **Custom merge checks** → **Add check** → *Lessonlock clearance* → branch
@@ -392,9 +421,10 @@ or not they may see the work item in Jira; every request Jira accepts is in the 
    one works). The check runs on every push to a pull request and at merge time, and the pull request's checks panel
    has a **Rerun** button. It passes only when every Jira work item the pull request names (`PAY-48` in the source
    branch, title, description or a commit message) is `CLEARED` or has no lessons; otherwise its message names each
-   blocked item with its reason code. It fails closed when it cannot see the whole pull request: more than 20 work
-   items, or more than 50 commits (or commits it could not read), give *Not cleared* with the reason, because an
-   unchecked work item could hide there. A pull request that names no work item passes, unless the companion's
+   blocked item and says why in words — *PAY-5: checks are open* — while the reason codes themselves are on the
+   **Lessonlock** card and in the dry run. It fails closed when it cannot see the whole pull request: more than 50
+   commits, or commits it could not read, give *Not cleared* with the reason, and beyond 20 work items it checks the
+   first 20 and says so, blocking if any of them is blocked, because an unchecked work item could hide there. A pull request that names no work item passes, unless the companion's
    settings page says *When a pull request names no Jira work item* → *Fail: every pull request must name a Jira work
    item*. On Bitbucket Premium you can tick *Required*; on Free and Standard custom checks only warn.
 5. **Open a pull request.** In a repository of the workspace (none yet? **Create** → **Repository**, with a README),
@@ -404,11 +434,15 @@ or not they may see the work item in Jira; every request Jira accepts is in the 
    `CLEARED`.
 6. **A real gate on any plan.** **Repository settings** → **Branch restrictions** → the protected branch → *Merge
    access via pull requests* → only **Lessonlock for Bitbucket**. The Merge button disappears for everyone; people
-   merge through **Merge with Lessonlock** in the pull request's ⋯ menu, and the app merges only when every work item is
-   cleared. Keep an admin in the list if you want a bypass.
+   merge through **Merge with Lessonlock** in the pull request's ⋯ menu, and the app merges only when the check
+   passes: every work item the pull request names is cleared or has no lessons, or — with the default setting — it
+   names none at all. Keep an admin in the list if you want a bypass.
 7. **See it.** The **Lessonlock** card on the pull request lists the work items with their codes and points to the
-   Lessonlock panel in Jira for the details. The whole walkthrough was followed on a fresh Free workspace with the
-   production apps on 2026-11-07 (`docs/spikes/06-companion-channel.md`).
+   Lessonlock panel in Jira for the details. This walkthrough was followed end to end on a fresh Free workspace with
+   the production apps on 2026-11-07 (`docs/spikes/06-companion-channel.md`), but under the shared-code pairing that
+   step 2 has since replaced; pairing by public key, the dry run and *Merge with Lessonlock* on the current protocol
+   were exercised on a development workspace on 2026-11-08
+   ([docs/design/bitbucket-companion.md](docs/design/bitbucket-companion.md)).
 
 How the two apps talk, and why only a code crosses: [docs/design/bitbucket-companion.md](docs/design/bitbucket-companion.md).
 
@@ -422,9 +456,11 @@ import.
 - **A project admin overrode a block**: adds `lessonlock-overridden` and, if you give it an address, sends a web
   request to a chat channel. Its payload names the work item, its project and a link — not the written reason, which
   can hold personal data and stays in Jira unless you add it yourself.
-- **An incident reached Done**: asks for a postmortem in the three questions quoted under *No postmortem process?
-  One sentence is enough* above — the same words the panel uses. The answers go on the incident, where Lessonlock
-  reads them when it proposes lessons; asked once.
+- **An incident labelled as one reaches a status in the *Done* category** (the category, not a status called Done;
+  the rule goes by the label, not the work item type): asks for a postmortem in the three questions quoted under
+  *No postmortem process? One sentence is enough* above — the same words the panel uses. The answers belong in the
+  incident's **description**, which is what *Propose lessons from description* reads, under one of the headings it
+  looks for; an answer left as a comment is read only by an AI client drafting lessons. Asked once per work item.
 
 Automation cannot see a Lessonlock decision: a refused transition, a confirmed lesson and an expiring approval are
 not Jira events. The first three rules therefore match the opening words of a comment, and only the expiry comment is
@@ -464,9 +500,11 @@ What you do not get:
   Lessonlock message appears in the transition dialog;
 - the panel says so on a work item lessons apply to: *Jira will not block its transitions and the checks here are
   advice only*;
-- *Where the gate has been seen* on the admin page reads **Not observed yet** for the project, because the gate has
-  not run there. The table reports what was observed, so an advisory project is honestly shown as not measured, never
-  as covered.
+- *Where the gate has been seen* on the admin page reports the project as not covered, and which of the two it says
+  depends on what has happened there: **Not observed yet** while nothing has, and **Gate not seen** — a warning —
+  from the moment someone approves or attests, since Lessonlock is being used there and the gate has still never
+  run. Both are truthful for an advisory project, and that warning is the honest one: the checks are being answered
+  and nothing is enforcing them. Nothing is ever shown as covered without a recorded run of the gate.
 
 The way back is the same step in reverse: remove *Lessonlock gate* from the transition's **Validate details** rules,
 and the app returns to advising. **Remove the rule, not the app** — if the app is uninstalled while the rule is still
@@ -538,18 +576,20 @@ things to know (the reasoning and the sources are in
 
 The gate, the panel, the Rovo agent and the MCP tool share one evaluation, so the rule behind the codes is the same
 everywhere. What each of them sees can differ, because each reads as whoever asked: the panel shows a person only the
-links they may see, while the gate reads as the app and sees them all. First match wins.
+links they may see, while the gate reads as the app and sees them all. First match wins — with two codes that sit
+outside the order: `CHECKS_UNVERIFIABLE` is decided **before** any of it, when the data could not be read at all,
+and `OVERRIDDEN` is not a step but what a standing override turns one of the five blocks into.
 
 | Code | Meaning | Transition |
 |---|---|---|
-| `NO_LESSONS` | No confirmed lesson shares a component with the work item. Lessons never apply to the incident they were learned from, so an incident is not blocked by its own lessons. Unrelated work is never blocked. A sub-task passes this way too when an admin turned the gate off for sub-tasks (*Settings* → *Sub-tasks*; on by default), and its message says so. By default a lesson applies across the site; an admin may keep lessons in the project of the incident they came from (*Settings* → *Where lessons apply*), and then a lesson from another project does not count here unless a person linked an incident of this project to it. | allowed |
-| `KNOWLEDGE_CHANGED` | A lesson was confirmed for a stamped component after the approval. The approval has expired. | blocked |
+| `NO_LESSONS` | No confirmed lesson shares a component with the work item. A lesson never applies to the work item it was learned from, so that incident is not blocked by its own lesson; another incident that a person later linked to the same lesson (*Confirmed by 2 incidents*) **is** checked against it, which is what linking means. Unrelated work is never blocked. A sub-task passes this way too when an admin turned the gate off for sub-tasks (*Settings* → *Sub-tasks*; on by default), and its message says so. By default a lesson applies across the site; an admin may keep lessons in the project of the incident they came from (*Settings* → *Where lessons apply*), and then a lesson from another project does not count here unless a person linked an incident of this project to it. | allowed |
+| `KNOWLEDGE_CHANGED` | A lesson applies to the work item that the approval does not cover, on a component the approval stamped. Usually that means a lesson was confirmed after the approval, which is what the message says; the same code also appears when a lesson starts applying for another reason — an admin widened *Where lessons apply*, or a person linked this component's lesson to another incident. The approval has expired either way. | blocked |
 | `SCOPE_CHANGED` | A component with lessons was added to the work item after the approval. | blocked |
 | `CHECKS_OPEN` | An applicable check is not done. | blocked |
 | `APPROVAL_MISSING` | Every check passes, but nobody has approved. | blocked |
 | `EVIDENCE_CHANGED` | A check was attested again after the approval. | blocked |
 | `CLEARED` | Every check passes and the approval is current. | allowed |
-| `OVERRIDDEN` | One of the five blocks above, overridden by a project admin with a written reason (off by default: *Settings* → *Overrides by project admins*). The checks and the approval do not change; the next transition through the gate uses the override up, and it lapses after 24 hours or when a lesson is confirmed for one of the work item's components. In Bitbucket the pull request stays blocked. | allowed once |
+| `OVERRIDDEN` | One of the five blocks above, overridden by a project admin with a written reason (off by default: *Settings* → *Overrides by project admins*). The checks and the approval do not change; the next transition that the gate would otherwise block uses the override up — one that passes on its own does not spend it — and it lapses after 24 hours or when a lesson is confirmed for one of the work item's components. In Bitbucket the pull request stays blocked. | allowed once |
 | `CHECKS_UNVERIFIABLE` | The data could not be read, or Jira refused the app's own read of the work item (the message then says so). The gate fails closed. | blocked |
 
 Retiring a lesson removes its checks but does not expire approvals: an approval given under the stricter rule is
@@ -566,14 +606,19 @@ grounds, and it keeps that record honest over time.
   attestation into the approval's stamp, so an approval can later be read as "these people said these things, at this
   point of the team's knowledge".
 - **A field rule is checked by the machine**, live, on every evaluation: the label is present, or a field is not empty
-  (in the lesson form, *Required field*: text, paragraph, number, date, single or multiple choice, person or people;
+  (in the lesson form, *Required field*: text, paragraph, number, date, date and time, single or multiple choice,
+  person, people or versions;
   0 counts as filled, an empty paragraph as empty). It is a fact about the work item, not a judgement. A field the work
   item does not have — not in its project and type, or not on its screens — is not taken for an empty one: the check
   stays open and the panel and the gate message say that the field is not available there. A field rule can also
-  require a link (*Required link*): the work item is linked by a given link type, in a given direction, to a work item
-  of a given type, say *has rollback plan* to a *Rollback plan*. The gate decides about the work item as the
-  transition leaves it: a field, a label, a component or a link set or cleared on the transition screen counts.
-- **An approval is a reviewer's judgement** over the checks as they were, and three things end it: a component with
+  require a link (*Required link*): the work item is linked by a given link type, in a given direction, to a work
+  item of a given type, say *has rollback plan* to a *Rollback plan*. A link type whose two directions read the same
+  (*relates to*) counts either way, and the work item at the other end may be left as *Any type*. The gate decides
+  about the work item as the transition leaves it: a field, a label or a component set or cleared on the transition
+  screen counts, and a link added there counts too — a screen can add links, not remove them.
+- **An approval is a reviewer's judgement** over the checks as they were. A person can end it directly —
+  **Revoke approval** in the panel, which anyone who may approve can press, or a newer approval that supersedes it —
+  and three things expire it on their own: a component with
   lessons added to the work item (`SCOPE_CHANGED`), a check attested again after the approval (`EVIDENCE_CHANGED`),
   and the one this app is built around — the team learned something (`KNOWLEDGE_CHANGED`): a person confirmed a
   lesson from an incident for one of its components after the approval. That one confirmation reaches every open work
@@ -608,7 +653,7 @@ granted separately, and both need access. On a fresh installation it reads:
 | AI client | `OPEN` | `FILTERED` | `SEALED` |
 |---|---|---|---|
 | **Lessonlock agent in Rovo** (AI on Atlassian) | Code + names + text | Code + names + text | Code only |
-| **External AI clients** (ChatGPT, Claude, OpenRouter, Hugging Face — and every client that declares no route) | Code + names + text | Code only | Off |
+| **External AI clients** (ChatGPT, Claude, OpenRouter, Hugging Face — and every request without a valid signature from a registered gateway, whatever route it declares) | Code + names + text | Code only | Off |
 | **Models inside your organisation** (requests signed by a gateway registered as inside your organisation) | same as external | same as external | same as external |
 | **Models on the user's machine** (requests signed by a gateway registered as on the user's machine) | same as external | same as external | same as external |
 
@@ -677,12 +722,14 @@ Atlassian sets these prices; check your own usage page.
 
 ### AI controls
 
-Before a privacy level applies, the administrator decides whether AI assistants may ask at all. Admin page →
-**Settings** → **AI controls**:
+Before a privacy level applies, the administrator decides whether AI assistants may ask at all. On the **Settings**
+tab this is three sections of its own — **AI controls** holds the main switch and the daily limit, while **AI access**
+and **Local AI gateways** stand separately:
 
 - **AI assistants may use Lessonlock** — the main switch. Off: every request of the Rovo agent and of every external
-  MCP client is refused with *"AI assistants are disabled by the Jira administrator."*, before Lessonlock reads any
-  work item.
+  MCP client is refused with *"AI assistants are disabled by the Jira administrator. The Lessonlock panel on the
+  work item in Jira works without AI."*, before Lessonlock reads any work item; when one kind of client is switched
+  off instead, the refusal names it (*"… by the Jira administrator for the Lessonlock agent in Rovo."*).
 - **AI access** — what each kind of AI client gets at each privacy level, adjustable per project (see *Privacy
   levels*). A row of *Off* switches that client off, for an organisation that allows Atlassian's own AI but not ChatGPT
   or Claude, or the other way round; *Off* in one project's AI access keeps that project's data from that client.
@@ -691,7 +738,8 @@ Before a privacy level applies, the administrator decides whether AI assistants 
   no secret) and gives its ID, **Revoke** stops its signatures at once; the list shows each gateway's ID, public key
   and when it last signed a request. Adding and revoking are *Setting changed* entries.
 - **AI requests per day for this site** — a limit per UTC day, `0` for none. A request takes its place before
-  Lessonlock reads anything, in one database step, so requests arriving at the same moment cannot exceed the limit; a
+  Lessonlock reads anything, and the place is taken by a single conditional update, so requests arriving at the same
+  moment cannot exceed the limit; a
   request the main switch or a client switched off everywhere refuses takes no place. The page shows how many places were taken today (requests that then
   named a work item the client cannot see count too); above the limit, requests are refused until 00:00 UTC.
 
@@ -708,12 +756,16 @@ the controls say.
 
 ## What the app stores, and where
 
-Everything lives in Forge SQL, one database per site, under your site's data residency. The app stores lessons, checks,
-attestations, approvals, settings (including the public keys of paired Bitbucket companions) and the audit log, with the
-Atlassian account IDs of the people who acted; where its gate ran and which status changes bypassed it, by project,
-transition and work item key, without account IDs; for a lesson proposed from a Confluence page, the selected text as its
-quote and the page's ID, type and space key. It stores no names or emails, keeps account IDs out of its logs, reports
-stored IDs to Atlassian's personal data API once a day and erases the IDs of closed accounts. It makes no calls outside
+Everything lives in Forge SQL, one database per site, under your site's data residency. The app stores lessons,
+checks, attestations, approvals and the audit log, with the Atlassian account IDs of the people who acted; the
+reasons people type when they send a work item back from review or override a block, and the quotes they paste when
+a further incident confirms a lesson, each with the ID of the person who did it; its settings, the registered local
+AI gateways and, in a table of their own, the public keys of paired Bitbucket companions; where its gate ran, which
+status changes bypassed it and its daily counters of AI requests and trigger invocations, by project, transition and
+work item key, without account IDs; and for a lesson proposed from a Confluence page, the selected text as its quote
+and the page's ID, type and space key. It copies no names or e-mail addresses out of Jira profiles, keeps account IDs
+out of its logs, and reports stored IDs to Atlassian's personal data API in a daily job that reports each ID at
+least once every seven days and erases the IDs of closed accounts. It makes no calls outside
 Atlassian. The Bitbucket companion keeps its pairing and options in Forge storage on the Bitbucket side. Details:
 [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
 
@@ -725,11 +777,14 @@ jira-app/               the Forge app (manifest, source, tests)
   src/store/            Forge SQL: migrations and queries
   src/resolvers/        issue panel and admin page resolvers
   src/frontend/         UI Kit: the issue panel and the admin page
+  src/service.js        one evaluation for every surface, and the reads it needs from Jira (src/jira.js)
   src/gate.js           the workflow validator
   src/rovo.js           the actions behind the Rovo agent and the MCP tools: status, incident postmortem, draft lessons
-  skills/lessonlock/    the agent skill (SKILL.md): preparing a change for the gate, drafting through MCP
+  src/companion.js      the static web trigger the Bitbucket companion asks for a reason code
+  src/detector.js       the trigger that counts status changes and finds the ones that bypassed the gate
   src/expiry.js         the expiry notice job
   src/personal.js       personal data reporting
+  skills/lessonlock/    the agent skill (SKILL.md): preparing a change for the gate, drafting through MCP
   test/                 unit tests (node --test)
 docs/SCOPE.md           what the judged build contains and what was cut
 docs/pitch/product-value.md  what the app is worth to a team, and the limits that are part of it
@@ -757,7 +812,8 @@ License: [Apache License 2.0](LICENSE).
 - Lessons are scoped by Jira component *names*; renaming a component in Jira detaches it from its lessons.
 - Two kinds of check: attestation with evidence, and a field rule (a label is present, a field is not empty, or a link
   to a work item of a given type exists). Field types such as checkboxes and the change management fields of Jira
-  Service Management come in a later version. A link rule checks that the link exists, not the state of the work item
+  Service Management come in a later version; a field that holds several options is offered as *multiple choice*,
+  which covers checkboxes. A link rule checks that the link exists, not the state of the work item
   it points to; removing the link after the transition is not prevented. The panel shows only the links its reader may
   see, while the gate sees them all, so the panel may show a link check as open that the gate counts as done.
 - The validator must be added to the workflow by hand; Jira offers no API for it, and reading where it is attached

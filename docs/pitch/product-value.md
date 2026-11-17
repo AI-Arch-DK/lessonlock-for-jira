@@ -68,8 +68,10 @@ workflow by hand, so until that step is taken nothing Lessonlock does can stop a
 checks, the
 approvals, the expiry and its comment all work, and the panel says plainly that its checks are advice until the
 workflow has the gate. Install it, see which past incidents speak to the changes in flight, and add the gate when the
-team is ready to be held to what it confirmed. The admin page reports such a project as *Not observed yet* rather
-than as covered, which is the same honesty the rest of the design rests on.
+team is ready to be held to what it confirmed. The admin page never reports such a project as covered: *Not observed
+yet* while nothing has happened there, and *Gate not seen* — a warning — once people start approving and attesting
+while the gate still has not run. That warning is the right one to get in this state, and it is the same honesty the
+rest of the design rests on.
 
 ## Who it is for
 
@@ -175,7 +177,8 @@ the app's own work, in four states:
   transition. Shown first, as a failure, and closed as history once the gate runs there again.
 
 Both tables start empty on the version that added them, so after an upgrade a project that **is** gated reads
-*Not observed yet*, or *Gate not seen* if people approved or attested since, until the gate next runs there. We saw both on our own sites. Nothing is ever shown as covered
+*Not observed yet*, or *Gate not seen* if people approved or attested since, until the gate next runs there. We saw
+both on our own sites. Nothing is ever shown as covered
 without a recorded run of the gate, which is the guarantee we are willing to make; it is not a guarantee that the
 release transition is gated, and the text above says which is which.
 

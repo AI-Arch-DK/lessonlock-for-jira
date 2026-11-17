@@ -93,7 +93,9 @@ codes, the stamp, the expiry job and the answers to AI clients never read propos
 ### 3. The checks appear on every change that shares a component
 
 Checks that apply to a work item are the checks of confirmed lessons sharing a component with it, **except** lessons
-learned from that very work item: an incident is not blocked by its own lessons. With no applicable checks the gate
+learned from that very work item: the incident a lesson came from is not blocked by it. An incident that a person
+later linked to the same lesson is checked against it, which is what linking it means. With no applicable checks the
+gate
 passes with `NO_LESSONS` — unrelated work is never blocked.
 
 Attestations are done by any person who may edit the work item, not only the assignee, with evidence they type; an
@@ -279,9 +281,10 @@ give.
 
 ### Declared route, and the signed local gateway
 
-Each MCP tool takes two optional inputs the client fills in: `model` and `route` (`vendor-api`, `openrouter`,
-`huggingface`, `org-internal`, `host-local`; anything else counts as external). The route decides, not the model
-family — an open model through OpenRouter leaves the organisation like any vendor's API. Lessonlock cannot check
+Each MCP tool takes three optional inputs the client fills in: `model`, `route` (`vendor-api`, `openrouter`,
+`huggingface`, `org-internal`, `host-local`; anything else counts as external) and `attestation`, the gateway's
+signature, which only the gateway below fills in. The route decides, not the model family — an open model through
+OpenRouter leaves the organisation like any vendor's API. Lessonlock cannot check
 either input, and in a live run on 2026-11-08 a model running on our own machine declared OpenRouter by itself when
 it was not told what to say. So a declaration **widens nothing**; the panel and the audit log print it as *declared,
 not verified*, like an attestation. The declared name is itself scanned and length-capped before it is stored.
