@@ -83,13 +83,27 @@ const specials = (statement) => {
     .map((word) => normalizeWithMap(word).norm);
 };
 
+// Words that set when or on what condition a lesson holds. They are
+// stopwords for matching (core/quote.js), so a paraphrase must keep them as
+// they are: "after the deploy" against "before the deploy" is another lesson.
+const DIRECTIONS = new Set(['before', 'after', 'until', 'unless', 'except']);
+const directions = (statement) => wordsOf(normalizeWithMap(statement).norm).map((word) => word.text).filter((word) => DIRECTIONS.has(word));
+
 // A paraphrase supports a lesson only with the same polarity and with every
-// number, version and identifier of the lesson in it: "never" against
-// "always", or "30 seconds" against "5 seconds", is another lesson.
+// number, version, identifier and word of direction of the lesson in it:
+// "never" against "always", "30 seconds" against "5 seconds", or "after"
+// against "before", is another lesson.
 export const agrees = (statement, quote) => {
   if (negations(statement) % 2 !== negations(quote) % 2) return false;
   const kept = new Set(wordsOf(normalizeWithMap(quote).norm).map((word) => word.text));
-  return specials(statement).every((word) => kept.has(word));
+  return [...specials(statement), ...directions(statement)].every((word) => kept.has(word));
+};
+
+// Whether a found span is its whole sentence: the same words, whatever the
+// punctuation around them.
+const sameWords = (left, right) => {
+  const words = (text) => wordsOf(normalizeWithMap(text).norm).map((word) => word.text).join(' ');
+  return words(left) === words(right);
 };
 
 // The source sentence with the most of the lesson's significant words, when
@@ -113,21 +127,30 @@ const bestSentence = (statement, sentences) => {
   return enough && best.spread <= limit ? best.sentence : null;
 };
 
-// { status, quote } for one lesson against the source from sourceOf. Word for
-// word (after normalization) is found as it is. Otherwise a paraphrase found
-// by its anchors or by most of its words is found only if it agrees in
-// polarity and keeps the lesson's numbers and identifiers. `partial` says the
-// source is incomplete (the comments could not be read): a lesson not found
-// in it is then not checked rather than not found. So is a lesson not found in
-// a source without a single sentence (only headings, or lines too short):
-// there was nothing to check it against.
+// { status, quote } for one lesson against the source from sourceOf. A lesson
+// that is a whole sentence of the source, word for word (after
+// normalization), is found as it is. One found as part of a longer sentence,
+// word for word or by its anchors, is found only if it agrees with that whole
+// sentence, since the rest of the sentence can turn it around: "Never run
+// migrations without lock_timeout." holds "run migrations without
+// lock_timeout" word for word. A paraphrase found by most of its words is
+// found only if it agrees with its sentence too. Agreeing means the same
+// polarity and the lesson's numbers, identifiers and words of direction kept.
+// `partial` says the source is incomplete (the comments could not be read): a
+// lesson not found in it is then not checked rather than not found. So is a
+// lesson not found in a source without a single sentence (only headings, or
+// lines too short): there was nothing to check it against.
 export const groundLesson = (statement, source, { partial = false } = {}) => {
   if (!source?.text?.trim()) return { status: GROUNDING.NOT_CHECKED, quote: null };
   if (!normalizeWithMap(statement).norm) return { status: GROUNDING.NOT_FOUND, quote: null };
-  const exact = locate(source.text, statement, { minChars: MIN_EXACT, anchors: false });
-  if (exact) return { status: GROUNDING.FOUND, quote: quoteOf(enclosing(source, exact)) };
-  const anchored = locate(source.text, statement);
-  if (anchored && agrees(statement, anchored.text)) return { status: GROUNDING.FOUND, quote: quoteOf(enclosing(source, anchored)) };
+  // The exact match comes first even when anchors are allowed, so a word for
+  // word match that disagrees with its sentence goes straight to the last test.
+  const span = locate(source.text, statement, { minChars: MIN_EXACT, anchors: false }) ?? locate(source.text, statement);
+  if (span) {
+    const sentence = enclosing(source, span);
+    const whole = span.kind === 'exact' && sameWords(span.text, sentence);
+    if (whole || agrees(statement, sentence)) return { status: GROUNDING.FOUND, quote: quoteOf(sentence) };
+  }
   const best = bestSentence(statement, source.sentences);
   if (best && agrees(statement, best.text)) return { status: GROUNDING.FOUND, quote: quoteOf(best.text) };
   const unchecked = partial || !source.sentences?.length;

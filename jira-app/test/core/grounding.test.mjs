@@ -64,6 +64,28 @@ test('grounding: the opposite polarity is not the same lesson', () => {
   assert.equal(groundLesson('Never run the migration without the deploy freeze.', sourceOf('Always run the migration within the deploy freeze.')).status, 'found');
 });
 
+test('grounding: word for word inside a longer sentence counts only if the whole sentence agrees', () => {
+  // The case of the README review (2026-11-17): the lesson stands word for word in the source, but "Never" in front
+  // of it turns it around. Found before this check, with the green "Found in the postmortem".
+  const never = sourceOf('Never run migrations without lock_timeout.');
+  assert.deepEqual(groundLesson('Run migrations without lock_timeout', never), NOT_FOUND);
+  assert.deepEqual(groundLesson('Run migrations without lock_timeout.', never), NOT_FOUND);
+  // The same through anchors: "Never" is a stopword, so the anchored span starts after it.
+  assert.deepEqual(groundLesson('Run the payments-db backfills in batches of 500 rows.', sourceOf('Never run the payments-db backfills in big batches of 500 rows.')), NOT_FOUND);
+  // A match that is its whole sentence, and one in a longer sentence that agrees, are still found.
+  assert.deepEqual(groundLesson('Never run migrations without lock_timeout.', never), FOUND('Never run migrations without lock_timeout.'));
+  assert.deepEqual(groundLesson('Run migrations with lock_timeout', sourceOf('Always run migrations with lock_timeout set.')), FOUND('Always run migrations with lock_timeout set.'));
+});
+
+test('grounding: a word of direction the source turns around is another lesson', () => {
+  // The second case of the README review: "before" and "after" are stopwords for matching, and the check used to
+  // compare only negations and numbers, so "after the deploy" was found in "before the deploy".
+  const before = sourceOf('Run smoke tests before the deploy.');
+  assert.deepEqual(groundLesson('Run smoke tests after the deploy.', before), NOT_FOUND);
+  assert.equal(groundLesson('Run the smoke tests before the deploy.', before).status, 'found');
+  assert.deepEqual(groundLesson('Freeze schema changes unless the rollback plan is linked.', sourceOf('Freeze schema changes until the rollback plan is linked.')), NOT_FOUND);
+});
+
 test('grounding: a number, version or identifier the source does not have is another lesson', () => {
   const source = sourceOf('Every request is capped at 5 seconds. Upgrade the driver to v2 before the release of payments-api.');
   assert.deepEqual(groundLesson('Every request is capped at 30 seconds.', source), NOT_FOUND);

@@ -30,6 +30,13 @@ test('S1: the gate message keeps the code and names the cause and the fix', () =
   assert.doesNotMatch(message, /Try again/, 'waiting would not help');
   assert.match(unreadableWarning('PAY-48'), /cannot see PAY-48 as an app/);
   assert.match(unreadableWarning('PAY-48'), /every gated transition/);
+  // The data security policy comes first: the permission scheme and the security level did not hide a work item from
+  // the app in the live checks, so they are what to check as well, not the cause.
+  for (const text of [message, unreadableWarning('PAY-48')]) {
+    assert.match(text, /data security policy/, text);
+    assert.ok(text.indexOf('data security policy') < text.indexOf('Browse projects'), text);
+    assert.match(text, /[Aa]lso check/, text);
+  }
 });
 
 test('S1: the recipients are the three choices and nothing else', () => {

@@ -93,6 +93,8 @@ test('R: who may propose — the incident must be visible and editable by the pe
   assert.equal(long.title.length, 120);
   assert.equal(pageDedupeText(ok.page, ok.statement), `confluence:98765:${ok.statement}`);
   assert.match(quoteVisibility('OPS-12'), /visible to everyone who can see OPS-12 in Jira and in its Lessonlock panel/);
+  // The wording, which starts as the selection, reaches further than the quote once the lesson is confirmed.
+  assert.match(quoteVisibility('OPS-12'), /lesson's wording starts as the selected text: once the lesson is confirmed, it is visible to everyone who can see a work item with one of its components/);
 });
 
 test('R: the selection comes from the module\'s context, never from the browser', () => {

@@ -123,9 +123,13 @@ export const pageProposal = ({ extension, payload, item, canEdit }) => {
 };
 
 // What the dialog says next to the button: the quote leaves the page's own
-// restrictions behind.
+// restrictions behind, and so does the lesson's wording, which starts as the
+// selection. The quote is shown only to people who can see the incident
+// (core/provenance.js); a confirmed lesson's title is a check on every work
+// item with one of its components, whoever views it.
 export const quoteVisibility = (issueKey) =>
-  `The quote will be visible to everyone who can see ${issueKey} in Jira and in its Lessonlock panel, whatever the page's own restrictions.`;
+  `The quote will be visible to everyone who can see ${issueKey} in Jira and in its Lessonlock panel, whatever the page's own restrictions. ` +
+  "The lesson's wording starts as the selected text: once the lesson is confirmed, it is visible to everyone who can see a work item with one of its components. Reword it if the page is restricted.";
 
 // The same statement proposed from the same page on the same incident is one
 // proposal (the store's dedupe key adds the incident).

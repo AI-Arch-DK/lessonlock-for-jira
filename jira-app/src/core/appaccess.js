@@ -1,10 +1,14 @@
 // When the app cannot see a work item (decision S1, 2026-11-09). The workflow
 // validator reads the work item as the app, since a transition carries no user.
-// A permission scheme that does not grant the project role
+// When Jira refuses that read (403 or 404), the gate blocks every transition it
+// is on. The cause known to block apps is an organization's data security
+// policy that blocks apps in the project, so the texts name it first. A
+// permission scheme that does not grant the project role
 // `atlassian-addons-project-access` Browse projects, or an issue security level
-// whose members do not include that role, hides the work item from the app:
-// Jira answers 403 or 404, and the gate blocks every transition it is on. The
-// message then names the cause instead of "try again in a minute", the panel
+// whose members do not include that role, is the other thing to check, though
+// neither hid a work item from the app in our live checks (README, "Fitting
+// Lessonlock into an existing Jira"). The message names the cause instead of
+// "try again in a minute", the panel
 // warns before anyone tries, and a person who may edit the work item can send
 // the request for access to the project administrators, the Jira
 // administrators or both, as a comment of their own on the work item. Pure:
@@ -18,14 +22,17 @@ export const APP_ROLE = 'atlassian-addons-project-access';
 // static outputs and the reason code table know it) and says what to change.
 export const unreadableMessage = (key) =>
   `Lessonlock: ${CODES.CHECKS_UNVERIFIABLE}. Lessonlock cannot see ${key} as an app, so the transition is blocked. ` +
-  `A Jira administrator gives the project role ${APP_ROLE} "Browse projects" in the project's permission scheme and ` +
-  'adds that role to the work item\'s security level; the Lessonlock panel on the work item can send that request.';
+  'Ask an organization admin whether a data security policy blocks apps in this project (Atlassian Administration → ' +
+  `Security → Data security policy). Also check that the project's permission scheme gives the project role ${APP_ROLE} ` +
+  '"Browse projects" and that the work item\'s security level includes that role; the Lessonlock panel on the work item ' +
+  'can send that request.';
 
 // The panel's warning, shown before anyone tries the transition.
 export const unreadableWarning = (key) =>
-  `Lessonlock cannot see ${key} as an app: the project's permission scheme does not give the project role ` +
-  `${APP_ROLE} "Browse projects", or the work item's security level does not include that role. ` +
-  'If the workflow has the Lessonlock gate, every gated transition of this work item is blocked until that changes.';
+  `Lessonlock cannot see ${key} as an app. The cause we know of is an organization's data security policy that blocks ` +
+  `apps in this project; also check that the project's permission scheme gives the project role ${APP_ROLE} ` +
+  '"Browse projects" and that the work item\'s security level includes that role. If the workflow has the Lessonlock ' +
+  'gate, every gated transition of this work item is blocked until that changes.';
 
 // Who the request goes to. The project administrators can change the work
 // item's security level (or ask on); the Jira administrators change the
