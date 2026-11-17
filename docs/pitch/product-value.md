@@ -53,8 +53,19 @@ comment arrived.
 That is the whole product, and it is deliberately small: incident → confirmed lesson → check on a component → gate on
 a transition → approval with a stamp → new lesson → expiry → re-review.
 
-A team does not have to take it all on the first day. The gate is a validator a Jira administrator adds to a workflow
-by hand, so until that step is taken nothing Lessonlock does can stop a transition: the lessons, the checks, the
+**And it asks for less than it looks.** Lessonlock reads as something for teams who already run postmortem reviews;
+what it needs from an incident is one sentence about what broke and what to do differently. A person can type that
+sentence in the panel (**Write a lesson**) with no description at all; an AI client — the agent in Rovo, or the
+team's own assistant through MCP — reads the description **and the incident's comments** as they are, which is
+where a team without postmortems does write something; a reviewer's **Send back…** reason becomes a proposal, so a
+lesson can start from a review instead of an incident. The rule-based button is the one path with a condition: it
+needs a line marking where the lessons are (*Lessons:*, *Action items:*, *What we will do differently:* …) and says
+so when there is none. And the sample data ships a short postmortem, so a team that has never written one has an
+example to copy rather than a blank page.
+
+A team does not have to take it all on the first day either. The gate is a validator a Jira administrator adds to a
+workflow by hand, so until that step is taken nothing Lessonlock does can stop a transition: the lessons, the
+checks, the
 approvals, the expiry and its comment all work, and the panel says plainly that its checks are advice until the
 workflow has the gate. Install it, see which past incidents speak to the changes in flight, and add the gate when the
 team is ready to be held to what it confirmed. The admin page reports such a project as *Not observed yet* rather
@@ -243,6 +254,34 @@ observable:
 
 For teams who answer to auditors, the knowledge version is the familiar idea that you re-attest when the policy
 version changes — moved out of a compliance tool and into the engineering flow where the change actually happens.
+
+### An incentive to write incidents down, and what we have not measured
+
+There is a third effect we think the design produces, and we separate how it is built from what we can claim.
+
+**How it is built**, which anyone can check in the code: a check cannot exist without a recorded incident. Every
+lesson carries the work item it came from; a lesson an AI client drafts is matched against that work item's own
+text and marked when it cannot be found there; and the gate makes a confirmed lesson a consequence rather than a
+note, on every later change to the component. And the questions whose answers become a lesson are the ones the
+product asks, in the same words in the panel, in the optional Automation template and here:
+
+1. **What broke?** — in one sentence, in plain words.
+2. **What would have caught it before the release?** — the check a person could have made.
+3. **Which component must carry that check from now on?** — this is the one that turns the story into a rule.
+
+The panel has always invited a person to propose lessons from the description; what is new is that the invitation
+names these three questions instead of pointing at postmortem section titles. The first two belong to every
+postmortem template; the third is the one that makes a story into a rule bound to a component.
+
+**What we expect**, stated as an expectation: that this makes the next incident worth writing down more carefully,
+because the sentence a team writes is what the gate will later hold it to, and because a thin incident yields a
+lesson nobody can locate in it.
+
+**What we have not measured**: whether a team's habits actually change. We have no customer, the app is days old,
+and nothing in it records whether postmortems got better. The app ships the procedure, not the habit — three
+questions in three places and an incentive visible in the data model — and the measurement of whether the habit
+follows is missing. That is the kind of statement we would rather be held to than a promise that punctures at the
+first "did you measure it?".
 
 ## Category, and why
 

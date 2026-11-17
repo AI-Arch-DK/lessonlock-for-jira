@@ -40,9 +40,11 @@ On a work item that looks like an incident (by default its type or a label conta
 *post-mortem* or *post-incident*; an administrator may instead list the site's own incident types and labels), the
 panel reads the description as the calling user and looks for postmortem sections: *Lessons learned*, *What we will
 do differently*, *Action items*, *Follow-ups*, *Prevention* become one proposed lesson per list item, and *Root
-cause* / *Contributing factors* become the rationale of each. Each proposal gets an attestation check with the
-lesson's own statement, plus a label rule when the statement names a label. The incident's components become the
-proposed scope.
+cause* / *Contributing factors* become the rationale of each. A section is a real heading or a paragraph whose whole
+text is one of those names, and a paragraph such as *Lessons: always set lock_timeout* counts too — one marker line
+is the whole requirement, and a description without one is answered with *No lesson sections found in the
+description*, nothing stored. Each proposal gets an attestation check with the lesson's own statement, plus a label
+rule when the statement names a label. The incident's components become the proposed scope.
 
 Further paths can propose a lesson, and all of them land in the same `PROPOSED` state:
 

@@ -59,6 +59,52 @@ What makes it different from decision logs and release gates:
   for keys, tokens, passwords and card numbers and refused if it holds one; personal data such as an email address is
   flagged on the lesson for the person who confirms it.
 
+## No postmortem process? One sentence is enough
+
+Lessonlock is often read as something for teams that already run postmortem reviews. It is not. What it needs from
+an incident is **one sentence about what broke and what to do differently** — the rest of the machinery is about not
+losing that sentence.
+
+Three questions are the whole procedure, and the panel asks them on the incident:
+
+1. **What broke?** — in one sentence, in plain words.
+2. **What would have caught it before the release?** — the check a person could have made.
+3. **Which component must carry that check from now on?** — this is the one that turns the story into a rule.
+
+The first two are in every postmortem template there is. The third is the one Lessonlock is built around: it binds
+the answer to a Jira component, and from then on every change touching that component carries the check.
+
+Lessonlock does not guess what an incident is, either: a work item counts when its type or a label contains
+*incident*, *postmortem*, *post-mortem* or *post-incident*, and a team that names them otherwise lists its own types
+and labels under **Settings** → *What counts as an incident*.
+
+Where that sentence can come from:
+
+- **Write a lesson** in the Lessonlock panel: type it, press **Propose**, someone else confirms it. No description,
+  no sections, no document.
+- **Propose lessons from description** reads the description, and it does need one line that marks where the
+  lessons are: a heading, or simply a paragraph beginning *Lessons:*, *Lessons learned:*, *What we will do
+  differently:*, *Action items:*, *Follow-ups:* or *Prevention:* (a *Root cause:* line becomes the rationale). One
+  line, not a document — but without it the button answers *No lesson sections found in the description* and stores
+  nothing, so if your team writes plain prose, use **Write a lesson** or an AI client instead.
+- **An AI client** — the Lessonlock agent on a site with Rovo, or your own assistant through MCP, including a model
+  on your machine — reads the description **and the incident's comments** as they are, with no headings needed.
+  Teams that never write postmortems still say something in the comments when they close an incident, and that is
+  enough to draft from. Every draft is marked **Found in the postmortem** with the sentence it came from, or **Not
+  in the postmortem**, and a person confirms it. (Drafting from comments is covered by unit tests; it has not yet
+  been run live with Rovo.)
+- **Send back…** on a review: the reason a reviewer types becomes a proposed lesson, so a lesson can start from a
+  review rather than from an incident.
+- **A sentence selected on a Confluence page**, if your postmortems live there.
+
+The check against the incident's text asks only that the quote **exist**, not that the text be good. A description
+too thin to check against gives **Not checked against the postmortem** — never a false *not found*.
+
+**Never written a postmortem?** Admin page → **Load sample data** creates one: the sample incident's description is
+a short postmortem — a summary, a root cause, two things the team will do differently, a timeline — and step 7 of
+the walkthrough turns it into the two checks that then block the sample change. It is there as an example to copy,
+not only as test data.
+
 ## Try it in ten minutes
 
 You need a Jira Cloud site where you are a **Jira administrator** and a **company-managed** software project
