@@ -373,6 +373,16 @@ notes. Left on the site: LJC-1 Done (resolution *Done*), LJC-4 in *Work in progr
 counted invocations on 2026-11-16.
 
 
+### The panel's hint of S7, one text (2026-11-17)
+
+`core/sightings.js` exported `notSeenHint` with its own wording while the panel kept a second copy of the same
+message, and the test guarded the copy nobody saw (the README once quoted the dead one). Since `f450b41` the panel
+shows `notSeenHint()`, which holds the panel's wording (the path *Rules → Validate details → Lessonlock gate* and the
+pointer to the admin page), under the panel's own title `NOT_SEEN_TITLE`; the test checks the text that is shown.
+Checked on the development site on `d238602` (2026-11-17): PAY-5, in the project where *Get started* says *Gate not
+seen*, shows the title and the body once each, unchanged on screen (`docs/design/core-loop.md`, "Verified … the
+lesson map and the panel's hint").
+
 ## Sources (read 2026-11-09 unless dated otherwise)
 
 - Forge manifest reference, `jira:workflowValidator` (updated 2025-03-12): preview; `projectTypes` default
