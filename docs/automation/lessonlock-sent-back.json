@@ -1,0 +1,77 @@
+{
+  "cloud": true,
+  "rules": [
+    {
+      "id": 1,
+      "created": 0,
+      "updated": 0,
+      "name": "Lessonlock: when a work item is sent back from review",
+      "state": "ENABLED",
+      "description": "Reacts to the comment a reviewer posts when they send a work item back in the Lessonlock panel: adds the label lessonlock-sent-back so a board or filter can show what is waiting for rework. Optional, no code; Lessonlock keeps the send-back either way. The comment is posted as the reviewer, not as the app, so this rule matches on its wording alone.",
+      "trigger": {
+        "component": "TRIGGER",
+        "type": "jira.issue.event.trigger:commented",
+        "value": {
+          "eventTypes": [],
+          "eventFilters": []
+        },
+        "conditions": [],
+        "children": [],
+        "schemaVersion": 1
+      },
+      "components": [
+        {
+          "component": "CONDITION",
+          "type": "jira.comparator.condition",
+          "value": {
+            "first": "{{comment.body}}",
+            "second": "Sent back in Lessonlock:",
+            "operator": "CONTAINS"
+          },
+          "conditions": [],
+          "children": [],
+          "schemaVersion": 1
+        },
+        {
+          "component": "ACTION",
+          "type": "jira.issue.edit",
+          "value": {
+            "operations": [
+              {
+                "field": {
+                  "type": "ID",
+                  "value": "labels"
+                },
+                "fieldType": "labels",
+                "type": "ADDREMOVE",
+                "value": {
+                  "ADD": [
+                    {
+                      "type": "FREE",
+                      "value": "lessonlock-sent-back"
+                    }
+                  ],
+                  "REMOVE": []
+                }
+              }
+            ],
+            "advancedFields": null,
+            "sendNotifications": true
+          },
+          "conditions": [],
+          "children": [],
+          "schemaVersion": 12
+        }
+      ],
+      "canOtherRuleTrigger": false,
+      "notifyOnError": "FIRSTERROR",
+      "projects": [],
+      "labels": [],
+      "tags": [],
+      "writeAccessType": "OWNER_ONLY",
+      "readAccessType": "UNRESTRICTED",
+      "collaborators": [],
+      "billingType": "NORMAL"
+    }
+  ]
+}

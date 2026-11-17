@@ -363,14 +363,23 @@ How the two apps talk, and why only a code crosses: [docs/design/bitbucket-compa
 
 ## With Jira Automation (optional)
 
-No code, and nothing to install: [docs/automation/](docs/automation/README.md) has one Jira Automation rule to import.
-When Lessonlock comments that an approval expired (step 9 of *Try it in ten minutes*), the rule adds the label
-`lessonlock-expired` to the work item and mentions its assignee, so the expiry shows on boards and in filters. It
-reacts only to a comment posted by *Lessonlock for Jira* (the author's display name) that contains
-`Lessonlock: KNOWLEDGE_CHANGED`. It moves no work item: the gate already blocks the release transition, and checks it
-live whether the rule is on or not. Importing takes a Jira global administrator (**Jira settings** → **System** →
-**Automation** → **Global automation** → **⋯** → **Import flows**); imported rules start disabled. The page says what to
-change: the label, the text, a status change if your team wants one. Checked on a development site on 2026-11-09.
+No code, and nothing to install: [docs/automation/](docs/automation/README.md) has three Jira Automation rules to
+import, each reacting to a comment Lessonlock writes, each labelling the work item so the event shows on boards and
+in filters.
+
+- **An approval expired** (step 9 of *Try it in ten minutes*): adds `lessonlock-expired` and mentions the assignee.
+- **A reviewer sent a work item back**: adds `lessonlock-sent-back`.
+- **A project admin overrode a block**: adds `lessonlock-overridden` and, if you give it an address, sends a web
+  request to a chat channel. Its payload names the work item, its project and a link — not the written reason, which
+  can hold personal data and stays in Jira unless you add it yourself.
+
+Automation cannot see a Lessonlock decision: a refused transition, a confirmed lesson and an expiring approval are
+not Jira events. The rules therefore match the opening words of a comment, and only the expiry comment is posted by
+the app, so only its rule can also check the author. The page explains what that costs. No rule moves a work item:
+the gate already blocks the release transition and checks it live whether a rule is on or not. Importing takes a Jira
+global administrator (**Jira settings** → **System** → **Automation** → **Global automation** → **⋯** → **Import
+flows**); imported rules start disabled. The expiry rule was checked on a development site on 2026-11-09; the other
+two have not been imported on a live site yet, and the page says so.
 
 ## Install now, gate later
 
@@ -671,7 +680,7 @@ docs/design/core-loop.md  data model, gate rules, what was verified live
 docs/spikes/            platform experiments with their results
 docs/personal-data.md   what Atlassian requires from an app that stores account IDs
 docs/design/bitbucket-companion.md  the companion app and its channel to the Jira app
-docs/automation/        an optional Jira Automation rule that labels a work item whose approval expired
+docs/automation/        optional Jira Automation rules that label an expiry, a send-back and an override
 bitbucket-app/          Lessonlock for Bitbucket: merge check, pull request card, "Merge with Lessonlock", pairing page
 tools/lessonlock-gateway/  the local MCP gateway that signs a self-hosted model's calls (Ed25519; Node 24, no dependencies)
 ```
