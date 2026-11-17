@@ -1,0 +1,210 @@
+# Lessonlock for Jira — product value
+
+Draft 2, 2026-11-16 (draft 1 the same day, corrected after an evidence audit of every claim against the code and the
+live records). Sources: `docs/design/core-loop.md` (the rules and the dated *Verified …* runs),
+`docs/design/fit-into-existing-setups.md` (including what did **not** reproduce), `README.md`, the manifest and the
+unit tests. English, for judges and for the Devpost fields.
+
+submission itself. A claim that is not backed by the code or by a dated live record is a defect of this
+document; where the record says "unit tests only", so does this document.
+
+---
+
+## One line
+
+**Your team's lessons from past incidents become required checks on the next change — and an approval expires the
+moment the team learns something new.**
+
+## The problem
+
+A team has an incident. Someone writes a good postmortem. The team agrees on what it will do differently. Six weeks
+later the same mistake ships, because nothing connected that lesson to the next change touching the same component.
+The postmortem was a document; the change was a Jira transition; the two never met.
+
+The usual answers do not close that gap:
+
+- **A decision log or a wiki** records the lesson where nobody reads it before a release.
+- **A policy gate** blocks on rules an administrator wrote, not on what this team learned from its own outage.
+- **A checklist** proves that someone ticked a box, and keeps proving it long after the box stopped being the right
+  question.
+- **Action items in a tracker** close one follow-up ticket. They do not touch the next hundred changes to the same
+  component.
+
+## What Lessonlock does about it
+
+A lesson from an incident becomes a **check** that applies to every work item sharing a Jira component with it, and
+the workflow transition that ships a change is **blocked** until those checks pass and a reviewer approves. The
+approval is not a timestamp: it is stamped with the **knowledge version** of each component — how many lessons the
+team has ever confirmed for it — and with a short hash of that stamp.
+
+When a person confirms a new lesson for a component, every approval stamped at an older version of it stops letting
+changes through. The panel lists exactly what is new since the approval, and the gate blocks the transition again with
+the reason code `KNOWLEDGE_CHANGED` until someone reviews the new check and re-approves. Lessonlock also comments on
+the work items concerned — at most the 500 most recently approved ones on those components, skipping those already
+done — but the comment is only a courtesy to people: the gate blocks every expired approval whether or not the
+comment arrived.
+
+That is the whole product, and it is deliberately small: incident → confirmed lesson → check on a component → gate on
+a transition → approval with a stamp → new lesson → expiry → re-review.
+
+## Who it is for
+
+Software and service teams who already track incidents and changes in Jira Cloud, in **company-managed** projects
+(Lessonlock scopes lessons by Jira component, and components exist only in company-managed projects). It works in
+Jira Service Management company-managed projects too, on an agent transition. It needs no Rovo, no AI provider and no
+service outside Atlassian; Rovo, MCP clients, Confluence and the Bitbucket companion are optional.
+
+The people it changes work for:
+
+- **The engineer shipping a change** sees, on the work item, what past incidents on this component require of them —
+  before a reviewer asks.
+- **The reviewer** approves a state of knowledge, not a feeling. If they would rather not approve, **Send back…**
+  records why, posts it as their own comment, and offers the reason as a proposed lesson, so what a review catches is
+  not lost.
+- **The person who ran the incident review** gets something better than a document: confirming a lesson is the act
+  that changes what the next change must satisfy, and it reaches every open approval on that component at once.
+- **The auditor or the team lead** can read an approval months later as "these people stated these things, at this
+  point of the team's knowledge", and can match the panel, the gate message, the expiry comment, the audit log and
+  the AI answers to one stored approval by its stamp hash.
+
+## What is actually different
+
+and again, more systematically, on 2026-11-07: about twenty build some form of decision memory, about eight build a
+release or merge gate, and **at least five invalidate an approval when something changes**. Shipped apps do it too,
+and so does compliance tooling, where a policy version bump triggers re-attestation. "Approvals expire" is therefore
+not a differentiator, and we do not pitch it as one.
+
+What we did not find elsewhere is the **cause** and the **reach**:
+
+1. **An approval expires because a person confirmed something the team learned.** Not a timer, not an edited
+   document, not a fresh evidence upload, not a changed field: the trigger is a human confirming a lesson that came
+   from an incident. The approval was a statement about what was known; new knowledge is what makes it stale.
+2. **One confirmation reaches every change on the component.** Not the one work item in front of you. That is the
+   difference between a follow-up ticket and a team-wide rule.
+3. **The expired approval is not deleted.** It stays in the history as what the team knew then; it just no longer
+   lets the change through without a re-review. The same holds for lessons: a confirmed lesson is immutable, and
+   **Replace…** proposes better wording while the old lesson keeps applying until the replacement is confirmed — so
+   there is no window in which the check is absent, and the panel then reads *Previously: "…", retired <date>*.
+4. **Lessons come from incidents, with provenance.** A lesson the rules extracted, or one an AI client drafted and
+   the app could locate, carries the sentence of the incident it came from **word for word**, cut from the
+   incident's own text rather than from what anyone typed; a lesson written by hand carries its own words, and an AI
+   draft that could not be located carries no quote and says so. When a second incident teaches the same thing,
+   linking it stores that incident's sentence as the description actually has it — a quote typed in other case or
+   spacing is corrected to the source, a quote that is not in the description is refused — and the lesson reads
+   *Confirmed by 2 incidents*.
+5. **AI proposes; a person confirms — and the app says which drafts it could find in the postmortem.** Rules, the
+   Rovo agent, an MCP client (including a model on the user's own machine) or a sentence selected on a Confluence
+   page can all propose a lesson. None of them can confirm, attest or approve anything: the app exposes six actions
+   and not one of them writes an approval or a check. Each AI-drafted lesson is matched back against the incident's
+   own text and marked **Found in the postmortem** with the quote, **Not in the postmortem**, or **Not checked
+   against the postmortem** when the text could not be read — a check that did not run is never reported as "not
+   found". The matcher was built against its own failures: word overlap alone had accepted *never* for *always* and
+   *30 seconds* for *5 seconds*, so a quote now has to keep the lesson's polarity and every number, version and
+   identifier.
+6. **A Jira administrator decides what each kind of AI client may be told, per project.** A privacy level
+   (`OPEN` / `FILTERED` / `SEALED`, default `FILTERED`) gives defaults; within the level the admin may adjust each
+   client — the Lessonlock agent in Rovo, external clients such as ChatGPT or Claude, models declared as inside the
+   organisation, models declared as on the user's machine — and grant names and incident text separately. An answer
+   that draws on several projects gets only what every one of them allows, and a project that cannot be read allows
+   nothing. Among the Codegeist entries we read, no other had per-project privacy levels for AI.
+7. **A declared route buys nothing; a signature does.** An MCP call carries no client identity, and in a live run a
+   model running on our own machine declared OpenRouter on its own when it was not told what to say. So "my model is
+   local" is treated as an attestation, not a fact: the panel and the audit log say **declared, not verified**. To be
+   answered on the local or internal row, a client runs through a small MCP gateway from this repository that signs
+   each call with an Ed25519 key; the admin registers only the gateway's **public** key, so the app stores no secret.
+   A valid signature proves the request passed through a gateway the admin registered — not where the hardware
+   stands, and we say exactly that.
+8. **The app itself calls no AI and nothing outside Atlassian.** Its manifest asks for three Jira scopes and declares
+   no external permissions; lessons are extracted by rules, or drafted by an assistant the customer already has. The
+   cost of AI is therefore the customer's own, and the admin page shows it: a daily cap on AI requests that actually
+   refuses (measured: at a cap of eight, the ninth request refused), an estimate of tokens and dollars for MCP
+   clients against prices the admin keeps, marked as a lower bound because the client's own prompts are not visible,
+   and a monthly budget that warns and never refuses.
+
+## The differentiator we did not expect: it does not claim coverage it has not observed
+
+Lessonlock's gate is a workflow validator that a Jira administrator adds by hand, and Jira does not let an app read
+which workflows carry it — that would need a permission this app deliberately does not ask for. An app that wanted to
+look good would stay quiet about that. Instead the admin page reports **where the gate has actually been seen**, from
+the app's own work, in four states:
+
+- **Gate seen** — the gate ran here, on these transitions, this many times.
+- **Gate not seen** — Lessonlock is used in this project (people approve and attest) but the gate has never run, or
+  people kept approving for more than seven days after it last ran. A warning.
+- **Not observed yet** — nothing happened here. Not measured, and never shown as covered.
+- **Bypassed** — a status change of a work item that lessons apply to went through with no run of the gate on that
+  transition. Shown first, as a failure, and closed as history once the gate runs there again.
+
+Both tables start empty on the version that ships them, which the page says, so a project that **is** gated reads
+*Gate not seen* until its first gated transition after the upgrade — we saw exactly that on our own sites. That is the
+honest failure mode of this design: it under-reports coverage, never over-reports it.
+
+The detector behind *Bypassed* is off by default, because it costs one function invocation per status change on the
+site; while it is off it only counts those invocations, and the admin page shows the count for today and the month so
+an administrator can judge the cost before switching it on. And it has a blind spot we name rather than hide: Jira
+delivers no update event for a work item under an issue security level that leaves out the app's role, although the
+gate still reads such a work item as the app — reading as the app and event delivery are limited differently. A
+missed bypass there, never a false one.
+
+For a product whose whole value is that an approval can be trusted, "I do not present the unobserved as covered" is
+not a disclaimer. It is the same discipline as the rest, and it runs down to the smallest decisions in the code: an
+unknown check kind or rule type **blocks** rather than passing silently; a stored setting that cannot be read always
+narrows (an unreadable choice of who may approve falls back to *Administer projects*, an unknown privacy value reads
+as `SEALED`, a database schema behind the code keeps the gate at `CHECKS_UNVERIFIABLE`); an AI setting that cannot be
+parsed refuses every AI request instead of guessing a default; and a proposal is never a check.
+
+## What it does not claim
+
+- **An attestation is a person's statement, not a machine check.** Lessonlock records who attested, when, and the
+  evidence they typed, puts the attestation into the approval's stamp, and does not verify the evidence.
+- **Field and link rules are machine-checked**, live, on every evaluation: a label is present, a field is not empty,
+  a link of a given type and direction exists. A field the work item does not have is not treated as an empty one.
+  Two honest limits: Jira does not pass every transition-screen field to a validator (Summary, Due date, Environment,
+  and JSM's Affected services and Approver groups are not seen — there the stored value counts), and the panel reads
+  links as the person while the gate reads them as the app, so the panel can show a link check open that the gate
+  counts as done.
+- **Code, diffs, tests and build results are not read by the Jira app.** The optional Bitbucket companion carries the
+  same reason codes to pull requests and nothing more — and because it is a separate app that learns only a code, that
+  code is visible to everyone who can see the pull request, whether or not they may see the work item in Jira. The
+  privacy levels do not apply to it; the admin page and the README say so. A knowledge change in Jira reaches an open
+  pull request at its next push, rerun or merge attempt, not immediately.
+- **Lessonlock never approves on its own.** The only way past a block without an approval is a project admin's
+  **override**, off by default: one transition, a written reason posted as their own comment, void as soon as a lesson
+  is confirmed for one of the work item's components, and a pull request stays blocked.
+- **Team-managed projects are out of scope in this version**, because lessons are scoped by Jira component. Renaming
+  a component in Jira detaches it from its lessons. The gate module itself is an Atlassian **Preview** module, enabled
+  for company-managed projects by default.
+- **On Bitbucket Free and Standard a custom merge check can only warn.** The companion's real gate there is a branch
+  restriction plus *Merge with Lessonlock*.
+- **One safeguard is unproven in a live Jira.** When Jira refuses the app's own read of a work item, the gate fails
+  closed and names the cause, and the panel lets a person request access. We built both configurations that should
+  trigger it — an issue security level that leaves out the app's project role (2026-11-09, and again in a project
+  built for the purpose on 2026-11-16) and a permission scheme giving that role neither *Browse Projects* nor
+  *Administer Projects* (2026-11-16) — and in every case the app still read the work item. That code path is covered
+  by unit tests only, and the README says only what was observed.
+
+## Impact, stated as narrowly as it is true
+
+Lessonlock does not measure fewer incidents; nobody can, in a hackathon. What it changes is mechanical and
+observable:
+
+- The step at which a lesson becomes binding moves from "somebody remembers" to "a person presses Confirm", and that
+  step is auditable, attributable, and reaches every open approval on the component at once.
+- The step at which a change is stopped moves from a review conversation into the Jira workflow, with a reason code
+  and the lesson responsible named in the dialog.
+- The record of why a change was allowed survives: an approval, its stamp, the lessons and attestations it covered,
+  and the moment it stopped counting, exportable as CSV and JSON with roles instead of account IDs.
+
+For teams who answer to auditors, the knowledge version is the familiar idea that you re-attest when the policy
+version changes — moved out of a compliance tool and into the engineering flow where the change actually happens.
+
+## Category, and why
+
+**Apps for Software Teams.** The whole loop lives where a software team already works: an incident work item, a Jira
+component, a workflow transition, a pull request. Nothing asks the team to adopt a new place to write things down.
+
+Bonus target: **Best Agents** — the Lessonlock agent in Rovo explains any block from the same evaluation the gate
+enforces (so it cannot contradict the gate) and can draft lessons from an incident, with secrets stripped before the
+text leaves the app, grounding checked afterwards, and a person confirming. The same three tools are available to any
+MCP client, including a model on the user's own machine, under the administrator's AI access settings; a `rovo:skill`
+teaches an agent how to prepare a change for the gate.
