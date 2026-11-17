@@ -192,8 +192,12 @@ project the sightings or the activity name), the transitions the gate ran on wit
 /rest/api/3/status`, as the admin), the runs, the last outcome and the last work item; three states, warnings first:
 **Gate seen**; **Gate not seen**, when Lessonlock is used in the project (approvals or attestations) but the gate never
 ran there, or when people approved or attested more than `STALE_DAYS` (7) after the gate last ran; **Not observed yet**,
-when nothing happened, which is never shown as covered. The panel adds one line on a work item that lessons apply to
-while the gate has never run in its project: the checks are advice until the workflow has the gate. The method, taken
+`docs/pitch/`) the block also says that both tables start empty on the version that added them, so a project the gate
+ran in before that upgrade appears only after its next gated transition: an installation from scratch never meets the
+case, a customer who upgrades does, and until then the honest explanation lived in these records rather than in the
+product. It reaches production with the deploy before the tag. The panel adds one line on a work item that lessons
+apply to while the gate has never run in its project: the checks are advice until the workflow has the gate. The
+method, taken
 from the owner's other tooling: do not read the configuration, watch the work; a comforting "OK" is never printed from
 zero observations. Reading the workflows themselves stays a major version for after the judging.
 

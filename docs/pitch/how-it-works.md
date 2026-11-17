@@ -305,9 +305,9 @@ happened — never shown as covered) and **Bypassed**, failures and warnings fir
 that lessons apply to while the gate has never run in its project: there the checks are advice until the workflow has
 the gate.
 
-Both tables start empty on the version that ships them — our design record says so, the page does not — so after an
-upgrade a project whose workflow does carry the gate reads *Not observed yet*, or *Gate not seen* if people approved
-or attested since, until the gate next runs there. We saw both on our own sites. And *Gate seen* means a recorded run
+Both tables start empty on the version that added them, so after an upgrade a project whose workflow does carry the
+gate reads *Not observed yet*, or *Gate not seen* if people approved or attested since, until the gate next runs
+there. We saw both on our own sites. And *Gate seen* means a recorded run
 on the transitions listed, not that the transition which ships a change is gated: that gap is what the detector below
 is for.
 

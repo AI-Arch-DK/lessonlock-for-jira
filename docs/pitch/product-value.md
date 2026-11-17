@@ -148,9 +148,8 @@ the app's own work, in four states:
 - **Bypassed** — a status change of a work item that lessons apply to went through with no run of the gate on that
   transition. Shown first, as a failure, and closed as history once the gate runs there again.
 
-Both tables start empty on the version that ships them — our design record says so, the page itself does not — so
-after an upgrade a project that **is** gated reads *Not observed yet*, or *Gate not seen* if people approved or
-attested since, until the gate next runs there. We saw both on our own sites. Nothing is ever shown as covered
+Both tables start empty on the version that added them, so after an upgrade a project that **is** gated reads
+*Not observed yet*, or *Gate not seen* if people approved or attested since, until the gate next runs there. We saw both on our own sites. Nothing is ever shown as covered
 without a recorded run of the gate, which is the guarantee we are willing to make; it is not a guarantee that the
 release transition is gated, and the text above says which is which.
 

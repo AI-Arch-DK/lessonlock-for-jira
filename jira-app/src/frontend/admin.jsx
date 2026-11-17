@@ -165,7 +165,9 @@ const GateCoverage = ({ coverage, detector }) => (
       instead: the project, the transition and the outcome. A project where people approve or attest but the gate has never
       run is a warning: its workflow has no gate, or lost it. A project with nothing observed is not covered; it is not
       measured yet. With the detector on (Settings → Transitions that bypass the gate), a status change of a work item
-      that lessons apply to with no run of the gate on that transition is a failure: Bypassed.
+      that lessons apply to with no run of the gate on that transition is a failure: Bypassed. Both tables start empty
+      on the version that added them, so a project the gate ran in before that upgrade appears here only after its
+      next gated transition.
     </Text>
     {coverage.length === 0 ? (
       <Em>No project to show yet.</Em>
