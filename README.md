@@ -376,7 +376,9 @@ in filters.
 Automation cannot see a Lessonlock decision: a refused transition, a confirmed lesson and an expiring approval are
 not Jira events. The rules therefore match the opening words of a comment, and only the expiry comment is posted by
 the app, so only its rule can also check the author. The page explains what that costs. No rule moves a work item:
-the gate already blocks the release transition and checks it live whether a rule is on or not. Importing takes a Jira
+where the gate is in the workflow it already blocks the release transition and checks it live, whether a rule is on
+or not — and where it is not there yet (*Install now, gate later*, below), Lessonlock writes the same comments, so
+these rules work from the first day. Importing takes a Jira
 global administrator (**Jira settings** → **System** → **Automation** → **Global automation** → **⋯** → **Import
 flows**); imported rules start disabled. The expiry rule was checked on a development site on 2026-11-09; the other
 two have not been imported on a live site yet, and the page says so.
