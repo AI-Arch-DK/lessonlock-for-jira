@@ -45,7 +45,9 @@ const inScope = async (lessons, item) => {
 
 // Reads a work item and everything the gate needs, then evaluates it. The
 // workflow validator, the issue panel and the Rovo action all go through here,
-// so they always agree. Returns null when the work item is not visible.
+// so the rule is one and they cannot differ in their logic; what each of them
+// sees can differ, since the caller decides whom the reads are made as (`as`).
+// Returns null when the work item is not visible.
 // modifiedFields: what the transition screen set (the validator only); those
 // values count over the stored ones, components included, so the lessons are
 // chosen for the work item as the transition leaves it.

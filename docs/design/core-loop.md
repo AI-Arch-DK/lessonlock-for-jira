@@ -35,17 +35,20 @@ tables.
    self-approval; an unassigned item can be approved by anyone. Every self-approval is marked in the clearance and
    the audit log.
 6. The stamp records: the item's components with their knowledge versions, the IDs of the lessons that applied,
-   and the IDs of the active attestations. Clearances are never overwritten: a new approval supersedes the old one,
+   and the IDs of the active attestations. Clearances are never deleted: a new approval supersedes the one in force,
    a revocation ends it, both stay in history. Every stamp has a **stamp hash**: SHA-256 of its canonical JSON (keys
    sorted at every level, arrays in stored order, no whitespace), first 12 hex digits. The panel, the gate message,
    the expiry comment, the audit log and the answers to AI clients all quote it, so a reader can match any of them to
-   the stored approval and recompute it from `stamp_json`. It is derived, never stored.
+   the stored approval and recompute it from `stamp_json`. It is not a column of its own: it is computed when needed,
+   and it exists outside that computation only in the texts that quote it.
 7. Retiring a lesson does **not** expire clearances: it removes a check, so an approval given under the stricter
 
 ## The gate decision
 
 Evaluated live on every transition by the workflow validator, and the same function drives the panel and the
-Rovo action, so all three always agree. First match wins:
+Rovo action, so the rule behind the codes is one and they cannot differ in their logic. What each of them sees can
+differ, because each reads as whoever asked: the panel reads as the person and Jira hides links to work items they
+cannot see, while the gate reads as the app and sees them all (see "Link rules"). First match wins:
 
 | Order | Condition | Result | Code |
 |---|---|---|---|
