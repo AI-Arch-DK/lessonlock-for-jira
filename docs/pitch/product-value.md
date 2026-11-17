@@ -32,10 +32,16 @@ The usual answers do not close that gap:
 
 ## What Lessonlock does about it
 
-A lesson from an incident becomes a **check** that applies to every work item sharing a Jira component with it, and
-the workflow transition that ships a change is **blocked** until those checks pass and a reviewer approves. The
-approval is not a timestamp: it is stamped with the **knowledge version** of each component — how many lessons the
-team has ever confirmed for it — and with a short hash of that stamp.
+**The team is reminded of what it has already learned, at the moment that knowledge matters** — on the change that
+touches the component the last incident taught them about, in the words they themselves confirmed, before the change
+ships rather than in a retrospective afterwards.
+
+The mechanism is deliberately blunt, because a reminder nobody has to act on is the problem we started from: a lesson
+from an incident becomes a **check** on every work item sharing a Jira component with it, and the transition that
+ships a change is **blocked** until those checks pass and a reviewer approves. Nothing is advisory once the gate is
+in the workflow, and nothing fails quietly. The approval is not a timestamp: it is stamped with the **knowledge
+version** of each component — how many lessons the team has ever confirmed for it — and with a short hash of that
+stamp.
 
 When a person confirms a new lesson for a component, every approval stamped at an older version of it stops letting
 changes through. The panel lists exactly what is new since the approval, and the gate blocks the transition again with
@@ -46,6 +52,13 @@ comment arrived.
 
 That is the whole product, and it is deliberately small: incident → confirmed lesson → check on a component → gate on
 a transition → approval with a stamp → new lesson → expiry → re-review.
+
+A team does not have to take it all on the first day. The gate is a validator a Jira administrator adds to a workflow
+by hand, so until that step is taken nothing Lessonlock does can stop a transition: the lessons, the checks, the
+approvals, the expiry and its comment all work, and the panel says plainly that its checks are advice until the
+workflow has the gate. Install it, see which past incidents speak to the changes in flight, and add the gate when the
+team is ready to be held to what it confirmed. The admin page reports such a project as *Not observed yet* rather
+than as covered, which is the same honesty the rest of the design rests on.
 
 ## Who it is for
 

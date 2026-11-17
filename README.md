@@ -9,6 +9,10 @@ no AI provider; Rovo, MCP clients and the Bitbucket companion app are optional e
 
 ## What it does
 
+A team is reminded of what it has already learned, on the change where that knowledge matters, and the reminder is
+not optional: the release transition does not pass until the lessons the team confirmed are satisfied and a reviewer
+approves. In five steps:
+
 1. **An incident gets a postmortem.** On the incident, Lessonlock reads the postmortem sections of the description
    (*Root cause*, *What we will do differently*, *Action items*, …) and proposes lessons, each with its source
    excerpt; on a site with Rovo, the Lessonlock agent can draft them from the postmortem too, and so can your own AI
@@ -367,6 +371,43 @@ reacts only to a comment posted by *Lessonlock for Jira* (the author's display n
 live whether the rule is on or not. Importing takes a Jira global administrator (**Jira settings** → **System** →
 **Automation** → **Global automation** → **⋯** → **Import flows**); imported rules start disabled. The page says what to
 change: the label, the text, a status change if your team wants one. Checked on a development site on 2026-11-09.
+
+## Install now, gate later
+
+Adding *Lessonlock gate* to a workflow is a step a Jira administrator takes by hand (step 4 above); Jira gives an app
+no way to do it. That is usually described as a limitation, and it is also a way to start: **until the gate is in a
+workflow, nothing Lessonlock does can stop a transition.** A team can install the app, work with it for a few weeks,
+and add the validator when it is ready to be held to the lessons it has confirmed.
+
+What works before the gate is added:
+
+- lessons are proposed from postmortems, confirmed by people, and become checks;
+- the panel on every work item lists the checks its components bring, which of them are done, and who attested what;
+- approvals and *Send back…* work as they do later, with the knowledge version and the stamp;
+- confirming a new lesson still expires the approvals it touches, still comments on those work items, and the panel
+  still shows the approval as **Expired** with what is new since it — the comment comes from the app, not from the
+  gate;
+- the audit log, the exports, the Rovo agent and the MCP tools are unaffected;
+- the Bitbucket companion, if you install it, asks Jira for the same reason codes, so a pull request can be held
+  back even while a Jira transition is not.
+
+What you do not get:
+
+- **nothing is blocked.** A work item with open checks and no approval moves to Done like any other, and no
+  Lessonlock message appears in the transition dialog;
+- the panel says so on a work item lessons apply to: *Jira will not block its transitions and the checks here are
+  advice only*;
+- *Where the gate has been seen* on the admin page reads **Not observed yet** for the project, because the gate has
+  not run there. The table reports what was observed, so an advisory project is honestly shown as not measured, never
+  as covered.
+
+The way back is the same step in reverse: remove *Lessonlock gate* from the transition's **Validate details** rules,
+and the app returns to advising. **Remove the rule, not the app** — if the app is uninstalled while the rule is still
+in a workflow, Jira keeps the rule as an *Unavailable rule* and every transition through it fails until an
+administrator deletes it (we saw this on a throwaway site on 2026-11-07; reinstalling the app by the same link
+revives the rule by itself).
+
+There is no switch and no mode to turn on: this is simply what Lessonlock does before a workflow carries its gate.
 
 ## Fitting Lessonlock into an existing Jira
 
