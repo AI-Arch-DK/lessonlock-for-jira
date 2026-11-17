@@ -124,7 +124,10 @@ test('no template answers another template\'s comment, or its own', () => {
 
 test('the override payload names the work item but not the written reason', () => {
   const webhook = override.rules[0].components.find((part) => part.type === 'jira.issue.outgoing.webhook').value;
-  assert.match(webhook.url, /^https:\/\/example\.com\//);
+  // RFC 2606 reserves .invalid, which never resolves: the placeholder cannot
+  // reach anything if a rule is enabled before anyone edits the URL. example.com
+  // is a real domain that answers, so it is not a placeholder for a live config.
+  assert.match(webhook.url, /^https:\/\/example\.invalid\//);
   // The field names are the ones Jira writes itself, read back from a rule
   // configured by hand on the development site (2026-11-17). The documented
   // names body/customData/httpMethod are not them: an import accepted the file

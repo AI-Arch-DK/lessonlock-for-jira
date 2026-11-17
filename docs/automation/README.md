@@ -52,10 +52,14 @@ were taken from the documentation (`httpMethod`, `body`, `customData`); the name
 Jira itself writes (`method`, `contentType: "custom"`, `customBody`). The file now carries Jira's own names, read
 back from a rule configured by hand, and a unit test holds them there.
 
-**One thing is still unproven, and we say so rather than imply otherwise:** the corrected file has not itself been
-through an import. Its shape comes from what Jira wrote for the same action, which is the strongest evidence short of
-a round trip, but it is not a round trip. If you import it, the one thing worth opening is the *Send web request*
-step: *Web request body* should read **Custom data** and hold the payload, not **Empty**.
+**The correction was then imported in its turn**, later the same day: Jira read the action's body, *Web request
+body* stood at **Custom data** and held the payload word for word. The round trip is closed, and the file you have is
+the shape that survives it.
+
+One difference is worth naming rather than glossing over: the file imported that day still carried the placeholder
+`example.com`, which was changed to `example.invalid` afterwards for the reason given under that template. A URL is a
+string in a field Jira already accepted, so nothing about the shape changed with it — but the exact bytes below have
+not themselves been through an import, and we would rather say that than let "verified" cover more than it earned.
 
 ## `lessonlock-approval-expired.json`: when an approval expires
 
@@ -137,7 +141,12 @@ that the person who typed it never meant to send outside Atlassian. If your team
 add it yourself — a `"reason": "{{comment.body}}"` line in *Custom data* — knowing that the text then leaves
 Atlassian with every override.
 
-The URL in the file is the placeholder `https://example.com/replace-me-with-your-own-webhook`, which goes nowhere.
+The URL in the file is the placeholder `https://example.invalid/replace-me-with-your-own-webhook`, which goes
+nowhere: `.invalid` is reserved by RFC 2606 and never resolves, so a rule enabled before anyone edits the URL cannot
+reach anything. That matters more than it sounds. The payload carries `{{baseUrl}}`, your own site's address, so a
+placeholder that did resolve would tell a stranger not only which work item was overridden but whose Jira it was.
+An earlier version of this file used `example.com`, which is a real domain that answers; this page claimed it went
+nowhere, and that claim was wrong.
 Replace it with your own incoming webhook (Slack, Teams, or anything that accepts a POST), or **delete the web
 request action and keep the label**: the rule is useful with the label alone, and sends nothing anywhere.
 
@@ -287,6 +296,8 @@ flows**, each restricted to one project, *Import flow owners* left unticked.
 | Conditions and comment (postmortem) | `{{issue.status.statusCategory.key}} equals done`, `{{issue.labels}} contains incident`, and the three questions word for word. |
 | Labels (send-back, override) | `lessonlock-sent-back` and `lessonlock-overridden`, both present. |
 | **Send web request** (override) | URL and `POST` survived; **the body did not** — *Web request body* stood at *Empty*. See above. |
+| The same file again, corrected, later that day | Imported as "Copy of …", since a rule of that name already existed. **Disabled**, as before. *Web request body* now **Custom data**, holding the payload word for word: the field names Jira writes are the ones its importer reads. |
+| State on import, measured twice | The files say `"state": "ENABLED"` and every rule still arrived **disabled**: the importer overrides it, as its own screen promises. Worth knowing, and worth not leaning on: that is Jira's behaviour, not a property of these files. |
 
 ## Checked on development (2026-11-09): the expiry rule
 

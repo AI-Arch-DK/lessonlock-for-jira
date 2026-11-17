@@ -7,7 +7,7 @@
       "updated": 0,
       "name": "Lessonlock: when a project admin overrides a block",
       "state": "ENABLED",
-      "description": "Reacts to the comment a project administrator posts when they let a work item through one gated transition despite a Lessonlock block: adds the label lessonlock-overridden and sends a web request to a chat channel of your choice. The payload names the work item, its project and a link, and not the written reason; the reason stays in Jira, in the comment and the audit log. Replace the placeholder URL with your own, or delete the web request action and keep the label. Optional, no code; the override itself is Lessonlock's, recorded whether this rule runs or not.",
+      "description": "Reacts to the comment a project administrator posts when they let a work item through one gated transition despite a Lessonlock block: adds the label lessonlock-overridden and sends a web request to a chat channel of your choice. The payload names the work item, its project and a link, and not the written reason; the reason stays in Jira, in the comment and the audit log. Replace the placeholder URL, which resolves nowhere, with your own, or delete the web request action and keep the label. Optional, no code; the override itself is Lessonlock's, recorded whether this rule runs or not.",
       "trigger": {
         "component": "TRIGGER",
         "type": "jira.issue.event.trigger:commented",
@@ -66,7 +66,7 @@
           "component": "ACTION",
           "type": "jira.issue.outgoing.webhook",
           "value": {
-            "url": "https://example.com/replace-me-with-your-own-webhook",
+            "url": "https://example.invalid/replace-me-with-your-own-webhook",
             "urlSecure": false,
             "headers": [],
             "sendIssue": false,
