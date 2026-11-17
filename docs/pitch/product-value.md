@@ -69,20 +69,24 @@ The people it changes work for:
 
 ## What is actually different
 
-and again, more systematically, on 2026-11-07: about twenty build some form of decision memory, about eight build a
-release or merge gate, and **at least five invalidate an approval when something changes**. Shipped apps do it too,
-and so does compliance tooling, where a policy version bump triggers re-attestation. "Approvals expire" is therefore
-not a differentiator, and we do not pitch it as one.
+sample, not the whole field: about twenty build some form of decision memory, about eight build a release or merge
+gate, and **at least five invalidate an approval when something changes**. Shipped apps do it too, and so does
+compliance tooling, where a policy version bump triggers re-attestation. "Approvals expire" is therefore not a
+differentiator, and we do not pitch it as one.
 
 What we did not find elsewhere is the **cause** and the **reach**:
 
-1. **An approval expires because a person confirmed something the team learned.** Not a timer, not an edited
-   document, not a fresh evidence upload, not a changed field: the trigger is a human confirming a lesson that came
-   from an incident. The approval was a statement about what was known; new knowledge is what makes it stale.
-2. **One confirmation reaches every change on the component.** Not the one work item in front of you. That is the
-   difference between a follow-up ticket and a team-wide rule.
+1. **An approval lapses for three reasons, and the first one is ours.** A component with lessons added to the work
+   item (`SCOPE_CHANGED`) and a check attested again after the approval (`EVIDENCE_CHANGED`) also end it — they are
+   elsewhere is `KNOWLEDGE_CHANGED`: **a person confirmed a lesson learned from an incident**, and from that moment
+   every approval stamped at an older knowledge version of that component stops letting changes through. Not a
+   timer, and not a document someone edited: an act of the team learning something.
+2. **That one confirmation reaches every change on the component**, not the work item in front of you. Reach alone
+   is not unique either — what we have not found anywhere else is the pair: this cause with this reach.
 3. **The expired approval is not deleted.** It stays in the history as what the team knew then; it just no longer
-   lets the change through without a re-review. The same holds for lessons: a confirmed lesson is immutable, and
+   lets the change through while the cause stands — and because the gate computes this live rather than writing the
+   approval off, removing the cause (the component taken off the work item, the lesson retired) makes the same
+   approval count again. The same holds for lessons: a confirmed lesson is immutable, and
    **Replace…** proposes better wording while the old lesson keeps applying until the replacement is confirmed — so
    there is no window in which the check is absent, and the panel then reads *Previously: "…", retired <date>*.
 4. **Lessons come from incidents, with provenance.** A lesson the rules extracted, or one an AI client drafted and
@@ -103,8 +107,9 @@ What we did not find elsewhere is the **cause** and the **reach**:
    identifier.
 6. **A Jira administrator decides what each kind of AI client may be told, per project.** A privacy level
    (`OPEN` / `FILTERED` / `SEALED`, default `FILTERED`) gives defaults; within the level the admin may adjust each
-   client — the Lessonlock agent in Rovo, external clients such as ChatGPT or Claude, models declared as inside the
-   organisation, models declared as on the user's machine — and grant names and incident text separately. An answer
+   client — the Lessonlock agent in Rovo, external clients such as ChatGPT or Claude, and models behind a gateway
+   the administrator registered as inside the organisation or as on the user's machine — and grant names and
+   incident text separately. An answer
    that draws on several projects gets only what every one of them allows, and a project that cannot be read allows
    nothing. Among the Codegeist entries we read, no other had per-project privacy levels for AI.
 7. **A declared route buys nothing; a signature does.** An MCP call carries no client identity, and in a live run a
@@ -114,9 +119,12 @@ What we did not find elsewhere is the **cause** and the **reach**:
    each call with an Ed25519 key; the admin registers only the gateway's **public** key, so the app stores no secret.
    A valid signature proves the request passed through a gateway the admin registered — not where the hardware
    stands, and we say exactly that.
-8. **The app itself calls no AI and nothing outside Atlassian.** Its manifest asks for three Jira scopes and declares
-   no external permission of any kind — not one address — which is also what keeps the app eligible for Atlassian's
-   *Runs on Atlassian* programme, as the CLI reported when it was first deployed to production. There is no model to
+8. **The app itself calls no AI and nothing outside Atlassian.** Its manifest asks for three scopes — reading Jira
+   work items, writing them (comments and the sample data) and reporting stored account IDs to Atlassian's personal
+   data API — and declares no external permission of any kind, not one address, which is also what keeps the Jira app
+   eligible for Atlassian's *Runs on Atlassian* programme, as the CLI reported when it was first deployed to
+   production. (The optional Bitbucket companion is a separate app, and it does declare one address: the Jira app's
+   web trigger. It makes no claim to Runs on Atlassian.) There is no model to
    point at a provider and no egress to configure: lessons are extracted by rules, or drafted by an assistant the
    customer already has, under their own account and their own cost. The
    cost of AI is therefore the customer's own, and the admin page shows it: a daily cap on AI requests that actually
@@ -131,30 +139,38 @@ which workflows carry it — that would need a permission this app deliberately 
 look good would stay quiet about that. Instead the admin page reports **where the gate has actually been seen**, from
 the app's own work, in four states:
 
-- **Gate seen** — the gate ran here, on these transitions, this many times.
-- **Gate not seen** — Lessonlock is used in this project (people approve and attest) but the gate has never run, or
+- **Gate seen** — the gate ran here, on these transitions, this many times. It is a record of runs, not a proof
+  that the transition which ships a change carries the gate: the row lists the transitions it was seen on, and a
+  project gated on one transition but not on another reads *Gate seen* until the detector below finds the gap.
+- **Gate not seen** — Lessonlock is used in this project (people approve or attest) but the gate has never run, or
   people kept approving for more than seven days after it last ran. A warning.
 - **Not observed yet** — nothing happened here. Not measured, and never shown as covered.
 - **Bypassed** — a status change of a work item that lessons apply to went through with no run of the gate on that
   transition. Shown first, as a failure, and closed as history once the gate runs there again.
 
-Both tables start empty on the version that ships them, which the page says, so a project that **is** gated reads
-*Gate not seen* until its first gated transition after the upgrade — we saw exactly that on our own sites. That is the
-honest failure mode of this design: it under-reports coverage, never over-reports it.
+Both tables start empty on the version that ships them — our design record says so, the page itself does not — so
+after an upgrade a project that **is** gated reads *Not observed yet*, or *Gate not seen* if people approved or
+attested since, until the gate next runs there. We saw both on our own sites. Nothing is ever shown as covered
+without a recorded run of the gate, which is the guarantee we are willing to make; it is not a guarantee that the
+release transition is gated, and the text above says which is which.
 
 The detector behind *Bypassed* is off by default, because it costs one function invocation per status change on the
 site; while it is off it only counts those invocations, and the admin page shows the count for today and the month so
 an administrator can judge the cost before switching it on. And it has a blind spot we name rather than hide: Jira
 delivers no update event for a work item under an issue security level that leaves out the app's role, although the
-gate still reads such a work item as the app — reading as the app and event delivery are limited differently. A
-missed bypass there, never a false one.
+gate still reads such a work item as the app — reading as the app and event delivery are limited differently
+(one work item, watched for ten minutes). A missed bypass there, never a false one. The detector matches an event to
+a gate run within a minute either way; the delays we observed were 3 to 16 seconds on five events, and Atlassian
+documents no upper bound, so a delivery slower than a minute would report a gated transition as bypassed.
 
 For a product whose whole value is that an approval can be trusted, "I do not present the unobserved as covered" is
 not a disclaimer. It is the same discipline as the rest, and it runs down to the smallest decisions in the code: an
 unknown check kind or rule type **blocks** rather than passing silently; a stored setting that cannot be read always
-narrows (an unreadable choice of who may approve falls back to *Administer projects*, an unknown privacy value reads
-as `SEALED`, a database schema behind the code keeps the gate at `CHECKS_UNVERIFIABLE`); an AI setting that cannot be
-parsed refuses every AI request instead of guessing a default; and a proposal is never a check.
+falls to the stricter side (an unreadable choice of who may approve falls back to *Administer projects*, an unknown
+privacy value reads as `SEALED`); an AI setting that cannot be parsed refuses every AI request instead of guessing a
+default; and a proposal is never a check. Where the gate's own tables are missing — a fresh installation while its
+database is still being created — it blocks with `CHECKS_UNVERIFIABLE`; tables added by later migrations are read
+behind a schema check and deliberately never stop the gate.
 
 ## What it does not claim
 
@@ -162,10 +178,12 @@ parsed refuses every AI request instead of guessing a default; and a proposal is
   evidence they typed, puts the attestation into the approval's stamp, and does not verify the evidence.
 - **Field and link rules are machine-checked**, live, on every evaluation: a label is present, a field is not empty,
   a link of a given type and direction exists. A field the work item does not have is not treated as an empty one.
-  Two honest limits: Jira does not pass every transition-screen field to a validator (Summary, Due date, Environment,
-  and JSM's Affected services and Approver groups are not seen — there the stored value counts), and the panel reads
-  links as the person while the gate reads them as the app, so the panel can show a link check open that the gate
-  counts as done.
+  Three honest limits. Jira does not pass every transition-screen field to a validator — Summary, Due date,
+  Environment and JSM's Affected services and Approver groups, by Atlassian's documentation of the event, which we
+  have not tried live; there the stored value counts. The panel reads links as the person while the gate reads them
+  as the app, so the panel can show a link check open that the gate counts as done. And the gate judges the
+  transition and nothing after it: a field cleared or a link removed once the work item has moved on is not
+  prevented, and a link rule asks that the link exists, not what state the work item at its other end is in.
 - **Code, diffs, tests and build results are not read by the Jira app.** The optional Bitbucket companion carries the
   same reason codes to pull requests and nothing more — and because it is a separate app that learns only a code, that
   code is visible to everyone who can see the pull request, whether or not they may see the work item in Jira. The
@@ -196,7 +214,10 @@ observable:
 - The step at which a change is stopped moves from a review conversation into the Jira workflow, with a reason code
   and the lesson responsible named in the dialog.
 - The record of why a change was allowed survives: an approval, its stamp, the lessons and attestations it covered,
-  and the moment it stopped counting, exportable as CSV and JSON with roles instead of account IDs.
+  and — where the expiry notice ran, which is the knowledge-change path — the audit entry of the moment it stopped
+  counting; exportable as CSV and JSON with roles instead of account IDs. Expiry itself is computed at the gate, so
+  an approval ended by a component added or a check re-attested is visible in the panel and the gate's answer rather
+  than as an entry of its own.
 
 For teams who answer to auditors, the knowledge version is the familiar idea that you re-attest when the policy
 version changes — moved out of a compliance tool and into the engineering flow where the change actually happens.
@@ -207,7 +228,9 @@ version changes — moved out of a compliance tool and into the engineering flow
 component, a workflow transition, a pull request. Nothing asks the team to adopt a new place to write things down.
 
 Bonus target: **Best Agents** — the Lessonlock agent in Rovo explains any block from the same evaluation the gate
-enforces (so it cannot contradict the gate) and can draft lessons from an incident, with secrets stripped before the
-text leaves the app, grounding checked afterwards, and a person confirming. The same three tools are available to any
+enforces, so it has no separate opinion to be wrong about — though its wording is a language model's, and in one
+recorded turn it answered a question about a source incident from its instructions without asking the app at all. It
+can also draft lessons from an incident, with every secret the scan recognises removed before the text leaves the
+app, grounding checked afterwards, and a person confirming. The same three tools are available to any
 MCP client, including a model on the user's own machine, under the administrator's AI access settings; a `rovo:skill`
 teaches an agent how to prepare a change for the gate.

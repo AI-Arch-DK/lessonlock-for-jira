@@ -43,7 +43,7 @@ cause* / *Contributing factors* become the rationale of each. Each proposal gets
 lesson's own statement, plus a label rule when the statement names a label. The incident's components become the
 proposed scope.
 
-Four other paths can propose a lesson, and all of them land in the same `PROPOSED` state:
+Further paths can propose a lesson, and all of them land in the same `PROPOSED` state:
 
 - a person writing one by hand in the panel;
 - the **Lessonlock agent in Rovo**, which reads the incident's description and comments through the app and hands
@@ -51,6 +51,8 @@ Four other paths can propose a lesson, and all of them land in the same `PROPOSE
   call, of at most 2000 characters each);
 - an **MCP client** — ChatGPT, Claude, or a model on the user's own machine — through the same two steps and the same
   limits;
+- a reviewer's **Send back…** reason, offered as a proposal for the work item's components, and **Replace…**,
+  which proposes new wording for a confirmed lesson;
 - a sentence **selected on a Confluence page** (optional app connection): the selection becomes the lesson's quote
   and the page its source. No AI is involved on this path, and the page body is never read — only the selection, the
   content ID, type and space key, which the module gives the server directly. (Note on the record: the live spike for
@@ -58,7 +60,8 @@ Four other paths can propose a lesson, and all of them land in the same `PROPOSE
   tests and has not yet had its own live run. Also, while Confluence is connected, Atlassian's external MCP endpoint
   may refuse the app's tools until they are switched off and on again — an Atlassian-side issue the README documents.)
 
-Before anything is stored, the text is scanned by 23 patterns of our own: a key, token, private key block, JWT,
+Before anything is stored, the text is scanned by rules of our own — 23 for secrets and 5 for personal data: a
+key, token, private key block, JWT,
 bearer token, license key, password-in-URL, assigned password or payment card number **refuses** the save and is
 audited as `LESSON_BLOCKED` without the value; personal data (email addresses outside the documentation domains,
 phone numbers, account IDs, SSNs, IBANs) does not block but is flagged on the lesson for the person who confirms it.
@@ -102,8 +105,10 @@ A `jira:workflowValidator` named *Lessonlock gate* — an Atlassian **Preview** 
 projects by default — is added by a Jira administrator to the transition that ships a change. It re-evaluates
 everything live, as the app (a transition carries no user), and reads the work item **as the transition will leave
 it**: a field, label, component or link set on the transition screen counts. Jira does not pass every screen field to
-a validator — Summary, Due date and Environment, and JSM's Affected services and Approver groups, are not in the
-event, and there the stored value counts. The gate, the panel, the Rovo agent, the MCP tool, the Bitbucket companion
+a validator: by Atlassian's documentation of the event, Summary, Due date and Environment, and JSM's Affected
+services and Approver groups, are not in it, and there the stored value counts — we have not tried those fields live,
+and the one thing we did find live is that Jira sends the changed fields at the top of the event rather than inside
+`transition` as the documentation says. The gate, the panel, the Rovo agent, the MCP tool, the Bitbucket companion
 and the expiry job all call the same `evaluateItem`, so they cannot disagree.
 
 First match wins:
@@ -123,8 +128,10 @@ First match wins:
 Expiry (2–3) is reported before open checks because it is the cause: the new lesson's check is open *because* the
 lesson is new. Expiry compares lesson IDs, not version numbers, so the panel can list exactly which checks are new
 since the approval; the versions in the stamp are for people to read. `CHECKS_UNVERIFIABLE` is the fail-closed
-answer, and the same discipline runs deeper: an unknown check kind or an unknown rule type blocks rather than passing
-silently, and a database schema behind the code blocks until the migrations have run.
+answer, and the same discipline runs deeper: an unknown check kind or an unknown rule type blocks rather than
+passing silently. Where the gate's own tables are missing — a fresh installation while its database is still being
+created — it blocks too; tables added by later migrations are read behind a schema check and deliberately never stop
+the gate, which is why a minor deploy does not interrupt it.
 
 ### 5. The approval and its stamp
 
@@ -183,7 +190,9 @@ With the admin switch *Overrides by project admins* on (off by default), a perso
 work item's project may let one work item through **one** gated transition with a written reason (10–2000 characters,
 scanned for secrets). It covers the five blocks, never `CHECKS_UNVERIFIABLE`. It lasts 24 hours, is used up by the
 gate on the first transition it lets through (one conditional update, so a race lets exactly one through — covered by
-unit tests against the store's contract, not exercised live), and is **void as soon as a lesson is confirmed** for one
+unit tests against the store's contract, not exercised live). It is used up when the gate lets the transition
+through, so if another validator or a condition then refuses the same transition, the override is spent and a new one
+is needed. It is **void as soon as a lesson is confirmed** for one
 of the work item's components: an override expires for the same reason an approval does. The reason is posted as the
 administrator's own comment and kept verbatim in the audit log (`OVERRIDE_GRANTED`, `OVERRIDE_USED`,
 `OVERRIDE_REVOKED`). It marks no check done, and the Bitbucket companion treats an overridden block as a block: the
@@ -206,19 +215,22 @@ Six actions exist, and none of them confirms, attests, approves or edits a lesso
 | `read-incident-postmortem` | MCP clients | the incident's text, for drafting |
 | `propose-lessons` | MCP clients | the lessons the client wrote, stored as proposals |
 
-- The incident text an AI client receives has every secret replaced before it leaves the app, carries no comment
+- The incident text an AI client receives has every secret **the scan recognises** replaced before it leaves the
+  app (a password with no word marking it as one is not found, by design), carries no comment
   author names, leaves out comments written by apps, and is cut (6000 characters of description, 4000 of the newest
   50 comments).
 - Everything an AI client proposes is a proposal. `draft-lessons` is a *create* action, so Rovo asks the user to
   confirm the call before it runs; the write still requires the caller's own permission to edit the incident.
 - Each draft is matched back against the incident's text as the client got it: found as it is after normalisation, or
   its first and last **four** significant words occurring in order within 1.6× its length (all of them, for a lesson
-  of up to eight words), or one sentence holding at least 60 % of its significant words and at least four of them —
+  of up to eight significant words), or one sentence holding at least 60 % of its significant words and at least four
+  of them, standing within the same 1.6× —
   and the quote must keep the lesson's polarity and every number, version and identifier. Outcomes: **found** (with
   the quote, cut from the incident's own text through a map back to the original positions, never from the client's
   words), **not in the postmortem**, **not checked** when the text was empty or unreadable.
-- Lines in an incident that try to instruct an AI reader ("ignore previous instructions", "you are now") set an
-  `injection` flag on the audit entries. Nothing is blocked on that flag.
+- Lines in an incident matching four known phrases ("ignore previous instructions", "disregard the above", "you are
+  now", "system prompt") set an `injection` flag on the audit entries. Nothing is blocked on that flag, and it is a
+  marker of the obvious attempt, not a defence.
 - The panel's **Propose lessons from description** uses rules only and keeps working whatever the AI settings say, as
   do the gate, the checks and the expiry job.
 
@@ -245,15 +257,17 @@ and the level.
 
 Before any of that, three AI controls apply, in this order and failing closed: the main switch; a client switched off
 at every level and in every project (refused before anything is read); and a **daily cap** per UTC day, taken as a
-reservation in one conditional database statement, so simultaneous requests cannot exceed it (a unit test runs twelve
-parallel requests at the last free slot: exactly one passes). If a stored switch, cap or access table cannot be
+reservation in one conditional database statement (`UPDATE … WHERE used < ?`), so simultaneous requests cannot
+exceed it; a unit test runs twelve parallel requests at the last free slot against a stub with the same semantics and
+exactly one passes, but real concurrency in Forge SQL has not been exercised. If a stored switch, cap or access table cannot be
 parsed, every AI request is refused with reason *an AI setting is not valid* rather than falling back to a default.
 
-Every AI request about a work item the asker can see is an audit entry with the client, the level, the decision, the
-reason code, what was sent and its size — and, for a draft, how many lessons were stored, how many were already
-there and how many were found in the postmortem. Refusals by the controls are logged too. A request that names no
-work item, or one the asker cannot see, gets the same "not found or not visible" answer and is counted against the
-cap rather than written up in full.
+Every completed AI request about a work item the asker can see is an audit entry with the client, the level, the
+decision, the reason code, what was sent and its size — and, for a draft, how many lessons were stored, how many
+were already there and how many were found in the postmortem. Every refusal by the controls is an entry too. Two
+cases are counted against the daily cap but not written up: a request that names no work item at all, which is told
+so, and one about a work item the asker cannot see, which gets the same "not found or not visible" answer Jira would
+give.
 
 ### Declared route, and the signed local gateway
 
@@ -291,9 +305,11 @@ happened — never shown as covered) and **Bypassed**, failures and warnings fir
 that lessons apply to while the gate has never run in its project: there the checks are advice until the workflow has
 the gate.
 
-Both tables start empty on the version that ships them, which the page says: a project whose workflow does carry the
-gate reads *Gate not seen* until the gate next runs there. We saw that on our own sites, and it is the designed
-failure direction — under-report, never over-report.
+Both tables start empty on the version that ships them — our design record says so, the page does not — so after an
+upgrade a project whose workflow does carry the gate reads *Not observed yet*, or *Gate not seen* if people approved
+or attested since, until the gate next runs there. We saw both on our own sites. And *Gate seen* means a recorded run
+on the transitions listed, not that the transition which ships a change is gated: that gap is what the detector below
+is for.
 
 The **Bypassed** state comes from an optional `trigger` module on `avi:jira:updated:issue`, filtered to events whose
 changelog changes `status`:
@@ -309,9 +325,14 @@ changelog changes `status`:
 - **The record** holds project, transition, count, times and the last work item key — no account IDs; who moved the
   work item is in Jira's own history. A bypass is open until the gate runs on that transition again, then stays
   listed as history.
-- **It blocks nothing after the fact**, writes no audit entry per event, and receives no event at all for a work item
-  under an issue security level that leaves out the app's role — although the gate still reads such a work item as
-  the app. Reading as the app and event delivery are limited differently; measured on 2026-11-16.
+- **It blocks nothing after the fact** and writes no audit entry per event. Between a deploy and the first opening
+  of the panel or the admin page it does not create its own tables, so it logs an error and counts nothing. It
+  receives no event at all for a work item under an issue security level that leaves out the app's role — although
+  the gate still reads such a work item as the app: reading as the app and event delivery are limited differently
+  (one work item, watched for ten minutes on 2026-11-16, with the cause taken from Atlassian's documentation of
+  comment events). The delays we observed between a status change and its event were 3 to 16 seconds on five events,
+  and Atlassian documents no upper bound, so delivery slower than the window would report a gated transition as
+  bypassed.
 
 ## The Bitbucket companion (optional)
 
@@ -334,7 +355,8 @@ or commits it could not read). An overridden block in Jira answers `pass: false`
 approval. On Bitbucket Free and Standard a custom merge check can only warn, so the real gate there is a branch
 restriction that lists only the app for merge access plus **Merge with Lessonlock** in the pull request menu. A dry
 run on the companion's settings page shows what the check would say about a repository's ten most recently updated
-open pull requests, writing nothing. A knowledge change in Jira reaches an open pull request at its next push, *Rerun*
+open pull requests; it writes nothing in Bitbucket, and each work item it asks about is one companion request in the
+Jira audit log. A knowledge change in Jira reaches an open pull request at its next push, *Rerun*
 or merge attempt.
 
 ## The administrator's page
@@ -352,7 +374,8 @@ the page.
   AI access adjustments; the AI access table; local AI gateways; the AI controls; the price table and monthly budget.
 - **Bitbucket** — the web trigger address, the companions' public keys and fingerprints, their last requests, and
   **Revoke**.
-- **Audit log** — the latest 50 entries, append-only, with export: the audit log of the last 7/30/90/365 days as CSV
+- **Audit log** — the latest 50 entries, append-only but for one erasure (the personal data job nulls the actor of a
+  closed account), with export: the audit log of the last 7/30/90/365 days as CSV
   (at most 2000 entries) or the lessons as JSON (at most 500, the oldest first), shown as text to copy, since UI Kit
   has no supported file download. People appear as roles — a person, a former user, the app, an AI client, the
   companion — never as account IDs; a CSV cell a spreadsheet would read as a formula is prefixed so it cannot execute;
@@ -364,26 +387,32 @@ the page.
   request without a declared model priced at the table's highest input and output price so the estimate errs high,
   and the share resting on that ceiling shown. Marked a lower bound: the client's own prompts, tool definitions and
   reasoning are not visible. Rovo agent requests are counted, not priced — Atlassian charges Rovo credits to the
-  organisation, and the page points at Atlassian's own usage meter. What we measured there on 2026-11-09/10: about
-  10 credits per message to the agent in a chat, whether or not that message makes the agent call Lessonlock, and
-  none for calls of the MCP tools. Atlassian sets those prices, not us.
+  organisation, and the page points at Atlassian's own credits meter. What we measured there on 2026-11-09/10, in
+  one organisation and on four messages: about 10 credits per message to the agent in a chat, whether or not that
+  message makes the agent call Lessonlock. The MCP tool calls registered no credits, but that was measured on a site
+  without Rovo, where there is nothing to charge, so it is not yet evidence of anything. Atlassian sets those prices,
+  not us.
 
 ## Platform and data
 
 - **Forge, entirely on Atlassian.** UI Kit panel and admin page, `jira:workflowValidator`, `rovo:agent`,
   `rovo:skill`, `rovo:mcp`, a `confluence:contextMenu` (Confluence optional), two `trigger` modules (the installation
   lifecycle and the status-change detector), a static `webtrigger`, async consumers, a daily `scheduledTrigger`,
-  Forge SQL. Runtime `nodejs24.x`. No external permissions in the manifest.
+  Forge SQL. Runtime `nodejs24.x`. No external permission in the manifest — the Bitbucket companion is a separate
+  app and the only one of the two that declares an address (the Jira app's web trigger); it makes no claim to Runs on
+  Atlassian.
 - **Forge SQL has no transactions**, so every multi-row change is one statement or ordered so that a failure halfway
   leaves the gate **closed**, never open; idempotency comes from UNIQUE keys (one active attestation per check, one
   active approval per work item, one expiry notice per approval, one nonce per gateway).
-- **Every unreadable setting narrows, never widens.** Only an explicit choice narrows the lesson scope to a project;
-  only an explicit `false` turns the gate off for sub-tasks; an unknown privacy value reads as `SEALED`; an unreadable
-  approver choice falls back to *Administer projects*; a migration behind the code keeps the gate at
-  `CHECKS_UNVERIFIABLE`.
+- **An unreadable setting falls to the stricter side.** Only an explicit choice keeps lessons inside the project of
+  their incident; only an explicit `false` turns the gate off for sub-tasks; an unknown privacy value reads as
+  `SEALED`; an unreadable approver choice falls back to *Administer projects*; an AI setting that cannot be parsed
+  refuses every AI request.
 - **Data residency** is the site's; one database per installation. The app stores lessons, checks, attestations,
   approvals, settings, gate sightings and bypasses, and the audit log, with the Atlassian account IDs of the people
-  who acted. It stores no names or emails, keeps account IDs out of its logs, reports stored IDs to Atlassian's
+  who acted. It copies no names or e-mail addresses out of Jira profiles; text that people type — attestation
+  evidence, a send-back or override reason, a lesson — is stored as typed, and an address inside it is flagged on the
+  lesson rather than removed. It keeps account IDs out of its logs, reports stored IDs to Atlassian's
   personal data API daily (each account at least once every 7 days) and erases the IDs of closed accounts while
   keeping the records.
 - **Scopes were frozen on 2026-11-06** at `read:jira-work`, `write:jira-work` and `report:personal-data`; every
@@ -400,18 +429,18 @@ A sample, in the order of the loop:
 
 | What | When, where | Result |
 |---|---|---|
-| Rules → confirm → gate → approve → new lesson → expiry → re-approve | 2026-11-06, development site | `CHECKS_OPEN` (1534 ms cold), `APPROVAL_MISSING` (661 ms), `CLEARED`, then `KNOWLEDGE_CHANGED … (payments-db v2 → v3)` (540 ms), re-approved, Done |
+| Rules → confirm → gate → approve → new lesson → expiry → re-approve | 2026-11-06, development site | `CHECKS_OPEN`, `APPROVAL_MISSING`, `CLEARED`, then `KNOWLEDGE_CHANGED … (payments-db v2 → v3)`, re-approved, Done. Single timings, taken from the gate's own log: 1534 ms on the first, cold call, then 661 and 540 ms — not a benchmark |
 | Expiry comment | 2026-11-06, development site | Comment by the app three seconds after the confirmation; a done work item skipped; a second lesson did not comment again |
 | Stamp hash in every surface | 2026-11-07 | The same 12 hex digits in the panel, the gate message, the expiry comment, the audit log and an MCP answer. Found in the same run: at `SEALED` the Rovo agent withheld the hash although the minimised answer carried it; fixed the same day, after which the agent quoted it. The audit log quotes it on the approval line (the expiry line gained it in a fix on 2026-11-08) |
 | Replace and provenance | 2026-11-07, development site | Replacement confirmed → old lesson retired, *Previously: …*; a quote typed in other case and spacing stored as the description has it; a quote not in the description refused |
-| Secret scan | 2026-11-07, development site | Three AWS-style key IDs refused; two gaps found by typing variants and closed the same day (a license-key pattern, and an AWS ID one character too long) |
-| AI controls | 2026-11-07, development site | Main switch and the per-client switch refusing with their own messages; at a cap of 7, the 8th request refused |
+| Secret scan | 2026-11-07, development site | Three AWS-style key IDs refused; two gaps found by typing variants — a license key and an AWS ID one character too long. The AWS pattern was fixed and the fix seen live the same day; the license-key pattern is covered by unit tests only |
+| AI controls | 2026-11-07, development site | Main switch and a per-client switch refusing with their own messages; at a cap of 7, the 8th request refused. That build had one switch per client; the AI access table that replaced it a day later is covered by unit tests, not by a live run |
 | AI grounding | 2026-11-08, development site, local model over MCP | A controlled run: the model was given two lessons restating the postmortem and three invented ones and passed them unchanged; the app marked exactly two **found** with their quotes and three **not in the postmortem** |
 | Declared route vs. signed gateway | 2026-11-08, development site | Unsigned calls declaring `host-local` answered as external and denied; the same client through the gateway answered in full, *signed by gateway "…"* |
 | Revoke, retire, scope and evidence changes | 2026-11-08, development site | `EVIDENCE_CHANGED` after re-attesting; `SCOPE_CHANGED` when a component with lessons was added, and `CLEARED` again when it was removed; retiring a lesson expired nothing |
 | AI usage, the daily cap and the budget | 2026-11-09, development site and the demo site with Rovo | At a cap of 8 the 9th request refused; the monthly budget warned at 103 % without refusing; the Rovo agent's answers minimised at `SEALED`, naming the stamp and the counts but no lesson, check or component |
 | Override | 2026-11-09, development site, a JSM project | Granted, used once (`OVERRIDDEN`), used up on the second attempt, revoked, and voided by a new confirmed lesson |
-| Who may approve, sub-tasks, internal comments | 2026-11-09, development site | A one-off permission scheme without *Close issues* disabled **Approve** and **Send back…** for a person who could still edit; the gate off for sub-tasks; JSM comments posted internal |
+| Who may approve, sub-tasks, internal comments | 2026-11-09, development site | A one-off permission scheme without *Close issues* disabled **Approve** and **Send back…** for a person who could still edit; the gate off for sub-tasks; a send-back comment posted internal in the service project (the expiry comment there was not checked, and the customer portal was not opened) |
 | Jira Automation template | 2026-11-09, development site | The rule fired on the expiry comment, labelled the work item and mentioned the assignee; the import path and its requirements established |
 | Transitions that bypass the gate | 2026-11-16, development site | Off, only counted; on, an ungated *Start progress* recorded as **Bypassed**, a gated pass not; the gate added to that transition closed the bypass; no event at all for a work item under a security level without the app's role |
 | A judge's path, end to end | 2026-11-08, a plain free site of a second account | Uninstall, install by the sharing link, migrations applied in one event, the README steps including the expiry and the re-approval. That walkthrough has not been re-run end to end since, and the steps added later (*Where lessons apply*, the current way the panel is added) have run on the development site |
@@ -424,5 +453,6 @@ The records name this per run; the main items are: the path where Jira refuses t
 configurations built, the app still read it both times); the final steps of linking a lesson from another project at
 the project scope; the override race, its 24-hour lapse, and the companion's words for `OVERRIDDEN`; a gateway
 signature replayed, expired or revoked, and a gateway registered as *Inside your organisation*; an AI answer drawing
-on two projects; the Rovo agent drafting from an incident's comments; and the Confluence module inside Lessonlock
-itself (its live spike ran on a separate throwaway app).
+on two projects, and the AI access table in its current form; the daily cap under real concurrency (the parallel test
+uses a stub); the Rovo agent drafting from an incident's comments; the license-key pattern of the secret scan; and the
+Confluence module inside Lessonlock itself (its live spike ran on a separate throwaway app).
