@@ -558,8 +558,9 @@ optional monthly budget shows a warning from 80 %; it never refuses a request (t
 or budget change is a *Setting changed* entry.
 
 The Rovo agent's requests are counted, not priced: Atlassian charges Rovo credits for them to the organisation
-(Atlassian Administration → Rovo usage). What we measured on our sites on 2026-11-06: about 11 credits per call of
-the agent's actions, and none for calls of the MCP tools. Atlassian sets these prices; check your own usage page.
+(Atlassian Administration → Meters → Rovo credits). What we measured on our sites on 2026-11-09: about 10 credits for
+each message to the agent in chat, whether or not that message calls Lessonlock, and none for calls of the MCP tools.
+Atlassian sets these prices; check your own usage page.
 
 ### AI controls
 
