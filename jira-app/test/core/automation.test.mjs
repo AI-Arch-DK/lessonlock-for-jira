@@ -2,12 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildStamp, evaluate } from '../../src/core/evaluate.js';
+import { adfToBlocks } from '../../src/core/adf.js';
+import { extractLessons } from '../../src/core/extract.js';
 import { DEFAULT_INCIDENT_WORDS, isIncident } from '../../src/core/incident.js';
 import { noticeComment } from '../../src/core/notice.js';
 import { overrideComment } from '../../src/core/override.js';
 import { sendBackComment } from '../../src/core/review.js';
 import { POSTMORTEM_QUESTIONS } from '../../src/core/postmortem.js';
-import { lockTimeout, pay48, quotesQuestions, replicaLag, rollbackPlan } from './fixtures.mjs';
+import { bullets, doc, heading, lockTimeout, pay48, quotesQuestions, replicaLag, rollbackPlan } from './fixtures.mjs';
 
 // The Jira Automation templates (docs/automation/, decision K) react to the
 // first words of a comment Lessonlock writes. These tests keep each template
@@ -159,6 +161,7 @@ test('the other templates name no project, owner or account either', () => {
 // depend on our own wording: a work item reaching Done is Jira's own event.
 
 const postmortem = load('lessonlock-postmortem-questions');
+const paragraphOf = (value) => ({ type: 'paragraph', content: [{ type: 'text', text: value }] });
 const pmRule = postmortem.rules[0];
 const pmConditions = pmRule.components.filter((part) => part.component === 'CONDITION').map((part) => part.value);
 const pmComment = pmRule.components.find((part) => part.type === 'jira.issue.comment').value;
@@ -189,6 +192,29 @@ test('the questions ask what broke, what would have caught it, and which compone
   quotesQuestions(pmComment.comment, POSTMORTEM_QUESTIONS, 'the postmortem template', assert);
   // Asked once however often an incident re-enters Done.
   assert.equal(pmComment.addCommentOnce, true);
+});
+
+test('the advice in the postmortem comment is advice the extractor obeys', () => {
+  // The comment used to say Lessonlock reads the description "and comments".
+  // It does not: Propose lessons from description reads the description alone,
+  // and only an AI draft reads comments. Someone who answered in a comment got
+  // "no lesson sections found" for doing as they were told. The comment now
+  // names headings instead, so this test follows that advice literally and
+  // checks that a lesson comes out the other end.
+  const headings = ['What we will do differently', 'Lessons learned', 'Action items'];
+  for (const name of headings) {
+    assert.ok(pmComment.comment.includes(name), name);
+    const result = extractLessons(adfToBlocks(doc(
+      heading('Root cause'),
+      paragraphOf('The migration ran without lock_timeout.'),
+      heading(name),
+      bullets('Every migration on payments-db sets lock_timeout.'),
+    )));
+    assert.equal(result.proposals.length, 1, name);
+    assert.equal(result.proposals[0].statement, 'Every migration on payments-db sets lock_timeout.');
+  }
+  // And it must not go back to promising that the rules read comments.
+  assert.doesNotMatch(pmComment.comment, /description and comments/);
 });
 
 test('the postmortem rule sets no other rule off, and names no account', () => {

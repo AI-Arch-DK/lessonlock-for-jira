@@ -7,7 +7,7 @@
       "updated": 0,
       "name": "Lessonlock: ask for a postmortem when an incident is done",
       "state": "ENABLED",
-      "description": "When a work item labelled as an incident reaches a status in the Done category, asks the three questions that turn an incident into a lesson: what broke, what would have caught it, and which component should carry that check. The answers belong on the incident, where Lessonlock reads them when it proposes lessons. Asks once per work item. Optional, no code; Lessonlock needs no Automation.",
+      "description": "When a work item labelled as an incident reaches a status in the Done category, asks the three questions that turn an incident into a lesson: what broke, what would have caught it, and which component should carry that check. The answers belong in the incident's description, under a heading the rules read, which is where Propose lessons from description looks. Asks once per work item. Optional, no code; Lessonlock needs no Automation.",
       "trigger": {
         "component": "TRIGGER",
         "type": "jira.issue.event.trigger:transitioned",
@@ -48,7 +48,7 @@
           "component": "ACTION",
           "type": "jira.issue.comment",
           "value": {
-            "comment": "{{#issue.assignee}}[~accountid:{{accountId}}] {{/}}This incident is done. Three questions turn it into a check that outlives it:\n\n*1. What broke?* — in one sentence, in plain words.\n\n*2. What would have caught it before the release?* — the check a person could have made.\n\n*3. Which component must carry that check from now on?* — this is the one that turns the story into a rule.\n\nAnswer here, on the incident. Lessonlock reads this work item's description and comments when it proposes lessons, and the component in the third answer is the one a confirmed lesson will apply to. (Jira Automation, Lessonlock template.)",
+            "comment": "{{#issue.assignee}}[~accountid:{{accountId}}] {{/}}This incident is done. Three questions turn it into a check that outlives it:\n\n*1. What broke?* — in one sentence, in plain words.\n\n*2. What would have caught it before the release?* — the check a person could have made.\n\n*3. Which component must carry that check from now on?* — this is the one that turns the story into a rule.\n\nWrite the answers into this work item's *description*, under a heading Lessonlock reads — *What we will do differently*, *Lessons learned* or *Action items*, one line per lesson, and *Root cause* for the why — then press *Propose lessons from description* in the Lessonlock panel. An answer left in a comment is read only when an AI assistant drafts the lessons; the rules read the description alone. The component in the third answer is the one a confirmed lesson will apply to. (Jira Automation, Lessonlock template.)",
             "publicComment": false,
             "commentVisibility": null,
             "sendNotifications": true,

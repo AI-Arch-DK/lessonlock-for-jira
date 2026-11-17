@@ -175,12 +175,19 @@ These are the same words the Lessonlock panel uses when it asks for a postmortem
 quotes. The procedure is meant to read as one thing wherever a person meets it, so change them in all three places
 or in none.
 
-**Why a comment on the incident, and not a postmortem task.** Lessonlock proposes lessons from an incident's
-**description and its comments** (`jira-app/src/core/draft.js`). Answers written on the incident are therefore
-material the app can use; answers written in another work item's description are invisible to it, and the team would
-have to copy them over. A sub-task would be worse still: by default the gate applies to sub-tasks, so a postmortem
-sub-task would want its own checks and approval. If your team wants the postmortem tracked as work, add a **Create
-work item** action to the rule and keep the comment — the answers still belong on the incident.
+**Where the answers go, and why the question is asked in a comment.** The answers belong in the incident's
+**description**, under a heading the rules read: *What we will do differently*, *Lessons learned*, *Action items*,
+*Follow-ups* or *Prevention*, one line per lesson, with *Root cause* for the why (`jira-app/src/core/extract.js`).
+*Propose lessons from description* reads the description and nothing else (`jira-app/src/resolvers/index.js`). A
+comment is read **only** when an AI assistant drafts the lessons (`jira-app/src/core/draft.js`), so an answer typed
+into a comment and then handed to the rules returns *no lesson sections found* — an unhelpful answer to someone who
+did exactly as they were told. The rule's comment says all of this; if you reword it, keep that part.
+
+The question is still asked **in a comment** because that is what Automation can do to a work item without touching
+its description, and because the answers have to end up on the incident either way: in another work item's
+description they are invisible to Lessonlock, and the team would have to copy them over. A sub-task would be worse
+still — by default the gate applies to sub-tasks, so a postmortem sub-task would want its own checks and approval.
+If your team wants the postmortem tracked as work, add a **Create work item** action and keep the comment.
 
 **How the rule decides something is an incident, and where it differs from the app.** Lessonlock counts a work item
 as an incident when its **type or one of its labels contains** `incident`, `postmortem`, `post-mortem` or
