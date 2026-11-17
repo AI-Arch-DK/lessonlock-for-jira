@@ -199,6 +199,10 @@ define('getPanel', async ({ context, accountId }) => {
       ownLessons,
       looksLikeIncident: incident,
       hasAssignee: Boolean(result.item.assignee),
+      // new, indeterminate or done: the panel invites a postmortem only on a
+      // closed incident (core/postmortem.js). Already in the read above, so
+      // it costs no request of its own.
+      statusCategory: result.item.statusCategory,
       viewerIsAssignee: Boolean(result.item.assignee) && result.item.assignee === accountId,
       // false: the app cannot see this work item, so the gate blocks it (S1).
       appCanRead: appReads,

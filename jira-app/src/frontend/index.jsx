@@ -29,6 +29,7 @@ import ForgeReconciler, {
   User,
 } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
+import { INVITATION_LEAD, invitesPostmortem, NO_COMPONENT_NOTE, POSTMORTEM_QUESTIONS } from '../core/postmortem.js';
 import { NOT_SEEN_TITLE, notSeenHint } from '../core/sightings.js';
 
 // Must match the rovo:agent module in manifest.yml.
@@ -800,19 +801,43 @@ const LessonsSection = ({ item, sourced, linked, candidates, provenance, allowSe
   const [writing, setWriting] = useState(false);
   const [linking, setLinking] = useState(false);
   const [draft, setDraft] = useState('');
+  // A closed incident that no lesson came out of gets the three questions
+  // instead of the plain sentence: the team may never have written a
+  // postmortem, and this is the moment it is worth one (core/postmortem.js).
+  const invites = invitesPostmortem({
+    looksLikeIncident: item.looksLikeIncident,
+    statusCategory: item.statusCategory,
+    sourcedCount: sourced.length,
+    appCanRead: item.appCanRead,
+  });
   // Linking is offered on incidents: work items that look like one, or that
   // lessons were already learned from. A change has nothing to confirm.
   const canLink = candidates.length > 0 && (item.looksLikeIncident || sourced.length > 0);
   return (
     <Stack space="space.200">
       <Heading as="h4">Lessons from this work item</Heading>
-      {!sourced.length && (
-        <Text>
-          {item.looksLikeIncident
-            ? 'Propose lessons from the postmortem in the description (sections such as "Root cause", "What we will do differently", "Action items"). Nothing becomes a check until a person confirms it.'
-            : 'If this work item is an incident, propose lessons from its postmortem.'}
-        </Text>
-      )}
+      {!sourced.length && (invites
+        ? (
+          <Stack space="space.100">
+            <Text>{INVITATION_LEAD}</Text>
+            {POSTMORTEM_QUESTIONS.map(({ question, hint }) => (
+              <Text key={question}><Strong>{question}</Strong> {hint}</Text>
+            ))}
+            {!item.components?.length && <Text><Em>{NO_COMPONENT_NOTE}</Em></Text>}
+            <Text>
+              Write the answers in the description (sections such as "Root cause", "What we will do differently",
+              "Action items"), then press Propose lessons from description. Nothing becomes a check until a person
+              confirms it.
+            </Text>
+          </Stack>
+        )
+        : (
+          <Text>
+            {item.looksLikeIncident
+              ? 'Propose lessons from the postmortem in the description (sections such as "Root cause", "What we will do differently", "Action items"). Nothing becomes a check until a person confirms it.'
+              : 'If this work item is an incident, propose lessons from its postmortem.'}
+          </Text>
+        ))}
       <ButtonGroup>
         <LoadingButton
           appearance={item.looksLikeIncident ? 'primary' : 'default'}

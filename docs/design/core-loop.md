@@ -777,6 +777,21 @@ item), the Confluence dialog (*does not look like an incident*), and the inciden
 add `incident` and, when false, a note to their answer and never refuse on it. The gate, the checks and the AI access
 settings never read it. The admin page previews which sample work items would stop counting before a change is saved.
 
+**The invitation to write a postmortem** (`core/postmortem.js`). A team that keeps no postmortems has nothing to
+feed Lessonlock, so the panel asks for one where asking is useful and nowhere else: on a work item that **looks like
+an incident**, is **closed** (`statusCategory` `done`), that **no lesson has ever come out of** (no lesson names it as
+its source, in any state — one proposal, even a rejected one, means a person has already been here) and that the app
+can read (on the S1 warning the panel has more pressing things to say). Then the sentence the panel already showed
+there grows into three questions: *What broke?* (in one sentence, in plain words), *What would have caught it before
+the release?* (the check a person could have made) and *Which component must carry that check from now on?* (this is
+the one that turns the story into a rule). The same three questions, word for word, are in the Jira Automation
+template and in the README, so a person meets one wording wherever they start. When the work item has no component
+yet, the panel adds under the third question that a lesson without one applies nowhere. No comment is posted: the
+invitation lives in the panel and disappears by itself as soon as a lesson is proposed. No age is asked for — someone
+who opens a year-old incident to learn from it should be helped rather than turned away — and the decision costs no
+new read of Jira: every input is already in the panel's payload, `statusCategory` included, which `readItem` brings
+with the fields it reads anyway.
+
 The panel reads the incident's description (Atlassian Document Format) as the calling user and looks for sections:
 
 | Heading (case-insensitive, `:` optional) | Use |
@@ -841,6 +856,7 @@ the submission.
 
 - `jira-app/src/core/` — pure functions, no Forge imports, unit-tested with `node --test` (`npm test`):
   `components.js`, `adf.js`, `extract.js`, `draft.js`, `evaluate.js`, `input.js`, `notice.js`, `privacy.js`,
-  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`, `export.js`, `access.js`, `sightings.js`, `bypass.js` (`input.js` also holds the secret
+  `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`, `export.js`, `access.js`, `sightings.js`, `bypass.js`,
+  `postmortem.js` (`input.js` also holds the secret
   and personal data scan).
 - Store, resolvers, validator and Rovo actions call `core/` and only add I/O.
