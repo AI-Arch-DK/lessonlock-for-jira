@@ -6,7 +6,8 @@ import { DEFAULT_INCIDENT_WORDS, isIncident } from '../../src/core/incident.js';
 import { noticeComment } from '../../src/core/notice.js';
 import { overrideComment } from '../../src/core/override.js';
 import { sendBackComment } from '../../src/core/review.js';
-import { lockTimeout, pay48, replicaLag, rollbackPlan } from './fixtures.mjs';
+import { POSTMORTEM_QUESTIONS } from '../../src/core/postmortem.js';
+import { lockTimeout, pay48, quotesQuestions, replicaLag, rollbackPlan } from './fixtures.mjs';
 
 // The Jira Automation templates (docs/automation/, decision K) react to the
 // first words of a comment Lessonlock writes. These tests keep each template
@@ -172,14 +173,9 @@ test('what the rule calls an incident is something the app calls an incident too
 });
 
 test('the questions ask what broke, what would have caught it, and which component', () => {
-  // The wording is canonical: the panel and the README say the same words.
-  for (const phrase of [
-    'What broke?* — in one sentence, in plain words.',
-    'What would have caught it before the release?* — the check a person could have made.',
-    'Which component must carry that check from now on?* — this is the one that turns the story into a rule.',
-  ]) {
-    assert.ok(pmComment.comment.includes(phrase), phrase);
-  }
+  // The wording belongs to POSTMORTEM_QUESTIONS; this template is one of the
+  // places that quote it, so the words are not written out again here.
+  quotesQuestions(pmComment.comment, POSTMORTEM_QUESTIONS, 'the postmortem template', assert);
   // Asked once however often an incident re-enters Done.
   assert.equal(pmComment.addCommentOnce, true);
 });

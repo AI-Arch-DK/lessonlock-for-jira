@@ -70,3 +70,32 @@ export const pay48 = (overrides = {}) => ({
   fields: {},
   ...overrides,
 });
+
+// The postmortem questions are written in the panel, two Automation files and
+// two documents; POSTMORTEM_QUESTIONS owns the words. Each medium decorates
+// differently — the panel gives the hint its own line, the Jira comment
+// italicises, Markdown numbers and emboldens, a design record puts the hint in
+// brackets — so a check for "the same wording" drops decoration, letter case
+// and trailing punctuation and asks only that the words be there, the hint
+// right after its question. Tests that insisted on the decoration would break
+// at the next medium and be "fixed" by bending the text.
+export const plainWords = (text) =>
+  String(text)
+    .replace(/\\n/g, ' ')
+    .replace(/[*_`>()[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[.,;:]+(?=\s|$)/g, '')
+    .trim()
+    .toLowerCase();
+
+// Asserts that `text` quotes every question with its own hint close behind.
+export const quotesQuestions = (text, questions, where, assert) => {
+  const flat = plainWords(text);
+  for (const { question, hint } of questions) {
+    const q = plainWords(question);
+    const h = plainWords(hint);
+    const at = flat.indexOf(q);
+    assert.ok(at >= 0, `${where}: "${question}" is missing`);
+    assert.ok(flat.slice(at + q.length, at + q.length + h.length + 8).includes(h), `${where}: "${hint}" does not follow "${question}"`);
+  }
+};
