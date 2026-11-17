@@ -81,16 +81,21 @@ export const accessRequestComment = ({ key, recipients, projectAdmins = [] }) =>
   address.push(text('Lessonlock cannot see this work item as an app', [{ type: 'strong' }]));
   address.push(text(`, so the Lessonlock gate blocks the transitions of ${key} with CHECKS_UNVERIFIABLE.`));
   const asks = [];
+  // The data security policy first, as in the gate's message: it is the cause
+  // known to block apps; the scheme and the levels are what to check as well.
   if (toJira) {
     asks.push(paragraph(text(
-      `Jira administrators: give the project role ${APP_ROLE} "Browse projects" (and "Add comments") in this project's ` +
-      'permission scheme, and add that role to the security levels of the project\'s work item security scheme.',
+      'Jira administrators: ask an organization admin whether a data security policy blocks apps in this project ' +
+      '(Atlassian Administration → Security → Data security policy). Also check that this project\'s permission scheme ' +
+      `gives the project role ${APP_ROLE} "Browse projects" (and "Add comments"), and that the security levels of the ` +
+      'project\'s work item security scheme include that role.',
     )));
   }
   if (toProject) {
     asks.push(paragraph(text(
       'Project administrators: if the work item has a security level, move it to a level that includes the role ' +
-      `${APP_ROLE}, or pass this request on to a Jira administrator.`,
+      `${APP_ROLE}; otherwise pass this request on to a Jira administrator, who can ask an organization admin whether ` +
+      'a data security policy blocks apps in this project.',
     )));
   }
   return {

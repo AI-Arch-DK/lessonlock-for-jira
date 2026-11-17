@@ -54,8 +54,11 @@ test('S1: the comment mentions the project administrators the app could read, an
   const text = textOf(both);
   assert.match(text, /^Project administrators @a1 @a2 and Jira administrators: Lessonlock cannot see this work item as an app/);
   assert.match(text, /transitions of PAY-48 with CHECKS_UNVERIFIABLE/);
-  assert.match(text, /Jira administrators: give the project role atlassian-addons-project-access "Browse projects"/);
+  assert.match(text, /Jira administrators: ask an organization admin whether a data security policy blocks apps in this project/);
+  assert.match(text, /Also check that this project's permission scheme gives the project role atlassian-addons-project-access "Browse projects"/);
+  assert.ok(text.indexOf('data security policy') < text.indexOf('Browse projects'), 'the policy first, as in the gate message');
   assert.match(text, /Project administrators: if the work item has a security level/);
+  assert.match(text, /pass this request on to a Jira administrator, who can ask an organization admin whether a data security policy blocks apps/);
   assert.match(text, /Sent from the Lessonlock panel/);
 
   const jira = accessRequestComment({ key: 'PAY-48', recipients: 'jira', projectAdmins: ['a1'] });
@@ -66,7 +69,8 @@ test('S1: the comment mentions the project administrators the app could read, an
   const project = accessRequestComment({ key: 'PAY-48', recipients: 'project', projectAdmins: [] });
   assert.equal(mentionsIn(project), 0);
   assert.match(textOf(project), /^Project administrators: /, 'no one to mention: addressed by role');
-  assert.doesNotMatch(textOf(project), /Jira administrators: give/);
+  assert.doesNotMatch(textOf(project), /Jira administrators: ask/);
+  assert.match(textOf(project), /data security policy/, 'a request to the project administrators alone still names the policy');
 
   const unreadableRole = accessRequestComment({ key: 'PAY-48', recipients: 'both', projectAdmins: [null, '', 7] });
   assert.equal(mentionsIn(unreadableRole), 0);
