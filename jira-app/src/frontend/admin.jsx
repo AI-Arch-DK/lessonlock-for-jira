@@ -1375,7 +1375,7 @@ const AiCost = ({ cost }) => {
       ) : null}
       <Text>
         Rovo agent: {cost.rovoCalls} requests this month. Atlassian charges Rovo credits for them to the organisation;
-        see Atlassian Administration → Rovo usage.
+        see Atlassian Administration → Meters → Rovo credits.
       </Text>
     </Stack>
   );
