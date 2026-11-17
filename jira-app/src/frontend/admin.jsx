@@ -283,12 +283,18 @@ const GetStarted = ({ admin, act, busy, reload }) => {
               <Text><Strong>Load sample data:</Strong> an incident with a postmortem and a change, both with your component.</Text>
               <Done done={samples.length > 0} />
             </Inline>
-            {samples.length > 0 ? <ItemLinks items={samples} /> : <SampleData admin={admin} act={act} busy={busy} />}
+            {samples.length > 0 && (
+              <Stack space="space.050">
+                <Text>Sample work items on this site; another project gets its own below.</Text>
+                <ItemLinks items={samples} />
+              </Stack>
+            )}
+            <SampleData admin={admin} act={act} busy={busy} />
           </Stack>
         </ListItem>
         <ListItem>
           <Inline space="space.100" alignBlock="center">
-            <Text><Strong>Open the incident,</Strong> press Propose lessons from description in the Lessonlock panel, review a lesson and Confirm it.</Text>
+            <Text><Strong>Open the incident,</Strong> press Propose lessons from description in the Lessonlock panel (if the panel is not on the work item yet: the apps icon under the title → Lessonlock adds it to that one work item, and the panel&apos;s ⋯ menu → Show for all work items gives it to the whole project at once, Jira administrators only), review a lesson and Confirm it.</Text>
             <Done done={stats.confirmed > 0} label={`${stats.confirmed} confirmed`} />
           </Inline>
         </ListItem>
@@ -334,7 +340,7 @@ const AI_SETTING_NAMES = {
 // each level and checks them again. Projects adjust it in the table below.
 const ACCESS_ROWS = [
   { row: 'rovo', label: 'Lessonlock agent in Rovo', short: 'Rovo agent', basis: "Atlassian's AI, inside Atlassian. Off everywhere switches it off." },
-  { row: 'external', label: 'External AI clients', short: 'External AI clients', basis: 'ChatGPT, Claude, OpenRouter, Hugging Face and the like — and every client that declares no route.' },
+  { row: 'external', label: 'External AI clients', short: 'External AI clients', basis: 'ChatGPT, Claude, OpenRouter, Hugging Face and the like — and every request without a valid signature of a registered gateway, whatever route it declares.' },
   {
     row: 'internal',
     label: 'Models inside your organisation',
