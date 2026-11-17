@@ -232,13 +232,21 @@ Lessonlock cannot see this work item as an app
 ```
 
 A rule on that phrase is worth having, and it should go to **Jira administrators**, not to whoever is working on the
-change: this is a configuration fault in the project's permission or issue security scheme, not work on the change
-itself. Create a task for them, or send it to an administrators' channel.
+change: it is a matter of how the site is configured, not work on the change itself. Create a task for them, or send
+it to an administrators' channel.
+
+**What they should look at, in this order.** The cause we know of is an organisation's **data security policy** that
+blocks apps in a project (Atlassian Administration → Security → Data security policy); that policy is changed by an
+organisation administrator, who may not be the Jira administrator the rule reaches. Worth checking as well, in the
+project: the permission scheme grants *Browse projects* to the project role `atlassian-addons-project-access`, and
+that role is on the levels of the work item security scheme. We do not say what Jira answers the app under such a
+policy, because we have not measured it.
 
 We ship no file for it because we have never seen the condition occur. Trying to reproduce it twice on a development
 site, neither an issue security level without the app's project role nor a permission scheme without *Browse
-projects* for that role stopped the app from reading the work item. A template for a case nobody has observed would
-be unproven twice over: in its import and in its trigger.
+projects* for that role stopped the app from reading the work item — which is why those two are named here as things
+to check rather than as the cause. A template for a case nobody has observed would be unproven twice over: in its
+import and in its trigger.
 
 ## Import it
 
