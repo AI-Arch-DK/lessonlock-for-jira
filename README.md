@@ -88,8 +88,9 @@ Where that sentence can come from:
 - **Propose lessons from description** reads the description, and it does need one line that marks where the
   lessons are: a heading, or simply a paragraph beginning *Lessons:*, *Lessons learned:*, *What we will do
   differently:*, *Action items:*, *Follow-ups:* or *Prevention:* (a *Root cause:* line becomes the rationale). One
-  line, not a document — but without it the button answers *No lesson sections found in the description* and stores
-  nothing, so if your team writes plain prose, use **Write a lesson** or an AI client instead.
+  line, not a document. Without it the button warns *No lesson sections found in the description* and stores
+  nothing; with a heading but nothing written under it, it says that instead, so you know which of the two to fix.
+  If your team writes plain prose, use **Write a lesson** or an AI client, which need no headings at all.
 - **An AI client** — the Lessonlock agent on a site with Rovo, or your own assistant through MCP, including a model
   on your machine — reads the description **and the incident's comments** as they are, with no headings needed.
   Teams that never write postmortems still say something in the comments when they close an incident, and that is
@@ -217,12 +218,16 @@ cover.
 
 A transition refused with *Lessonlock cannot see … as an app*? The gate reads the work item as the app, because a
 transition carries no user, and when Jira refuses that read the gate blocks the transition with
-`CHECKS_UNVERIFIABLE` rather than letting a change through unchecked. The Lessonlock panel on such a work item shows
-the same warning, and a person who may edit the work item can send the request for access to the project
-administrators, the Jira administrators or both from there: it is posted as that person's comment, naming what to
-change. Default schemes on a new site need nothing, and this message should be rare: in our own testing the app still
-read the work item both with a permission scheme that gave its project role no *Browse projects* and with an issue
-security level that left that role out.
+`CHECKS_UNVERIFIABLE` rather than letting a change through unchecked. Its message names the cause we know of first —
+ask an organization admin whether a **data security policy** blocks apps in this project (Atlassian Administration →
+**Security** → **Data security policy**) — and then asks you to check that the project's permission scheme gives the
+project role `atlassian-addons-project-access` *Browse projects* and that the work item's security level includes
+that role. The Lessonlock panel warns on such a work item before anyone tries the transition, and a person who may
+edit it can send the request for access to the project administrators, the Jira administrators or both from there:
+it is posted as that person's comment, naming what to change. Default schemes on a new site need nothing, and the
+two Jira-side causes are the ones we could not reproduce: in our own testing the app still read the work item both
+with a permission scheme that gave its project role no *Browse projects* and with an issue security level that left
+that role out.
 
 Cleaning up: delete the two sample work items in Jira like any others. If you uninstall the app (Atlassian
 Administration → **Connected apps** → *Lessonlock for Jira* → **View app details** → **Uninstall**), remove the
@@ -230,9 +235,10 @@ Administration → **Connected apps** → *Lessonlock for Jira* → **View app d
 transition. Uninstalling deletes Lessonlock's lessons, approvals, settings and audit log. If you reinstall by the same
 link, a gate left in the workflow works again by itself about a minute after the install (if the editor still shows
 *Unavailable rule*, delete it and add the gate again as in step 4). The data is gone, so redo step 5, and then step
-6 if you deleted the sample work items — while any work item labelled `lessonlock-sample` is left anywhere on the
-site, **Load sample data** offers you those instead of making new ones. If you kept them, the sample change is
-already in Done with its label, so move it back first and expect two open checks rather than three.
+6 if you deleted the sample work items. **Load sample data** is always offered; pressing it for a project that still
+has its samples returns those rather than making more, and the page lists any sample work items it finds elsewhere
+on the site. If you kept the old ones, the sample change is already in Done with its label, so move it back first
+and expect two open checks rather than three.
 
 [install]: https://developer.atlassian.com/console/install/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6?signature=AYABeE6CJPwVFcysVUeQJit78qgAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBYHEt8yEwPiRE3n6fWU%2BwGwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDLO54PmSIvbIJDR4bQIBEIA7A6lnklJ37U1EQ35VEvEGlBNdTUUJa6clha92oo0ThZwbIvGdzjki7HbT%2BK5at7dMRrchqienkxxD1DcAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEkc2qrf0KUd9ORteu7A8UOAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMsVpXgNF5TwxGeXCYAgEQgDt0ZYw00eilpspjsZh3P%2BqEdAu9g0oVlFtc3Rs%2Fakc%2F1i7g3Hy3UL9j2LfpflJKKbSxjBhR6WAY6xLbdwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAXwxj1MHR1L3k8oWij4l%2BS0AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwwd7Hr%2BKjBufP6wQUCARCAO%2FQIZlq3ZlOLR7r6BJ6MH3ysxPN7A1D%2FPCLELcwWT1HNNrolFwvyHtPkUUVOMFO9USIQurY1mfKt6mo3AgAAAAAMAAAQAAAAAAAAAAAAAAAAALhjoZmU0yii%2BcROPg7tpxL%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLOcy6P6jU5UhoNBQEEsE2h3rt%2BsqsB%2BXaEAGVNwde4smZalRU3m4F0GeQhgeRIt3C9d231YS1Bwgp5Laq3h80L6O4%3D&product=jira
 [install-bitbucket]: https://developer.atlassian.com/console/install/847fcc4d-4fce-4ad5-89c2-9905daa8b004?signature=AYABeEVjdosv%2FTkMWavMsD6G%2BscAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBVA10t8NVJBITUshS%2F44IVQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDDdJ93kVH7Yw2aawqwIBEIA7dKsvtvS6Mr6HlfIVDUVqIrssPXvUMMO%2Bw4Jm4UyLth6gJdk1pjzcVUyDd6V63k8LlfJSfy%2FjBD43nHAAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF4YzZetwdSOi%2BzDD%2B2a%2F5UAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMUx4qy%2FeNRgu0e%2F5hAgEQgDuC1eVXT5BtIAXhMMgVNaKRy7ARuNrD%2BbggViKeqxaHB6BIC8fubfo39vzMSv4nRJvQQnqTYfaqwfzD3wAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAd2OwO1ENGIrbxfTh%2BvIf0gAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzuauAeeij2SqUNWhYCARCAO9%2FauAhwRuUxQx3qVu6OZGIN0hQMpkUEFfoh0xHubwz9zayNUL9sX9pN0x9mJS9GtnNPmHIIPsKzZY4oAgAAAAAMAAAQAAAAAAAAAAAAAAAAAJy6Ky3%2B4KQjLh2MaEOWo%2Bv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJG6k3f8ec%2FFNnaHVn%2FqagsBX8Hs5H1JolYItHGm1acTa7QUg%2FP5nt4tbbWS1ojgIsVM8VkYCKRmImF5rePqveCUSM%3D&product=bitbucket
@@ -258,9 +264,15 @@ drafts is a check until you confirm it. The same lesson drafted twice on the sam
 Each drafted lesson is checked against the incident's own text. One found in the description or the comments (word
 for word, or most of its words in one sentence) shows **Found in the postmortem: "…"** with that sentence; one the AI
 wrote itself shows **Not in the postmortem**, so you know which ones to check against the incident before confirming.
-A paraphrase counts only if it keeps the lesson's meaning: *never* against *always*, or *30 seconds* against
-*5 seconds*, is another lesson. When Lessonlock could not read the incident's text, the lesson shows **Not checked
-against the postmortem** instead: a check that did not run is never reported as "not found".
+A quote counts only if the whole sentence it sits in agrees with the lesson — not merely if the lesson's words occur
+there. The sentence has to keep the lesson's negations, its numbers, versions and identifiers, and its words of
+direction: *never* against *always*, *30 seconds* against *5 seconds*, *after the deploy* against *before the
+deploy*, are each another lesson, and *"Run migrations without lock_timeout"* is not found inside *"Never run
+migrations without lock_timeout."* Beyond those, Lessonlock compares words and not meaning, so a paraphrase that
+reverses the sense some other way can still pass. When Lessonlock could not read the incident's text, the lesson
+shows **Not checked against the postmortem** instead: a check that did not run is never reported as "not found". A
+mark is given once, when the draft is stored, and is not recomputed later — a lesson confirmed before this version
+carries the mark it was given then.
 
 ## From ChatGPT, Claude or another MCP client (optional)
 
@@ -385,8 +397,11 @@ reads nothing of the page but the selection, needs no extra permission, and no A
   your site → **Connected apps** → *Lessonlock for Jira* → **Connect** for Confluence. Until then the menu entry does not
   appear, and nothing else changes.
 - **Who may propose:** a person who can edit the incident in Jira; anyone else is told so, and nothing is stored.
-- **Who sees the quote:** everyone who can see the incident in Jira and in its Lessonlock panel, whatever the page's own
-  restrictions — the dialog says so next to the button.
+- **Who sees it:** the quote goes to everyone who can see the incident in Jira and its Lessonlock panel, whatever
+  the page's own restrictions. And the lesson's wording starts as the text you selected, so once the lesson is
+  confirmed it is read by everyone who can see a work item with one of its components — reword it if the page is
+  restricted. Until it is confirmed, its title is hidden from people who cannot see the incident. The dialog says
+  all of this next to the button.
 - **With MCP clients on the same site:** while Confluence is connected, Atlassian's MCP endpoint may refuse Lessonlock's
   tools (*"… is not allowed to expose its tools over the external MCP endpoint on this site"*), an issue Atlassian
   acknowledged on 2026-11-05 and is fixing. Enable the tools before connecting Confluence, or, after connecting, switch
