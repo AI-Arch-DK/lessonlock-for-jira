@@ -273,9 +273,11 @@ migration, about an hour).
   since v002); the distinct **incidents behind the lessons** (`lessons.source_issue_id` plus `lesson_sources`, since
   v013 for the further ones), worded so, because an incident without a lesson is never seen; approvals whose stamp
   names the component, classified against today's versions as current, expired (a component moved on) or ended
-  (superseded or revoked; `clearances`, since v006); approvals that expired because a lesson on the component was
-  confirmed, as the notices sent (`expiry_notices`, since v010); overrides granted while the component had lessons
-  (`review_overrides.versions_json`, since v025).
+  (superseded or revoked; `clearances`, since v006), named *as they stand now* on the page; **expiry notices sent**,
+  the times an approval on the component expired because a lesson was confirmed (`expiry_notices`, since v010), named
+  as events, since an approval given again after it expired still counts there while it no longer counts as expired
+  now (a judge's site showed *0 expired* next to *1* under the old names, both right and read as a contradiction,
+  2026-11-17); overrides granted while the component had lessons (`review_overrides.versions_json`, since v025).
 - **Not exercised for 180 days** (`STALE_DAYS`): a confirmed lesson is never edited (it is replaced or retired), so
   "old" is defined by use and the definition is printed next to the list: confirmed at least 180 days ago, none of
   its checks attested in 180 days (`attestations` joined through `checks`, withdrawn ones included), no approval in

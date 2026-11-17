@@ -1533,8 +1533,8 @@ const LessonMap = ({ token }) => {
       <Text>
         <Strong>Lessons:</Strong> {totals.confirmed} confirmed, {totals.retired} retired, {totals.proposed} waiting for a
         person, on {plural(totals.components, 'component')} (<Since at={since.lessons} />).{' '}
-        <Strong>Approvals:</Strong> {approvals.current} current, {approvals.expired} expired because the team learned
-        something, {approvals.ended} superseded or revoked (<Since at={since.approvals} />
+        <Strong>Approvals, as they stand now:</Strong> {approvals.current} current, {approvals.expired} expired because
+        the team learned something, {approvals.ended} superseded or revoked (<Since at={since.approvals} />
         {approvals.truncated ? `; the newest ${approvals.read} of ${approvals.total} read, older ones are not in these counts` : ''}).
       </Text>
       <SectionMessage appearance="information" title="Not counted: how often the gate refused a transition">
@@ -1550,8 +1550,10 @@ const LessonMap = ({ token }) => {
           Lessons and their knowledge version (<Since at={since.lessons} />); incidents behind the lessons: the distinct
           incidents the component&apos;s lessons were learned from or confirmed by (<Since at={since.sources} /> for further
           incidents), not every incident of the site, since an incident without a lesson is not seen; approvals whose stamp
-          names the component (<Since at={since.approvals} />); approvals that expired because a lesson on it was confirmed,
-          as notices sent (<Since at={since.notices} />); overrides granted while it had lessons (<Since at={since.overrides} />).
+          names the component, as they stand now (<Since at={since.approvals} />); expiry notices sent: the times an approval
+          on the component expired because a lesson was confirmed, counted as events, so an approval given again after it
+          expired still counts here while it no longer counts as expired now (<Since at={since.notices} />); overrides granted
+          while it had lessons (<Since at={since.overrides} />).
         </Text>
         {components.length === 0 ? <Em>No lesson names a component yet.</Em> : (
           <DynamicTable
@@ -1561,8 +1563,8 @@ const LessonMap = ({ token }) => {
                 { key: 'lessons', content: 'Lessons (confirmed / retired / waiting)' },
                 { key: 'version', content: 'Knowledge version' },
                 { key: 'incidents', content: 'Incidents behind the lessons' },
-                { key: 'approvals', content: 'Approvals (current / expired / ended)' },
-                { key: 'expiries', content: 'Expired by a new lesson' },
+                { key: 'approvals', content: 'Approvals now (current / expired / ended)' },
+                { key: 'expiries', content: 'Expiry notices sent' },
                 { key: 'overrides', content: 'Overrides' },
               ],
             }}
