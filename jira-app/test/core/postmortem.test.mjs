@@ -1,9 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  emptyProposal,
   INVITATION_LEAD,
   invitesPostmortem,
   NO_COMPONENT_NOTE,
+  NO_LESSON_LINES,
+  NO_SECTIONS,
   POSTMORTEM_QUESTIONS,
 } from '../../src/core/postmortem.js';
 
@@ -62,4 +65,23 @@ test('the three questions are the canonical wording, in order, with the componen
 test('the questions cannot be edited by a reader', () => {
   assert.throws(() => { POSTMORTEM_QUESTIONS[0] = { question: 'other' }; }, TypeError);
   assert.throws(() => { POSTMORTEM_QUESTIONS[0].question = 'other'; }, TypeError);
+});
+
+test('an extraction that proposed nothing says which of the two things happened', () => {
+  // A heading with nothing under it is not a description without headings.
+  assert.deepEqual(emptyProposal({ found: 0, sections: [{ kind: 'actions', title: 'Action items' }] }), {
+    appearance: 'warning',
+    text: NO_LESSON_LINES,
+  });
+  assert.deepEqual(emptyProposal({ found: 0, sections: [] }), { appearance: 'warning', text: NO_SECTIONS });
+  assert.ok(NO_LESSON_LINES.includes('no lesson lines under them'));
+  assert.ok(NO_SECTIONS.includes('No lesson sections found'));
+});
+
+test('neither outcome is reported as a success, and odd input falls back to the plainer answer', () => {
+  for (const input of [undefined, {}, { sections: null }, { sections: 'Action items' }]) {
+    const said = emptyProposal(input);
+    assert.equal(said.appearance, 'warning', 'nothing was stored, so nothing is said in green');
+    assert.equal(said.text, NO_SECTIONS);
+  }
 });

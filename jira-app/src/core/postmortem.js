@@ -59,3 +59,21 @@ export const invitesPostmortem = ({ looksLikeIncident, statusCategory, sourcedCo
   && statusCategory === 'done'
   && Number(sourcedCount ?? 0) === 0
   && appCanRead !== false;
+
+// What the panel says when "Propose lessons from description" stored nothing.
+// The resolver answers with `found` (how many lesson lines the extractor made)
+// and `sections` (the postmortem headings it recognised), so the two cases are
+// told apart instead of being reported as one: a heading with nothing under it
+// is not the same as a description with no headings at all, and neither is a
+// success, so both are said as a warning rather than in green.
+export const NO_LESSON_LINES =
+  'The description has the sections Lessonlock reads, but no lesson lines under them. Write each lesson as its own list item or paragraph under the heading, then press the button again.';
+
+export const NO_SECTIONS =
+  'No lesson sections found in the description. Add a heading such as "Root cause", "What we will do differently" or "Action items" and write each lesson under it, then press the button again.';
+
+// { appearance, text } for an extraction that proposed nothing.
+export const emptyProposal = ({ sections } = {}) => ({
+  appearance: 'warning',
+  text: Array.isArray(sections) && sections.length ? NO_LESSON_LINES : NO_SECTIONS,
+});

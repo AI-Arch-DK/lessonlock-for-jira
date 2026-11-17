@@ -29,7 +29,7 @@ import ForgeReconciler, {
   User,
 } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
-import { INVITATION_LEAD, invitesPostmortem, NO_COMPONENT_NOTE, POSTMORTEM_QUESTIONS } from '../core/postmortem.js';
+import { emptyProposal, INVITATION_LEAD, invitesPostmortem, NO_COMPONENT_NOTE, POSTMORTEM_QUESTIONS } from '../core/postmortem.js';
 import { NOT_SEEN_TITLE, notSeenHint } from '../core/sightings.js';
 
 // Must match the rovo:agent module in manifest.yml.
@@ -566,7 +566,7 @@ const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = 
       {lesson.grounding === 'not-checked' && (
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Lozenge>Not checked against the postmortem</Lozenge>
-          <Text>Lessonlock could not read the incident's text when this was drafted. Check it against the incident before confirming.</Text>
+          <Text>Lessonlock had nothing to check this against when it was drafted: the incident's text could not be read, was empty, or held no complete sentence. Check it against the incident before confirming.</Text>
         </Inline>
       )}
       <ProvenanceLines provenance={provenance} shown={[lesson.title, lesson.statement, ...(lesson.grounding === 'found' ? [lesson.source?.excerpt] : [])]} />
@@ -844,7 +844,7 @@ const LessonsSection = ({ item, sourced, linked, candidates, provenance, allowSe
           isDisabled={Boolean(busy)}
           isLoading={busy === 'proposeLessons'}
           onClick={() => act('proposeLessons', {}, (result) => {
-            if (!result.found) return 'No lesson sections found in the description.';
+            if (!result.found) return emptyProposal(result);
             const parts = [`${result.created} lesson(s) proposed`];
             if (result.duplicates) parts.push(`${result.duplicates} already proposed earlier`);
             if (result.blocked) parts.push(`${result.blocked} not stored because it looks like it contains ${result.secrets}; remove it from the description`);
@@ -939,7 +939,11 @@ const App = () => {
       if (!result?.ok) {
         setNotice({ appearance: 'error', text: result?.message ?? 'Something went wrong.' });
       } else if (success) {
-        setNotice({ appearance: 'success', text: typeof success === 'function' ? success(result) : success });
+        // A callback may answer with { appearance, text } when the resolver
+        // did its work but the outcome is not something to show in green.
+        const said = typeof success === 'function' ? success(result) : success;
+        const notice = typeof said === 'string' ? { appearance: 'success', text: said } : said;
+        if (notice?.text) setNotice({ appearance: notice.appearance ?? 'success', text: notice.text });
       }
       await load();
       return result;

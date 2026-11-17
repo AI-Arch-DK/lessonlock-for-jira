@@ -557,7 +557,8 @@ proposals, and rule 1 applies as to any other.
   another lesson and is not found. There are three outcomes: **found**, **not in the postmortem**, and **not
   checked**: when the incident's text is empty, could not be read, holds no sentence at all (only headings or lines of
   one or two characters), or its comments failed to load and the lesson is not in the rest, the lesson is stored with `source_grounded = 2` and the panel shows the lozenge **Not checked
-  against the postmortem**; a failed check is never shown as *not in the postmortem*. The answer to the client
+  against the postmortem**, naming all three possible causes, since `source_grounded` (0/1/2) cannot tell them apart
+and the panel must not claim the one it does not know; a failed check is never shown as *not in the postmortem*. The answer to the client
   counts the three; the `AI_ACCESS` entry of the draft adds `unchecked`, and a `LESSON_PROPOSED` entry has
   `grounding: 'not-checked'` instead of `grounded`. The quote a person pastes to link a lesson to another incident
   (provenance) is located the same way: typographic marks may differ and a word may be left out, but what is stored
@@ -832,8 +833,11 @@ The panel reads the incident's description (Atlassian Document Format) as the ca
 | Lessons learned, Lessons, What we will do differently, Action items, Follow-ups, Follow-up actions, Prevention | Every list item, or every paragraph if the section has no list, becomes one proposed lesson. |
 | Root cause, Root causes, Contributing factors | Stored as the rationale of every lesson proposed from this incident. |
 
-A heading is a real heading or a paragraph whose whole text is a section name. Each proposal gets one
-`ATTESTATION` check with the lesson's statement; if the statement names a label (`label rollback-plan`,
+A heading is a real heading or a paragraph whose whole text is a section name. When the run stores nothing, the
+panel says which of the two things happened, and says it as a warning rather than in green: the description had one
+of these sections but no lines under it, or it had no such section at all. The resolver answers with both numbers
+(`found`, the lesson lines, and `sections`, the headings recognised), and `core/postmortem.js` turns them into the
+sentence. Each proposal gets one `ATTESTATION` check with the lesson's statement; if the statement names a label (`label rollback-plan`,
 ``label `rollback-plan` ``), it also gets a `FIELD_RULE` check for that label. The incident's components become the
 proposed scope. The reviewer edits all of this before confirming.
 
