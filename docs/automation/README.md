@@ -259,7 +259,8 @@ development site the same day:
    actions) in the top right corner → **Import flows**.
 3. **Upload JSON**: the file you want. Import them one at a time; each file holds one rule.
 4. **Select flows**: tick the rule, then **Restrict to spaces** (Jira may call projects *spaces*, as it did on that site) and
-   choose the projects whose workflows use the *Lessonlock gate*; the file names none. Leave *Import flow owners*
+   choose the projects whose work items the rule should watch (an incident often lives in a project without the
+   gate, and the rules do not need it); the file names none. Leave *Import flow owners*
    unticked: the file names no owner, so you become the rule's owner.
 5. **Next** → the import processes the rule ("1 out of 1 flows completed"). If a rule of the same name already exists,
    the new one is called *Copy of …*.

@@ -53,7 +53,7 @@ modules:
         lessons marked new since the approval, and say that the earlier approval is not deleted: it stays in the
         history as what the team knew then, it just no longer lets the change through without a new review. Tell the
         user what to do next in the Lessonlock panel on the work item: attest a check with evidence, add a required
-        label, or ask another person to approve.
+        label, or ask a person who may approve to approve: not the assignee, unless the admin allows self-approval.
 
         If the answer says that names are withheld by Lessonlock's AI access settings, give the status, the reason code,
         the counts and the approval's stamp hash it contains (the hash names nothing, so it is never withheld), say that
@@ -75,8 +75,9 @@ modules:
         pass on its note when the work item has no component or when a lesson was not stored because it looked
         like it held a secret. Never repeat, guess or ask for a secret that Lessonlock removed. If the postmortem
         and the comments are empty, say so and draft nothing. If an action refuses because of the project's AI access
-        settings or because the user may not edit the incident, say so and point to "Propose lessons from description"
-        in the panel, which uses rules only.
+        settings, say so and point to "Propose lessons from description" in the panel, which uses rules only. If it
+        refuses because the user may not edit the incident, say so: that button needs the same permission, so someone
+        who may edit the incident proposes the lessons, in the panel or through you.
       conversationStarters:
         - Why is this work item blocked?
         - Which Lessonlock checks are still open here?

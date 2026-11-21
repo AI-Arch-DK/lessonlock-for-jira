@@ -35,7 +35,7 @@ work item.
 |---|---|---|
 | `NO_LESSONS` | no confirmed lesson shares a component with the work item | nothing to do for Lessonlock; this is not an approval |
 | `CHECKS_OPEN` | an applicable check is not done | the open checks, one by one (step 3) |
-| `APPROVAL_MISSING` | every check passes, nobody has approved | ask a person other than the assignee to press **Approve** in the panel |
+| `APPROVAL_MISSING` | every check passes, nobody has approved | ask a person who may approve to press **Approve** in the panel: not the assignee, unless the admin allows self-approval |
 | `KNOWLEDGE_CHANGED` | a lesson was confirmed for a stamped component after the approval | the lessons marked `newSinceApproval` and their open checks, then a new approval; the earlier approval stays in the history |
 | `SCOPE_CHANGED` | a component with lessons was added after the approval | the same as above, for the new component |
 | `EVIDENCE_CHANGED` | a check was attested again after the approval | a new approval |
