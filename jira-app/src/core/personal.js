@@ -26,6 +26,13 @@ export const ACCOUNT_COLUMNS = Object.freeze([
 // a full cycle has passed since its last report, however often the job runs.
 export const CYCLE_MS = 7 * 24 * 60 * 60 * 1000;
 
+// The job runs daily and records a report a moment after it reads the clock,
+// so at the same time a week later an account is a few seconds short of a full
+// cycle and would wait a whole extra day (every 8 days, not 7). The job asks
+// for accounts due within this slack of the cycle's end; a run is never more
+// than a day apart from the next, so the gap stays between 6 and 7 days.
+export const CYCLE_SLACK_MS = 6 * 60 * 60 * 1000;
+
 // The API takes at most this many accounts per call.
 export const BATCH = 90;
 
@@ -40,14 +47,14 @@ const toTime = (iso) => {
 // Returns [{ accountId, updatedAt }] for the accounts due now. updatedAt is
 // the age of the app's data: when it last answered "updated" (the app keeps
 // no profile data, so it is current from then on), else the oldest time.
-// "unknown" is never reported.
-export const dueForReport = ({ accounts, reports, now }) => {
+// "unknown" is never reported. slackMs shortens the cycle (default none).
+export const dueForReport = ({ accounts, reports, now, slackMs = 0 }) => {
   const byId = new Map((reports ?? []).map((report) => [report.accountId, report]));
   return (accounts ?? [])
     .filter((account) => typeof account.accountId === 'string' && account.accountId && account.accountId !== 'unknown')
     .filter((account) => {
       const reportedAt = toTime(byId.get(account.accountId)?.reportedAt);
-      return reportedAt === null || now - reportedAt >= CYCLE_MS;
+      return reportedAt === null || now - reportedAt >= CYCLE_MS - slackMs;
     })
     .map((account) => {
       const updatedAt = toTime(byId.get(account.accountId)?.refreshedAt) ?? toTime(account.firstAt) ?? now;

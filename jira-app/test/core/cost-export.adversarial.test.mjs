@@ -30,9 +30,10 @@ import {
   EXPORT_DAYS,
   exportSince,
   lessonsExport,
+  maskPersonal,
   parseExportRequest,
 } from '../../src/core/export.js';
-import { ACCOUNT_COLUMNS, BATCH, batches, CYCLE_MS, dueForReport, sortAnswers } from '../../src/core/personal.js';
+import { ACCOUNT_COLUMNS, BATCH, batches, CYCLE_MS, CYCLE_SLACK_MS, dueForReport, sortAnswers } from '../../src/core/personal.js';
 
 const SRC = new URL('../../src/', import.meta.url);
 const read = (relative) => readFileSync(new URL(relative, SRC), 'utf8');
@@ -75,7 +76,7 @@ test('a price takes only plain decimal numbers in range; the edges of the range 
   assert.equal(parsePrice('0.00004'), 0, 'a price below the fourth decimal becomes free, documented as "at most 4 decimals"');
 });
 
-test('a price field that is a hexadecimal or binary literal is refused, not read as a number', { todo: 'DEFECT: parsePrice("0x10") returns 16 and parsePrice("0b11") returns 3, because Number() reads literals; an admin typing a stray 0x gets a price of $16 per 1M tokens with no warning' }, () => {
+test('a price field that is a hexadecimal or binary literal is refused, not read as a number', () => {
   assert.equal(parsePrice('0x10'), null);
   assert.equal(parsePrice('0b11'), null);
   assert.equal(parsePrice('0o7'), null);
@@ -91,7 +92,7 @@ test('the price ladder: a listed model beats the ceiling even when its price is 
   assert.deepEqual(priceFor('x', pricesOf({ only: { model: 'only', input: 0, output: 0 } })), { basis: 'max_price', input: 0, output: 0 });
 });
 
-test('a model that is also a property name of every object is priced from the table or the ceiling, never to NaN', { todo: 'DEFECT: priceFor looks the cleaned name up with table[key] on a plain object, so a declared model "constructor" or "__proto__" finds Object or Object.prototype, whose input and output are undefined; every cost after it is NaN' }, () => {
+test('a model that is also a property name of every object is priced from the table or the ceiling, never to NaN', () => {
   for (const model of ['constructor', '__proto__']) {
     const cost = summarizeAiCost([mcp(model, 4000), mcp('small', 4000)], { prices: PRICES, now: NOW });
     assert.ok(Number.isFinite(cost.cost), `${model}: month cost is ${cost.cost}`);
@@ -99,16 +100,16 @@ test('a model that is also a property name of every object is priced from the ta
   }
 });
 
-test('a model that is a property name cannot switch the monthly budget warning off for the whole month', { todo: 'DEFECT: one MCP request declaring the model "constructor" makes the month total NaN, and budgetStatus(NaN, budget) answers level "ok" (NaN >= 1 and NaN >= 0.8 are false), so the warning and the over-budget message never show; the model name is written by the AI client' }, () => {
+test('a model that is a property name cannot switch the monthly budget warning off for the whole month', () => {
   const cost = summarizeAiCost([mcp('constructor', 4_000_000), mcp('small', 4000)], { prices: PRICES, budget: 0.0001, now: NOW });
   assert.notEqual(cost.budget?.level, 'ok', JSON.stringify(cost.budget));
 });
 
-test('a NaN or missing cost is never reported as inside the budget', { todo: 'DEFECT: budgetStatus(NaN, 10) answers { level: "ok", share: NaN } instead of null or an error, which is fail-open for a budget that exists to warn' }, () => {
+test('a NaN or missing cost is never reported as inside the budget', () => {
   assert.notEqual(budgetStatus(NaN, 10)?.level, 'ok');
 });
 
-test('costOf treats missing token counts as zero rather than answering NaN', { todo: 'DEFECT: costOf({}, price) returns NaN because undefined * price is NaN; callOf always passes integers, so only a new caller would hit it' }, () => {
+test('costOf treats missing token counts as zero rather than answering NaN', () => {
   assert.ok(Number.isFinite(costOf({}, { basis: 'admin_price', input: 1, output: 1 })));
 });
 
@@ -230,7 +231,7 @@ test('the budget: unset, zero, negative, NaN and non-number budgets mean no budg
     assert.equal(budgetStatus(5, none), null, String(none));
   }
   assert.equal(budgetStatus(null, 10), null);
-  assert.equal(budgetStatus(undefined, 10)?.level, 'ok', 'an undefined cost is not null: it reads as no spend');
+  assert.equal(budgetStatus(undefined, 10).level, 'unknown', 'a cost that is not a number is never inside the budget');
 });
 
 test('the budget levels at 79 %, exactly 80 %, 99 %, exactly 100 % and over', () => {
@@ -255,7 +256,7 @@ test('just under 100 % warns, and its share is shown rounded up to 1', () => {
   assert.deepEqual(budgetStatus(9.996, 10), { budget: 10, share: 1, level: 'warn' });
 });
 
-test('a month that adds up to exactly 80 % of the budget in dollars warns, whatever order the requests come in', { todo: 'DEFECT: the level is decided on the unrounded float sum; $0.1 + $0.7 is 0.7999999999999999, so a month at exactly 80 % of a $1 budget reads ok and the warning is missed' }, () => {
+test('a month that adds up to exactly 80 % of the budget in dollars warns, whatever order the requests come in', () => {
   // 400000 and 2800000 characters at $1 per 1M input tokens cost $0.1 and $0.7.
   for (const order of [[400_000, 2_800_000], [2_800_000, 400_000]]) {
     const cost = summarizeAiCost(order.map((bytes) => mcp('small', bytes)), { prices: PRICES, budget: 1, now: NOW });
@@ -264,7 +265,7 @@ test('a month that adds up to exactly 80 % of the budget in dollars warns, whate
   }
 });
 
-test('a month that spends exactly the budget reads over, whatever order the requests come in', { todo: 'DEFECT: $0.7 + $0.1 is 0.7999999999999999 < 0.8, so a month that has spent exactly an $0.80 budget reads warn instead of over' }, () => {
+test('a month that spends exactly the budget reads over, whatever order the requests come in', () => {
   for (const order of [[400_000, 2_800_000], [2_800_000, 400_000]]) {
     const cost = summarizeAiCost(order.map((bytes) => mcp('small', bytes)), { prices: PRICES, budget: 0.8, now: NOW });
     assert.equal(cost.budget.level, 'over', `order ${order}: ${JSON.stringify(cost.budget)}`);
@@ -459,7 +460,7 @@ test('the cost tab and the usage tab agree on the number of MCP requests when al
   assert.equal(cost.rovoCalls, usage.byClient.find((row) => row.key === 'rovo').total);
 });
 
-test('the cost of the month has no way to say that the entries it was given were cut at the row limit', { todo: 'DEFECT: getAiUsage reads at most USAGE_ROW_LIMIT (2000) audit entries, newest first, and summarizeAiCost takes no `truncated` input and returns none, so a busy month under-counts its early requests and the budget warning can stay quiet; the generic "Only the latest requests were counted" notice sits above, but the cost lines and the budget message carry no caveat' }, () => {
+test('the cost of the month has no way to say that the entries it was given were cut at the row limit', () => {
   const cost = summarizeAiCost([mcp('small', 4000)], { prices: PRICES, now: NOW, truncated: true });
   assert.equal(cost.truncated, true);
 });
@@ -557,7 +558,7 @@ test('a person is a person even when the actor is not an account-shaped string',
   assert.equal(parseCsv(text)[1][1], 'a person');
 });
 
-test('texts people wrote do not carry an account ID or an e-mail address into the audit CSV', { todo: 'DEFECT: attestation evidence, send-back and override reasons and lesson names are copied into the details column verbatim; the app only flags an account ID or e-mail in them ("possible personal data") and stores them, so the export, which promises "no account IDs", prints them' }, () => {
+test('texts people wrote do not carry an account ID or an e-mail address into the audit CSV', () => {
   const entries = [
     { at: '2026-11-07T10:00:00.000Z', actor: ACCOUNT, action: 'CHECK_ATTESTED', issueId: null, detail: { check: 'Migration sets lock_timeout', evidence: `reviewed with [~accountid:${ACCOUNT}] and ${EMAIL}` } },
     { at: '2026-11-07T10:00:00.000Z', actor: ACCOUNT, action: 'APPROVAL_SENT_BACK', issueId: null, detail: { reason: `ask ${OTHER_ACCOUNT}` } },
@@ -705,13 +706,13 @@ test('a Confluence page is named by ID, type and space; a personal space has no 
   assert.equal(plain.source.page.personalSpace, false);
 });
 
-test('the export of a page in a personal space never prints the space key, even if the page object carries one', { todo: 'DEFECT: pageFields copies page.spaceKey without looking at page.personal; the comment says "null for a personal space, whose key names a person", but that holds only because parsePage strips the key first, so the export itself does not enforce it' }, () => {
+test('the export of a page in a personal space never prints the space key, even if the page object carries one', () => {
   const pages = new Map([['L1', { contentId: '123', contentType: 'page', spaceKey: `~${ACCOUNT}`, personal: true }]]);
   const text = JSON.stringify(lessonsExport([lesson({ extractor: 'confluence' })], { pages }));
   assert.ok(!text.includes(ACCOUNT));
 });
 
-test('texts people wrote do not carry an account ID or an e-mail address into the lessons JSON', { todo: 'DEFECT: a lesson statement, rationale or quote that holds an Atlassian account ID or an e-mail address is exported verbatim; the save only flags it as possible personal data, while the export comment and README promise no account IDs' }, () => {
+test('texts people wrote do not carry an account ID or an e-mail address into the lessons JSON', () => {
   const data = lessonsExport([lesson({ statement: `Ask ${ACCOUNT} first`, rationale: `Mail ${EMAIL}`, source: { issueKey: 'PAY-2', field: 'description', excerpt: `see [~accountid:${OTHER_ACCOUNT}]` } })]);
   const text = JSON.stringify(data);
   const leaks = [ACCOUNT, OTHER_ACCOUNT, EMAIL].filter((secret) => text.includes(secret));
@@ -994,7 +995,7 @@ test('the daily job reports a new account at once and never twice inside a cycle
   });
 });
 
-test('every stored account is reported at least once in any seven days over a month of daily runs', { todo: 'DEFECT: the job runs daily and an account is due only when now - reportedAt >= 7 days, but reportedAt is written after the run has started (and the clock of the next run is the same time of day), so day 7 is a few seconds short and the account waits until day 8: every account is reported every 8 days, not every 7; the README and docs/personal-data.md promise "at least once every seven days"' }, async () => {
+test('every stored account is reported at least once in any seven days over a month of daily runs', async () => {
   const { job } = await load();
   await withClock(async () => {
     const world = makeWorld();
@@ -1010,11 +1011,12 @@ test('every stored account is reported at least once in any seven days over a mo
       assert.ok(times.length >= 4, `${account} was reported ${times.length} times in 31 days`);
       const gaps = times.slice(1).map((time, index) => (time - times[index]) / DAY);
       assert.ok(Math.max(...gaps) <= 7.0001, `${account}: days between reports ${gaps.map((gap) => gap.toFixed(3)).join(', ')}`);
+      assert.ok(Math.min(...gaps) >= 6, `${account}: days between reports ${gaps.map((gap) => gap.toFixed(3)).join(', ')}`);
     }
   });
 });
 
-test('an account is not reported more often than once in seven days over a month of daily runs', async () => {
+test('an account is not reported more often than the cycle less its slack, over a month of daily runs', async () => {
   const { job } = await load();
   await withClock(async () => {
     const world = makeWorld();
@@ -1026,7 +1028,7 @@ test('an account is not reported more often than once in seven days over a month
     }
     const times = world.reportCalls.map((call) => call.at);
     assert.ok(times.length >= 3);
-    assert.ok(times.slice(1).every((time, index) => time - times[index] >= CYCLE_MS));
+    assert.ok(times.slice(1).every((time, index) => time - times[index] >= CYCLE_MS - CYCLE_SLACK_MS));
   });
 });
 
@@ -1113,7 +1115,7 @@ test('an empty store and a store that is not migrated yet both end quietly witho
   });
 });
 
-test('Atlassian saying "updated" for an account the app had never reported records the refresh time', { todo: 'DEFECT: the job calls markRefreshed (an UPDATE of existing rows) before markReported (the INSERT that creates the row), so for a first-time account the refresh is silently dropped, the next report sends the old oldest time again and Atlassian answers "updated" a second time' }, async () => {
+test('Atlassian saying "updated" for an account the app had never reported records the refresh time', async () => {
   const { job } = await load();
   await withClock(async () => {
     const world = makeWorld();
@@ -1176,4 +1178,103 @@ test('the job logs counts only: no account ID, in any form, reaches the log on t
     assert.ok(world.logs.length >= 2);
     assert.ok(!logged.includes(ACCOUNT) && !logged.includes(OTHER_ACCOUNT) && !logged.includes('third'), logged);
   });
+});
+
+// ---------------------------------------------------------------------------
+// The fixes: what they must keep and what they must not break
+// ---------------------------------------------------------------------------
+
+test('only plain decimal numerals are prices: no exponent, no sign, no radix prefix, no stray text', () => {
+  for (const bad of ['0x10', '0b11', '0o7', '1e2', '1E2', '+5', '-5', '5 .0', '5,0', '١٢', '.', '1e', 'Infinity']) assert.equal(parsePrice(bad), null, bad);
+  for (const [text, price] of [['5', 5], ['5.', 5], ['.5', 0.5], [' 007.50 ', 7.5], ['0', 0], ['10000', 10000]]) assert.equal(parsePrice(text), price, text);
+  assert.equal(parsePrice(1e2), 100, 'a number that arrives as a number is still a number');
+});
+
+test('a cost that is not a number reads unknown, an infinite one reads over, and neither reads ok', () => {
+  assert.deepEqual(budgetStatus(NaN, 10), { budget: 10, share: null, level: 'unknown' });
+  assert.deepEqual(budgetStatus('3', 10), { budget: 10, share: null, level: 'unknown' });
+  assert.equal(budgetStatus(Infinity, 10).level, 'over');
+});
+
+test('the budget boundary is exact in cents for any pair that adds up to it, in any order', () => {
+  for (const [budget, spends] of [[1, [0.1, 0.7]], [3, [2.4]], [0.3, [0.1, 0.2]], [10, [3.3, 4.7]], [0.0001, [0.00008]]]) {
+    for (const order of [spends, [...spends].reverse()]) {
+      const cost = order.reduce((total, value) => total + value, 0);
+      const exactlyEighty = budget === 1 || budget === 3 || budget === 10 || budget === 0.0001;
+      assert.equal(budgetStatus(cost, budget).level, exactlyEighty ? 'warn' : 'over', `${order} of ${budget}`);
+    }
+  }
+  assert.equal(budgetStatus(0.1 + 0.2, 0.3).level, 'over');
+  assert.equal(budgetStatus(2.4 - 1e-6, 3).level, 'ok');
+});
+
+test('a cut read says the month is a lower bound, unless the read reached back past the start of the month', () => {
+  const inMonth = mcp('small', 4000);
+  const earlier = { at: '2026-10-31T23:00:00.000Z', detail: { client: 'mcp', bytes: 4, model: 'small' } };
+  assert.equal(summarizeAiCost([inMonth], { prices: PRICES, now: NOW }).truncated, false);
+  assert.equal(summarizeAiCost([inMonth], { prices: PRICES, now: NOW, truncated: true }).truncated, true);
+  assert.equal(summarizeAiCost([inMonth, earlier], { prices: PRICES, now: NOW, truncated: true }).truncated, false, 'the newest-first read got to October, so November is whole');
+  assert.equal(summarizeAiCost([], { prices: PRICES, now: NOW, truncated: true }).truncated, true);
+});
+
+test('masking replaces account IDs of both formats and e-mail addresses, reserved domains included, and nothing else', () => {
+  const text = `see [~accountid:${ACCOUNT}], ${OTHER_ACCOUNT} and ${EMAIL} or sam@example.com; PAY-12 stays, so does 2026-11-20 and abc123`;
+  assert.equal(maskPersonal(text), 'see [~accountid:[account ID removed]], [account ID removed] and [e-mail removed] or [e-mail removed]; PAY-12 stays, so does 2026-11-20 and abc123');
+  assert.equal(maskPersonal(null), null);
+  assert.equal(maskPersonal(5), 5);
+  assert.equal(maskPersonal(`${ACCOUNT}${ACCOUNT}`), `${ACCOUNT}${ACCOUNT}`, 'a longer run of hex is not an account ID');
+});
+
+test('no account ID that the erase job would remove, in either format, appears in any export field', () => {
+  const entries = ['CHECK_ATTESTED', 'APPROVAL_SENT_BACK', 'OVERRIDE_GRANTED', 'LESSON_PROPOSED', 'LESSON_CONFIRMED', 'LESSON_SOURCE_ADDED', 'SETTING_CHANGED'].map((action) => ({
+    at: '2026-11-07T10:00:00.000Z',
+    actor: ACCOUNT,
+    action,
+    issueId: null,
+    detail: { key: `PAY-${ACCOUNT}`, check: ACCOUNT, lesson: OTHER_ACCOUNT, evidence: `${EMAIL} ${ACCOUNT}`, reason: OTHER_ACCOUNT, components: [ACCOUNT], model: OTHER_ACCOUNT, value: ACCOUNT },
+  }));
+  const csv = auditCsv(entries).text;
+  const json = JSON.stringify(lessonsExport([lesson({ title: ACCOUNT, statement: OTHER_ACCOUNT, rationale: EMAIL, components: [ACCOUNT], checks: [{ kind: 'ATTESTATION', title: OTHER_ACCOUNT, rule: { type: 'label', label: ACCOUNT } }], source: { issueKey: 'PAY-1', field: ACCOUNT, excerpt: `[~accountid:${ACCOUNT}]` } })], {
+    sources: new Map([['L1', [{ issueKey: 'PAY-5', excerpt: OTHER_ACCOUNT, addedAt: 't' }]]]),
+    declared: new Map([['L1', { model: ACCOUNT, route: 'host-local' }]]),
+    versions: { [ACCOUNT]: 2 },
+  }));
+  for (const [name, text] of [['csv', csv], ['json', json]]) {
+    for (const secret of [ACCOUNT, OTHER_ACCOUNT, EMAIL]) assert.ok(!text.includes(secret), `${name} holds ${secret}`);
+    assert.doesNotMatch(text, /\b[0-9a-f]{24}\b/, name);
+  }
+  assert.doesNotThrow(() => JSON.parse(json));
+  assert.equal(parseCsv(csv).length, entries.length + 1, 'the CSV is still rectangular');
+});
+
+test('masking changes nothing in a lesson or an entry that holds no personal data, so the exports of ordinary data are untouched', () => {
+  const plain = lesson();
+  const data = lessonsExport([plain], { exportedAt: '2026-11-20T00:00:00.000Z' });
+  assert.equal(data.lessons[0].statement, plain.statement);
+  assert.equal(data.lessons[0].source.excerpt, plain.source.excerpt);
+  assert.equal(data.lessons[0].id, plain.id);
+});
+
+test('the job is due a few hours before the seven days are up, and not a day earlier', () => {
+  const now = Date.parse('2026-11-20T12:00:00.000Z');
+  const accounts = [{ accountId: 'a1', firstAt: null }];
+  const due = (age) => dueForReport({ accounts, reports: [{ accountId: 'a1', reportedAt: iso(now - age), refreshedAt: null }], now, slackMs: CYCLE_SLACK_MS }).length;
+  assert.equal(due(CYCLE_MS - 2000), 1);
+  assert.equal(due(CYCLE_MS - CYCLE_SLACK_MS), 1);
+  assert.equal(due(CYCLE_MS - CYCLE_SLACK_MS - 1), 0);
+  assert.equal(due(6 * DAY), 0);
+  assert.equal(dueForReport({ accounts, reports: [{ accountId: 'a1', reportedAt: iso(now - CYCLE_MS + 1), refreshedAt: null }], now }).length, 0, 'without slack the cycle is still exact');
+});
+
+test('a model named "__proto__" can be priced and is found again, and does not move the prototype of the table', () => {
+  const table = pricesOf(JSON.parse('{"__proto__":{"model":"__proto__","input":2,"output":3}}'));
+  assert.deepEqual(priceFor('__proto__', table), { basis: 'admin_price', input: 2, output: 3 });
+  assert.equal(Object.getPrototypeOf(table), Object.prototype);
+  assert.equal(priceFor('null', pricesOf({ a: { model: 'small', input: 1, output: 1 } })).basis, 'max_price');
+});
+
+test('costOf of missing or non-numeric counts is zero, and an unpriced request is still null', () => {
+  assert.equal(costOf({}, { basis: 'admin_price', input: 1, output: 1 }), 0);
+  assert.equal(costOf({ tokensIn: NaN, tokensOut: '5' }, { basis: 'admin_price', input: 1, output: 1 }), 0);
+  assert.equal(costOf({}, { basis: 'unpriced', input: null, output: null }), null);
 });

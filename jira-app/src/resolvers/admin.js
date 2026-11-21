@@ -568,9 +568,10 @@ define('getAiUsage', async () => {
   const window = usageSince(now);
   const month = monthStart(now);
   const [entries, settings] = await Promise.all([aiAccessSince(month < window ? month : window, USAGE_ROW_LIMIT), getSettings()]);
+  const truncated = entries.length >= USAGE_ROW_LIMIT;
   return {
-    ...summarizeAiUsage(entries, { now, days: USAGE_DAYS, truncated: entries.length >= USAGE_ROW_LIMIT }),
-    cost: summarizeAiCost(entries, { prices: settings.aiPrices, budget: settings.aiMonthlyBudget, now }),
+    ...summarizeAiUsage(entries, { now, days: USAGE_DAYS, truncated }),
+    cost: summarizeAiCost(entries, { prices: settings.aiPrices, budget: settings.aiMonthlyBudget, now, truncated }),
   };
 });
 

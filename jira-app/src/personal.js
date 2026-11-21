@@ -1,12 +1,13 @@
 import { privacy } from '@forge/api';
-import { batches, dueForReport, sortAnswers } from './core/personal.js';
+import { batches, CYCLE_SLACK_MS, dueForReport, sortAnswers } from './core/personal.js';
 import { ensureSchema } from './lifecycle';
 import { logError, logEvent } from './log';
 import { accountsInUse, eraseAccount, markRefreshed, markReported, reportLog } from './store/personal';
 
 // Scheduled daily (manifest: lessonlock-personal-data). Each run reports the
 // account IDs whose last report is a full cycle old, so every account is
-// reported once every 7 days, however often the trigger fires, and a new
+// reported once every 7 days (a few hours early rather than a day late, see
+// CYCLE_SLACK_MS), however often the trigger fires, and a new
 // account within a day. Closed accounts are erased from every record. Logs
 // carry counts only, never an account ID.
 export const reportPersonalData = async () => {
@@ -20,7 +21,7 @@ export const reportPersonalData = async () => {
     return;
   }
   const [accounts, reports] = await Promise.all([accountsInUse(), reportLog()]);
-  const due = dueForReport({ accounts, reports, now: Date.now() });
+  const due = dueForReport({ accounts, reports, now: Date.now(), slackMs: CYCLE_SLACK_MS });
   const totals = { closed: 0, updated: 0, reported: 0 };
   let stopped = null;
   for (const batch of batches(due)) {
@@ -36,8 +37,11 @@ export const reportPersonalData = async () => {
     }
     const { closed, updated, kept } = sortAnswers(answers, batch);
     for (const accountId of closed) await eraseAccount(accountId);
-    await markRefreshed(updated);
+    // The report row first: markRefreshed only updates rows that exist, so for
+    // an account never reported before it would find none and the refresh time
+    // would be lost.
     await markReported(kept);
+    await markRefreshed(updated);
     totals.closed += closed.length;
     totals.updated += updated.length;
     totals.reported += batch.length;

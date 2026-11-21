@@ -27,10 +27,15 @@ export const TOKEN_BASIS = 'chars_estimate';
 
 export const estimateTokens = (chars) => (Number.isInteger(chars) && chars > 0 ? Math.ceil(chars / CHARS_PER_TOKEN) : 0);
 
+// Text the admin may type for a price: plain decimal digits. Number() alone
+// would also read 0x10, 0b11, 1e2 and the like, and a stray prefix would
+// become a price with no warning.
+const DECIMAL = /^(?:\d+\.?\d*|\.\d+)$/;
+
 // A price as the admin page sends it: a number of dollars per 1M tokens from 0
 // to MAX_PRICE with at most 4 decimals, or null when it is not one.
 export const parsePrice = (value) => {
-  const number = typeof value === 'string' && value.trim() !== '' ? Number(value.trim()) : value;
+  const number = typeof value === 'string' ? (DECIMAL.test(value.trim()) ? Number(value.trim()) : null) : value;
   if (typeof number !== 'number' || !Number.isFinite(number) || number < 0 || number > MAX_PRICE) return null;
   return Math.round(number * 10000) / 10000;
 };
@@ -40,14 +45,18 @@ export const parsePrice = (value) => {
 export const priceKey = (model) => parseModel(model)?.toLowerCase() ?? null;
 
 // The stored table, cleaned: { key: { model, input, output } }. Anything that
-// is not a valid entry is left out.
+// is not a valid entry is left out. A model name is free text an AI client
+// writes, so a key such as "constructor" or "__proto__" is stored as an own
+// property and read back with Object.hasOwn (see priceFor).
 export const pricesOf = (stored) => {
   const table = {};
   for (const [key, entry] of Object.entries(stored && typeof stored === 'object' ? stored : {})) {
     const input = parsePrice(entry?.input);
     const output = parsePrice(entry?.output);
     const model = parseModel(entry?.model ?? key);
-    if (model && input !== null && output !== null) table[model.toLowerCase()] = { model, input, output };
+    if (model && input !== null && output !== null) {
+      Object.defineProperty(table, model.toLowerCase(), { value: { model, input, output }, enumerable: true, writable: true, configurable: true });
+    }
   }
   return table;
 };
@@ -62,14 +71,20 @@ export const maxPriceOf = (table) => {
 
 // The price of one request and its basis.
 export const priceFor = (model, table, ceiling = maxPriceOf(table)) => {
-  const own = model ? table[priceKey(model)] : null;
+  // Own properties only: table["constructor"] would be Object itself, whose
+  // price is undefined, and every cost after it NaN.
+  const key = model ? priceKey(model) : null;
+  const own = key !== null && Object.hasOwn(table, key) ? table[key] : null;
   if (own) return { basis: COST_BASIS.ADMIN, input: own.input, output: own.output };
   if (ceiling) return { basis: COST_BASIS.MAX, input: ceiling.input, output: ceiling.output };
   return { basis: COST_BASIS.UNPRICED, input: null, output: null };
 };
 
+// A count that is missing or not a number is no tokens, never NaN.
+const count = (value) => (Number.isFinite(value) ? value : 0);
+
 export const costOf = ({ tokensIn, tokensOut }, price) =>
-  (price.basis === COST_BASIS.UNPRICED ? null : (tokensIn * price.input + tokensOut * price.output) / 1_000_000);
+  (price.basis === COST_BASIS.UNPRICED ? null : (count(tokensIn) * price.input + count(tokensOut) * price.output) / 1_000_000);
 
 const monthOf = (date) => date.toISOString().slice(0, 7);
 
@@ -103,19 +118,34 @@ const round = (value) => (value === null ? null : Math.round(value * 1_000_000) 
 
 // Where the monthly cost stands against an optional budget (0 = none): ok,
 // warn from BUDGET_WARN, over at 100 %. A warning only: refusals are the daily
-// limit's job (AI controls).
+// limit's job (AI controls). A cost that is not a number is never "ok": the
+// level is 'unknown', because a budget that cannot be checked must not read as
+// kept.
 export const budgetStatus = (cost, budget) => {
   if (!(typeof budget === 'number' && budget > 0) || cost === null) return null;
+  if (typeof cost !== 'number' || Number.isNaN(cost)) return { budget, share: null, level: 'unknown' };
   const share = cost / budget;
-  return { budget, share: Math.round(share * 1000) / 1000, level: share >= 1 ? 'over' : share >= BUDGET_WARN ? 'warn' : 'ok' };
+  // Decided on whole millionths of a dollar, the precision the total is shown
+  // at: $0.1 + $0.7 sums to 0.7999999999999999 as a float, yet is exactly 80 %
+  // of a $1 budget, and 2.4 / 3 is 0.7999999999999999 as well.
+  const spent = Math.round(cost * 1_000_000);
+  const allowed = Math.round(budget * 1_000_000);
+  const warnPercent = Math.round(BUDGET_WARN * 100);
+  const level = allowed > 0
+    ? (spent >= allowed ? 'over' : spent * 100 >= allowed * warnPercent ? 'warn' : 'ok')
+    : (share >= 1 ? 'over' : share >= BUDGET_WARN ? 'warn' : 'ok');
+  return { budget, share: Math.round(share * 1000) / 1000, level };
 };
 
 // entries: AI_ACCESS entries as store/audit.js returns them ({ at, detail }),
-// newest first. Counts the current UTC month only.
-export const summarizeAiCost = (entries, { prices = {}, budget = 0, now = new Date() } = {}) => {
+// newest first. Counts the current UTC month only. `truncated` says the read
+// stopped at its row limit: the oldest entries are then missing, so the month
+// is cut (a lower bound) unless the read reached back past the month's start.
+export const summarizeAiCost = (entries, { prices = {}, budget = 0, now = new Date(), truncated = false } = {}) => {
   const table = pricesOf(prices);
   const ceiling = maxPriceOf(table);
   const month = monthOf(now);
+  const reachedBack = (entries ?? []).some((entry) => typeof entry?.at === 'string' && entry.at.slice(0, 7) < month);
   const calls = [];
   let rovo = 0;
   for (const entry of entries ?? []) {
@@ -142,6 +172,7 @@ export const summarizeAiCost = (entries, { prices = {}, budget = 0, now = new Da
   const cost = priced ? sum(calls, 'cost') : null;
   return {
     month,
+    truncated: Boolean(truncated) && !reachedBack,
     charsPerToken: CHARS_PER_TOKEN,
     tokenBasis: TOKEN_BASIS,
     priced,

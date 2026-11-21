@@ -7,10 +7,35 @@
 // admin sees them on the site anyway.
 import { describeAudit } from './audit.js';
 import { pageUrl } from './confluence.js';
+import { PERSONAL_PATTERNS } from './input.js';
+
+// Texts people wrote may hold an account ID or an e-mail address (the save
+// only flags them). An export promises no account IDs, and an ID in free text
+// is not erased when the account closes, so both are replaced by a fixed
+// placeholder on the way out; what is stored stays as it is. Every e-mail
+// shaped text counts here, reserved test domains included: the scan skips
+// those, an export has no reason to.
+const MASKED = Object.freeze({ ACCOUNT_ID: '[account ID removed]', EMAIL: '[e-mail removed]' });
+const MASKS = PERSONAL_PATTERNS.filter(({ kind }) => MASKED[kind]).map(({ kind, pattern }) => ({
+  placeholder: MASKED[kind],
+  pattern: new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`),
+}));
+
+export const maskPersonal = (text) =>
+  (typeof text === 'string' ? MASKS.reduce((masked, { pattern, placeholder }) => masked.replace(pattern, placeholder), text) : text);
+
+// Every string inside a value, masked; numbers, booleans and nulls pass.
+const maskDeep = (value) => {
+  if (typeof value === 'string') return maskPersonal(value);
+  if (Array.isArray(value)) return value.map(maskDeep);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, inner]) => [maskPersonal(key), maskDeep(inner)]));
+  return value;
+};
 
 // A page as the export names it: its ID, type and space (null for a personal
 // space, whose key names a person).
-const pageFields = (page) => ({ contentId: page.contentId, contentType: page.contentType, spaceKey: page.spaceKey ?? null, personalSpace: Boolean(page.personal) });
+// The key is dropped whenever the page is marked personal, whatever it holds.
+const pageFields = (page) => ({ contentId: page.contentId, contentType: page.contentType, spaceKey: page.personal ? null : page.spaceKey ?? null, personalSpace: Boolean(page.personal) });
 
 export const EXPORT_KINDS = Object.freeze(['audit', 'lessons']);
 export const EXPORT_DAYS = Object.freeze([7, 30, 90, 365]);
@@ -71,7 +96,7 @@ export const auditCsv = (entries, keys = {}) => {
       entry.action,
       (entry.issueId ? keys[entry.issueId] : null) ?? entry.detail?.key ?? '',
       described.detail,
-    ]));
+    ].map(maskPersonal)));
   }
   return { text: `${lines.join('\r\n')}\r\n`, rows: entries.length };
 };
@@ -91,7 +116,9 @@ const step = (at, accountId, mcp = false) => (at ? { at, by: lessonRole(accountI
 // found in the incident's text; absent for lessons by rules or by hand and
 // for drafts stored before v015); versions: { component: knowledge version }.
 // Returns the export object; the resolver turns it into indented JSON.
-export const lessonsExport = (lessons, { sources = new Map(), links = new Map(), grounding = new Map(), declared = new Map(), pages = new Map(), siteUrl = null, versions = {}, exportedAt = null, truncated = false, limit = EXPORT_LIMITS.lessons } = {}) => ({
+export const lessonsExport = (lessons, options = {}) => maskDeep(buildLessonsExport(lessons, options));
+
+const buildLessonsExport = (lessons, { sources = new Map(), links = new Map(), grounding = new Map(), declared = new Map(), pages = new Map(), siteUrl = null, versions = {}, exportedAt = null, truncated = false, limit = EXPORT_LIMITS.lessons } = {}) => ({
   format: 'lessonlock-lessons',
   formatVersion: 1,
   exportedAt,
