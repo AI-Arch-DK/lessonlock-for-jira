@@ -1,4 +1,5 @@
 import api, { route } from '@forge/api';
+import { sameUuid } from './core/access.js';
 import { logEvent } from './log';
 
 // Bitbucket Cloud REST as the app (merge checks carry no user) or as the
@@ -89,15 +90,18 @@ export const mergePullRequest = async ({ workspace, repository, id, strategy, me
 // seen live 2026-11-06), and the per-workspace permissions endpoint needs the
 // account scope; the repository listing with a role filter needs only the
 // repository scope. contributor = write access, admin = administrator access.
+// A listed repository counts only when its UUID is this one: the filter is a
+// query Bitbucket applies, and a listing that ignored it would otherwise
+// grant the merge for any repository the user may write to.
 export const userRepositoryAccess = async (workspace, repoUuid) => {
   for (const role of ['contributor', 'admin']) {
-    const response = await api.asUser().requestBitbucket(route`/2.0/repositories/${workspace}?role=${role}&q=uuid="${repoUuid}"&fields=values.full_name,values.workspace.uuid`);
+    const response = await api.asUser().requestBitbucket(route`/2.0/repositories/${workspace}?role=${role}&q=uuid="${repoUuid}"&fields=values.uuid,values.full_name,values.workspace.uuid`);
     if (!response.ok) {
       logEvent('repository-access', { role, status: response.status, body: (await response.text()).slice(0, 200) });
       return null;
     }
     const page = await response.json();
-    const entry = page.values?.[0];
+    const entry = (page.values ?? []).find((value) => sameUuid(value?.uuid, repoUuid));
     if (entry) {
       return {
         permission: role === 'contributor' ? 'write' : 'admin',

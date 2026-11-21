@@ -61,6 +61,11 @@ export const normalizeUrl = (value) => {
   return URL_SHAPE.test(text) ? text.replace(/\/$/, '') : null;
 };
 
+// The only codes that let a work item through. The answers are not signed,
+// so the body's own pass flag is not enough: an override, an unknown code or
+// a 404 stays a block whatever it says (the Jira app's fixed outputs agree).
+const PASSING_CODES = new Set(['CLEARED', 'NO_LESSONS']);
+
 // What the Jira app answered, from status and body. Anything unexpected is
 // UNVERIFIABLE: the check then fails closed, like the Jira gate.
 export const interpret = ({ status, body }) => {
@@ -73,7 +78,7 @@ export const interpret = ({ status, body }) => {
   if (status === 401) return { code: 'UNAUTHORIZED', pass: false };
   if (status === 400) return { code: 'BAD_REQUEST', pass: false };
   if ((status === 200 || status === 404) && parsed && typeof parsed.code === 'string') {
-    return { code: parsed.code, pass: parsed.pass === true };
+    return { code: parsed.code, pass: status === 200 && PASSING_CODES.has(parsed.code) && parsed.pass === true };
   }
   return { code: 'UNVERIFIABLE', pass: false };
 };

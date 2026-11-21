@@ -27,13 +27,16 @@ export const CHANNEL_CODES = new Set(['UNAUTHORIZED', 'BAD_REQUEST', 'UNVERIFIAB
 
 const MAX_MESSAGE = 400;
 const PANEL_HINT = 'Details are in the Lessonlock panel on the work item in Jira.';
+// Every message is cut as a whole, with an ellipsis that says it was cut.
+const capped = (message) => (message.length > MAX_MESSAGE ? `${message.slice(0, MAX_MESSAGE - 1)}…` : message);
 
 // The most work items checked per pull request (core/keys.js MAX_KEYS) and
 // the commits read (bitbucket.js); repeated here for the messages.
 const MAX_CHECKED = 20;
 const COMMITS_READ = 50;
 
-// results: [{ key, code, pass }]. noKeys: 'pass' | 'fail' (workspace setting).
+// results: [{ key, code, pass }]. noKeys: 'pass' | 'fail' (workspace setting;
+// anything else counts as 'fail').
 // more: the pull request names more work items than were checked.
 // commitsComplete: every commit message was read.
 // Returns what the merge check reports and what the card shows. It fails
@@ -59,18 +62,16 @@ export const verdictFor = ({ paired, results, more = false, commitsComplete = tr
   // so neither "no work item" nor "cleared" can be said.
   if (!commitsComplete) {
     const blocked = results.filter((result) => !result.pass);
-    return {
-      success: false,
-      state: blocked.length ? 'BLOCKED' : 'INCOMPLETE',
-      message:
-        `Not cleared: this pull request has more commits than Lessonlock reads at once (${COMMITS_READ}), or they could not ` +
-        'be read, so a work item named in a later commit would go unchecked. Squash the commits or split the pull ' +
-        `request.${blocked.length ? ` Blocked: ${blocked.map((result) => `${result.key}: ${wordsFor(result.code)}`).join('; ')}.` : ''}`.slice(0, MAX_MESSAGE),
-      blocked: blocked.length,
-    };
+    const message =
+      `Not cleared: this pull request has more commits than Lessonlock reads at once (${COMMITS_READ}), or they could not ` +
+      'be read, so a work item named in a later commit would go unchecked. Squash the commits or split the pull ' +
+      `request.${blocked.length ? ` Blocked: ${blocked.map((result) => `${result.key}: ${wordsFor(result.code)}`).join('; ')}.` : ''}`;
+    return { success: false, state: blocked.length ? 'BLOCKED' : 'INCOMPLETE', message: capped(message), blocked: blocked.length };
   }
   if (!results.length) {
-    const pass = noKeys !== 'fail';
+    // Only the exact default passes: a stored value the settings page would
+    // never write is treated as the stricter choice.
+    const pass = noKeys === 'pass';
     return {
       success: pass,
       state: 'NO_KEYS',
@@ -93,9 +94,8 @@ export const verdictFor = ({ paired, results, more = false, commitsComplete = tr
     message =
       `Not cleared: this pull request names more work items than Lessonlock checks at once (${MAX_CHECKED}). The first ` +
       `${results.length} are cleared; the rest were not checked. Split the pull request or name fewer work items.`;
-    return { success: false, state: 'INCOMPLETE', message: message.slice(0, MAX_MESSAGE), blocked: 0 };
+    return { success: false, state: 'INCOMPLETE', message: capped(message), blocked: 0 };
   }
   if (more) message += ` Only the first ${MAX_CHECKED} work items were checked.`;
-  if (message.length > MAX_MESSAGE) message = `${message.slice(0, MAX_MESSAGE - 1)}…`;
-  return { success: blocked.length === 0, state: blocked.length ? 'BLOCKED' : 'CLEARED', message, blocked: blocked.length };
+  return { success: blocked.length === 0, state: blocked.length ? 'BLOCKED' : 'CLEARED', message: capped(message), blocked: blocked.length };
 };

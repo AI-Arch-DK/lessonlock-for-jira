@@ -3,8 +3,8 @@
 // the pairing, the settings, the merge check, the card's merge action and the
 // dry run. Deterministic: key pairs are generated at test time, Bitbucket,
 // the key-value store and the web trigger are in-memory fakes, nothing goes
-// over the network. A test marked `todo: 'DEFECT: …'` fails on the current
-// code on purpose; it says what is promised and is not kept.
+// over the network. Tests named (K2), (V1), (V2), (V3), (P1) and (A1) pinned
+// defects these tests found and the fixes that followed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, generateKeyPairSync, randomBytes } from 'node:crypto';
@@ -106,7 +106,7 @@ console.error = (line) => logs.push(String(line));
 const settings = await import('../src/settings.js');
 const { check } = await import('../src/check.js');
 const { handler, settingsHandler } = await import('../src/resolvers.js');
-const { PROBE_KEY } = await import('../src/jira.js');
+const { PROBE_KEY, probeAccepted } = await import('../src/jira.js');
 
 // --- The Jira app's static web trigger, as its manifest declares it ---------
 
@@ -306,9 +306,7 @@ test('twenty-one keys never pass: blocked when one of the first twenty is blocke
   assert.equal(verdictFor({ paired: true, results: twenty, more: false }).success, true);
 });
 
-test('DEFECT K2: a key followed by an underscore, as in the branch "feature/PAY-48_add_index", is not found, so the pull request passes unchecked', {
-  todo: 'DEFECT K2: keys.js KEY ends in \\b, and "_" is a word character, so "PAY-48_add" yields no key and the verdict is NO_KEYS (pass by default)',
-}, () => {
+test('a key followed by an underscore, as in the branch "feature/PAY-48_add_index", is found and checked (K2)', () => {
   for (const pr of [{ branch: 'feature/PAY-48_add_index' }, { branch: 'pay-48_hotfix' }, { title: 'PAY-48_followup' }, { commitMessages: ['PAY-48_wip'] }]) {
     const { keys } = collectKeys(pr);
     assert.deepEqual(keys, ['PAY-48'], JSON.stringify(pr));
@@ -354,9 +352,7 @@ test('an unknown code with pass false blocks and is shown as a status, not as wo
   assert.match(verdict.message, /PAY-48: status SOMETHING_NEW/);
 });
 
-test('DEFECT V1: an answer passes only for CLEARED or NO_LESSONS, whatever pass flag the body carries', {
-  todo: 'DEFECT V1: protocol.js interpret() returns pass = body.pass for any code, so {"code":"OVERRIDDEN","pass":true}, an unknown code with pass true or a 404 with pass true clear a pull request',
-}, () => {
+test('an answer passes only for CLEARED or NO_LESSONS with status 200, whatever pass flag the body carries (V1)', () => {
   for (const [status, body] of [
     [200, { code: 'SOMETHING_NEW', pass: true }],
     [200, { code: 'OVERRIDDEN', pass: true }],
@@ -398,21 +394,19 @@ test('the no-key setting decides only when no key is named and every commit was 
   assert.equal(verdictFor({ paired: false, results: [], noKeys: 'pass' }).success, false);
 });
 
-test('DEFECT V2: a stored no-key setting that is neither "pass" nor "fail" fails closed', {
-  todo: 'DEFECT V2: verdict.js passes whenever noKeys !== "fail", and settings.js getPairing() merges stored options unchecked, so "FAIL", "Fail " or true count as pass',
-}, () => {
+test('a stored no-key setting that is not exactly "pass" fails closed (V2)', () => {
   for (const noKeys of ['FAIL', 'Fail ', 'block', true, 0]) {
     assert.equal(verdictFor({ paired: true, results: [], noKeys }).success, false, JSON.stringify(noKeys));
   }
 });
 
-test('DEFECT V3: the message stays within 400 characters when the commits were not all read and many work items are blocked', {
-  todo: 'DEFECT V3: verdict.js:66-68 applies .slice(0, MAX_MESSAGE) to the last template literal only, so the message reaches about 600 characters',
-}, () => {
+test('the message stays within 400 characters, with an ellipsis, when the commits were not all read and many work items are blocked (V3)', () => {
   const results = Array.from({ length: 20 }, (_, index) => blockedBy(`PAYMENTS-${index + 100}`, 'KNOWLEDGE_CHANGED'));
   const verdict = verdictFor({ paired: true, results, commitsComplete: false });
   assert.equal(verdict.success, false);
   assert.ok(verdict.message.length <= 400, `${verdict.message.length} characters`);
+  assert.ok(verdict.message.endsWith('…'));
+  assert.match(verdict.message, /^Not cleared: /);
 });
 
 test('a long blocked message is cut at 400 characters with an ellipsis, and still fails', () => {
@@ -641,14 +635,17 @@ test('no resolver of the settings page returns the private key', async () => {
   }
 });
 
-test('DEFECT P1: the connection probe names a work item that cannot exist in any Jira', {
-  todo: 'DEFECT P1: jira.js PROBE_KEY "LESSONLOCK-1" is a valid key (project keys reach 10 characters by default); on a site with that project the test reports a failure although Jira accepted the key',
-}, async () => {
+test('the connection test reads as connected when the probe key names a real work item, since Jira answered it only after the signature (P1)', async () => {
   reset();
   await pair();
   jira.codes[PROBE_KEY] = 'NO_LESSONS';
   const tested = await callSettings('testConnection', { workspace: 'acme' });
   assert.equal(tested.lastTest.connected, true, `${tested.lastTest.code}: ${tested.lastTest.words}`);
+  assert.equal(tested.pairing.state, 'PAIRED');
+  // What does not prove the key: a refusal, a bad request, no answer, and Jira's own failure, which it also sends
+  // when its store cannot look the key up. An unknown code proves nothing either.
+  for (const code of ['NOT_FOUND', 'NO_LESSONS', 'CLEARED', 'CHECKS_OPEN', 'OVERRIDDEN']) assert.equal(probeAccepted(code), true, code);
+  for (const code of ['UNAUTHORIZED', 'BAD_REQUEST', 'UNVERIFIABLE', 'CHECKS_UNVERIFIABLE', 'SOMETHING_NEW', undefined]) assert.equal(probeAccepted(code), false, String(code));
 });
 
 // --- Settings --------------------------------------------------------------
@@ -829,7 +826,8 @@ test('the function log of a merge check carries no title, description, branch or
 
 // --- Merge with Lessonlock --------------------------------------------------
 
-const allowed = { status: 200, json: { values: [{ full_name: 'acme/payments', workspace: { uuid: WS } }] } };
+// The listing as Bitbucket returns it for the fields the companion asks for.
+const allowed = { status: 200, json: { values: [{ uuid: REPO, full_name: 'acme/payments', workspace: { uuid: WS } }] } };
 const merges = () => forge.calls.filter((call) => call.method !== 'GET');
 
 test('a 404 from the repository listing is not permission to merge, and nothing is merged', async () => {
@@ -864,9 +862,7 @@ test('a user the role-filtered listing does not show for either role may not mer
   assert.deepEqual(merges(), []);
 });
 
-test('DEFECT A1: the merge action checks that the listing names this repository before it treats the user as a writer', {
-  todo: 'DEFECT A1: bitbucket.js userRepositoryAccess takes values[0] without comparing its UUID (fields= does not even ask for it), so if the q filter is not applied any repository the user writes to grants the merge',
-}, async () => {
+test('the merge action checks that the listing names this repository before it treats the user as a writer (A1)', async () => {
   reset();
   await pair();
   jira.codes['PAY-48'] = 'CLEARED';

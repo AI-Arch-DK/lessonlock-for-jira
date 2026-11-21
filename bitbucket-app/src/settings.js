@@ -22,6 +22,14 @@ export const DEFAULT_OPTIONS = Object.freeze({
 });
 export const MERGE_STRATEGIES = Object.freeze(['merge_commit', 'squash', 'fast_forward']);
 
+// The stored options over the defaults. A no-key option other than exactly
+// 'pass' reads as 'fail', as the verdict treats it (core/verdict.js), so the
+// page shows the rule that applies.
+const optionsOf = (stored) => {
+  const options = { ...DEFAULT_OPTIONS, ...(stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {}) };
+  return { ...options, noKeys: options.noKeys === 'pass' ? 'pass' : 'fail' };
+};
+
 export const getPairing = async () => {
   const stored = (await kvs.get(PAIRING)) ?? {};
   const pairing = {
@@ -31,7 +39,7 @@ export const getPairing = async () => {
     keyCreatedAt: stored.keyCreatedAt ?? null,
     // Only a test made with the current key (core/pairing.js).
     lastTest: currentLastTest(stored),
-    options: { ...DEFAULT_OPTIONS, ...(stored.options ?? {}) },
+    options: optionsOf(stored.options),
   };
   return { ...pairing, state: pairingState(pairing) };
 };

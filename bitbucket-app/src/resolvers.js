@@ -5,7 +5,7 @@ import { normalizeUrl } from './core/protocol.js';
 import { wordsFor } from './core/verdict.js';
 import { listOpenPullRequests, listRepositories, mergePullRequest, readRepository, userRepositoryAccess } from './bitbucket';
 import { evaluatePullRequest } from './evaluate';
-import { askJira, PROBE_KEY } from './jira';
+import { askJira, PROBE_KEY, probeAccepted } from './jira';
 import { logError, logEvent } from './log';
 import { clearPairing, createKeyPair, getPairing, getSigningKey, MERGE_STRATEGIES, rememberRepositoryWorkspace, setLastTest, setOptions, setUrl, workspaceOfRepository } from './settings';
 
@@ -103,14 +103,15 @@ defineSettings('setOptions', async ({ payload }) => {
   return { pairing: await getPairing() };
 });
 
-// Asks Jira about a work item that cannot exist. 404 proves the signature was
-// accepted; the Jira admin page then shows this workspace as connected.
+// Asks Jira about a work item that should not exist. 404 proves the signature
+// was accepted (or a work item's code, jira.js); the Jira admin page then shows
+// this workspace as connected.
 defineSettings('testConnection', async ({ payload }) => {
   const [pairing, key] = await Promise.all([getPairing(), getSigningKey()]);
   if (!pairing.url || !key) throw new UserError('Paste the address of the Jira site and create a key pair first.', 'NOT_PAIRED');
   const workspace = typeof payload.workspace === 'string' ? payload.workspace.slice(0, 64) : null;
   const answer = await askJira({ url: pairing.url, key, issueKey: PROBE_KEY, origin: { workspace } });
-  const connected = answer.code === 'NOT_FOUND';
+  const connected = probeAccepted(answer.code);
   const lastTest = {
     at: new Date().toISOString(),
     connected,
