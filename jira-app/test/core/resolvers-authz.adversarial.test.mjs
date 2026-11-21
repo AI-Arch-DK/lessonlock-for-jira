@@ -1,0 +1,1077 @@
+import { after, before, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { UNREADABLE } from '../../src/core/aicontrols.js';
+import { CODES } from '../../src/core/evaluate.js';
+import { LIMITS } from '../../src/core/input.js';
+import { cacheLesson, lockTimeout, postmortem, rollbackPlan } from './fixtures.mjs';
+
+// Adversarial tests of the resolver layer's authorization and boundaries. The
+// resolvers themselves run: src/resolvers/index.js, admin.js, confluence.js,
+// src/companion.js and src/gate.js, with the real jira.js, service.js and core
+// behind them. Two things are replaced through module hooks: the Forge SDK
+// (@forge/api answers from an in-memory Jira, @forge/resolver hands the
+// definitions back as an object) and the store modules under src/store, which
+// become proxies to a per-test world. Nothing touches a network or a database.
+// A test marked todo DEFECT fails on the current code and documents a gap.
+
+// --- Module hooks ------------------------------------------------------------
+
+const SRC = new URL('../../src/', import.meta.url);
+const SRC_PATH = fileURLToPath(SRC);
+const MOCK = 'lessonlock-mock:';
+const MOCKED = new Set([
+  'store/items.js', 'store/lessons.js', 'store/settings.js', 'store/audit.js', 'store/overrides.js', 'store/sendbacks.js',
+  'store/sightings.js', 'store/detector.js', 'store/lessonmap.js', 'store/schema.js', 'store/aicap.js', 'store/gateways.js',
+  'store/companionKeys.js', 'store/stats.js', 'lifecycle.js', 'expiry.js',
+]);
+
+const WORLD = '__lessonlockAuthzWorld';
+const exportsOf = (relative) =>
+  [...readFileSync(`${SRC_PATH}${relative}`, 'utf8').matchAll(/^export (?:const|let|function|class|async function) (\w+)/gm)].map((match) => match[1]);
+
+const FORGE_MOCKS = {
+  '@forge/resolver': `
+    export default class Resolver {
+      constructor() { this.definitions = {}; }
+      define(name, work) { this.definitions[name] = work; }
+      getDefinitions() { return this.definitions; }
+    }`,
+  '@forge/api': `
+    const world = () => globalThis[${JSON.stringify(WORLD)}];
+    const client = (as) => ({ requestJira: (path, options = {}) => world().jira(as, String(path), options) });
+    export const asUser = () => client('user');
+    export const asApp = () => client('app');
+    // Forge's route encodes interpolated values and passes URLSearchParams through.
+    const encoded = (value) => (value instanceof URLSearchParams ? String(value) : encodeURIComponent(String(value)));
+    export const route = (strings, ...values) => strings.reduce((text, part, index) => text + part + (index < values.length ? encoded(values[index]) : ''), '');
+    export const webTrigger = { getUrl: async () => 'https://example.invalid/trigger' };`,
+  '@forge/sql': `
+    export const sql = { prepare() { throw new Error('the database is not reachable from these tests'); } };
+    export const migrationRunner = {};`,
+  '@forge/events': `
+    export class Queue { async push() {} }
+    export class InvocationError extends Error {}
+    export const InvocationErrorCode = {};`,
+};
+
+const storeMock = (relative) =>
+  exportsOf(relative)
+    .map((name) => `export const ${name} = (...args) => globalThis[${JSON.stringify(WORLD)}].call(${JSON.stringify(name)}, args);`)
+    .join('\n');
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (FORGE_MOCKS[specifier]) return { url: `${MOCK}${specifier}`, shortCircuit: true };
+    if (specifier.startsWith('.') && context.parentURL?.startsWith(SRC.href)) {
+      let path = fileURLToPath(new URL(specifier, context.parentURL));
+      if (!/\.[cm]?jsx?$/.test(path) && existsSync(`${path}.js`)) path = `${path}.js`;
+      const relative = path.slice(SRC_PATH.length);
+      if (MOCKED.has(relative)) return { url: `${MOCK}src/${relative}`, shortCircuit: true };
+      return { url: pathToFileURL(path).href, shortCircuit: true };
+    }
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (!url.startsWith(MOCK)) return next(url, context);
+    const name = url.slice(MOCK.length);
+    const source = FORGE_MOCKS[name] ?? storeMock(name.slice('src/'.length));
+    return { format: 'module', shortCircuit: true, source };
+  },
+});
+
+const { handler } = await import('../../src/resolvers/index.js');
+const { adminHandler } = await import('../../src/resolvers/admin.js');
+const { confluenceHandler } = await import('../../src/resolvers/confluence.js');
+const { companion } = await import('../../src/companion.js');
+const { gate } = await import('../../src/gate.js');
+const { DEFAULT_SETTINGS } = await import('../../src/store/settings.js');
+
+// --- The world: people, work items, lessons, an in-memory Jira ---------------
+
+// Account IDs carry a marker so a test can find one wherever it leaks.
+const DEV = 'acct-dev';
+const REV = 'acct-rev';
+const RELEASE_MANAGER = 'acct-release-manager';
+const PROJECT_ADMIN = 'acct-project-admin';
+const JIRA_ADMIN = 'acct-jira-admin';
+const PROPOSER = 'acct-proposer';
+const CONFIRMER = 'acct-confirmer';
+const VIEWER = 'acct-viewer';
+const ACCOUNT_MARK = /acct-[a-z-]+/g;
+
+const PAY48 = { id: '10048', key: 'PAY-48', projectId: '10000', projectKey: 'PAY', components: ['payments-db'], labels: ['rollback-plan'], assignee: DEV, type: 'Task' };
+const OPS12 = { id: '10012', key: 'OPS-12', projectId: '10001', projectKey: 'OPS', components: ['payments-db'], assignee: null, type: 'Incident', description: postmortem };
+// An incident in a project the viewer cannot browse.
+const SEC7 = { id: '10077', key: 'SEC-7', projectId: '10002', projectKey: 'SEC', components: ['payments-db'], assignee: null, type: 'Incident', hidden: true };
+
+const source = (item, excerpt) => ({ issueId: item.id, issueKey: item.key, projectId: item.projectId, field: 'description', excerpt });
+const lesson = (base, extra) => ({
+  statement: base.title,
+  rationale: null,
+  extractor: 'rules-v1',
+  proposedBy: PROPOSER,
+  proposedAt: '2026-11-01T10:00:00.000Z',
+  confirmedBy: base.state === 'CONFIRMED' ? CONFIRMER : null,
+  confirmedAt: base.state === 'CONFIRMED' ? '2026-11-02T10:00:00.000Z' : null,
+  rejectedAt: null,
+  retiredAt: null,
+  ...base,
+  ...extra,
+});
+// L1: confirmed, learned from OPS-12. L2: a field rule, from OPS-12. LP: still
+// proposed on OPS-12. LH: confirmed, learned from the incident the viewer
+// cannot see. L4: another component, so it never applies to PAY-48.
+const L1 = () => lesson(lockTimeout, { source: source(OPS12, 'Every migration on payments-db sets lock_timeout.'), rationale: 'A migration locked the orders table.' });
+const L2 = () => lesson(rollbackPlan, { source: source(OPS12, 'Schema changes carry the label `rollback-plan` before release.') });
+const LP = () => lesson({ id: 'LP', title: 'Check replica lag before a backfill.', state: 'PROPOSED', components: ['payments-db'], checks: [{ id: 'C3', kind: 'ATTESTATION', title: 'Replica lag checked', rule: null }] }, { source: source(OPS12, 'Check replica lag before a backfill.') });
+const LH = () => lesson({ id: 'LH', title: 'Rotate the signing key after an exposure.', state: 'CONFIRMED', components: ['payments-db'], checks: [{ id: 'C7', kind: 'ATTESTATION', title: 'Key rotated', rule: null }] }, {
+  source: source(SEC7, 'The quote taken from SEC-7.'),
+  rationale: 'The root cause written on SEC-7.',
+});
+const L4 = () => lesson(cacheLesson, { source: source(OPS12, 'Warm the cache before switching traffic.') });
+
+// An approval of PAY-48 as the world stands: L1, L2 and LH apply to it.
+const stamp = (attestations = ['A-C1', 'A-C7']) => ({ components: { 'payments-db': 2 }, lessons: ['L1', 'L2', 'LH'], attestations });
+const clearanceOf = (reviewer, attestations) => ({ id: 'K1', issueId: PAY48.id, reviewer, selfApproved: false, approvedAt: '2026-11-04T10:00:00.000Z', stamp: stamp(attestations) });
+
+const attestation = (item, checkId, by = DEV) => ({ id: `A-${checkId}`, issueId: item.id, checkId, evidence: 'Done on the call', attestedBy: by, attestedAt: '2026-11-03T10:00:00.000Z' });
+
+const jiraItem = (item) => ({
+  id: item.id,
+  key: item.key,
+  fields: {
+    summary: `${item.key} summary`,
+    issuetype: { id: '10100', name: item.type, subtask: false },
+    project: { id: item.projectId, key: item.projectKey },
+    components: item.components.map((name) => ({ id: '1', name })),
+    labels: item.labels ?? [],
+    assignee: item.assignee ? { accountId: item.assignee } : null,
+    status: { statusCategory: { key: 'indeterminate' } },
+    description: item.description ?? null,
+  },
+});
+
+// Store functions that change something, by name: a reader such as
+// approverPermissionStored is not one.
+const WRITES = /^(set|add|create|update|transition|attest|approve|end|withdraw|remove|revoke|record|note|consume|mark|claim|release|enqueue)(?:[A-Z]|$)/;
+
+const response = (status, body = {}) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
+
+const makeWorld = () => {
+  const world = {
+    user: DEV,
+    items: [PAY48, OPS12, SEC7],
+    lessons: [L1(), L2(), LH(), L4()],
+    sources: new Map(),
+    proposed: [],
+    versions: { 'payments-db': 2 },
+    attestations: [],
+    clearance: null,
+    override: null,
+    settings: { ...DEFAULT_SETTINGS },
+    approverStored: undefined,
+    appHidden: new Set(),
+    // Who holds which Jira permission: account → work item ID (or 'site') → key → boolean.
+    grants: {
+      [DEV]: { '*': { EDIT_ISSUES: true } },
+      [REV]: { '*': { EDIT_ISSUES: true } },
+      [PROPOSER]: { '*': { EDIT_ISSUES: true } },
+      [RELEASE_MANAGER]: { '*': { RESOLVE_ISSUES: true } },
+      [PROJECT_ADMIN]: { '*': { EDIT_ISSUES: true, ADMINISTER_PROJECTS: true } },
+      [JIRA_ADMIN]: { '*': { EDIT_ISSUES: true }, site: { ADMINISTER: true } },
+      [VIEWER]: {},
+    },
+    permissionResponse: null,
+    itemResponse: null,
+    bulkfetchStatus: 200,
+    audits: [],
+    writes: [],
+    calls: [],
+    missing: [],
+    requests: [],
+    comments: [],
+    logs: [],
+  };
+  const visibleTo = (as, item) => (as === 'app' ? !world.appHidden.has(item.id) : !(item.hidden && world.user !== JIRA_ADMIN));
+  const findItem = (ref) => world.items.find((item) => item.id === ref || item.key === ref) ?? null;
+  const granted = (issueId, key) => {
+    const mine = world.grants[world.user] ?? {};
+    const scope = issueId ? mine[issueId] ?? mine['*'] : mine.site;
+    return scope?.[key] === true;
+  };
+  world.jira = (as, path, options) => {
+    const method = options.method ?? 'GET';
+    world.requests.push({ as, method, path });
+    const url = new URL(path, 'https://example.invalid');
+    const body = options.body ? JSON.parse(options.body) : null;
+    let match;
+    if ((match = url.pathname.match(/^\/rest\/api\/3\/mypermissions$/))) {
+      const issueId = url.searchParams.get('issueId');
+      const key = url.searchParams.get('permissions');
+      if (world.permissionResponse) return world.permissionResponse({ as, issueId, key });
+      return response(200, { permissions: { [key]: { id: '1', key, havePermission: granted(issueId, key) } } });
+    }
+    if ((match = url.pathname.match(/^\/rest\/api\/3\/issue\/([^/]+)\/comment$/)) && method === 'POST') {
+      world.comments.push({ as, issueId: decodeURIComponent(match[1]), body });
+      return response(201, { id: `comment-${world.comments.length}` });
+    }
+    if ((match = url.pathname.match(/^\/rest\/api\/3\/issue\/bulkfetch$/))) {
+      if (world.bulkfetchStatus !== 200) return response(world.bulkfetchStatus, {});
+      const issues = body.issueIdsOrKeys.map(findItem).filter((item) => item && visibleTo(as, item)).map((item) => ({ id: item.id, key: item.key }));
+      return response(200, { issues });
+    }
+    if ((match = url.pathname.match(/^\/rest\/api\/3\/issue\/([^/]+)$/))) {
+      if (world.itemResponse) return world.itemResponse({ as, ref: decodeURIComponent(match[1]) });
+      const item = findItem(decodeURIComponent(match[1]));
+      if (!item || !visibleTo(as, item)) return response(404, { errorMessages: ['Issue does not exist or you do not have permission to see it.'] });
+      return response(200, jiraItem(item));
+    }
+    if ((match = url.pathname.match(/^\/rest\/api\/3\/project\/([^/]+)\/role$/))) return response(200, { Administrators: `https://example.invalid/rest/api/3/project/${match[1]}/role/10002` });
+    if ((match = url.pathname.match(/^\/rest\/api\/3\/project\/[^/]+\/role\/10002$/))) return response(200, { actors: [{ actorUser: { accountId: PROJECT_ADMIN } }] });
+    if (url.pathname === '/rest/api/3/project/search') return response(200, { values: [{ id: '10000', key: 'PAY', name: 'Payments', style: 'classic' }], isLast: true });
+    if ((match = url.pathname.match(/^\/rest\/api\/3\/project\/(\d+)$/))) return match[1] === '10000' ? response(200, { id: '10000', key: 'PAY', name: 'Payments' }) : response(404, {});
+    if ((match = url.pathname.match(/^\/rest\/api\/3\/project\/\d+\/components$/))) return response(200, [{ id: '1', name: 'payments-db' }]);
+    if (url.pathname === '/rest/api/3/issuetype' || url.pathname === '/rest/api/3/status' || url.pathname === '/rest/api/3/field') return response(200, []);
+    if (url.pathname === '/rest/api/3/issueLinkType') return response(200, { issueLinkTypes: [] });
+    if (url.pathname === '/rest/api/3/search/jql') return response(200, { issues: [] });
+    return response(404, {});
+  };
+  const record = (name, value) => {
+    world.calls.push({ name, args: value });
+    return value;
+  };
+  const known = new Set(['confirm', 'reject', 'retire']);
+  world.store = {
+    // settings
+    getSettings: async () => ({ ...world.settings }),
+    approverPermissionStored: async () => world.approverStored,
+    incidentMarkersStored: async () => undefined,
+    setSetting: async (key, value) => { world.settings[key] = value; },
+    setApproverPermission: async () => {},
+    setIncidentMarkers: async () => {},
+    setPrivacyLevel: async () => {},
+    setProjectAccess: async () => {},
+    setAiAccessLevels: async () => {},
+    aiSettingsStored: async () => ({}),
+    projectAccessStored: async () => ({}),
+    privacyLevels: async () => ({}),
+    defaultPrivacyLevel: async () => 'FILTERED',
+    // lessons
+    confirmedLessonsFor: async (components) => world.lessons.filter((candidate) => candidate.state === 'CONFIRMED' && candidate.components.some((name) => components.includes(name))),
+    knowledgeVersions: async (components) => Object.fromEntries(components.map((name) => [name, world.versions[name] ?? 0])),
+    getLesson: async (id) => record('getLesson', id) && (world.lessons.find((candidate) => candidate.id === id) ?? null),
+    lessonsFromSource: async (issueId) => world.lessons.filter((candidate) => candidate.source?.issueId === issueId),
+    lessonsConfirmedBy: async (issueId) => world.lessons.filter((candidate) => (world.sources.get(candidate.id) ?? []).some((further) => further.issueId === issueId)),
+    proposedLessonsFor: async () => world.proposed,
+    lessonSources: async (ids) => new Map(ids.filter((id) => world.sources.has(id)).map((id) => [id, world.sources.get(id)])),
+    replacementLinks: async (ids) => new Map(ids.map((id) => [id, { predecessor: null, successor: null }])),
+    groundingOf: async () => new Map(),
+    declaredOf: async () => new Map(),
+    pagesOf: async () => new Map(),
+    linkedProjects: async () => new Map(),
+    allLessons: async () => [],
+    allKnowledgeVersions: async () => ({}),
+    hasPendingReplacement: async () => false,
+    replacedLessonId: async () => null,
+    transitionLesson: async (id, action, accountId) => {
+      // The real store looks the action up as a property of a plain object
+      // (so an array ['confirm'] reads as 'confirm') and then calls
+      // transition.params: an action it does not know is a TypeError there.
+      if (!known.has(String(action))) throw new TypeError('transition.params is not a function');
+      record('transitionLesson', { id, action, accountId });
+      return true;
+    },
+    createProposal: async (args) => record('createProposal', args) && { created: true, id: 'L-new' },
+    updateProposal: async (id, edit) => record('updateProposal', { id, edit }) && true,
+    addLessonSource: async (args) => record('addLessonSource', args) && { added: true, duplicate: false },
+    // items
+    activeAttestations: async (issueId) => world.attestations.filter((row) => row.issueId === issueId),
+    activeClearance: async (issueId) => (world.clearance?.issueId === issueId ? world.clearance : null),
+    attest: async (args) => record('attest', args) && { ok: true, id: 'A-new' },
+    withdrawAttestation: async (args) => record('withdrawAttestation', args) && true,
+    approve: async (args) => record('approve', args) && { ok: true, id: 'K-new' },
+    endClearance: async (args) => record('endClearance', args) && Boolean(world.clearance),
+    // overrides
+    latestOverride: async () => world.override,
+    addOverride: async (args) => record('addOverride', args) && 'O-new',
+    revokeOverride: async (id, accountId) => record('revokeOverride', { id, accountId }) && true,
+    consumeOverride: async (id, transition) => record('consumeOverride', { id, transition }) && world.consumeResult !== false,
+    // send-backs and sightings
+    latestSendBack: async () => null,
+    lastApprovedAt: async () => null,
+    addSendBack: async (args) => record('addSendBack', args) && 'S-new',
+    lastSightingIn: async () => null,
+    recordActivity: async () => {},
+    recordSighting: async () => {},
+    listSightings: async () => [],
+    listActivity: async () => [],
+    // audit
+    audit: async (entry) => { world.audits.push(entry); },
+    auditBlocked: async ({ actor, issueId = null, lessonId = null, path, secrets, fields = [], count = 1, rationale = false }) => {
+      world.audits.push({ actor, action: 'LESSON_BLOCKED', issueId, lessonId, detail: { path, kinds: secrets.map((hit) => hit.kind), fields, count, ...(rationale ? { rationale: true } : {}) } });
+    },
+    recentAudit: async () => [],
+    auditSince: async () => [],
+    aiAccessSince: async () => [],
+    // schema and the rest of the admin page
+    ensureSchema: async () => true,
+    queueExpiryNotices: async () => false,
+    listMigrations: async () => [],
+    invocationsOf: async () => ({ today: 0, month: 0 }),
+    listBypasses: async () => [],
+    lessonRows: async () => [],
+    sourceRows: async () => [],
+    lastAttestationRows: async () => [],
+    recentClearanceRows: async () => ({ clearances: [], total: 0 }),
+    overrideRows: async () => [],
+    noticeRows: async () => [],
+    aiUsedOn: async () => 0,
+    listGateways: async () => [],
+    addGateway: async () => {},
+    revokeGateway: async () => true,
+    listCompanionKeys: async () => [],
+    addCompanionKey: async () => ({ added: true }),
+    revokeCompanionKey: async () => true,
+    companionKeyById: async () => null,
+    recordCompanionNonce: async () => true,
+    noteCompanionUse: async () => {},
+    counts: async () => ({}),
+  };
+  world.call = (name, args) => {
+    if (WRITES.test(name)) world.writes.push(name);
+    const work = world.store[name];
+    if (!work) {
+      world.missing.push(name);
+      throw new Error(`no mock for ${name}`);
+    }
+    return work(...args);
+  };
+  world.called = (name) => world.calls.filter((entry) => entry.name === name).map((entry) => entry.args);
+  return world;
+};
+
+let world;
+const fresh = () => {
+  world = makeWorld();
+  globalThis[WORLD] = world;
+  return world;
+};
+
+const context = (item, accountId) => ({ accountId, siteUrl: 'https://example.invalid', extension: item ? { issue: { id: item.id, key: item.key } } : {} });
+
+// Calls a resolver as a person: the account comes from the context, as in
+// Forge, and the in-memory Jira answers its permission questions as that
+// person. A store function the world lacks fails the test instead of turning
+// into an INTERNAL refusal that looks like a safe outcome.
+const call = async (name, { payload = {}, item = PAY48, as = DEV, handlers = handler } = {}) => {
+  world.user = as;
+  const result = await handlers[name]({ payload, context: context(item, as) });
+  assert.deepEqual(world.missing, [], `store functions without a mock: ${world.missing.join(', ')}`);
+  return result;
+};
+
+const refused = (result, code, note = '') => {
+  assert.equal(result.ok, false, `${note} expected a refusal, got ${JSON.stringify(result)}`);
+  assert.equal(result.code, code, `${note} ${JSON.stringify(result)}`);
+};
+
+const EVIDENCE = 'Ran the migration with lock_timeout on the staging copy.';
+// A reason the app's scanner refuses (a password assigned in text) and that
+// the repository's hook does not count, so the test can be committed.
+const WITH_SECRET = 'Rollback tested; db password=Hunter2abc123 rotated after.';
+
+before(() => {
+  mock.method(console, 'log', (line) => world?.logs.push(String(line)));
+  mock.method(console, 'error', (line) => world?.logs.push(String(line)));
+});
+after(() => mock.restoreAll());
+
+// --- The work item and the person come from the server context ---------------
+
+test('the work item and the account come from the server context; a payload naming another work item or person changes nothing', async () => {
+  fresh();
+  const result = await call('attest', {
+    payload: { issueId: OPS12.id, issueKey: OPS12.key, accountId: VIEWER, checkId: 'C1', evidence: EVIDENCE },
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const [stored] = world.called('attest');
+  assert.equal(stored.issueId, PAY48.id);
+  assert.equal(stored.accountId, DEV);
+  assert.equal(world.audits.at(-1).actor, DEV);
+  assert.equal(world.audits.at(-1).issueId, PAY48.id);
+});
+
+test('a context without a work item is refused before Jira is asked anything', async () => {
+  fresh();
+  for (const name of ['getPanel', 'attest', 'approve', 'revoke', 'overrideBlock', 'addLesson', 'linkLesson', 'requestAppAccess']) {
+    refused(await call(name, { item: null, payload: { checkId: 'C1', evidence: EVIDENCE, statement: 'A lesson', lessonId: 'LH', quote: 'twelve chars or more', to: 'both' } }), 'NOT_VISIBLE', name);
+  }
+  assert.deepEqual(world.requests, []);
+  assert.deepEqual(world.writes, []);
+});
+
+test('a work item Jira hides from the person is NOT_VISIBLE for every panel resolver, and nothing is written', async () => {
+  fresh();
+  const names = ['getPanel', 'attest', 'withdraw', 'approve', 'sendBack', 'overrideBlock', 'revokeOverride', 'revoke', 'proposeLessons', 'addLesson', 'linkLesson', 'requestAppAccess'];
+  for (const name of names) {
+    refused(await call(name, { item: SEC7, payload: { checkId: 'C7', evidence: EVIDENCE, reason: 'A reason long enough', statement: 'A lesson', lessonId: 'L1', quote: 'twelve chars or more', to: 'both' } }), 'NOT_VISIBLE', name);
+  }
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+});
+
+test('a person who may see but not edit the work item cannot attest, withdraw, revoke, propose, write or link; approving needs the rule', async () => {
+  fresh();
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  world.clearance = clearanceOf(REV);
+  for (const name of ['attest', 'withdraw', 'revoke', 'revokeOverride', 'overrideBlock', 'proposeLessons', 'addLesson', 'linkLesson', 'requestAppAccess']) {
+    refused(await call(name, { as: VIEWER, payload: { checkId: 'C1', evidence: EVIDENCE, reason: 'A reason long enough', statement: 'A lesson', lessonId: 'LH', quote: 'twelve chars or more', to: 'both' } }), 'NOT_ALLOWED', name);
+  }
+  for (const name of ['approve', 'sendBack']) {
+    refused(await call(name, { as: VIEWER, payload: { reason: 'A reason long enough' } }), 'NOT_APPROVER', name);
+  }
+  // A lesson is decided under the permission on its incident.
+  for (const name of ['decideLesson', 'updateLesson', 'replaceLesson']) {
+    refused(await call(name, { as: VIEWER, item: OPS12, payload: { lessonId: 'L1', action: 'retire', title: 'T', statement: 'S', components: ['payments-db'], checks: [] } }), 'NOT_ALLOWED', name);
+  }
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+});
+
+// --- The permission lookup fails closed --------------------------------------
+
+test('a permission answer that is an error, empty, without the flag or false never grants; a thrown one is INTERNAL and writes nothing', async () => {
+  fresh();
+  const answers = [
+    ['500', () => response(500, {})],
+    ['empty body', () => response(200, {})],
+    ['no flag', ({ key }) => response(200, { permissions: { [key]: { key } } })],
+    ['false', ({ key }) => response(200, { permissions: { [key]: { key, havePermission: false } } })],
+    ['another key', ({ key }) => response(200, { permissions: { BROWSE_PROJECTS: { key: 'BROWSE_PROJECTS', havePermission: true }, [key]: undefined } })],
+  ];
+  for (const [note, answer] of answers) {
+    world.permissionResponse = answer;
+    refused(await call('attest', { payload: { checkId: 'C1', evidence: EVIDENCE } }), 'NOT_ALLOWED', note);
+    refused(await call('approve', { as: REV }), 'NOT_APPROVER', note);
+    refused(await call('overrideBlock', { as: PROJECT_ADMIN, payload: { reason: 'A reason long enough' } }), 'NOT_ALLOWED', note);
+  }
+  world.permissionResponse = () => { throw new Error('socket hang up'); };
+  refused(await call('attest', { payload: { checkId: 'C1', evidence: EVIDENCE } }), 'INTERNAL');
+  refused(await call('approve', { as: REV }), 'INTERNAL');
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+});
+
+test('a permission flag that is not the boolean true does not grant', { todo: 'DEFECT: jira.js reads havePermission with Boolean(), so the string "false" grants Edit issues, Administer projects and the approver permission' }, async () => {
+  fresh();
+  world.permissionResponse = ({ key }) => response(200, { permissions: { [key]: { key, havePermission: 'false' } } });
+  refused(await call('attest', { payload: { checkId: 'C1', evidence: EVIDENCE } }), 'NOT_ALLOWED');
+  assert.deepEqual(world.writes, []);
+});
+
+test('Jira failing to read the work item fails closed as INTERNAL for every write, and nothing is stored', async () => {
+  fresh();
+  world.itemResponse = () => response(500, {});
+  for (const name of ['attest', 'approve', 'sendBack', 'overrideBlock', 'revoke', 'addLesson', 'proposeLessons']) {
+    refused(await call(name, { as: PROJECT_ADMIN, payload: { checkId: 'C1', evidence: EVIDENCE, reason: 'A reason long enough', statement: 'A lesson' } }), 'INTERNAL', name);
+  }
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+});
+
+// --- Who may approve (decision S3) ------------------------------------------
+
+test('the approver rule is the stored permission, asked of Jira as the person; the payload cannot name another, and an editor without it is refused', async () => {
+  fresh();
+  world.approverStored = 'RESOLVE_ISSUES';
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  const result = await call('approve', { as: REV, payload: { permission: 'EDIT_ISSUES', permissions: 'EDIT_ISSUES' } });
+  refused(result, 'NOT_APPROVER');
+  assert.match(result.message, /only people with the Jira permission Resolve issues on the work item may approve PAY-48/);
+  const asked = world.requests.filter((request) => request.path.includes('/mypermissions')).map((request) => new URL(request.path, 'https://example.invalid').searchParams.get('permissions'));
+  assert.deepEqual(asked, ['RESOLVE_ISSUES']);
+  refused(await call('sendBack', { as: REV, payload: { reason: 'The rollback plan is missing a step.' } }), 'NOT_APPROVER');
+  assert.deepEqual(world.writes, []);
+  // The panel tells the editor so, without asking twice.
+  const panel = await call('getPanel', { as: REV });
+  assert.deepEqual(panel.review, { allowed: false, restricted: true, rule: 'people with the Jira permission Resolve issues on the work item' });
+  // A release manager who may resolve but not edit approves.
+  const approved = await call('approve', { as: RELEASE_MANAGER });
+  assert.equal(approved.ok, true, JSON.stringify(approved));
+  assert.equal(world.called('approve')[0].reviewer, RELEASE_MANAGER);
+  assert.equal(world.called('approve')[0].selfApproved, false);
+});
+
+test('an approver rule that cannot be read falls back to Administer projects: an editor who may resolve is refused', async () => {
+  fresh();
+  world.approverStored = UNREADABLE;
+  world.grants[REV] = { '*': { EDIT_ISSUES: true, RESOLVE_ISSUES: true } };
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  refused(await call('approve', { as: REV }), 'NOT_APPROVER');
+  const asked = world.requests.filter((request) => request.path.includes('/mypermissions')).map((request) => new URL(request.path, 'https://example.invalid').searchParams.get('permissions'));
+  assert.deepEqual(asked, ['ADMINISTER_PROJECTS']);
+  assert.deepEqual(world.writes, []);
+  const approved = await call('approve', { as: PROJECT_ADMIN });
+  assert.equal(approved.ok, true, JSON.stringify(approved));
+});
+
+test('Revoke approval can be pressed by anyone who may approve, as the README promises', { todo: 'DEFECT: README "What the gate checks" says anyone who may approve can revoke; the revoke resolver requires Edit issues, so under a chosen approver permission the release manager who approved cannot revoke, and an editor who may not approve can' }, async () => {
+  fresh();
+  world.approverStored = 'RESOLVE_ISSUES';
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  world.clearance = clearanceOf(RELEASE_MANAGER);
+  const result = await call('revoke', { as: RELEASE_MANAGER });
+  assert.equal(result.ok, true, JSON.stringify(result));
+});
+
+// --- The assignee rule and the self-approval switch (decision O) ------------
+
+test('the assignee cannot approve, send back or override their own work item unless the switch is on, and the switch is recorded in the audit log', async () => {
+  fresh();
+  world.grants[DEV]['*'].ADMINISTER_PROJECTS = true;
+  world.settings.allowProjectAdminOverride = true;
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  refused(await call('approve'), 'SELF_APPROVAL_NOT_ALLOWED');
+  refused(await call('sendBack', { payload: { reason: 'The rollback plan is missing a step.' } }), 'SELF_APPROVAL_NOT_ALLOWED');
+  world.attestations = [];
+  refused(await call('overrideBlock', { payload: { reason: 'Hotfix reviewed on the call.' } }), 'SELF_APPROVAL_NOT_ALLOWED');
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+  world.settings.allowSelfApproval = true;
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  const approved = await call('approve');
+  assert.equal(approved.ok, true, JSON.stringify(approved));
+  assert.equal(world.called('approve')[0].selfApproved, true);
+  assert.equal(world.audits.at(-1).action, 'CLEARANCE_APPROVED');
+  assert.equal(world.audits.at(-1).detail.selfApproved, true);
+});
+
+test('a self-approval switch stored as anything but true counts as off for approving, as it does for the panel and for overrides', { todo: 'DEFECT: approve and sendBack pass settings.allowSelfApproval through as it is stored, so a row holding the string "false" lets the assignee approve, while getPanel and overrideBlock compare with === true' }, async () => {
+  fresh();
+  world.settings.allowSelfApproval = 'false';
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  refused(await call('approve'), 'SELF_APPROVAL_NOT_ALLOWED');
+  assert.deepEqual(world.writes, []);
+});
+
+test('an unassigned work item is approved by anyone the rule allows, and the approval is not marked as self-approved', async () => {
+  fresh();
+  world.items = [{ ...PAY48, assignee: null }, OPS12, SEC7];
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  const approved = await call('approve');
+  assert.equal(approved.ok, true, JSON.stringify(approved));
+  assert.equal(world.called('approve')[0].selfApproved, false);
+  assert.equal(world.audits.at(-1).detail.selfApproved, false);
+});
+
+// --- The proposer does not confirm (decision O) -----------------------------
+
+test('the proposer cannot confirm their own lesson, may reject it, and with the switch on the confirmation is marked', async () => {
+  fresh();
+  world.lessons.push(LP());
+  refused(await call('decideLesson', { as: PROPOSER, item: OPS12, payload: { lessonId: 'LP', action: 'confirm' } }), 'SELF_CONFIRMATION_NOT_ALLOWED');
+  assert.deepEqual(world.called('transitionLesson'), []);
+  const rejected = await call('decideLesson', { as: PROPOSER, item: OPS12, payload: { lessonId: 'LP', action: 'reject' } });
+  assert.equal(rejected.ok, true, JSON.stringify(rejected));
+  assert.deepEqual(world.called('transitionLesson'), [{ id: 'LP', action: 'reject', accountId: PROPOSER }]);
+  assert.equal(world.audits.at(-1).action, 'LESSON_REJECTED');
+  assert.equal('selfConfirmed' in world.audits.at(-1).detail, false);
+  world.settings.allowSelfApproval = true;
+  const confirmed = await call('decideLesson', { as: PROPOSER, item: OPS12, payload: { lessonId: 'LP', action: 'confirm' } });
+  assert.equal(confirmed.ok, true, JSON.stringify(confirmed));
+  assert.equal(world.audits.at(-1).action, 'LESSON_CONFIRMED');
+  assert.equal(world.audits.at(-1).detail.selfConfirmed, true);
+  // Another person confirms without the switch, and the entry carries no mark.
+  world.settings.allowSelfApproval = false;
+  const byAnother = await call('decideLesson', { as: DEV, item: OPS12, payload: { lessonId: 'LP', action: 'confirm' } });
+  assert.equal(byAnother.ok, true, JSON.stringify(byAnother));
+  assert.equal('selfConfirmed' in world.audits.at(-1).detail, false);
+});
+
+test('a proposal with no known proposer is confirmed by anyone who may edit the incident, by the incident and not by the panel they stand in', async () => {
+  fresh();
+  world.lessons.push({ ...LP(), proposedBy: null });
+  // Confirmed from the panel of another work item: the permission is on the incident.
+  const confirmed = await call('decideLesson', { as: DEV, item: PAY48, payload: { lessonId: 'LP', action: 'confirm' } });
+  assert.equal(confirmed.ok, true, JSON.stringify(confirmed));
+  const edits = world.requests.filter((request) => request.path.includes('/mypermissions')).map((request) => new URL(request.path, 'https://example.invalid').searchParams.get('issueId'));
+  assert.deepEqual(edits, [OPS12.id]);
+});
+
+test('deciding a lesson checks visibility and Edit issues on the incident it came from, and a lesson ID of another type is not looked up', async () => {
+  fresh();
+  world.lessons.push(LP());
+  world.grants[DEV] = { [PAY48.id]: { EDIT_ISSUES: true }, [OPS12.id]: { EDIT_ISSUES: false } };
+  refused(await call('decideLesson', { item: PAY48, payload: { lessonId: 'LP', action: 'confirm' } }), 'NOT_ALLOWED');
+  refused(await call('decideLesson', { item: PAY48, payload: { lessonId: 'LH', action: 'retire' } }), 'NOT_VISIBLE');
+  for (const lessonId of [42, ['LP'], { id: 'LP' }, { value: 'LP' }, null, undefined]) {
+    refused(await call('decideLesson', { item: OPS12, payload: { lessonId, action: 'confirm' } }), 'LESSON_NOT_FOUND', JSON.stringify(lessonId));
+  }
+  assert.deepEqual(world.called('getLesson'), ['LP', 'LH']);
+  assert.deepEqual(world.writes, []);
+});
+
+test('a decision that is not confirm, reject or retire is refused as INVALID_INPUT, prototype property names included', { todo: 'DEFECT: decideLesson looks payload.action up with DECISIONS[action] on a plain object, so "constructor", "toString" or "__proto__" pass the check and reach the store, which throws; the person gets INTERNAL instead of a refusal' }, async () => {
+  fresh();
+  world.lessons.push(LP());
+  for (const action of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    refused(await call('decideLesson', { item: OPS12, payload: { lessonId: 'LP', action } }), 'INVALID_INPUT', action);
+  }
+  assert.deepEqual(world.called('getLesson'), []);
+});
+
+test('a decision wrapped in an array is refused; it is not a confirmation that skips the self-confirmation rule and the expiry notice', { todo: 'DEFECT: DECISIONS[payload.action] reads ["confirm"] as "confirm", so the lesson is confirmed by the store, while every step guarded by action === "confirm" is skipped: the proposer confirms their own lesson with the switch off, no selfConfirmed mark, no knowledge versions in the audit, no expiry notice queued' }, async () => {
+  fresh();
+  world.lessons.push(LP());
+  const result = await call('decideLesson', { as: PROPOSER, item: OPS12, payload: { lessonId: 'LP', action: ['confirm'] } });
+  assert.equal(result.ok, false, JSON.stringify(result));
+  assert.deepEqual(world.called('transitionLesson'), []);
+});
+
+test('unknown decisions that are not prototype names are refused before the lesson is read', async () => {
+  fresh();
+  world.lessons.push(LP());
+  for (const action of ['approve', 'CONFIRM', '', 7, { value: 'confirm' }]) {
+    refused(await call('decideLesson', { item: OPS12, payload: { lessonId: 'LP', action } }), 'INVALID_INPUT', JSON.stringify(action));
+  }
+  assert.deepEqual(world.called('getLesson'), []);
+  assert.deepEqual(world.writes, []);
+});
+
+// --- Override by a project admin (decision T) --------------------------------
+
+test('an override needs the switch, then Administer Projects asked of Jira as the person, before the reason is even read', async () => {
+  fresh();
+  refused(await call('overrideBlock', { as: PROJECT_ADMIN, payload: { reason: 'Hotfix reviewed on the call.' } }), 'OVERRIDE_DISABLED');
+  world.settings.allowProjectAdminOverride = true;
+  // An editor who is not a project admin, with a reason that would also be refused: the role comes first.
+  refused(await call('overrideBlock', { as: REV, payload: { reason: 'short' } }), 'NOT_PROJECT_ADMIN');
+  for (const answer of [() => response(500, {}), () => response(200, {}), ({ key }) => response(200, { permissions: { [key]: { havePermission: false } } })]) {
+    world.permissionResponse = ({ key, ...rest }) => (key === 'ADMINISTER_PROJECTS' ? answer({ key, ...rest }) : response(200, { permissions: { [key]: { havePermission: true } } }));
+    refused(await call('overrideBlock', { as: PROJECT_ADMIN, payload: { reason: 'Hotfix reviewed on the call.' } }), 'NOT_PROJECT_ADMIN');
+  }
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.comments, []);
+  assert.deepEqual(world.audits, []);
+});
+
+test('the override reason is a string of 10 to 2000 characters, kept as typed; the grant names the person from the context', async () => {
+  fresh();
+  world.settings.allowProjectAdminOverride = true;
+  for (const reason of ['', 'too short', 'x'.repeat(9), '  nine ch  ', 'x'.repeat(2001), ['Hotfix reviewed on the call.'], { value: 'Hotfix reviewed on the call.' }, 42, null]) {
+    refused(await call('overrideBlock', { as: PROJECT_ADMIN, payload: { reason } }), 'INVALID_INPUT', JSON.stringify(reason));
+  }
+  assert.deepEqual(world.writes, []);
+  const granted = await call('overrideBlock', { as: PROJECT_ADMIN, payload: { reason: ' x'.repeat(1000), grantedBy: VIEWER } });
+  assert.equal(granted.ok, true, JSON.stringify(granted));
+  const [override] = world.called('addOverride');
+  assert.equal(override.reason.length, 1999, 'ends trimmed, the rest as typed');
+  assert.equal(override.grantedBy, PROJECT_ADMIN);
+  assert.equal(override.issueId, PAY48.id);
+  assert.equal(override.code, CODES.CHECKS_OPEN);
+  assert.deepEqual(override.versions, { 'payments-db': 2 });
+  assert.equal(world.comments[0].as, 'user', 'the comment is posted as the administrator');
+  assert.equal(world.audits.at(-1).action, 'OVERRIDE_GRANTED');
+  assert.equal(world.audits.at(-1).actor, PROJECT_ADMIN);
+  // The ten-character bound: exactly ten passes.
+  fresh();
+  world.settings.allowProjectAdminOverride = true;
+  const ten = await call('overrideBlock', { as: PROJECT_ADMIN, payload: { reason: 'x'.repeat(10) } });
+  assert.equal(ten.ok, true, JSON.stringify(ten));
+});
+
+test('an override is refused while one stands, on a work item that passes, and never on a block the gate cannot read', async () => {
+  fresh();
+  world.settings.allowProjectAdminOverride = true;
+  world.override = { id: 'O1', issueId: PAY48.id, grantedBy: PROJECT_ADMIN, reason: 'Hotfix', code: CODES.CHECKS_OPEN, versions: { 'payments-db': 2 }, grantedAt: new Date(Date.now() - 3600000).toISOString(), expiresAt: new Date(Date.now() + 3600000).toISOString(), consumedAt: null, revokedAt: null };
+  refused(await call('overrideBlock', { as: PROJECT_ADMIN, payload: { reason: 'Hotfix reviewed on the call.' } }), 'OVERRIDE_STANDING');
+  world.override = null;
+  world.items = [{ ...PAY48, components: [] }, OPS12, SEC7];
+  refused(await call('overrideBlock', { as: PROJECT_ADMIN, payload: { reason: 'Hotfix reviewed on the call.' } }), 'NOT_BLOCKED');
+  // The app cannot read the work item: the person's own read still works, the gate's would not.
+  world.items = [PAY48, OPS12, SEC7];
+  world.appHidden.add(PAY48.id);
+  const panel = await call('getPanel', { as: PROJECT_ADMIN });
+  assert.equal(panel.item.appCanRead, false);
+  assert.equal(panel.item.viewerCanEdit, true);
+  assert.deepEqual(world.writes, []);
+});
+
+test('an override reason with a secret is refused and audited by kind only; nothing is granted, posted or quoted', async () => {
+  fresh();
+  world.settings.allowProjectAdminOverride = true;
+  refused(await call('overrideBlock', { as: PROJECT_ADMIN, payload: { reason: WITH_SECRET } }), 'SECRET_FOUND');
+  assert.deepEqual(world.called('addOverride'), []);
+  assert.deepEqual(world.comments, []);
+  assert.equal(world.audits.length, 1);
+  assert.equal(world.audits[0].action, 'LESSON_BLOCKED');
+  assert.deepEqual(world.audits[0].detail, { path: 'override', kinds: ['PASSWORD_ASSIGNMENT'], fields: ['reason'], count: 1 });
+  assert.doesNotMatch(JSON.stringify([world.audits, world.logs]), /Hunter2/);
+});
+
+test('revoking an override needs Administer Projects; an editor cannot, and nothing stands to revoke without one', async () => {
+  fresh();
+  world.override = { id: 'O1', issueId: PAY48.id, grantedBy: PROJECT_ADMIN, reason: 'Hotfix', code: CODES.CHECKS_OPEN, versions: { 'payments-db': 2 }, grantedAt: new Date(Date.now() - 3600000).toISOString(), expiresAt: new Date(Date.now() + 3600000).toISOString(), consumedAt: null, revokedAt: null };
+  refused(await call('revokeOverride', { as: REV }), 'NOT_PROJECT_ADMIN');
+  assert.deepEqual(world.writes, []);
+  const revoked = await call('revokeOverride', { as: PROJECT_ADMIN });
+  assert.equal(revoked.ok, true, JSON.stringify(revoked));
+  assert.deepEqual(world.called('revokeOverride'), [{ id: 'O1', accountId: PROJECT_ADMIN }]);
+  world.override = null;
+  refused(await call('revokeOverride', { as: PROJECT_ADMIN }), 'NO_OVERRIDE');
+});
+
+test('the gate uses an override up exactly once: when another transition used it first, this one is blocked by the block it overrode', async () => {
+  fresh();
+  world.override = { id: 'O1', issueId: PAY48.id, grantedBy: PROJECT_ADMIN, reason: 'Hotfix', code: CODES.CHECKS_OPEN, versions: { 'payments-db': 2 }, grantedAt: new Date(Date.now() - 3600000).toISOString(), expiresAt: new Date(Date.now() + 3600000).toISOString(), consumedAt: null, revokedAt: null };
+  const event = { issue: { id: PAY48.id, key: PAY48.key }, transition: { from: { id: '1' }, to: { id: '2' } } };
+  world.consumeResult = false;
+  const lost = await gate(event);
+  assert.equal(lost.result, false);
+  assert.match(lost.errorMessage, /^Lessonlock: CHECKS_OPEN\. The override of this block was just used by another transition/);
+  assert.equal(world.audits.some((entry) => entry.action === 'OVERRIDE_USED'), false);
+  world.consumeResult = true;
+  const through = await gate(event);
+  assert.deepEqual(through, { result: true });
+  assert.deepEqual(world.called('consumeOverride').map((entry) => entry.id), ['O1', 'O1']);
+  const used = world.audits.find((entry) => entry.action === 'OVERRIDE_USED');
+  assert.equal(used.actor, null);
+  assert.deepEqual(used.detail, { key: 'PAY-48', code: 'CHECKS_OPEN', from: '1', to: '2' });
+});
+
+test('the panel asks whether the viewer administers the project only when overrides are on and the work item is blocked', async () => {
+  fresh();
+  let panel = await call('getPanel', { as: PROJECT_ADMIN });
+  assert.equal(panel.viewerIsProjectAdmin, false);
+  assert.equal(world.requests.some((request) => request.path.includes('ADMINISTER_PROJECTS')), false);
+  world.settings.allowProjectAdminOverride = true;
+  panel = await call('getPanel', { as: PROJECT_ADMIN });
+  assert.equal(panel.viewerIsProjectAdmin, true);
+  assert.equal(panel.settings.allowProjectAdminOverride, true);
+  world.requests = [];
+  world.items = [{ ...PAY48, components: [] }, OPS12, SEC7];
+  panel = await call('getPanel', { as: PROJECT_ADMIN });
+  assert.equal(panel.evaluation.gate.pass, true);
+  assert.equal(panel.viewerIsProjectAdmin, false);
+  assert.equal(world.requests.some((request) => request.path.includes('ADMINISTER_PROJECTS')), false, 'a passing work item asks nothing');
+});
+
+// --- Visibility of other incidents -------------------------------------------
+
+test('the panel hides the key, the quote and the root cause of an incident the viewer cannot see, counts it, and names nothing of it', async () => {
+  fresh();
+  // PAY-48 confirms LH as a further incident; a proposal on SEC-7 and one on OPS-12 name its component.
+  world.sources = new Map([['LH', [{ issueId: PAY48.id, issueKey: PAY48.key, excerpt: 'A quote in PAY-48 itself.', addedAt: '2026-11-05T10:00:00.000Z' }]]]);
+  world.proposed = [
+    { id: 'P-ops', title: 'A proposal written on OPS-12.', sourceId: OPS12.id, sourceKey: OPS12.key, projectId: OPS12.projectId, component: 'payments-db' },
+    { id: 'P-sec', title: 'A proposal written on SEC-7, unconfirmed.', sourceId: SEC7.id, sourceKey: SEC7.key, projectId: SEC7.projectId, component: 'payments-db' },
+  ];
+  const panel = await call('getPanel');
+  assert.equal(panel.ok, true, JSON.stringify(panel));
+  const [linked] = panel.linked;
+  assert.equal(linked.id, 'LH');
+  assert.deepEqual(linked.source, { field: 'description', issueKey: null, excerpt: null, hidden: true });
+  assert.equal(linked.rationale, null);
+  assert.deepEqual(panel.provenance.LH.sources.map((entry) => [entry.issueKey, entry.quote, entry.hidden ?? false]), [[null, null, true], ['PAY-48', 'A quote in PAY-48 itself.', false]]);
+  assert.equal(panel.provenance.LH.hidden, 1);
+  assert.equal(panel.provenance.LH.incidents, 2);
+  assert.deepEqual(panel.provenance.L1.sources.map((entry) => entry.issueKey), ['OPS-12']);
+  assert.deepEqual(panel.pending, [{ component: 'payments-db', count: 2, lessons: [{ id: 'P-ops', title: 'A proposal written on OPS-12.', sourceKey: 'OPS-12' }], hidden: 1 }]);
+  const text = JSON.stringify(panel);
+  assert.doesNotMatch(text, /SEC-7|taken from SEC-7|root cause written on SEC-7|unconfirmed/);
+  // The viewer still sees the lesson itself: it applies to this work item's component.
+  assert.ok(panel.evaluation.lessons.some((applied) => applied.id === 'LH'));
+});
+
+test('when the visibility check itself fails, every other incident is hidden rather than shown by mistake', async () => {
+  fresh();
+  world.sources = new Map([['LH', [{ issueId: PAY48.id, issueKey: PAY48.key, excerpt: 'A quote in PAY-48 itself.', addedAt: '2026-11-05T10:00:00.000Z' }]]]);
+  world.bulkfetchStatus = 500;
+  const panel = await call('getPanel');
+  assert.equal(panel.ok, true, JSON.stringify(panel));
+  assert.deepEqual(panel.provenance.L1.sources.map((entry) => entry.hidden ?? false), [true]);
+  assert.equal(panel.linked[0].source.hidden, true);
+  // The work item itself stays visible to its own viewer.
+  assert.deepEqual(panel.provenance.LH.sources.map((entry) => entry.hidden ?? false), [true, false]);
+});
+
+test('an incident the viewer cannot see is also hidden from Link an existing lesson, while a visible one is offered', async () => {
+  fresh();
+  world.settings.lessonScope = 'project';
+  // From the panel of OPS-12 (an incident): LH is learned elsewhere and shares the component, but SEC-7 is hidden.
+  const hidden = await call('getPanel', { item: OPS12 });
+  assert.equal(hidden.ok, true, JSON.stringify(hidden));
+  assert.deepEqual(hidden.elsewhere, []);
+  // Seen by a Jira admin, who can browse SEC-7 in this world, it is offered by title only.
+  const seen = await call('getPanel', { item: OPS12, as: JIRA_ADMIN });
+  assert.deepEqual(seen.elsewhere, [{ id: 'LH', title: 'Rotate the signing key after an exposure.' }]);
+});
+
+test('the panel sends no account ID it does not show', { todo: 'DEFECT: lessonView returns confirmedBy for every sourced and linked lesson although the panel never renders it; only proposedBy, reviewer, override.grantedBy, sentBack.reviewer and attestation.attestedBy are shown' }, async () => {
+  fresh();
+  world.sources = new Map([['LH', [{ issueId: PAY48.id, issueKey: PAY48.key, excerpt: 'A quote in PAY-48 itself.', addedAt: '2026-11-05T10:00:00.000Z' }]]]);
+  world.attestations = [attestation(PAY48, 'C1')];
+  const panel = await call('getPanel');
+  const shown = [/^sourced\.\d+\.proposedBy$/, /^linked\.\d+\.proposedBy$/, /^reviewer$/, /^override\.grantedBy$/, /^sentBack\.reviewer$/, /^evaluation\.lessons\.\d+\.checks\.\d+\.attestation\.attestedBy$/];
+  const found = [];
+  const walk = (value, path) => {
+    if (typeof value === 'string') {
+      if (ACCOUNT_MARK.test(value) && !shown.some((pattern) => pattern.test(path))) found.push(path);
+      ACCOUNT_MARK.lastIndex = 0;
+    } else if (value && typeof value === 'object') {
+      for (const [key, inner] of Object.entries(value)) walk(inner, path ? `${path}.${key}` : key);
+    }
+  };
+  walk(panel, '');
+  assert.deepEqual(found, []);
+});
+
+test('no account ID reaches an audit detail or a log line through a review, a request for access or a refusal', async () => {
+  fresh();
+  world.appHidden.add(PAY48.id);
+  const asked = await call('requestAppAccess', { payload: { to: 'both' } });
+  assert.deepEqual(asked, { ok: true, to: 'both', mentioned: 1, ms: asked.ms });
+  assert.match(JSON.stringify(world.comments[0].body), new RegExp(PROJECT_ADMIN), 'the mention goes to Jira, as the UI needs');
+  world.appHidden.clear();
+  await call('attest', { payload: { checkId: 'C1', evidence: EVIDENCE } });
+  await call('attest', { payload: { checkId: 'C7', evidence: EVIDENCE } });
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  await call('approve', { as: REV });
+  world.clearance = { id: 'K-new', issueId: PAY48.id, reviewer: REV, selfApproved: false, approvedAt: '2026-11-04T10:00:00.000Z', stamp: world.called('approve')[0].stamp };
+  await call('revoke', { as: REV });
+  refused(await call('approve', { as: VIEWER }), 'NOT_APPROVER');
+  refused(await call('attest', { payload: { checkId: 'C1', evidence: WITH_SECRET } }), 'SECRET_FOUND');
+  assert.ok(world.audits.length >= 6);
+  assert.doesNotMatch(JSON.stringify(world.audits.map((entry) => entry.detail)), ACCOUNT_MARK);
+  assert.doesNotMatch(world.logs.join('\n'), ACCOUNT_MARK);
+  // The actor column is the only place an account stands.
+  assert.ok(world.audits.every((entry) => entry.actor === DEV || entry.actor === REV));
+});
+
+test('a request for access goes only to recipients the app knows, never by a prototype name, and not when the app can read', async () => {
+  fresh();
+  world.appHidden.add(PAY48.id);
+  for (const to of ['constructor', 'toString', '__proto__', ['project'], { value: 'project' }, 'everyone', '', null]) {
+    refused(await call('requestAppAccess', { payload: { to } }), 'INVALID_INPUT', JSON.stringify(to));
+  }
+  world.appHidden.clear();
+  refused(await call('requestAppAccess', { payload: { to: 'project' } }), 'APP_CAN_READ');
+  assert.deepEqual(world.comments, []);
+  assert.deepEqual(world.audits, []);
+});
+
+// --- Admin-only resolvers ----------------------------------------------------
+
+// A payload that names every field an admin resolver might read, with values
+// that would be accepted from an administrator.
+const ADMIN_PAYLOAD = {
+  value: true, admin: true, isAdmin: true, accountId: JIRA_ADMIN, level: 'OPEN', projectId: '10000', permission: 'RESOLVE_ISSUES', scope: 'project',
+  kind: 'audit', days: 7, setting: 'aiEnabled', row: 'external', variant: 'full', reset: true, publicKey: 'A'.repeat(43), name: 'gateway',
+  model: 'local-model', input: 1, output: 1, componentId: '1', keyId: 'k'.repeat(32), gatewayId: 'g', label: 'workspace', types: ['Incident'], labels: [],
+};
+
+test('every admin resolver refuses a person who is not a Jira administrator, a project administrator included, and writes and audits nothing', async () => {
+  fresh();
+  const names = Object.keys(adminHandler);
+  assert.ok(names.length >= 27, `admin resolvers found: ${names.length}`);
+  for (const as of [PROJECT_ADMIN, DEV, VIEWER]) {
+    for (const name of names) {
+      refused(await call(name, { as, payload: ADMIN_PAYLOAD, handlers: adminHandler }), 'NOT_ADMIN', `${name} as ${as}`);
+    }
+  }
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+  assert.deepEqual(world.calls, []);
+  // Only the one question was asked of Jira per call: global ADMINISTER, as the person.
+  const paths = [...new Set(world.requests.map((request) => `${request.as} ${request.path}`))];
+  assert.deepEqual(paths, ['user /rest/api/3/mypermissions?permissions=ADMINISTER']);
+});
+
+test('the admin check fails closed when Jira answers an error, a partial body or throws', async () => {
+  fresh();
+  for (const answer of [() => response(500, {}), () => response(200, {}), () => response(200, { permissions: { ADMINISTER: { key: 'ADMINISTER' } } }), () => response(200, { permissions: { ADMINISTER_PROJECTS: { havePermission: true } } })]) {
+    world.permissionResponse = answer;
+    refused(await call('setSelfApproval', { as: JIRA_ADMIN, payload: { value: true }, handlers: adminHandler }), 'NOT_ADMIN');
+  }
+  world.permissionResponse = () => { throw new Error('socket hang up'); };
+  refused(await call('setSelfApproval', { as: JIRA_ADMIN, payload: { value: true }, handlers: adminHandler }), 'INTERNAL');
+  assert.deepEqual(world.writes, []);
+  assert.equal(world.settings.allowSelfApproval, false);
+});
+
+test('an administrator\'s payloads are validated: prototype names, other types and unknown values are refused and the switches never turn on by accident', async () => {
+  fresh();
+  const admin = (name, payload) => call(name, { as: JIRA_ADMIN, payload, handlers: adminHandler });
+  for (const permission of ['constructor', 'BROWSE_PROJECTS', 'ADMINISTER', ['RESOLVE_ISSUES'], { value: 'RESOLVE_ISSUES' }]) {
+    refused(await admin('setApproverPermission', { permission }), 'INVALID_INPUT', JSON.stringify(permission));
+  }
+  for (const scope of ['constructor', 'everywhere', ['project'], 1]) refused(await admin('setLessonScope', { scope }), 'INVALID_INPUT', JSON.stringify(scope));
+  for (const value of ['true', 1, 'on', ['true'], { value: true }]) {
+    refused(await admin('setGateSubtasks', { value }), 'INVALID_INPUT', JSON.stringify(value));
+    refused(await admin('setDetectBypasses', { value }), 'INVALID_INPUT', JSON.stringify(value));
+    // The two older switches take anything, but only the boolean true turns them on.
+    assert.deepEqual(await admin('setSelfApproval', { value }).then(({ value: stored }) => stored), false, JSON.stringify(value));
+    assert.deepEqual(await admin('setProjectAdminOverride', { value }).then(({ value: stored }) => stored), false, JSON.stringify(value));
+  }
+  assert.equal(world.settings.allowSelfApproval, false);
+  assert.equal(world.settings.allowProjectAdminOverride, false);
+  for (const level of ['constructor', 'open', 'PUBLIC', 'toString', { value: 'OPEN' }]) refused(await admin('setPrivacyLevel', { projectId: '10000', level }), 'INVALID_INPUT', JSON.stringify(level));
+  for (const projectId of ['10000 OR 1=1', 'PAY', 10000, '', '1'.repeat(19), '../10000']) {
+    refused(await admin('setPrivacyLevel', { projectId, level: 'OPEN' }), 'PROJECT_NOT_FOUND', JSON.stringify(projectId));
+  }
+  assert.equal(world.requests.some((request) => request.path.includes('/rest/api/3/project/')), false, 'a project ID that is not digits is not sent to Jira');
+  refused(await admin('setAiControl', { setting: 'constructor', value: true }), 'INVALID_INPUT');
+  refused(await admin('setAiControl', { setting: 'allowSelfApproval', value: true }), 'INVALID_INPUT', 'only AI controls through this door');
+  refused(await admin('exportData', { kind: 'constructor' }), 'INVALID_INPUT');
+  refused(await admin('exportData', { kind: 'audit', days: 8 }), 'INVALID_INPUT');
+  refused(await admin('exportData', { kind: 'audit', days: '7; DROP' }), 'INVALID_INPUT');
+  refused(await admin('addGateway', { name: 'gateway', kind: 'constructor', publicKey: 'A'.repeat(43) }), 'INVALID_INPUT');
+  assert.deepEqual(world.writes.filter((name) => name !== 'setSetting'), []);
+});
+
+test('a privacy level is one of the three words, not a list holding one', { todo: 'DEFECT: isPrivacyLevel uses Object.hasOwn(RANK, value), so ["OPEN"] passes for setPrivacyLevel and setDefaultPrivacyLevel and is stored as a JSON array; levelOf then returns the array, which strict comparisons in core/access.js (adjustmentsAt) never equal' }, async () => {
+  fresh();
+  const admin = (name, payload) => call(name, { as: JIRA_ADMIN, payload, handlers: adminHandler });
+  refused(await admin('setPrivacyLevel', { projectId: '10000', level: ['OPEN'] }), 'INVALID_INPUT');
+  refused(await admin('setDefaultPrivacyLevel', { level: ['SEALED'] }), 'INVALID_INPUT');
+  assert.deepEqual(world.writes, []);
+});
+
+// --- Input at the boundary of the panel ----------------------------------------
+
+test('evidence is 3 to 2000 characters of plain text on an attestation check that applies right now; nothing else is stored', async () => {
+  fresh();
+  for (const evidence of ['', 'ok', '  ok  ', 'x'.repeat(LIMITS.evidence + 1), { value: EVIDENCE }, [EVIDENCE], 42, null]) {
+    refused(await call('attest', { payload: { checkId: 'C1', evidence } }), 'INVALID_INPUT', JSON.stringify(evidence));
+  }
+  // C2 is a field rule, C4 belongs to a lesson of another component, C3 to a lesson still proposed.
+  world.lessons.push(LP());
+  for (const checkId of ['C2', 'C4', 'C3', 'C-none', undefined, ['C1'], { value: 'C1' }]) {
+    refused(await call('attest', { payload: { checkId, evidence: EVIDENCE } }), 'CHECK_NOT_APPLICABLE', JSON.stringify(checkId));
+    refused(await call('withdraw', { payload: { checkId } }), 'CHECK_NOT_APPLICABLE', JSON.stringify(checkId));
+  }
+  assert.deepEqual(world.writes, []);
+  const atLimit = await call('attest', { payload: { checkId: 'C1', evidence: 'x'.repeat(LIMITS.evidence) } });
+  assert.equal(atLimit.ok, true, JSON.stringify(atLimit));
+  const three = await call('attest', { payload: { checkId: 'C1', evidence: ' abc ' } });
+  assert.equal(three.ok, true, JSON.stringify(three));
+  assert.equal(world.called('attest')[1].evidence, 'abc');
+});
+
+test('evidence with a secret is refused, audited by kind only, and never stored or logged', async () => {
+  fresh();
+  refused(await call('attest', { payload: { checkId: 'C1', evidence: WITH_SECRET } }), 'SECRET_FOUND');
+  assert.deepEqual(world.called('attest'), []);
+  assert.equal(world.audits.length, 1);
+  assert.equal(world.audits[0].action, 'ATTESTATION_BLOCKED');
+  assert.deepEqual(world.audits[0].detail.kinds, ['PASSWORD_ASSIGNMENT']);
+  assert.doesNotMatch(JSON.stringify([world.audits, world.logs]), /Hunter2/);
+});
+
+test('a lesson written by hand is a bounded string; a confirmed lesson cannot be edited and a proposed one cannot be replaced; lists have their limits', async () => {
+  fresh();
+  world.lessons.push(LP());
+  for (const statement of ['', ' ', 'x'.repeat(LIMITS.statement + 1), ['A lesson'], { value: 'A lesson' }, 7, null]) {
+    refused(await call('addLesson', { item: OPS12, payload: { statement } }), 'INVALID_INPUT', JSON.stringify(statement));
+  }
+  const written = await call('addLesson', { item: OPS12, payload: { statement: 'Set lock_timeout on every migration.', accountId: VIEWER } });
+  assert.equal(written.ok, true, JSON.stringify(written));
+  const [proposal] = world.called('createProposal');
+  assert.equal(proposal.accountId, DEV);
+  assert.deepEqual(proposal.source, { issueId: OPS12.id, issueKey: OPS12.key, projectId: OPS12.projectId, field: 'manual' });
+  refused(await call('updateLesson', { item: OPS12, payload: { lessonId: 'L1' } }), 'NOT_EDITABLE');
+  refused(await call('replaceLesson', { item: OPS12, payload: { lessonId: 'LP' } }), 'NOT_REPLACEABLE');
+  const edit = { lessonId: 'LP', title: 'Title', statement: 'Statement', components: ['payments-db'], checks: [{ kind: 'ATTESTATION', title: 'Check' }] };
+  refused(await call('updateLesson', { item: OPS12, payload: { ...edit, checks: Array.from({ length: LIMITS.checks + 1 }, () => edit.checks[0]) } }), 'INVALID_INPUT', 'eleven checks');
+  refused(await call('updateLesson', { item: OPS12, payload: { ...edit, components: Array.from({ length: LIMITS.components + 1 }, (_, index) => `component-${index}`) } }), 'INVALID_INPUT', 'eleven components');
+  refused(await call('updateLesson', { item: OPS12, payload: { ...edit, title: 'x'.repeat(LIMITS.title + 1) } }), 'INVALID_INPUT', 'a long title');
+  refused(await call('updateLesson', { item: OPS12, payload: { ...edit, checks: [{ kind: 'constructor', title: 'Check' }] } }), 'INVALID_INPUT', 'a check of unknown kind');
+  refused(await call('updateLesson', { item: OPS12, payload: { ...edit, checks: [{ kind: 'FIELD_RULE', label: 'two words' }] } }), 'INVALID_INPUT', 'a label with a space');
+  assert.deepEqual(world.called('updateProposal'), []);
+  const updated = await call('updateLesson', { item: OPS12, payload: edit });
+  assert.equal(updated.ok, true, JSON.stringify(updated));
+});
+
+test('linking needs a confirmed lesson learned elsewhere that shares a component, and a quote of at least 12 characters that stands in the description', async () => {
+  fresh();
+  world.lessons.push(LP());
+  const link = (lessonId, quote) => call('linkLesson', { item: OPS12, payload: { lessonId, quote } });
+  refused(await link('LP', 'Checkout was down for 40 minutes.'), 'NOT_LINKABLE', 'still proposed');
+  refused(await link('L1', 'Checkout was down for 40 minutes.'), 'NOT_LINKABLE', 'learned from this very incident');
+  refused(await link('L4', 'Checkout was down for 40 minutes.'), 'NOT_LINKABLE', 'another component');
+  refused(await link(42, 'Checkout was down for 40 minutes.'), 'LESSON_NOT_FOUND');
+  refused(await link('LH', 'Not anywhere in it'), 'QUOTE_NOT_FOUND');
+  refused(await link('LH', 'Checkout'), 'INVALID_INPUT', 'under twelve characters');
+  refused(await link('LH', ['Checkout was down for 40 minutes.']), 'INVALID_INPUT');
+  assert.deepEqual(world.writes, []);
+  const linked = await link('LH', '"checkout   was down for 40 minutes."');
+  assert.equal(linked.ok, true, JSON.stringify(linked));
+  const [added] = world.called('addLessonSource');
+  assert.equal(added.excerpt, 'Checkout was down for 40 minutes.', 'the text of the description is stored, not what was typed');
+  assert.equal(added.accountId, DEV);
+});
+
+test('a send-back needs the approver rule and a reason of 10 to 2000 characters; the lesson it proposes is optional and the comment is the reviewer\'s own', async () => {
+  fresh();
+  for (const reason of ['', 'short', 'x'.repeat(9), 'x'.repeat(LIMITS.statement + 1), ['A reason long enough'], { value: 'A reason long enough' }, null]) {
+    refused(await call('sendBack', { as: REV, payload: { reason } }), 'INVALID_INPUT', JSON.stringify(reason));
+  }
+  assert.deepEqual(world.writes, []);
+  const sent = await call('sendBack', { as: REV, payload: { reason: 'The rollback plan is missing a step.', propose: false } });
+  assert.equal(sent.ok, true, JSON.stringify(sent));
+  assert.equal(sent.lessonId, null);
+  assert.deepEqual(world.called('createProposal'), []);
+  assert.equal(world.called('addSendBack')[0].reviewer, REV);
+  assert.equal(world.comments[0].as, 'user');
+  const proposedToo = await call('sendBack', { as: REV, payload: { reason: 'The rollback plan is missing a step.' } });
+  assert.equal(proposedToo.lessonId, 'L-new');
+  assert.equal(world.called('createProposal')[0].extractor, 'review');
+  world.clearance = clearanceOf(REV, []);
+  world.attestations = [];
+  // CHECKS_OPEN with a current approval: the approval is VALID, so the send-back is refused.
+  refused(await call('sendBack', { as: REV, payload: { reason: 'The rollback plan is missing a step.' } }), 'SEND_BACK_APPROVED');
+});
+
+// --- Confluence and the companion ------------------------------------------------
+
+test('the Confluence menu proposes only for a person who may edit the incident, found by its key alone', async () => {
+  fresh();
+  const extension = { selectedText: 'Every migration on payments-db sets lock_timeout.', content: { id: '123456', type: 'page' }, space: { key: 'ENG' } };
+  const propose = (as, payload) => {
+    world.user = as;
+    return confluenceHandler.proposeFromPage({ payload, context: { ...context(null, as), extension } });
+  };
+  for (const issueKey of [OPS12.id, 'ops-12 OR 1=1', ['OPS-12'], { value: 'OPS-12' }, '']) {
+    refused(await confluenceHandler.getIncident({ payload: { issueKey }, context: context(null, DEV) }), 'INVALID_INPUT', JSON.stringify(issueKey));
+  }
+  refused(await propose(VIEWER, { issueKey: 'OPS-12', statement: 'Set lock_timeout on every migration.' }), 'NOT_ALLOWED');
+  refused(await propose(DEV, { issueKey: 'SEC-7', statement: 'Set lock_timeout on every migration.' }), 'NOT_VISIBLE');
+  refused(await propose(DEV, { issueKey: 'OPS-12', statement: 'Set lock_timeout on every migration.', components: ['checkout-cache'] }), 'INVALID_INPUT', 'a component the incident does not have');
+  assert.deepEqual(world.writes, []);
+  world.user = VIEWER;
+  const seen = await confluenceHandler.getIncident({ payload: { issueKey: 'ops-12' }, context: context(null, VIEWER) });
+  assert.equal(seen.incident.canEdit, false);
+  const proposed = await propose(DEV, { issueKey: 'ops-12', statement: 'Set lock_timeout on every migration.' });
+  assert.equal(proposed.ok, true, JSON.stringify(proposed));
+  assert.equal(world.called('createProposal')[0].accountId, DEV);
+  assert.equal(world.called('createProposal')[0].source.issueId, OPS12.id);
+});
+
+test('the companion web trigger answers unauthorized to an unsigned or malformed request before Jira or a key is consulted', async () => {
+  fresh();
+  const requests = [
+    { method: 'POST', headers: {}, body: JSON.stringify({ issueKey: 'PAY-48' }) },
+    { method: 'GET', headers: { 'x-lessonlock-key': 'a'.repeat(32), 'x-lessonlock-timestamp': '1', 'x-lessonlock-nonce': 'a'.repeat(22), 'x-lessonlock-signature': 'a'.repeat(86) }, body: '' },
+    { method: 'POST', headers: { 'x-lessonlock-key': 'not-a-key-id', 'x-lessonlock-timestamp': '1', 'x-lessonlock-nonce': 'a'.repeat(22), 'x-lessonlock-signature': 'a'.repeat(86) }, body: '{}' },
+    { method: 'POST', headers: { 'x-lessonlock-key': 'a'.repeat(32), 'x-lessonlock-timestamp': '1', 'x-lessonlock-nonce': 'a'.repeat(22), 'x-lessonlock-signature': 'a'.repeat(86) }, body: 'x'.repeat(3000) },
+  ];
+  for (const request of requests) assert.deepEqual(await companion(request), { outputKey: 'unauthorized' });
+  // A well-formed envelope with an unknown key: the store is asked for the key and nothing else.
+  assert.deepEqual(await companion({ method: 'POST', headers: { 'x-lessonlock-key': 'a'.repeat(32), 'x-lessonlock-timestamp': String(Math.floor(Date.now() / 1000)), 'x-lessonlock-nonce': 'a'.repeat(22), 'x-lessonlock-signature': 'a'.repeat(86) }, body: '{}' }), { outputKey: 'unauthorized' });
+  assert.deepEqual(world.requests, []);
+  assert.deepEqual(world.audits, []);
+  assert.deepEqual(world.writes, []);
+});
