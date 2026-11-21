@@ -57,13 +57,25 @@ const inlineSection = (text) => {
   return kind ? { kind, rest: match[2].trim() } : null;
 };
 
+// The first `end` UTF-16 units of a text, less one when that would cut an emoji
+// (or any other character outside the basic plane) in two: half of one is not
+// text, and a comment or a column may refuse it. The limits stay in units, as
+// input.js counts them.
+const head = (text, end) => {
+  const last = text.charCodeAt(end - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end);
+};
+
 // Cuts at a word boundary and marks the cut.
 export const truncate = (text, max) => {
   if (text.length <= max) return text;
-  const cut = text.slice(0, max - 1);
+  const cut = head(text, max - 1);
   const space = cut.lastIndexOf(' ');
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
 };
+
+// Cuts anywhere and marks the cut: a title made of a longer text.
+export const clip = (text, max) => (text.length <= max ? text : `${head(text, max - 1)}…`);
 
 // A label named in the statement becomes a field rule. Only unambiguous forms
 // count: a quoted label (label `rollback-plan`, label "db"), or an unquoted

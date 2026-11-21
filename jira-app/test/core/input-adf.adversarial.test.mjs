@@ -2,15 +2,16 @@
 // is read (core/adf.js), what counts as an incident (core/incident.js), the
 // sample data (core/sample.js) and the expiry comment (core/notice.js).
 //
-// A test marked `todo: 'DEFECT: …'` states what the code should do and fails on
-// the current code, so the suite stays green and the defect stays visible. When
-// the code is fixed the test starts to pass and the mark can go.
+// The defects these tests found are fixed; the tests that pinned them are plain
+// tests now. A defect that turns up later goes in as `todo: 'DEFECT: …'`, a
+// test that states what the code should do and fails on the current code.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { adfToBlocks } from '../../src/core/adf.js';
 import { accessRequestComment } from '../../src/core/appaccess.js';
-import { extractLessons } from '../../src/core/extract.js';
+import { pageProposal } from '../../src/core/confluence.js';
+import { clip, extractLessons, truncate } from '../../src/core/extract.js';
 import { buildStamp, evaluate, stampHash } from '../../src/core/evaluate.js';
 import {
   DEFAULT_INCIDENT_WORDS,
@@ -36,7 +37,7 @@ import {
 } from '../../src/core/input.js';
 import { noticeComment, noticeDecision, pushWithRetry, stampCovers, stampKeyNeedle } from '../../src/core/notice.js';
 import { overrideComment } from '../../src/core/override.js';
-import { reviewProposal, sendBackComment } from '../../src/core/review.js';
+import { parseReason, reviewProposal, sendBackComment } from '../../src/core/review.js';
 import { SAMPLE_LABEL, sampleIssueTypes, sampleItems } from '../../src/core/sample.js';
 import { bullets, cacheLesson, doc, heading, lockTimeout, paragraph, pay48, replicaLag, rollbackPlan } from './fixtures.mjs';
 
@@ -85,7 +86,8 @@ test('a quote needs twelve characters and takes at most 2000', () => {
 test('check titles, labels and field IDs are accepted at their maximum and refused one over', () => {
   assert.equal(parseCheck({ kind: 'ATTESTATION', title: 'x'.repeat(255) }).title.length, 255);
   refused(() => parseCheck({ kind: 'ATTESTATION', title: 'x'.repeat(256) }), /longer than 255/);
-  assert.equal(parseCheck({ kind: 'FIELD_RULE', label: 'x'.repeat(255) }).rule.label.length, 255);
+  assert.equal(parseCheck({ kind: 'FIELD_RULE', label: 'x'.repeat(236) }).rule.label.length, 236, 'the check is titled after the label, 19 more characters');
+  refused(() => parseCheck({ kind: 'FIELD_RULE', label: 'x'.repeat(237) }), /at most 236 characters/);
   refused(() => parseCheck({ kind: 'FIELD_RULE', label: 'x'.repeat(256) }), /longer than 255/);
   assert.equal(parseCheck({ kind: 'FIELD_RULE', fieldId: 'a'.repeat(64) }).rule.fieldId.length, 64);
   refused(() => parseCheck({ kind: 'FIELD_RULE', fieldId: 'a'.repeat(65) }), /longer than 64/);
@@ -119,7 +121,7 @@ test('the limits count UTF-16 code units: 127 emoji fit a title, 128 do not', ()
 // ---------------------------------------------------------------------------
 
 test('white space only counts as nothing, whichever white space it is', () => {
-  for (const blank of ['', ' ', '\t\n\r', ' ', ' 　', '﻿', ' ']) {
+  for (const blank of ['', ' ', '\t\n\r', '\u00a0', '\u2003\u3000', '\ufeff', '\u2028']) {
     refused(() => edit({ title: blank }), /title is required/);
     refused(() => edit({ statement: blank }), /lesson is required/);
     refused(() => parseEvidence(blank), /Evidence is required/);
@@ -131,13 +133,13 @@ test('white space only counts as nothing, whichever white space it is', () => {
 });
 
 test('text is trimmed at both ends and left alone inside', () => {
-  const parsed = edit({ title: '  a  b\tc \n', statement: '\n x\n\ny ' });
+  const parsed = edit({ title: '\u00a0 a  b\tc \n', statement: '\n x\n\ny ' });
   assert.equal(parsed.title, 'a  b\tc');
   assert.equal(parsed.statement, 'x\n\ny');
 });
 
 test('a label with any white space inside is refused: tab, newline, no-break and ideographic space', () => {
-  for (const spaced of ['a b', 'a\tb', 'a\nb', 'a b', 'a　b', 'a b']) {
+  for (const spaced of ['a b', 'a\tb', 'a\nb', 'a\u00a0b', 'a\u3000b', 'a\u2003b']) {
     refused(() => parseCheck({ kind: 'FIELD_RULE', label: spaced }), /cannot contain spaces/);
   }
   assert.deepEqual(parseCheck({ kind: 'FIELD_RULE', label: '  rollback-plan\n' }).rule, { type: 'label', label: 'rollback-plan' });
@@ -186,8 +188,11 @@ test('checks that are not a list count as no checks; a list of rubbish is refuse
   refused(() => parseCheck({ kind: 'FIELD_RULE', link: {} }), /link is not valid/);
 });
 
-test('components arrive as a string or a list; list entries that are not names are dropped', () => {
-  assert.deepEqual(parseComponents(['b', 7, null, undefined, {}, [], { name: 'A' }, { name: 5 }, true]), ['a', 'b']);
+test('components arrive as a string or a list of strings; blank entries are dropped, anything that is not a name is refused', () => {
+  assert.deepEqual(parseComponents(['b', '', '  ', 'A']), ['a', 'b']);
+  for (const notAName of [7, null, undefined, {}, [], { name: 'A' }, true]) {
+    refused(() => parseComponents(['b', notAName]), /Every component is a name/);
+  }
   assert.deepEqual(parseComponents('b, A ,,b'), ['a', 'b']);
   assert.deepEqual(parseComponents(null), []);
   assert.deepEqual(parseComponents(undefined), []);
@@ -197,7 +202,7 @@ test('components arrive as a string or a list; list entries that are not names a
 
 test('component names are compared as the normaliser leaves them: case, inner spaces and order', () => {
   assert.deepEqual(parseComponents(['Zed', 'alpha', 'ALPHA', 'a  l  p  h  a', 'Mid']), ['a l p h a', 'alpha', 'mid', 'zed']);
-  assert.deepEqual(parseComponents(['pay ments', 'pay ments', 'pay\tments']), ['pay ments'], 'every kind of white space is one space');
+  assert.deepEqual(parseComponents(['pay\u00a0ments', 'pay ments', 'pay\tments']), ['pay ments'], 'every kind of white space is one space');
 });
 
 test('prototype-polluting keys in an incoming object change nothing: a lesson edit, a check, a text input', () => {
@@ -250,38 +255,81 @@ test('textInput takes a string or a { value } string and nothing else', () => {
 // Input: invisible and control characters (defects)
 // ---------------------------------------------------------------------------
 
-test('a title or evidence of zero-width characters only is refused as empty', { todo: 'DEFECT: trim() keeps U+200B/U+200C/U+200D/U+2060, so an invisible title, statement or three invisible characters of evidence are accepted' }, () => {
-  const invisible = '​​​';
+test('a title or evidence of zero-width characters only is refused as empty', () => {
+  const invisible = '\u200b\u200b\u200b';
   refused(() => edit({ title: invisible }), /required/);
   refused(() => edit({ statement: invisible }), /required/);
   refused(() => parseEvidence(invisible), /required|at least/);
 });
 
-test('a lesson drafted from a postmortem item of zero-width characters is not proposed', { todo: 'DEFECT: adf.js clean() keeps zero-width characters, so an invisible list item under "What we will do differently" becomes a lesson with an invisible title and a check' }, () => {
-  const blocks = adfToBlocks(doc(heading('What we will do differently'), bullets('​​')));
+test('a lesson drafted from a postmortem item of zero-width characters is not proposed', () => {
+  const blocks = adfToBlocks(doc(heading('What we will do differently'), bullets('\u200b\u200b')));
   assert.deepEqual(extractLessons(blocks).proposals, []);
 });
 
-test('control characters and bidirectional overrides are not kept in a title or statement', { todo: 'DEFECT: NUL, BEL and U+202E (right-to-left override) are stored as typed and shown in the panel and in comments' }, () => {
-  for (const hostile of ['a\u0000b', 'a\u0007b', 'a‮b', 'a⁦b']) {
-    const parsed = edit({ title: hostile, statement: hostile });
-    assert.doesNotMatch(parsed.title, /[\u0000-\u0008\u000b\u000c\u000e-\u001f‪-‮⁦-⁩]/);
-    assert.doesNotMatch(parsed.statement, /[\u0000-\u0008\u000b\u000c\u000e-\u001f‪-‮⁦-⁩]/);
+test('control characters and bidirectional overrides are refused in a title, statement, evidence, check title, label and reason', () => {
+  const message = /control or text-direction characters/;
+  for (const hostile of ['a\u0000b', 'a\u0007b', 'a\u001fb', 'a\u000bb', 'a\u202ab', 'a\u202eb', 'a\u2066b', 'a\u2069b']) {
+    refused(() => edit({ title: hostile }), message);
+    refused(() => edit({ statement: hostile }), message);
+    refused(() => parseEvidence(`see ${hostile}`), message);
+    refused(() => parseCheck({ kind: 'ATTESTATION', title: hostile }), message);
+    refused(() => parseCheck({ kind: 'FIELD_RULE', label: hostile }), message);
+    refused(() => parseReason(`needs a rollback ${hostile}`), message);
   }
 });
 
-test('a component given as an object is refused, not turned into "[object object]"', { todo: 'DEFECT: parseComponents({ name: "x" }) returns ["[object object]"] because any non-array is run through String()' }, () => {
-  assert.deepEqual(parseComponents({ name: 'x' }), []);
-  assert.deepEqual(parseComponents({}), []);
+test('tab, line feed and carriage return stay allowed in text, and so do the right-to-left and left-to-right marks', () => {
+  const parsed = edit({ title: 'a\tb', statement: 'one\r\ntwo\nthree' });
+  assert.deepEqual([parsed.title, parsed.statement], ['a\tb', 'one\r\ntwo\nthree']);
+  assert.equal(parseEvidence('shalom \u200f\u200e done'), 'shalom \u200f\u200e done');
 });
 
-test('a component name over 255 characters is refused, not dropped without a word', { todo: 'DEFECT: normalizeComponent returns null for it, so "payments-db, <256 characters>" is saved as "payments-db" and a lone long name as no component (refused only at Confirm with NO_COMPONENTS)' }, () => {
-  assert.throws(() => parseComponents(`payments-db, ${'x'.repeat(256)}`), InputError);
+test('a quote is compared with the page as written, so a control character in it is not refused up front', () => {
+  assert.equal(parseQuote('twelve chars\u202e at least').includes('\u202e'), true);
 });
 
-test('the title of a label rule fits the 255 characters the checks column and LIMITS.title allow', { todo: 'DEFECT: a 255-character label gives the title \'Label "…" is present\' of 274 characters, past VARCHAR(255) (from 244 characters on)' }, () => {
-  const check = parseCheck({ kind: 'FIELD_RULE', label: 'x'.repeat(255) });
-  assert.ok(check.title.length <= LIMITS.title, `title is ${check.title.length} characters`);
+test('a reason for sending back needs ten visible characters, and a limit is counted as typed', () => {
+  assert.throws(() => parseReason('\u200b'.repeat(12)), InputError);
+  assert.throws(() => parseReason(`nine char\u200b\u200b\u200b`), InputError);
+  assert.equal(parseReason('  ten chars!  '), 'ten chars!');
+});
+
+test('zero-width characters inside a text that has others are kept, so a quote or an identifier still matches as written', () => {
+  assert.equal(edit({ title: 'lock\u200b_timeout' }).title, 'lock\u200b_timeout');
+  assert.equal(parseEvidence('a\u200bbc'), 'a\u200bbc');
+  refused(() => parseEvidence('ab\u200b'), /at least 3 characters/);
+  assert.equal(parseQuote('word\u200bword word word').length, 'word\u200bword word word'.length);
+  assert.deepEqual(adfToBlocks(doc(paragraph('lock\u200b_timeout'))), [{ type: 'paragraph', text: 'lock\u200b_timeout' }]);
+  assert.deepEqual(adfToBlocks('- a\u200bb'), [{ type: 'item', text: 'a\u200bb' }]);
+});
+
+test('a block of zero-width characters only is no block, in a heading, paragraph, item and plain text', () => {
+  const invisible = '\u200b\u2060\ufeff\u200d';
+  const taskItem = { type: 'taskList', content: [{ type: 'taskItem', content: [textNode(invisible)] }] };
+  assert.deepEqual(adfToBlocks(doc(heading(invisible), paragraph(invisible), bullets(invisible), taskItem)), []);
+  assert.deepEqual(adfToBlocks(`# ${invisible}\n- ${invisible}\n${invisible}`), []);
+});
+
+test('a component given as anything but a string or a list is refused, not turned into "[object object]"', () => {
+  for (const wrong of [{ name: 'x' }, {}, 5, true, 10n]) refused(() => parseComponents(wrong), /list of names or a comma-separated text/);
+  assert.deepEqual(parseComponents(null), []);
+  assert.deepEqual(parseComponents(undefined), []);
+});
+
+test('a component name over 255 characters is refused, not dropped without a word; 255 still passes', () => {
+  refused(() => parseComponents(`payments-db, ${'x'.repeat(256)}`), /at most 255 characters/);
+  refused(() => parseComponents(['x'.repeat(256)]), /at most 255 characters/);
+  refused(() => edit({ components: 'y'.repeat(300) }), /at most 255 characters/);
+  assert.equal(parseComponents(`payments-db, ${'x'.repeat(255)}`).length, 2);
+  assert.deepEqual(parseComponents(`a${' '.repeat(300)}b`), ['a b'], 'the length is that of the name after its white space is collapsed');
+});
+
+test('the title of a label rule fits the 255 characters the checks column and LIMITS.title allow, at 236 and 237', () => {
+  const check = parseCheck({ kind: 'FIELD_RULE', label: 'x'.repeat(236) });
+  assert.equal(check.title.length, LIMITS.title);
+  refused(() => parseCheck({ kind: 'FIELD_RULE', label: 'x'.repeat(237) }), /label for a check is at most 236 characters/);
+  assert.ok(parseCheck({ kind: 'FIELD_RULE', label: 'rollback-plan' }).title.length < LIMITS.title);
 });
 
 // ---------------------------------------------------------------------------
@@ -319,8 +367,8 @@ test('text of a code block inside a list item is part of the item; a top-level c
 });
 
 test('headings and paragraphs with nothing visible in them give no block; white space collapses', () => {
-  assert.deepEqual(adfToBlocks(doc(heading(' '), paragraph(''), paragraph(' \n\t'), { type: 'paragraph' }, { type: 'heading' })), []);
-  assert.deepEqual(adfToBlocks(doc(paragraph('a  b\n\tc  ', textNode('  d')))), [{ type: 'paragraph', text: 'a b c d' }]);
+  assert.deepEqual(adfToBlocks(doc(heading(' '), paragraph(''), paragraph('\u00a0\n\t'), { type: 'paragraph' }, { type: 'heading' })), []);
+  assert.deepEqual(adfToBlocks(doc(paragraph('a\u00a0\u00a0b\n\tc  ', textNode('  d')))), [{ type: 'paragraph', text: 'a b c d' }]);
 });
 
 // ---------------------------------------------------------------------------
@@ -369,13 +417,13 @@ test('link marks, text colours and other marks change nothing; the link address 
   assert.deepEqual(adfToBlocks(doc(paragraph('read ', link))), [{ type: 'paragraph', text: 'read the runbook' }]);
 });
 
-test('a person\'s profile pasted as a smart link does not carry the account ID into the text', { todo: 'DEFECT: an inlineCard to /jira/people/<account ID> is copied as its URL, while a mention is neutralised; the ID reaches AI clients through postmortem text' }, () => {
+test('a person\'s profile pasted as a smart link does not carry the account ID into the text', () => {
   const url = 'https://example.test/jira/people/557058:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
   const [block] = adfToBlocks(doc(paragraph('owner ', { type: 'inlineCard', attrs: { url } })));
   assert.ok(!block.text.includes('557058'), block.text);
 });
 
-test('a mention written as wiki markup in a plain-text description is neutralised like an ADF mention', { todo: 'DEFECT: plainTextToBlocks copies "[~accountid:557058:…]" verbatim, while adfToBlocks turns the same mention into "@someone"' }, () => {
+test('a mention written as wiki markup in a plain-text description is neutralised like an ADF mention', () => {
   const [block] = adfToBlocks('- [~accountid:557058:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee] will add the alert');
   assert.ok(!block.text.includes('557058'), block.text);
 });
@@ -412,12 +460,12 @@ test('a document nested a few thousand levels deep is read', () => {
   assert.deepEqual(adfToBlocks(doc(node)), [{ type: 'paragraph', text: 'deep' }]);
 });
 
-test('a node whose content is not a list does not abort the reading of the whole document', { todo: 'DEFECT: walk() iterates node.content without Array.isArray (inlineText guards it), so { type: "doc", content: {} } or content: 5 throws a TypeError' }, () => {
+test('a node whose content is not a list does not abort the reading of the whole document', () => {
   assert.deepEqual(adfToBlocks({ type: 'doc', content: { type: 'paragraph' } }), []);
   assert.deepEqual(adfToBlocks({ type: 'doc', content: 5 }), []);
 });
 
-test('a list item with a null child does not abort the reading of the whole document', { todo: 'DEFECT: listItemText() reads child.type without a null check (walk() has one), so content: [null] throws a TypeError' }, () => {
+test('a list item with a null child does not abort the reading of the whole document', () => {
   const broken = { type: 'bulletList', content: [{ type: 'listItem', content: [null, paragraph('kept')] }] };
   assert.deepEqual(adfToBlocks(doc(broken)).map((block) => block.text), ['kept']);
 });
@@ -436,10 +484,10 @@ test('plain text: "#" and "h1." to "h6." are headings, "-", "*", "•", "1." and
 });
 
 test('plain text: any line ending, blank lines, indentation and empty markers', () => {
-  assert.deepEqual(adfToBlocks('a\r\nb\n\n\n   c\t\n \n').map((block) => block.text), ['a', 'b', 'c']);
+  assert.deepEqual(adfToBlocks('a\r\nb\n\n\n   c\t\n\u00a0\n').map((block) => block.text), ['a', 'b', 'c']);
   assert.deepEqual(adfToBlocks('#   \n##\n# \n'), [{ type: 'paragraph', text: '#' }, { type: 'paragraph', text: '##' }, { type: 'paragraph', text: '#' }], 'a marker with no text is a paragraph of the marker');
   assert.deepEqual(adfToBlocks('   '), []);
-  assert.deepEqual(adfToBlocks('• bullet'), [{ type: 'item', text: 'bullet' }]);
+  assert.deepEqual(adfToBlocks('•\u00a0bullet'), [{ type: 'item', text: 'bullet' }]);
 });
 
 test('plain text of two million characters is one block and does not hang', () => {
@@ -600,7 +648,7 @@ test('the number and length of markers are limited at the exact boundary, counte
 });
 
 test('a label with any white space is refused with its own text in the message; a work item type may have spaces', () => {
-  for (const spaced of ['a b', 'a\tb', 'a b', 'a　b']) {
+  for (const spaced of ['a b', 'a\tb', 'a\u00a0b', 'a\u3000b']) {
     const outcome = parseIncidentMarkers({ labels: [spaced] });
     assert.equal(outcome.ok, false);
     assert.match(outcome.message, /not a Jira label: labels have no spaces/);
@@ -860,19 +908,19 @@ test('a lesson title is quoted whole to 120 characters and cut with an ellipsis 
   assert.ok(titled('word '.repeat(60)).split('\n').find((line) => line.startsWith('word')).endsWith('word…'), 'a long title is cut at a word');
 });
 
-test('a lesson title cut for the comment stays valid text', { todo: 'DEFECT: extract.js truncate() slices UTF-16 units, so a title with emoji is cut between the two halves of one and the comment carries a lone surrogate (Jira may refuse the comment, and the notice job retries and fails)' }, () => {
+test('a lesson title cut for the comment stays valid text', () => {
   const { after } = lessonWorld();
   const evaluation = after();
   const emoji = { ...evaluation, lessons: evaluation.lessons.map((lesson) => (lesson.novelty ? { ...lesson, title: '😀'.repeat(100) } : lesson)) };
   assertValidAdf(noticeComment(emoji));
 });
 
-test('a proposed lesson of a send-back, cut for its title, stays valid text', { todo: 'DEFECT: review.js reviewProposal() cuts the reason at 119 UTF-16 units for the title, so a reason of emoji leaves a lone surrogate in the stored title' }, () => {
+test('a proposed lesson of a send-back, cut for its title, stays valid text', () => {
   const proposal = reviewProposal('😀'.repeat(100), () => []);
   assert.ok(proposal.title.isWellFormed(), 'the title ends in half an emoji');
 });
 
-test('a lesson drafted from a postmortem item of emoji gets a title that stays valid text', { todo: 'DEFECT: extract.js truncate() cuts a title between the two halves of an emoji' }, () => {
+test('a lesson drafted from a postmortem item of emoji gets a title that stays valid text', () => {
   const blocks = adfToBlocks(doc(heading('What we will do differently'), bullets('😀'.repeat(150))));
   for (const proposal of extractLessons(blocks).proposals) assert.ok(proposal.title.isWellFormed());
 });
@@ -960,4 +1008,64 @@ test('the notice job is enqueued once, retried up to the attempts given and then
   const thrown = flaky(9, 'a string, not an Error');
   const failed = await pushWithRetry(thrown.push, { pauseMs: 0 });
   assert.deepEqual([failed.ok, failed.attempts, failed.error], [false, 2, 'a string, not an Error']);
+});
+
+// ---------------------------------------------------------------------------
+// Account IDs in links and wiki markup; cutting texts without cutting characters
+// ---------------------------------------------------------------------------
+
+test('a smart link to a person reads as a mention; any other smart link keeps its address', () => {
+  const card = (url) => adfToBlocks(doc(paragraph('see ', { type: 'inlineCard', attrs: { url } })))[0].text;
+  for (const person of [
+    'https://example.test/jira/people/557058:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+    'https://example.test/wiki/people/557058:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee?ref=x',
+    'https://example.test/jira/people/557058:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/',
+    'https://example.test/some/page?x=1&accountId=557058:aaaaaaaa',
+    'https://example.test/some/page?accountid=557058:aaaaaaaa',
+    'https://EXAMPLE.test/JIRA/People/557058:aaaaaaaa',
+  ]) assert.equal(card(person), 'see @someone', person);
+  for (const other of [
+    'https://example.test/browse/OPS-1',
+    'https://example.test/wiki/spaces/ENG/pages/98765/Postmortem',
+    'https://example.test/jira/software/projects/OPS/boards/1',
+    'https://example.test/browse/OPS-1?focusedCommentId=10001',
+    'https://example.test/peoples/whatever',
+  ]) assert.equal(card(other), `see ${other}`, other);
+});
+
+test('a wiki mention is "@someone" wherever it stands in a plain-text line, in any shape', () => {
+  const texts = (value) => adfToBlocks(value).map((block) => block.text);
+  const id = '557058:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  assert.deepEqual(texts(`[~accountid:${id}] will add the alert`), ['@someone will add the alert']);
+  assert.deepEqual(texts(`- ask [~accountid:${id}] and [~jdoe] to review`), ['ask @someone and @someone to review']);
+  assert.deepEqual(adfToBlocks(`# Owner: [~accountid:${id}]`), [{ type: 'heading', text: 'Owner: @someone' }]);
+  assert.deepEqual(texts('see [the runbook] and [~ unfinished and [x~y]'), ['see [the runbook] and [~ unfinished and [x~y]'], 'other brackets stay');
+  assert.ok(!JSON.stringify(adfToBlocks(`[~accountid:${id}]\n- [~accountid:${id}]`)).includes('557058'));
+});
+
+test('truncate and clip cut between characters, never inside one, whatever the cut falls on', () => {
+  const text = `${'a'.repeat(7)}😀${'b'.repeat(7)}😀😀 ${'c'.repeat(5)}😀`;
+  for (let max = 2; max <= text.length + 1; max += 1) {
+    for (const cut of [truncate(text, max), clip(text, max)]) {
+      assert.ok(cut.isWellFormed(), `max ${max}: ${JSON.stringify(cut)}`);
+      assert.ok(cut.length <= max, `max ${max}: ${cut.length}`);
+    }
+  }
+  assert.equal(clip('x'.repeat(120), 120), 'x'.repeat(120));
+  assert.equal(clip('x'.repeat(121), 120), `${'x'.repeat(119)}…`);
+  assert.equal(truncate('x'.repeat(121), 120), `${'x'.repeat(119)}…`);
+  assert.equal(truncate('one two three four five six', 20), 'one two three four…', 'a word boundary is still preferred');
+  assert.equal(clip('😀'.repeat(3), 6), '😀😀😀', 'a text that fits is returned as it is');
+  assert.equal(clip('😀'.repeat(4), 6), '😀😀…', 'the pair that would be cut in two is left out');
+});
+
+test('a title made of a longer text by a send-back, a Confluence selection or an extraction never ends in half an emoji', () => {
+  const emoji = '😀'.repeat(100);
+  assert.ok(reviewProposal(emoji, () => []).title.isWellFormed());
+  assert.equal(reviewProposal('x'.repeat(130), () => []).title, `${'x'.repeat(119)}…`);
+  const extension = { content: { id: '5', type: 'page' }, space: { key: 'ENG' }, selectedText: 'a sentence picked on the page' };
+  const proposal = pageProposal({ extension, payload: { statement: emoji }, item: { key: 'OPS-1', components: [] }, canEdit: true });
+  assert.equal(proposal.ok, true);
+  assert.ok(proposal.title.isWellFormed() && proposal.title.length <= 120);
+  assertValidAdf(noticeComment(lessonWorld().after([lockTimeout, rollbackPlan, { ...replicaLag, title: emoji }])));
 });

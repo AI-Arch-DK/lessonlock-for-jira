@@ -7,6 +7,7 @@
 // selection the module's context carries (no Confluence scope), no AI is
 // involved, and a person confirms the lesson in the panel as before.
 // Pure: no Forge imports.
+import { clip } from './extract.js';
 import { InputError, LIMITS, parseStatement } from './input.js';
 
 export const MIN_PAGE_QUOTE = 3;
@@ -117,7 +118,7 @@ export const pageProposal = ({ extension, payload, item, canEdit }) => {
     page,
     quote: selection.quote,
     statement,
-    title: statement.length > 120 ? `${statement.slice(0, 119)}…` : statement,
+    title: clip(statement, 120),
     components: [...new Set(wanted)],
   };
 };

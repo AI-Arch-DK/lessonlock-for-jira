@@ -1,6 +1,6 @@
 // Validation of what people type into the panel. Pure, so it is unit-tested;
 // the resolvers reject anything that does not pass, whatever the UI sent.
-import { normalizeComponents } from './components.js';
+import { normalizeComponent, normalizeComponents } from './components.js';
 import { parseLinkRule } from './linkrule.js';
 import { MAX_QUOTE, MIN_QUOTE } from './provenance.js';
 
@@ -21,20 +21,51 @@ export class InputError extends Error {
   }
 }
 
-const text = (value, field, max, { required = true, min = 1 } = {}) => {
+// Zero-width characters are not white space to trim(), so a title of three of
+// them would pass for text. They do not count towards "is there anything" or
+// the minimum; they stay in the text that is kept, because a quote or an
+// identifier is matched as written.
+const ZERO_WIDTH = /[\u200b-\u200d\u2060\ufeff]/g;
+export const visibleLength = (value) => value.replace(ZERO_WIDTH, '').length;
+const blank = (value) => value.replace(ZERO_WIDTH, '').trim() === '';
+
+// Control characters other than tab, line breaks and carriage returns, and the
+// characters that reorder text (embeddings, overrides, isolates): in a title
+// they would be shown as typed, with the text around them flipped or hidden.
+const HOSTILE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u202a-\u202e\u2066-\u2069]/;
+export const hostileCharacters = (value) => HOSTILE.test(value);
+
+// `plain: false` for text that is compared with a page as written (a quote).
+const text = (value, field, max, { required = true, min = 1, plain = true } = {}) => {
   const clean = typeof value === 'string' ? value.trim() : '';
-  if (!clean && required) throw new InputError('INVALID_INPUT', `${field} is required.`);
-  if (clean && clean.length < min) throw new InputError('INVALID_INPUT', `${field} needs at least ${min} characters.`);
+  if (blank(clean) && required) throw new InputError('INVALID_INPUT', `${field} is required.`);
+  if (blank(clean)) return '';
+  if (visibleLength(clean) < min) throw new InputError('INVALID_INPUT', `${field} needs at least ${min} characters.`);
   if (clean.length > max) throw new InputError('INVALID_INPUT', `${field} is longer than ${max} characters.`);
+  if (plain && HOSTILE.test(clean)) {
+    throw new InputError('INVALID_INPUT', `${field} contains control or text-direction characters, which cannot be shown.`);
+  }
   return clean;
 };
 
 // Jira labels cannot contain spaces.
 const LABEL = /^\S{1,255}$/;
+// 'Label "' + label + '" is present' must fit the 255 of a check's title.
+const labelTitle = (label) => `Label "${label}" is present`;
+const MAX_RULE_LABEL = LIMITS.title - labelTitle('').length;
 
-// Components arrive as a comma-separated string or a list.
+// Components arrive as a comma-separated string or a list of strings. Anything
+// else is refused rather than read as its string form, and a name the
+// normaliser would drop (over 255 characters) is refused too: the lesson would
+// otherwise apply to fewer components than the person typed.
 export const parseComponents = (value) => {
+  if (value !== undefined && value !== null && typeof value !== 'string' && !Array.isArray(value)) {
+    throw new InputError('INVALID_INPUT', 'Components are a list of names or a comma-separated text.');
+  }
   const list = Array.isArray(value) ? value : String(value ?? '').split(',');
+  if (list.some((name) => typeof name !== 'string')) throw new InputError('INVALID_INPUT', 'Every component is a name.');
+  const dropped = list.find((name) => name.trim() && normalizeComponent(name) === null);
+  if (dropped !== undefined) throw new InputError('INVALID_INPUT', 'A component name has at most 255 characters.');
   const components = normalizeComponents(list);
   if (components.length > LIMITS.components) {
     throw new InputError('INVALID_INPUT', `A lesson can name at most ${LIMITS.components} components.`);
@@ -53,10 +84,14 @@ export const parseCheck = (check) => {
   if (check?.kind === 'FIELD_RULE' && check.label !== undefined) {
     const label = text(check.label, 'The label', LIMITS.label);
     if (!LABEL.test(label)) throw new InputError('INVALID_INPUT', 'A Jira label cannot contain spaces.');
-    return { kind: 'FIELD_RULE', title: `Label "${label}" is present`, rule: { type: 'label', label } };
+    // The check is titled after the label and its title is stored in 255.
+    if (label.length > MAX_RULE_LABEL) {
+      throw new InputError('INVALID_INPUT', `A label for a check is at most ${MAX_RULE_LABEL} characters: the check is titled after it.`);
+    }
+    return { kind: 'FIELD_RULE', title: labelTitle(label), rule: { type: 'label', label } };
   }
   if (check?.kind === 'FIELD_RULE' && typeof check.fieldId === 'string') {
-    const fieldId = text(check.fieldId, 'The field', 64);
+    const fieldId = text(check.fieldId, 'The field', 64, { plain: false });
     if (!/^[A-Za-z0-9_]+$/.test(fieldId)) throw new InputError('INVALID_INPUT', 'The field ID is not valid.');
     const title = text(check.title ?? `Field ${fieldId} is filled in`, 'The check', LIMITS.title);
     return { kind: 'FIELD_RULE', title, rule: { type: 'field', fieldId } };
@@ -100,7 +135,7 @@ export const parseStatement = (value) => text(value, 'The lesson', LIMITS.statem
 // A quote from a work item's description that shows it confirms a lesson.
 // Whether it really is in the description is checked against the description
 // itself (core/provenance.js).
-export const parseQuote = (value) => text(value, 'The quote', LIMITS.quote, { min: MIN_QUOTE });
+export const parseQuote = (value) => text(value, 'The quote', LIMITS.quote, { min: MIN_QUOTE, plain: false });
 
 // --- Secrets and personal data in lesson text (decision J) ------------------
 // A lesson is shown on every work item that shares its component, quoted in

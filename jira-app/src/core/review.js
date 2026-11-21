@@ -6,7 +6,8 @@
 // item for its components, which another person confirms. The gate does not
 // change: the work item stays where it was (no approval). Pure: no Forge
 // imports.
-import { InputError, LIMITS } from './input.js';
+import { clip } from './extract.js';
+import { hostileCharacters, InputError, LIMITS, visibleLength } from './input.js';
 
 export const MIN_REASON = 10;
 export const MAX_REASON = LIMITS.statement;
@@ -27,17 +28,18 @@ export const sendBackDecision = ({ evaluation, reviewer, assignee, allowSelfAppr
 // word (the lesson's quote, the comment, the audit entry).
 export const parseReason = (value) => {
   const reason = typeof value === 'string' ? value.trim() : '';
-  if (reason.length < MIN_REASON) {
+  if (visibleLength(reason) < MIN_REASON) {
     throw new InputError('INVALID_INPUT', `Say why in at least ${MIN_REASON} characters: the reason is what the team learns from.`);
   }
   if (reason.length > MAX_REASON) throw new InputError('INVALID_INPUT', `The reason has at most ${MAX_REASON} characters.`);
+  if (hostileCharacters(reason)) throw new InputError('INVALID_INPUT', 'The reason contains control or text-direction characters, which cannot be shown.');
   return reason;
 };
 
 // The proposed lesson: the reason as its statement and its quote, a title cut
 // short, the checks suggested from the text as for a lesson typed by hand.
 export const reviewProposal = (reason, suggestChecks) => ({
-  title: reason.length > MAX_TITLE ? `${reason.slice(0, MAX_TITLE - 1)}…` : reason,
+  title: clip(reason, MAX_TITLE),
   statement: reason,
   excerpt: reason,
   checks: suggestChecks(reason),

@@ -10,6 +10,10 @@
 
 const LIST_ITEM_TYPES = new Set(['listItem', 'taskItem']);
 
+// Addresses of a person's profile in Jira or Confluence, or any address that
+// names an account in its query.
+const PROFILE_URL = /\/(?:jira|wiki)\/people\/|[?&]accountId=/i;
+
 // Collects the visible text of an inline subtree. Emojis and status lozenges
 // carry their text in attrs; hard breaks become spaces. A mention becomes
 // "@someone": the person's display name is not copied into a lesson.
@@ -26,13 +30,24 @@ const inlineText = (node) => {
     case 'status':
       return typeof node.attrs?.text === 'string' ? node.attrs.text : '';
     case 'inlineCard':
-      return typeof node.attrs?.url === 'string' ? node.attrs.url : '';
+      if (typeof node.attrs?.url !== 'string') return '';
+      // A smart link to a person's profile carries the account ID in its
+      // address, which a mention never lets through: read it as a mention.
+      return PROFILE_URL.test(node.attrs.url) ? '@someone' : node.attrs.url;
     default:
       return Array.isArray(node.content) ? node.content.map(inlineText).join('') : '';
   }
 };
 
 const clean = (text) => text.replace(/\s+/g, ' ').trim();
+
+// Zero-width characters are not white space to JavaScript, so a block of
+// nothing but those would pass for text. They stay in the text of a block that
+// has other characters: a quote or an identifier must still match as written.
+const hasText = (text) => text.replace(/[\s\u200b-\u200d\u2060\ufeff]/g, '') !== '';
+
+// The children of a node, whatever the node holds under "content".
+const childrenOf = (node) => (Array.isArray(node.content) ? node.content : []);
 
 // Inline nodes sit directly inside a task item; block nodes (paragraphs) inside
 // a list item. Inline text is joined as is, blocks are separated by a space.
@@ -42,8 +57,8 @@ const INLINE_TYPES = new Set(['text', 'hardBreak', 'mention', 'emoji', 'inlineCa
 // but not the nested lists, which are emitted as separate items.
 const listItemText = (node) => {
   let text = '';
-  for (const child of node.content ?? []) {
-    if (isList(child)) continue;
+  for (const child of childrenOf(node)) {
+    if (!child || typeof child !== 'object' || isList(child)) continue;
     text += INLINE_TYPES.has(child.type) ? inlineText(child) : ` ${inlineText(child)} `;
   }
   return clean(text);
@@ -55,25 +70,25 @@ const walk = (node, blocks) => {
   if (!node || typeof node !== 'object') return;
   if (node.type === 'heading') {
     const text = clean(inlineText(node));
-    if (text) blocks.push({ type: 'heading', text });
+    if (hasText(text)) blocks.push({ type: 'heading', text });
     return;
   }
   if (node.type === 'paragraph') {
     const text = clean(inlineText(node));
-    if (text) blocks.push({ type: 'paragraph', text });
+    if (hasText(text)) blocks.push({ type: 'paragraph', text });
     return;
   }
   if (LIST_ITEM_TYPES.has(node.type)) {
     const text = listItemText(node);
-    if (text) blocks.push({ type: 'item', text });
+    if (hasText(text)) blocks.push({ type: 'item', text });
     // Nested lists inside the item follow as their own items.
-    for (const child of node.content ?? []) {
+    for (const child of childrenOf(node)) {
       if (isList(child)) walk(child, blocks);
     }
     return;
   }
   // Containers (doc, lists, panels, expands, table cells…): descend.
-  for (const child of node.content ?? []) walk(child, blocks);
+  for (const child of childrenOf(node)) walk(child, blocks);
 };
 
 // Whether a document holds any words a person wrote, anywhere in the tree:
@@ -103,7 +118,8 @@ export const adfToBlocks = (document) => {
 const plainTextToBlocks = (text) => {
   const blocks = [];
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
+    // A wiki mention ("[~accountid:…]", "[~name]") reads as an ADF mention does.
+    const line = raw.replace(/\[~[^\]\s]{1,200}\]/g, '@someone').trim();
     if (!line) continue;
     const heading = line.match(/^(?:#{1,6}\s+|h[1-6]\.\s+)(.*)$/i);
     const item = line.match(/^(?:[-*•]|\d+[.)])\s+(.*)$/);
@@ -111,5 +127,5 @@ const plainTextToBlocks = (text) => {
     else if (item) blocks.push({ type: 'item', text: clean(item[1]) });
     else blocks.push({ type: 'paragraph', text: clean(line) });
   }
-  return blocks.filter((block) => block.text);
+  return blocks.filter((block) => hasText(block.text));
 };
