@@ -122,3 +122,22 @@ test('audit lines: prices and the budget', () => {
   assert.equal(line({ setting: 'aiMonthlyBudget', value: 25 }), 'Monthly AI budget set to $25');
   assert.equal(line({ setting: 'aiMonthlyBudget', value: 0 }), 'Monthly AI budget removed');
 });
+
+test('the AI usage tab says when the month is cut and when the budget cannot be checked, never "NaN %"', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { USAGE_ROW_LIMIT } = await import('../../src/core/aiusage.js');
+  // The data the tab reads: a read that stopped at its row limit within the month, and a cost that is not a number.
+  const month = new Date('2026-11-21T12:00:00Z');
+  const entries = Array.from({ length: 3 }, (_, index) => ({ at: `2026-11-2${index}T10:00:00Z`, detail: { client: 'mcp', bytes: 400 } }));
+  assert.equal(summarizeAiCost(entries, { now: month, truncated: true }).truncated, true);
+  assert.equal(budgetStatus(Number.NaN, 5).level, 'unknown');
+  assert.equal(budgetStatus(Number.NaN, 5).share, null);
+  const admin = readFileSync(new URL('../../src/frontend/admin.jsx', import.meta.url), 'utf8');
+  assert.match(admin, /\{cost\.truncated \? \(/);
+  assert.match(admin, /This month is cut: only the latest \{USAGE_ROW_LIMIT\.toLocaleString\(\)\} AI requests were read/);
+  assert.equal(USAGE_ROW_LIMIT, 2000);
+  assert.match(admin, /budget\.level === 'unknown'[\s\S]{0,200}The cost could not be worked out, so the budget cannot be checked\./);
+  // The percentage is shown only for a level that has one.
+  assert.match(admin, /budget\.level === 'over' \|\| budget\.level === 'warn'\) \? \(/);
+  assert.doesNotMatch(admin, /budget\.level !== 'ok' \?/);
+});

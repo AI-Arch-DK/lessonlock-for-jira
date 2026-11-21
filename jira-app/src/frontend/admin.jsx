@@ -33,6 +33,7 @@ import { invoke } from '@forge/bridge';
 import { isIncident, parseIncidentMarkers } from '../core/incident.js';
 import { invocationWords } from '../core/bypass.js';
 import { staleDefinition } from '../core/lessonmap.js';
+import { USAGE_ROW_LIMIT } from '../core/aiusage.js';
 
 // The admin page: a getting-started checklist with sample data, the settings
 // (self-approval, AI controls, privacy level per project), the audit log and the AI usage. Every button
@@ -1322,7 +1323,20 @@ const AiCost = ({ cost }) => {
         as {cost.charsPerToken} characters each — in: what Lessonlock sent; out: the lessons and root cause a client handed
         back. {cost.priced ? 'Cost uses the prices on the Settings tab as they are now.' : 'Add model prices on the Settings tab to see a cost.'}
       </Em>
-      {budget && budget.level !== 'ok' ? (
+      {cost.truncated ? (
+        <SectionMessage appearance="warning">
+          <Text>
+            This month is cut: only the latest {USAGE_ROW_LIMIT.toLocaleString()} AI requests were read, so the tokens and cost
+            are a lower bound and the share of the budget may be higher than shown.
+          </Text>
+        </SectionMessage>
+      ) : null}
+      {budget && budget.level === 'unknown' ? (
+        <SectionMessage appearance="warning">
+          <Text>The cost could not be worked out, so the budget cannot be checked.</Text>
+        </SectionMessage>
+      ) : null}
+      {budget && (budget.level === 'over' || budget.level === 'warn') ? (
         <SectionMessage appearance={budget.level === 'over' ? 'error' : 'warning'}>
           <Text>
             {budget.level === 'over' ? 'Over the monthly budget' : 'Close to the monthly budget'}: {money(cost.cost)} of {money(budget.budget)}{' '}
