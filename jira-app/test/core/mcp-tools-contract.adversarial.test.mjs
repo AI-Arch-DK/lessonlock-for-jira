@@ -9,8 +9,9 @@
 // declared input is read and each input read is declared; the proxy hides and
 // signs exactly what the three tools declare, with and without the
 // environment suffix; the descriptions fit; the agent's prompt and the skill
-// say only what the code does. A mismatch is a todo test that starts failing
-// the day it is fixed.
+// say only what the code does, and the skill sends its reader to the one tool
+// it depends on. A mismatch is a todo test that starts failing the day it is
+// fixed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
@@ -254,7 +255,10 @@ test('the route names in the descriptions are the routes Lessonlock accepts', ()
     const named = text.match(/\b(?:vendor-api|openrouter|huggingface|org-internal|host-local|[a-z]+-[a-z]+)\b/g) ?? [];
     for (const name of named) assert.ok(ROUTES.includes(name), `${key}: ${name} is a route`);
   }
-  assert.match(skillSource, /`host-local`[\s\S]*`org-internal`[\s\S]*`openrouter`[\s\S]*`huggingface`[\s\S]*`vendor-api`/);
+  // The skill is the Rovo agent's and says nothing about routes; the README's MCP section names every route.
+  assert.doesNotMatch(skillSource, /\broute\b/);
+  const mcpSection = readme.slice(readme.indexOf('## From ChatGPT, Claude or another MCP client'), readme.indexOf('### Draft lessons with your own model'));
+  for (const route of ROUTES) assert.ok(mcpSection.includes(`\`${route}\``), `the README's MCP section names ${route}`);
   assert.equal(actionByKey.get('get-lessonlock-status').inputs.attestation.title, 'Gateway signature');
   assert.match(readme, /`attestation`, titled \*Gateway signature\*/);
 });
@@ -428,12 +432,10 @@ test('the prompt points to a panel button that exists, and the refusals say the 
   assert.match(frontend, button);
   assert.match(agent.prompt, button);
   assert.match(rovoSource, /Propose lessons from\s*'?\s*\+?\s*'?\s*description|"Propose lessons from ' \+\s*`description"/);
-  assert.match(skillSource, /\*\*Propose lessons from description\*\*/);
 });
 
 test('"at most five": the prompt, the skill and the answer ask for five, the app keeps ten, and the README says both', () => {
   assert.match(agent.prompt, /Write at most five lessons/);
-  assert.match(skillSource, /write at most five lessons/);
   assert.match(rovoSource, /Write at most five lessons from this postmortem and its comments/);
   assert.equal(MAX_PROPOSALS, 10);
   const draft = parseDraft(Array.from({ length: 12 }, (_, index) => `Lesson number ${index + 1} is checked before a release.`).join('\n'));
@@ -478,8 +480,10 @@ test('the skill makes the same promise as the prompt: it reads and explains, and
   assert.match(skillSource, /You read and explain\. Only a person can attest, approve, confirm or retire anything, in the Lessonlock panel on the\nwork item\./);
   assert.match(skillSource, /Never say a check is done, a work item is approved or a transition is allowed unless the tool says so\./);
   assert.match(skillSource, /You cannot attest, approve, confirm, edit or retire anything\./);
-  assert.match(skillSource, /It writes proposals, never checks, and confirms nothing\./);
-  assert.match(skillSource, /Never write `attestation` yourself/);
+  // Drafting is not the skill's: it has one tool and says so.
+  assert.match(skillSource, /This is the only tool of this skill\./);
+  assert.doesNotMatch(skillSource, /^## Drafting lessons/m);
+  assert.doesNotMatch(skillSource, /`(?:rationale|model|route|attestation)`/);
   // Nothing the skill tells its reader to call is a tool that confirms: the manifest has none.
   assert.deepEqual(actions.filter((action) => /confirm|approve|attest|retire|reject|override/i.test(`${action.key} ${action.function}`)).map((action) => action.key), []);
 });
@@ -525,16 +529,26 @@ test('SKILL.md names only tools that exist, and the inputs it lists for a tool a
   const tokens = [...skillSource.matchAll(/`([a-z]+(?:-[a-z]+)+)(?:_[a-z]+)?`/g)].map(([, token]) => token).filter((token) => !ROUTES.includes(token));
   const named = new Set(tokens);
   for (const token of named) assert.ok(actionByKey.has(token), `\`${token}\` in SKILL.md is an action of the manifest`);
-  for (const key of ['get-lessonlock-checks', 'get-lessonlock-status', 'read-incident-postmortem', 'propose-lessons']) assert.ok(named.has(key), `SKILL.md names ${key}`);
+  assert.ok(named.has('get-lessonlock-checks'), 'SKILL.md names get-lessonlock-checks');
   // A bullet "- `tool` (input(s) `a`, `b` …)": the inputs in the parentheses.
   for (const [, tool, inside] of skillSource.matchAll(/^- `([a-z-]+)` \(([^)]*)\)/gm)) {
     const mentioned = [...inside.matchAll(/`(\w+)`/g)].map(([, name]) => name);
     for (const name of mentioned) assert.ok(inputsOf(tool).includes(name), `SKILL.md gives ${tool} the input ${name}`);
     for (const name of requiredOf(tool)) assert.ok(mentioned.includes(name), `SKILL.md says ${tool} needs ${name}`);
   }
-  assert.match(skillSource, /optional `rationale`/);
+  // The MCP recipe lives in the README, under the heading the skill points to.
+  assert.match(skillSource, /their recipe is in the README \(\*From ChatGPT, Claude or another MCP client\*\)/);
+  assert.ok(readme.includes('\n## From ChatGPT, Claude or another MCP client'));
+  assert.match(readme, /optional\b[\s\S]{0,200}`rationale`|`rationale`[\s\S]{0,200}\boptional/);
   assert.equal(actionByKey.get('propose-lessons').inputs.rationale.required, false);
-  assert.match(skillSource, /`get-lessonlock-status` \(on a\s+development install the tool name carries a `_development` suffix\)/);
+});
+
+test('SKILL.md tells its readers only to call tools the skill depends on', () => {
+  const named = new Set([...skillSource.matchAll(/`([a-z]+(?:-[a-z]+)+)(?:_[a-z]+)?`/g)].map(([, token]) => token).filter((token) => actionByKey.has(token)));
+  assert.deepEqual(sorted(named), sorted(skillModule.dependencies.tools));
+  // The skill is attached to the agent, so a tool it depends on is an action of the agent; the MCP tools are not.
+  for (const tool of skillModule.dependencies.tools) assert.ok(agent.actions.includes(tool), `${tool} is an action of the agent`);
+  for (const tool of mcpTools) assert.ok(!named.has(tool) && !agent.actions.includes(tool), `${tool} is not the agent's`);
 });
 
 test('the skill\'s claims about an answer are the shape summarize() gives', () => {
@@ -553,24 +567,20 @@ test('the skill\'s claims about an answer are the shape summarize() gives', () =
   }
 });
 
-test('every reason code the skill explains is one the tools can return; the skill\'s table is the codes of the prompt, plus CHECKS_UNVERIFIABLE', () => {
+test('every reason code the skill explains is one the tools can return: the skill\'s table is the codes of the prompt, and a failed read is explained in words, as the handler answers it', () => {
   const rows = [...skillSource.matchAll(/^\| `([A-Z_]+)` \|/gm)].map(([, code]) => code);
-  assert.deepEqual(sorted(rows), sorted(Object.values(CODES)), 'the skill has a row for every reason code');
-  const promptCodes = new Set(Object.values(CODES).filter((code) => new RegExp(`\\b${code}\\b`).test(agent.prompt)));
-  assert.deepEqual(sorted(rows.filter((code) => !promptCodes.has(code))), [CODES.CHECKS_UNVERIFIABLE]);
+  const promptCodes = Object.values(CODES).filter((code) => new RegExp(`\\b${code}\\b`).test(agent.prompt));
+  assert.deepEqual(sorted(rows), sorted(promptCodes), 'the skill has a row for every reason code of the prompt and no other');
+  // CHECKS_UNVERIFIABLE is the gate's and the web trigger's: evaluate() never yields it, and a failed read is
+  // answered in words without a code. The skill explains that answer by the words the handler uses.
+  assert.deepEqual(sorted(Object.values(CODES).filter((code) => !rows.includes(code))), [CODES.CHECKS_UNVERIFIABLE]);
+  assert.doesNotMatch(skillSource, /CHECKS_UNVERIFIABLE/);
+  const failedRead = 'Lessonlock could not read the checks right now';
+  assert.ok(rovoSource.includes(`return '${failedRead}.`), 'rovo.js answers a failed read with these words and no code');
+  assert.match(skillSource, new RegExp(`An answer in words with no reason code \\(\\*${failedRead}\\*\\)`));
 });
 
 // --- 7. Mismatches found (todo) ----------------------------------------------
-
-test('SKILL.md tells its readers only to call tools the skill depends on', { todo: 'DEFECT (low): the skill is attached to the Rovo agent (manifest.yml rovo:agent skills), whose tools are get-lessonlock-checks, get-incident-postmortem and draft-lessons, and the skill lists only get-lessonlock-checks as its tool; but its text sends the reader to get-lessonlock-status, read-incident-postmortem and propose-lessons (MCP tools the agent does not have) and ends "the person can use the Rovo agent". The agent has its own drafting recipe in the prompt (draft-lessons), so it is handed two. "Outside Rovo" frames the passages, so a careful reader skips them' }, () => {
-  const named = new Set([...skillSource.matchAll(/`([a-z]+(?:-[a-z]+)+)(?:_[a-z]+)?`/g)].map(([, token]) => token).filter((token) => actionByKey.has(token)));
-  assert.deepEqual(sorted(named), sorted(skillModule.dependencies.tools));
-});
-
-test('SKILL.md explains only reason codes a tool can answer with', { todo: 'DEFECT (low): the table has a row for CHECKS_UNVERIFIABLE ("the data could not be read; the gate fails closed ... say so and point to the panel"). No status tool can return that code: evaluate() never yields it (only the gate\'s catch path and the web trigger do), and a failed read is answered in words ("Lessonlock could not read the checks right now ...") without a code. The row waits for an answer that does not come, and the agent prompt, which omits the code, is the accurate one' }, () => {
-  const rows = [...skillSource.matchAll(/^\| `([A-Z_]+)` \|/gm)].map(([, code]) => code);
-  assert.ok(!rows.includes(CODES.CHECKS_UNVERIFIABLE));
-});
 
 test('the route a gateway signs agrees with the kind the admin registered it as', { todo: 'DEFECT (low, a design gap): a gateway configured with route host-local but registered on the admin page as "Inside your organisation" (kind internal) verifies as valid, is decided on the internal row, and its calls and lessons are audited with the route it signed (host-local): the audit log then shows a declaration that contradicts the row that decided the request. The signature covers the route, but core/gateway.js checkAttestation compares it with nothing registered' }, async () => {
   const internal = { ...registered, kind: 'internal' };

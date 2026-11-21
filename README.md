@@ -308,10 +308,11 @@ lessons your assistant drafts from them, stored as proposals for a person to con
 The MCP tools run with your account, and the model runs wherever your client runs. So a local model can draft lessons
 with no AI provider on Atlassian's side: Lessonlock hands the incident text to Atlassian's MCP server, the server to
 your client, your client to the model. Any MCP client that connects to remote servers with OAuth 2.1 works, for
-example a terminal client over Ollama (`ollmcp`), LibreChat or Goose. The flow is the one the agent skill
-teaches an agent (`jira-app/skills/lessonlock/SKILL.md`): `read-incident-postmortem` with the incident key → the
-model writes one-sentence lessons, at most ten of which are stored
-→ `propose-lessons` with them one per line and the root cause as the rationale → the proposals appear in the
+example a terminal client over Ollama (`ollmcp`), LibreChat or Goose. The flow: `read-incident-postmortem` with the
+incident key → the model writes one-sentence lessons in the imperative, concrete enough to be checked before a
+release, naming the component when it matters and taking from the comments only what the team agreed to do
+differently, at most ten of which are stored (ask it for five) → it shows them to the person and, on a yes, calls
+`propose-lessons` with them one per line and the root cause as the optional `rationale` → the proposals appear in the
 incident's Lessonlock panel as **Proposed · not verified**, source *(drafted through an MCP client ·
 qwen2.5:7b-instruct, on
 the user's machine — declared, not verified)* or *(… · model not declared)*, and a person
@@ -799,7 +800,7 @@ jira-app/               the Forge app (manifest, source, tests)
   src/detector.js       the trigger that counts status changes and finds the ones that bypassed the gate
   src/expiry.js         the expiry notice job
   src/personal.js       personal data reporting
-  skills/lessonlock/    the agent skill (SKILL.md): preparing a change for the gate, drafting through MCP
+  skills/lessonlock/    the Rovo agent's skill (SKILL.md): preparing a change for the gate
   test/                 unit tests (node --test)
 docs/SCOPE.md           what the judged build contains and what was cut
 docs/pitch/product-value.md  what the app is worth to a team, and the limits that are part of it
