@@ -14,6 +14,7 @@ export const WORDS = Object.freeze({
   OVERRIDDEN: 'the block was overridden in Jira for one transition; the merge stays blocked until the work item is approved',
   CHECKS_UNVERIFIABLE: 'Lessonlock could not verify the checks',
   NOT_FOUND: 'not found in Jira, or not readable by Lessonlock',
+  UNKNOWN_PROJECT: 'no such Jira project, so this is not a work item key',
   UNAUTHORIZED: "Jira did not accept the companion's key (pair it again from the Jira admin page)",
   BAD_REQUEST: 'Jira did not accept the request',
   UNVERIFIABLE: 'Jira could not be reached',
@@ -24,6 +25,12 @@ export const wordsFor = (code) => WORDS[code] ?? `status ${code}`;
 // Codes that are about the channel, not the work item: shown differently in
 // the card and the settings page.
 export const CHANNEL_CODES = new Set(['UNAUTHORIZED', 'BAD_REQUEST', 'UNVERIFIABLE']);
+
+// Jira's answer for a word that only looks like a key (SHA-256, UTF-8,
+// CVE-2024, a branch "release-1"): no project of that key exists on the site.
+// Such a word is not a work item, so it is neither cleared nor blocked, and a
+// pull request that names nothing else names no work item.
+export const NOT_A_KEY = 'UNKNOWN_PROJECT';
 
 const MAX_MESSAGE = 400;
 const PANEL_HINT = 'Details are in the Lessonlock panel on the work item in Jira.';
@@ -68,7 +75,12 @@ export const verdictFor = ({ paired, results, more = false, commitsComplete = tr
       `request.${blocked.length ? ` Blocked: ${blocked.map((result) => `${result.key}: ${wordsFor(result.code)}`).join('; ')}.` : ''}`;
     return { success: false, state: blocked.length ? 'BLOCKED' : 'INCOMPLETE', message: capped(message), blocked: blocked.length };
   }
-  if (!results.length) {
+  // Words Jira knows no project for are set aside: they are named so a reader
+  // sees why nothing was checked for them, but they are not work items.
+  const words = results.filter((result) => result.code === NOT_A_KEY);
+  const items = results.filter((result) => result.code !== NOT_A_KEY);
+  const notKeys = words.length ? ` Not work items: ${words.map((word) => word.key).join(', ')} (no such Jira project).` : '';
+  if (!items.length && !more) {
     // Only the exact default passes: a stored value the settings page would
     // never write is treated as the stricter choice.
     const pass = noKeys === 'pass';
@@ -76,17 +88,17 @@ export const verdictFor = ({ paired, results, more = false, commitsComplete = tr
       success: pass,
       state: 'NO_KEYS',
       message: pass
-        ? 'No Jira work item is named in the branch, title, description or commits, so Lessonlock has nothing to check.'
-        : 'Name a Jira work item in the branch, title, description or a commit: this workspace requires one.',
+        ? `No Jira work item is named in the branch, title, description or commits, so Lessonlock has nothing to check.${notKeys}`
+        : `Name a Jira work item in the branch, title, description or a commit: this workspace requires one.${notKeys}`,
     };
   }
-  const blocked = results.filter((result) => !result.pass);
-  const lines = results.map((result) => `${result.key}: ${wordsFor(result.code)}`);
+  const blocked = items.filter((result) => !result.pass);
+  const lines = items.map((result) => `${result.key}: ${wordsFor(result.code)}`);
   let message;
   if (!blocked.length) {
-    message = `Every work item is cleared by Lessonlock: ${lines.join('; ')}.`;
+    message = `Every work item is cleared by Lessonlock: ${lines.join('; ')}.${notKeys}`;
   } else {
-    message = `Blocked by Lessonlock: ${lines.filter((_, index) => !results[index].pass).join('; ')}. ${PANEL_HINT}`;
+    message = `Blocked by Lessonlock: ${lines.filter((_, index) => !items[index].pass).join('; ')}.${notKeys} ${PANEL_HINT}`;
   }
   // More work items than Lessonlock checks at once: the rest are unknown, so
   // the pull request is not cleared even when the checked ones are.

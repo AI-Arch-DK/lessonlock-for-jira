@@ -35,6 +35,7 @@ test('a channel problem fails closed and says so, whatever the other items say',
   assert.match(verdict.message, /Jira did not accept the companion's key \(pair it again from the Jira admin page\)/);
   assert.equal(wordsFor('UNVERIFIABLE'), 'Jira could not be reached');
   assert.equal(wordsFor('NOT_FOUND'), 'not found in Jira, or not readable by Lessonlock');
+  assert.equal(wordsFor('UNKNOWN_PROJECT'), 'no such Jira project, so this is not a work item key');
   assert.equal(wordsFor('WEIRD'), 'status WEIRD');
 });
 

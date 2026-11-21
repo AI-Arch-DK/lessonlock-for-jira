@@ -23,7 +23,9 @@ import {
   OUTPUTS,
   outputFor,
   parseCompanionKey,
+  projectKeyOf,
   PROTOCOL_OUTPUTS,
+  unreadableAnswer,
   verifyCompanionRequest,
 } from '../../jira-app/src/core/companion.js';
 
@@ -126,6 +128,7 @@ const TRIGGER_OUTPUTS = (() => {
 const jira = {
   keys: new Map(),
   nonces: new Set(),
+  projects: new Set(),
   codes: {},
   requests: [],
   add(publicKey, { label = 'workspace', revokedAt = null } = {}) {
@@ -134,6 +137,8 @@ const jira = {
     this.keys.set(parsed.keyId, { keyId: parsed.keyId, label, publicKey: parsed.publicKey, revokedAt });
   },
   findKey: async (keyId) => jira.keys.get(keyId) ?? null,
+  // The site's projects: those of the work items that exist, plus jira.projects.
+  projectExists: (projectKey) => jira.projects.has(projectKey) || Object.keys(jira.codes).some((issueKey) => projectKeyOf(issueKey) === projectKey),
   recordNonce: async (keyId, nonce) => {
     const id = `${keyId}:${nonce}`;
     if (jira.nonces.has(id)) return false;
@@ -149,7 +154,9 @@ const webTrigger = async (url, request) => {
   let outputKey;
   if (!verdict.ok) outputKey = verdict.outputKey;
   else if (Object.hasOwn(jira.codes, verdict.issueKey)) outputKey = outputFor(jira.codes[verdict.issueKey]);
-  else outputKey = PROTOCOL_OUTPUTS.NOT_FOUND;
+  // As the handler: a work item it cannot read is not found in a project that
+  // exists, and a word in no project at all (jira-app/src/companion.js).
+  else outputKey = unreadableAnswer(jira.projectExists(projectKeyOf(verdict.issueKey))).outputKey;
   const output = TRIGGER_OUTPUTS[outputKey];
   assert.ok(output, `the manifest declares the output ${outputKey}`);
   return { status: output.status, text: async () => output.body };
@@ -222,6 +229,7 @@ const reset = () => {
   jira.keys.clear();
   jira.nonces.clear();
   jira.codes = {};
+  jira.projects.clear();
   jira.requests.length = 0;
   bitbucket.pullRequests.clear();
   bitbucket.merged.length = 0;
@@ -543,16 +551,17 @@ test('the shared pairing code of version 1 is refused: an HMAC request, and a v1
   assert.equal((await verifyAt({ ...v2, headers: { ...v2.headers, 'x-lessonlock-signature': v1Signature } }, now)).reason, 'signature');
 });
 
-test('the web trigger answers only fixed outputs, and only no-lessons and cleared read as a pass', () => {
+test('the web trigger answers only fixed outputs, and only no-lessons, cleared and unknown-project read as a pass', () => {
   const declared = Object.keys(TRIGGER_OUTPUTS).sort();
   const known = [...Object.values(OUTPUTS), ...Object.values(PROTOCOL_OUTPUTS)].sort();
   assert.deepEqual(declared, known, 'every output the handler can pick is declared, and nothing else');
   for (const code of Object.values(CODES)) assert.ok(TRIGGER_OUTPUTS[outputFor(code)], code);
   assert.equal(outputFor('A_CODE_JIRA_DOES_NOT_HAVE'), 'unverifiable');
   const passing = Object.entries(TRIGGER_OUTPUTS).filter(([, output]) => interpret(output).pass).map(([name]) => name).sort();
-  assert.deepEqual(passing, ['cleared', 'no-lessons']);
+  assert.deepEqual(passing, ['cleared', 'no-lessons', 'unknown-project']);
   assert.equal(interpret(TRIGGER_OUTPUTS.overridden).pass, false);
   assert.equal(interpret(TRIGGER_OUTPUTS['not-found']).code, 'NOT_FOUND');
+  assert.deepEqual(TRIGGER_OUTPUTS['unknown-project'], { status: 200, body: '{"code":"UNKNOWN_PROJECT","pass":true}' });
   for (const name of ['unauthorized', 'bad-request']) assert.ok(CHANNEL_CODES.has(interpret(TRIGGER_OUTPUTS[name]).code), name);
   // Every code a passing output can carry has words of its own.
   for (const output of Object.values(TRIGGER_OUTPUTS)) assert.ok(WORDS[interpret(output).code], output.body);
@@ -644,7 +653,7 @@ test('the connection test reads as connected when the probe key names a real wor
   assert.equal(tested.pairing.state, 'PAIRED');
   // What does not prove the key: a refusal, a bad request, no answer, and Jira's own failure, which it also sends
   // when its store cannot look the key up. An unknown code proves nothing either.
-  for (const code of ['NOT_FOUND', 'NO_LESSONS', 'CLEARED', 'CHECKS_OPEN', 'OVERRIDDEN']) assert.equal(probeAccepted(code), true, code);
+  for (const code of ['NOT_FOUND', 'UNKNOWN_PROJECT', 'NO_LESSONS', 'CLEARED', 'CHECKS_OPEN', 'OVERRIDDEN']) assert.equal(probeAccepted(code), true, code);
   for (const code of ['UNAUTHORIZED', 'BAD_REQUEST', 'UNVERIFIABLE', 'CHECKS_UNVERIFIABLE', 'SOMETHING_NEW', undefined]) assert.equal(probeAccepted(code), false, String(code));
 });
 
@@ -753,6 +762,8 @@ test('end to end: a cleared work item passes; one not found next to it blocks; J
   reset();
   await pair();
   jira.codes['PAY-48'] = 'CLEARED';
+  // The site has a project OPS with no readable OPS-12.
+  jira.projects.add('OPS');
   pullRequest(7, { branch: 'feature/pay-48-index', title: 'Add index' });
   pullRequest(8, { branch: 'feature/pay-48-index', title: 'Add index', commits: ['OPS-12 follow-up'] });
   const passed = await check(mergeEvent(7));
@@ -763,6 +774,39 @@ test('end to end: a cleared work item passes; one not found next to it blocks; J
   assert.doesNotMatch(blocked.message, /PAY-48/);
   // Every request reached Jira signed and was accepted (no 401 among them).
   assert.ok(jira.requests.length >= 3);
+});
+
+test('end to end: a word that looks like a key, in no project of the site, is named as not a work item and blocks nothing (K1)', async () => {
+  reset();
+  await pair();
+  jira.codes['PAY-48'] = 'CLEARED';
+  pullRequest(7, { branch: 'release-1', title: 'Switch hashing to SHA-256', description: 'Fixes CVE-2024-1234; the export is UTF-8.' });
+  pullRequest(8, { branch: 'feature/pay-48-index', title: 'PAY-48 Switch hashing to SHA-256' });
+  pullRequest(9, { title: 'PAY-99999 typo' });
+  const words = await check(mergeEvent(7));
+  assert.equal(words.success, true, words.message);
+  assert.match(words.message, /^Lessonlock: No Jira work item is named .* Not work items: RELEASE-1, SHA-256, CVE-2024, UTF-8 \(no such Jira project\)\.$/);
+  assert.doesNotMatch(words.message, /not found in Jira|Blocked/);
+  // Jira was asked about each word, as the key it looks like, and answered the fixed output.
+  const asked = jira.requests.map((request) => JSON.parse(request.body).issueKey);
+  assert.deepEqual(asked.sort(), ['CVE-2024', 'RELEASE-1', 'SHA-256', 'UTF-8']);
+  const mixed = await check(mergeEvent(8));
+  assert.equal(mixed.success, true, mixed.message);
+  assert.match(mixed.message, /PAY-48: cleared\. Not work items: SHA-256 \(no such Jira project\)\.$/);
+  // A key of a project that exists is still not found: a block.
+  const typo = await check(mergeEvent(9));
+  assert.equal(typo.success, false);
+  assert.match(typo.message, /PAY-99999: not found in Jira/);
+  // The card shows the word as what it is, with Jira's code and words.
+  const status = await callCard('getStatus', 8);
+  const word = status.items.find((item) => item.key === 'SHA-256');
+  assert.deepEqual(word, { key: 'SHA-256', code: 'UNKNOWN_PROJECT', pass: true, words: WORDS.UNKNOWN_PROJECT });
+  assert.equal(status.verdict.state, 'CLEARED');
+  // A workspace that requires a work item does not take the words for one.
+  await callSettings('setOptions', { workspace: 'acme', noKeys: 'fail' });
+  const required = await check(mergeEvent(7));
+  assert.equal(required.success, false);
+  assert.match(required.message, /requires one\. Not work items: RELEASE-1/);
 });
 
 test('an override in Jira blocks the merge check end to end', async () => {
@@ -926,6 +970,7 @@ test('the dry run asks for the ten most recently updated open pull requests and 
   reset();
   await pair();
   jira.codes['PAY-48'] = 'CLEARED';
+  jira.projects.add('OPS');
   for (let id = 1; id <= 12; id += 1) pullRequest(id, { title: id % 2 ? 'PAY-48 index' : 'OPS-1 fix' });
   pullRequest(13, { title: 'PAY-48 merged', state: 'MERGED' });
   const result = await callSettings('dryRun', { repository: 'payments' });

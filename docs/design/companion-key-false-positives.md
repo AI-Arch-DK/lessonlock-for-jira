@@ -91,3 +91,24 @@ If a change to the Jira app is not wanted before the submission, (c) with *block
 that names the behaviour costs nothing in fail-closed, but leaves the demo case as it is. (a) and (b) are not
 recommended alone: (a) fails open silently for listed project keys, and (b) does not fix `SHA-256` and loses real
 branch keys.
+
+## Chosen and built: option (d), 2026-11-21
+
+app cannot read the work item, the Jira app asks Jira as the app whether the key's project exists
+(`GET /rest/api/3/project/{projectKey}`, the part of the key before the last dash; `jira.js` `appProjectExists`). Jira's
+404 → the new static output `unknown-project`, `{"code":"UNKNOWN_PROJECT","pass":true}`; 200 → `NOT_FOUND` as before,
+so `PAY-99999` in a real project still blocks; anything else (401, 403, 5xx, no answer) → `NOT_FOUND`, fail closed
+(`core/companion.js` `unreadableAnswer`, which passes a key on the boolean `false` alone). The project is asked about
+only when the work item could not be read, so a readable work item costs no extra call. The audit entry
+`COMPANION_REQUEST` records `UNKNOWN_PROJECT` with the word, as it records every code; no account IDs. The companion
+passes on `UNKNOWN_PROJECT` with 200 and `pass: true` (`protocol.js`), sets such words aside in the verdict (`verdict.js`
+`NOT_A_KEY`): a pull request whose only "keys" are such words reads as *No Jira work item is named … Not work items:
+SHA-256 (no such Jira project)*, counts as *name no work item* in the dry run, and still fails where the workspace
+requires a work item; next to real keys the words are named after the verdict and never as blocked; the card shows
+them with a grey `UNKNOWN_PROJECT` lozenge. A companion from before this change already honours `pass` and shows the
+raw code; a Jira app from before it answers `NOT_FOUND` for such a word, which blocks as before. The four examples
+above are the tests of `bitbucket-app/test/falsekeys.test.mjs` (no longer `todo`), the Jira side is
+`jira-app/test/core/companion-trigger.test.mjs`. `forge lint -e development --verbose` on the manifest with the new
+output: a minor version. **Still unmeasured:** whether a project hidden from apps by an organization's data security
+policy answers 404 to the app's project read; if it does, keys of such a project pass in Bitbucket. This must be
+measured on the development site before the change goes to production.

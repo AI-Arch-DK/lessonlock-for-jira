@@ -5,7 +5,8 @@ import { invoke } from '@forge/bridge';
 // The card in the pull request's right column: one line per Jira work item
 // the pull request names, with Lessonlock's reason code.
 
-const appearanceOf = (item) => (item.pass ? 'success' : 'removed');
+// A word Jira knows no project for is not a work item: neither green nor red.
+const appearanceOf = (item) => (item.code === 'UNKNOWN_PROJECT' ? 'default' : item.pass ? 'success' : 'removed');
 
 const App = () => {
   const context = useProductContext();
@@ -34,7 +35,7 @@ const App = () => {
         {verdict.state === 'INCOMPLETE' && <Lozenge appearance="removed">Not cleared</Lozenge>}
         <Button appearance="subtle" onClick={load}>Refresh</Button>
       </Inline>
-      {items.length === 0 && <Text>{verdict.message}</Text>}
+      {(items.length === 0 || verdict.state === 'NO_KEYS') && <Text>{verdict.message}</Text>}
       {items.map((item) => (
         <Inline key={item.key} space="space.100" alignBlock="center">
           <Lozenge appearance={appearanceOf(item)}>{item.code}</Lozenge>

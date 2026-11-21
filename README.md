@@ -442,7 +442,11 @@ evaluation failed outright — that one is answered `CHECKS_UNVERIFIABLE` and le
    commits, or commits it could not read, give *Not cleared* with the reason, and beyond 20 work items it checks the
    first 20 and says so, blocking if any of them is blocked, because an unchecked work item could hide there. A pull request that names no work item passes, unless the companion's
    settings page says *When a pull request names no Jira work item* → *Fail: every pull request must name a Jira work
-   item*. On Bitbucket Premium you can tick *Required*; on Free and Standard custom checks only warn.
+   item*. A word that only looks like a key — `SHA-256` in a title, `CVE-2024-1234` in the description, a branch
+   `release-1` — is asked about like any key, and when your Jira has no project of that key the Jira app answers
+   `UNKNOWN_PROJECT`: the check names the word as *not a work item* and nothing is blocked by it, while a mistyped key
+   of a project that does exist (`PAY-99999`) still blocks as *not found*. On Bitbucket Premium you can tick
+   *Required*; on Free and Standard custom checks only warn.
 5. **Open a pull request.** In a repository of the workspace (none yet? **Create** → **Repository**, with a README),
    commit a change to a new branch and open a pull request whose title or source branch carries the key of the sample
    change from step 6 of *Try it in ten minutes*, for example `PAY-5 Backfill payments`. The check and the card now

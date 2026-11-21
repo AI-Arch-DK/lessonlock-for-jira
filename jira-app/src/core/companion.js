@@ -92,10 +92,34 @@ export const PROTOCOL_OUTPUTS = Object.freeze({
   UNAUTHORIZED: 'unauthorized',
   BAD_REQUEST: 'bad-request',
   NOT_FOUND: 'not-found',
+  // A key whose project does not exist on this site (option (d) of
+  // docs/design/companion-key-false-positives.md): SHA-256 in a title is not
+  // a work item, so it must not block a pull request. The only output besides
+  // no-lessons and cleared that passes.
+  UNKNOWN_PROJECT: 'unknown-project',
 });
 
 // A code the evaluation does not know fails closed, like the gate.
 export const outputFor = (code) => OUTPUTS[code] ?? OUTPUTS[CODES.CHECKS_UNVERIFIABLE];
+
+// The project key of a work item key: what stands before the last dash
+// (ISSUE_KEY lets a project key carry no dash, so the last one is the one).
+export const projectKeyOf = (issueKey) => {
+  const key = String(issueKey ?? '');
+  return key.slice(0, Math.max(0, key.lastIndexOf('-')));
+};
+
+// The answer for a work item the app could not read, from what Jira said
+// about its project: false (Jira answered 404: no such project) → the key is
+// not a work item, UNKNOWN_PROJECT passes; true (the project exists, so this
+// is a mistyped key or a work item the app may not see) → NOT_FOUND blocks.
+// Anything else (Jira could not be asked, answered 401, 403 or 5xx, or the
+// value is not the boolean false) is NOT_FOUND too: a pass is given only on
+// Jira's own word that the project is missing.
+export const unreadableAnswer = (projectExists) =>
+  projectExists === false
+    ? { code: 'UNKNOWN_PROJECT', outputKey: PROTOCOL_OUTPUTS.UNKNOWN_PROJECT }
+    : { code: 'NOT_FOUND', outputKey: PROTOCOL_OUTPUTS.NOT_FOUND };
 
 // Header names arrive in whatever case the caller used; values as arrays.
 const headerValue = (headers, name) => {

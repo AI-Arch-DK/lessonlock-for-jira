@@ -21,14 +21,16 @@ export const askJira = async ({ url, key, issueKey, origin }) => {
   }
 };
 
-// The connection test asks about a work item that should not exist: 404 means
-// the Jira app accepted the signature; 401 means it did not.
+// The connection test asks about a work item that should not exist: Jira
+// answers UNKNOWN_PROJECT (no project LESSONLOCK on the site; a Jira app from
+// before that output answers 404 NOT_FOUND) once the signature checked out;
+// 401 means it did not.
 export const PROBE_KEY = 'LESSONLOCK-1';
 
 // But LESSONLOCK is a valid project key, so on a site that has one the probe
-// gets that work item's reason code. Jira sends NOT_FOUND or a work item's
-// code only after the signature checked out, so any of them proves the key.
-// Not the channel codes, and not CHECKS_UNVERIFIABLE: Jira also sends that
-// when its store fails before the key could be looked up.
+// gets NOT_FOUND or that work item's reason code. Jira sends any of these
+// only after the signature checked out, so each of them proves the key. Not
+// the channel codes, and not CHECKS_UNVERIFIABLE: Jira also sends that when
+// its store fails before the key could be looked up.
 export const probeAccepted = (code) =>
   code === 'NOT_FOUND' || (Object.hasOwn(WORDS, code) && !CHANNEL_CODES.has(code) && code !== 'CHECKS_UNVERIFIABLE');

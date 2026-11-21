@@ -30,7 +30,8 @@ companion receives exactly one of these bodies and nothing else:
 | Output | Status | Body |
 |---|---|---|
 | one per reason code | 200 | `{"code":"<CODE>","pass":true|false}` — `NO_LESSONS`, `CLEARED` pass; the rest do not |
-| `not-found` | 404 | `{"code":"NOT_FOUND","pass":false}` — the work item does not exist or the app cannot read it |
+| `not-found` | 404 | `{"code":"NOT_FOUND","pass":false}` — the work item does not exist or the app cannot read it, in a project that exists |
+| `unknown-project` | 200 | `{"code":"UNKNOWN_PROJECT","pass":true}` — the key's project does not exist on the site, so the word is not a work item key (`SHA-256`); passes. 2026-11-21, `companion-key-false-positives.md` |
 | `bad-request` | 400 | `{"error":"BAD_REQUEST"}` — signed, but not a valid request body |
 | `unauthorized` | 401 | `{"error":"UNAUTHORIZED"}` — unsigned or malformed headers, unknown or revoked key, outside the five-minute window, bad signature, replayed nonce, oversized (over 2 KiB) or not POST |
 

@@ -1357,7 +1357,8 @@ test('jira: which work items a user can see is decided by Jira; a failure of any
 
 test('jira: only these helpers act as the app; every other read or write goes through the calling person\'s own permissions', () => {
   const functions = read('jira.js').split(/\n(?=export const )/).filter((part) => part.startsWith('export const ') && /asApp\(\)/.test(part));
-  assert.deepEqual(functions.map((part) => part.match(/^export const (\w+)/)[1]).sort(), ['addAppComment', 'appCanRead', 'availableFieldIds', 'projectAdminIds']);
+  // appProjectExists: the companion's web trigger carries no user, and asks whether a key's project exists (option (d)).
+  assert.deepEqual(functions.map((part) => part.match(/^export const (\w+)/)[1]).sort(), ['addAppComment', 'appCanRead', 'appProjectExists', 'availableFieldIds', 'projectAdminIds']);
   assert.match(read('jira.js'), /const requester = \(as\) => \(as === 'app' \? asApp\(\) : asUser\(\)\);/, 'readItem chooses by its caller; anything but app is the user');
 });
 

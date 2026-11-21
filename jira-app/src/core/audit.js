@@ -384,7 +384,11 @@ const detailOf = (action, detail) => {
       return [
         [value.workspace, value.repository].filter(Boolean).join('/'),
         value.pullRequest ? `pull request #${value.pullRequest}` : '',
-        value.code === 'NOT_FOUND' ? 'work item not found: reason code withheld' : `reason code ${value.code} sent`,
+        value.code === 'NOT_FOUND'
+          ? 'work item not found: reason code withheld'
+          : value.code === 'UNKNOWN_PROJECT'
+            ? 'no such project, so not a work item key: UNKNOWN_PROJECT sent'
+            : `reason code ${value.code} sent`,
         value.companion ? `key "${value.companion}"` : '',
       ].filter(Boolean).join('; ');
     case 'AI_ACCESS':

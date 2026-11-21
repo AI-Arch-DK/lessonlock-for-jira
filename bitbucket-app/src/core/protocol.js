@@ -64,7 +64,13 @@ export const normalizeUrl = (value) => {
 // The only codes that let a work item through. The answers are not signed,
 // so the body's own pass flag is not enough: an override, an unknown code or
 // a 404 stays a block whatever it says (the Jira app's fixed outputs agree).
-const PASSING_CODES = new Set(['CLEARED', 'NO_LESSONS']);
+// UNKNOWN_PROJECT (Jira app since 2026-11-21): the key's project does not
+// exist on the site, so the word is not a work item key (SHA-256, CVE-2024).
+// A companion older than this list never saw that code, so it read the
+// answer as pass: false and showed the raw code; a Jira app older than the
+// output answers NOT_FOUND for such a word, which blocks as before. Either
+// way nothing passes that one side did not mean to pass.
+const PASSING_CODES = new Set(['CLEARED', 'NO_LESSONS', 'UNKNOWN_PROJECT']);
 
 // What the Jira app answered, from status and body. Anything unexpected is
 // UNVERIFIABLE: the check then fails closed, like the Jira gate.

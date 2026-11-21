@@ -307,6 +307,10 @@ modules:
             statusCode: 404
             contentType: application/json
             body: '{"code":"NOT_FOUND","pass":false}'
+          - key: unknown-project
+            statusCode: 200
+            contentType: application/json
+            body: '{"code":"UNKNOWN_PROJECT","pass":true}'
           - key: bad-request
             statusCode: 400
             contentType: application/json

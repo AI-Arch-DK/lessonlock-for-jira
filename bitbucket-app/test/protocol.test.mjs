@@ -72,6 +72,10 @@ test('answers of the Jira app are read by status and body; anything else fails c
   assert.deepEqual(interpret({ status: 200, body: '{"code":"CLEARED","pass":true}' }), { code: 'CLEARED', pass: true });
   assert.deepEqual(interpret({ status: 200, body: '{"code":"CHECKS_OPEN","pass":false}' }), { code: 'CHECKS_OPEN', pass: false });
   assert.deepEqual(interpret({ status: 404, body: '{"code":"NOT_FOUND","pass":false}' }), { code: 'NOT_FOUND', pass: false });
+  // A key whose project does not exist passes, on the declared output only.
+  assert.deepEqual(interpret({ status: 200, body: '{"code":"UNKNOWN_PROJECT","pass":true}' }), { code: 'UNKNOWN_PROJECT', pass: true });
+  assert.deepEqual(interpret({ status: 404, body: '{"code":"UNKNOWN_PROJECT","pass":true}' }), { code: 'UNKNOWN_PROJECT', pass: false });
+  assert.deepEqual(interpret({ status: 200, body: '{"code":"UNKNOWN_PROJECT","pass":false}' }), { code: 'UNKNOWN_PROJECT', pass: false });
   assert.deepEqual(interpret({ status: 401, body: '{"error":"UNAUTHORIZED"}' }), { code: 'UNAUTHORIZED', pass: false });
   assert.deepEqual(interpret({ status: 400, body: '' }), { code: 'BAD_REQUEST', pass: false });
   assert.deepEqual(interpret({ status: 200, body: '{"pass":true}' }), { code: 'UNVERIFIABLE', pass: false });

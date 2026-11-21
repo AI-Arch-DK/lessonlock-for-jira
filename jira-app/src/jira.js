@@ -64,6 +64,21 @@ export const appCanRead = async (issueId) => {
   }
 };
 
+// Whether a project with this key exists, read as the app, for the Bitbucket
+// companion's channel (core/companion.js unreadableAnswer): true (Jira
+// answered 200), false (404: no such project), or null when Jira answered
+// anything else or could not be asked. Only false lets a key pass as "not a
+// work item", so a 403 or a network failure reads as an existing project.
+export const appProjectExists = async (projectKey) => {
+  try {
+    const response = await asApp().requestJira(route`/rest/api/3/project/${projectKey}`, { headers: { Accept: 'application/json' } });
+    if (response.status === 404) return false;
+    return response.ok ? true : null;
+  } catch {
+    return null;
+  }
+};
+
 // The account IDs of the people in the project role Administrators, read as
 // the app (decision S1: they are mentioned in the request for access). Group
 // members are not expanded (that would need `read:jira-user`). An empty list

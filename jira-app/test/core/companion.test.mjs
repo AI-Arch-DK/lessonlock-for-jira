@@ -10,8 +10,10 @@ import {
   outputFor,
   parseCompanionKey,
   parseLabel,
+  projectKeyOf,
   PROTOCOL_OUTPUTS,
   signedText,
+  unreadableAnswer,
   verifyCompanionRequest,
 } from '../../src/core/companion.js';
 import { describeAudit } from '../../src/core/audit.js';
@@ -144,6 +146,21 @@ test('every reason code has an output; unknown codes fail closed', () => {
   assert.equal(outputFor(undefined), 'unverifiable');
 });
 
+test("a work item the app could not read passes only on Jira's word that its project is missing", () => {
+  // The project key is what stands before the last dash.
+  for (const [issueKey, projectKey] of [['PAY-48', 'PAY'], ['SHA-256', 'SHA'], ['ISO-8601', 'ISO'], ['CVE-2024', 'CVE'], ['RELEASE-1', 'RELEASE'], ['A_B2-7', 'A_B2']]) {
+    assert.equal(projectKeyOf(issueKey), projectKey);
+  }
+  for (const odd of ['NODASH', '', null, undefined]) assert.equal(projectKeyOf(odd), '', String(odd));
+  assert.equal(PROTOCOL_OUTPUTS.UNKNOWN_PROJECT, 'unknown-project');
+  assert.deepEqual(unreadableAnswer(false), { code: 'UNKNOWN_PROJECT', outputKey: 'unknown-project' });
+  // The project exists, Jira could not be asked, or the value is not Jira's
+  // own false: a block, as before.
+  for (const value of [true, null, undefined, 0, '', 'false', {}, []]) {
+    assert.deepEqual(unreadableAnswer(value), { code: 'NOT_FOUND', outputKey: 'not-found' }, JSON.stringify(value));
+  }
+});
+
 test('a companion key is checked for shape and named by its fingerprint', () => {
   const parsed = parseCompanionKey(` ${companion.publicKey} `);
   assert.deepEqual(parsed, { ok: true, publicKey: companion.publicKey, keyId });
@@ -164,6 +181,8 @@ test('audit lines for the companion name the workspace, the key and the code, ne
   assert.deepEqual(sent, { label: 'Bitbucket companion request', detail: 'acme/payments; pull request #12; reason code CHECKS_OPEN sent; key "acme"', by: 'companion' });
   const missing = describeAudit({ action: 'COMPANION_REQUEST', actor: null, detail: { key: 'PAY-99', code: 'NOT_FOUND' } });
   assert.equal(missing.detail, 'work item not found: reason code withheld');
+  const word = describeAudit({ action: 'COMPANION_REQUEST', actor: null, detail: { key: 'SHA-256', workspace: 'acme', code: 'UNKNOWN_PROJECT', companion: 'acme' } });
+  assert.equal(word.detail, 'acme; no such project, so not a work item key: UNKNOWN_PROJECT sent; key "acme"');
   const line = (value) => describeAudit({ action: 'SETTING_CHANGED', actor: 'a', detail: { setting: 'companionKey', label: 'acme', fingerprint: '3f9a 1c2b 4d5e', value } }).detail;
   assert.equal(line(true), 'Bitbucket companion key 3f9a 1c2b 4d5e (acme) added');
   assert.equal(line(false), 'Bitbucket companion key 3f9a 1c2b 4d5e (acme) revoked');
