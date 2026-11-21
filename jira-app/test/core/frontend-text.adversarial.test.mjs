@@ -28,7 +28,7 @@ import { linkOptionValue } from '../../src/core/linkrule.js';
 import { LESSON_SCOPES } from '../../src/core/scope.js';
 import { SUBTASK_SKIPPED } from '../../src/core/subtask.js';
 import { pairingState } from '../../../bitbucket-app/src/core/pairing.js';
-import { verdictFor } from '../../../bitbucket-app/src/core/verdict.js';
+import { verdictFor, WORDS } from '../../../bitbucket-app/src/core/verdict.js';
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPO = join(APP, '..');
@@ -52,17 +52,18 @@ const comparisons = [];
 for (const dir of FRONTENDS) {
   for (const name of readdirSync(dir).filter((file) => file.endsWith('.jsx')).sort()) {
     const source = read(dir, name);
-    const where = `${dir.includes('bitbucket-app') ? 'bitbucket-app' : 'jira-app'}/src/frontend/${name}`;
+    const app = dir.includes('bitbucket-app') ? 'bitbucket-app' : 'jira-app';
+    const where = `${app}/src/frontend/${name}`;
     for (const match of source.matchAll(LEFT)) {
       if (match[1]) continue;
-      comparisons.push({ where, line: lineOf(source, match.index), path: pathOf(match[2]), literal: match[3] });
+      comparisons.push({ app, where, line: lineOf(source, match.index), path: pathOf(match[2]), literal: match[3] });
     }
     for (const match of source.matchAll(RIGHT)) {
       if (match[2]) continue;
-      comparisons.push({ where, line: lineOf(source, match.index), path: pathOf(match[3]), literal: match[1] });
+      comparisons.push({ app, where, line: lineOf(source, match.index), path: pathOf(match[3]), literal: match[1] });
     }
     for (const match of source.matchAll(CASE)) {
-      comparisons.push({ where, line: lineOf(source, match.index), path: ['case'], literal: match[1] });
+      comparisons.push({ app, where, line: lineOf(source, match.index), path: ['case'], literal: match[1] });
     }
   }
 }
@@ -127,8 +128,12 @@ const PAIRING_STATES = sorted([
 ]);
 
 // Which set a compared field takes: matched on the end of the path (`verdict.state`
-// is the companion's verdict, `pairing.state` its pairing, a bare `state` a lesson).
+// is the companion's verdict, `pairing.state` its pairing, a bare `state` a lesson)
+// and, where the two apps' fields share a name, on the app. A code in the
+// companion's card is an answer of the channel: a reason code of the gate, or
+// one of the companion's own about the channel and the key (verdict.js WORDS).
 const SOURCES = [
+  { app: 'bitbucket-app', ends: ['code'], set: Object.keys(WORDS), from: 'bitbucket-app core/verdict.js WORDS' },
   { ends: ['code'], set: Object.values(CODES), from: 'core/codes.js CODES' },
   { ends: ['grounding'], set: Object.values(GROUNDING), from: 'core/grounding.js GROUNDING' },
   { ends: ['verdict', 'state'], set: VERDICT_STATES, from: 'bitbucket-app core/verdict.js verdictFor()' },
@@ -161,7 +166,7 @@ const LOCAL = new Map([
 ]);
 const isLocal = (field, literal) => LOCAL.has(field) && (LOCAL.get(field) === null || LOCAL.get(field).includes(literal));
 
-const sourceFor = (path) => SOURCES.find(({ ends }) => ends.every((segment, index) => path[path.length - ends.length + index] === segment));
+const sourceFor = (app, path) => SOURCES.find((source) => (!source.app || source.app === app) && source.ends.every((segment, index) => path[path.length - source.ends.length + index] === segment));
 
 // --- Tests ----------------------------------------------------------------------
 
@@ -186,16 +191,19 @@ test('the sets the literals are checked against are read from the code, not writ
   assert.deepEqual(EXPORT_FORMATS, ['csv', 'json']);
   assert.deepEqual(BUDGET_LEVELS, ['ok', 'over', 'unknown', 'warn']);
   assert.deepEqual(VERDICT_STATES, ['BLOCKED', 'CHANNEL', 'CLEARED', 'INCOMPLETE', 'NOT_PAIRED', 'NO_KEYS']);
+  // The channel's answers: every reason code of the gate, plus the companion's own.
+  for (const code of Object.values(CODES)) assert.ok(code in WORDS, `WORDS has words for ${code}`);
+  assert.ok('UNKNOWN_PROJECT' in WORDS && !('UNKNOWN_PROJECT' in CODES));
   assert.deepEqual(PAIRING_STATES, ['KEY_READY', 'NOT_PAIRED', 'PAIRED', 'TEST_FAILED']);
   assert.deepEqual(USAGE_UNKNOWN_KEY, ['unknown']);
 });
 
 test('every state a frontend compares with a string literal is one the code behind that field produces, or a UI value allowed here by name', () => {
   const failures = [];
-  for (const { where, line, path, literal } of comparisons) {
+  for (const { app, where, line, path, literal } of comparisons) {
     const field = path.at(-1);
     if (isLocal(field, literal)) continue;
-    const source = sourceFor(path);
+    const source = sourceFor(app, path);
     if (!source) {
       failures.push(`${where}:${line} compares ${path.join('.')} with '${literal}', a field this test has no source for: add the set it takes to SOURCES, or the value to LOCAL with its reason`);
     } else if (!source.set.includes(literal)) {
@@ -208,8 +216,11 @@ test('every state a frontend compares with a string literal is one the code behi
 test('every reason code and grounding state has a frontend that shows it, or is named here as one the panel does not tell apart', () => {
   // CLEARED, CHECKS_OPEN, APPROVAL_MISSING and the three expiry codes reach the panel as the gate message and the
   // approval's status and reason, not as a code the panel compares; only these three change what the panel renders.
-  const compared = sorted(comparisons.filter(({ path }) => path.at(-1) === 'code').map(({ literal }) => literal));
-  assert.deepEqual(compared, [CODES.CHECKS_UNVERIFIABLE, CODES.NO_LESSONS, CODES.OVERRIDDEN]);
+  const codesIn = (app) => sorted(comparisons.filter((comparison) => comparison.app === app && comparison.path.at(-1) === 'code').map(({ literal }) => literal));
+  assert.deepEqual(codesIn('jira-app'), [CODES.CHECKS_UNVERIFIABLE, CODES.NO_LESSONS, CODES.OVERRIDDEN]);
+  // The companion's card tells one answer of the channel apart: a word that is not a work item key. The gate's codes
+  // reach it through WORDS, as text.
+  assert.deepEqual(codesIn('bitbucket-app'), ['UNKNOWN_PROJECT']);
   const groundings = sorted(comparisons.filter(({ path }) => path.at(-1) === 'grounding').map(({ literal }) => literal));
   assert.deepEqual(groundings, sorted(Object.values(GROUNDING)));
 });
