@@ -20,7 +20,8 @@ export const projectKeyOf = (issueKey) => {
 };
 
 const statusId = (status) => {
-  const id = status?.id ?? status;
+  // A status object without an id is unknown, not the text of the object.
+  const id = status !== null && typeof status === 'object' ? status.id : status;
   return id === undefined || id === null || id === '' ? '?' : String(id).slice(0, 32);
 };
 
@@ -79,7 +80,8 @@ const bypassView = (bypass, statusNames, sightingsOfProject) => {
     toName: name(statusNames, bypass.toStatus),
     firstSeen: bypass.firstSeen ?? null,
     lastSeen: bypass.lastSeen ?? null,
-    count: Number(bypass.count ?? 0),
+    // A row exists, so at least one status change happened; an unreadable count says so.
+    count: Number.isFinite(Number(bypass.count)) && Number(bypass.count) >= 1 ? Number(bypass.count) : 1,
     lastIssueKey: bypass.lastIssueKey ?? null,
     open: !seenAfter,
   };
@@ -146,7 +148,8 @@ export const coverageRows = ({ projects = [], sightings = [], activity = [], byp
         note = `${changes} ${changes === 1 ? 'status change' : 'status changes'} of work items that lessons apply to went through without the gate (last: ${latest.lastIssueKey ?? 'a work item'}, ${latest.fromName} → ${latest.toName}, ${latest.lastSeen ?? 'unknown date'}). Add the Lessonlock gate to ${open.length === 1 ? 'that transition' : 'those transitions'} in the workflow.`;
       } else if (row.transitions.length) {
         state = COVERAGE.SEEN;
-        note = `The gate last ran here on ${lastSeen ?? 'an unknown date'} (${row.transitions.reduce((sum, transition) => sum + transition.count, 0)} runs on ${row.transitions.length} ${row.transitions.length === 1 ? 'transition' : 'transitions'}).`;
+        const runs = row.transitions.reduce((sum, transition) => sum + transition.count, 0);
+        note = `The gate last ran here on ${lastSeen ?? 'an unknown date'} (${runs} ${runs === 1 ? 'run' : 'runs'} on ${row.transitions.length} ${row.transitions.length === 1 ? 'transition' : 'transitions'}).`;
         const lastActivity = parseTime(row.activity?.lastAt);
         const seen = parseTime(lastSeen);
         if (used && lastActivity !== null && seen !== null && lastActivity - seen > staleMs) {

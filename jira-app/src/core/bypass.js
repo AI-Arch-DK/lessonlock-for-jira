@@ -26,7 +26,8 @@ const text = (value, max) => (value === undefined || value === null || value ===
 // names Jira put in the changelog. Null when the event changed no status.
 export const statusChangeOf = (event) => {
   const items = Array.isArray(event?.changelog?.items) ? event.changelog.items : [];
-  const change = items.find((item) => item?.field === 'status' || item?.fieldId === 'status');
+  // The field ID decides when the item has one: a custom field can be named "status".
+  const change = items.find((item) => (item?.fieldId ? item.fieldId === 'status' : item?.field === 'status'));
   if (!change) return null;
   const from = text(change.from, 32);
   const to = text(change.to, 32);
@@ -35,7 +36,8 @@ export const statusChangeOf = (event) => {
     from,
     to,
     fromName: text(change.fromString, 255),
-    toName: text(change.toString, 255),
+    // Jira's key is "toString": absent, the inherited function must not be read.
+    toName: Object.hasOwn(change, 'toString') ? text(change.toString, 255) : null,
   };
 };
 
@@ -60,6 +62,18 @@ export const gateRanAround = (lastSeen, now = Date.now(), windowMs = BYPASS_WIND
   const seen = Date.parse(lastSeen ?? '');
   if (Number.isNaN(seen)) return false;
   return Math.abs(now - seen) <= windowMs;
+};
+
+// Whether the gate ran on this work item's transition around the status
+// change: the sighting of the project and transition must lie within the
+// window and name the same work item. A run on another work item judged that
+// one, not this (a second workflow can share the statuses, and a refusal
+// moves nothing). A sighting that names no work item cannot be compared and
+// counts as before. sightings: the rows of store/sightings.js listSightings.
+export const gateRanOn = (sightings, { projectKey, fromStatus, toStatus, issueKey }, now = Date.now(), windowMs = BYPASS_WINDOW_MS) => {
+  const row = (sightings ?? []).find((sighting) => sighting.projectKey === projectKey && sighting.fromStatus === fromStatus && sighting.toStatus === toStatus);
+  if (!row || !gateRanAround(row.lastSeen, now, windowMs)) return false;
+  return !row.lastIssueKey || !issueKey || row.lastIssueKey === issueKey;
 };
 
 // The row a bypass records: the project, the transition and the work item;

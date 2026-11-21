@@ -2,7 +2,7 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
-import { BYPASS_WINDOW_MS, bypassOf, gateRanAround, invocationWords, OUTCOMES, statusChangeOf, subjectOf, TRIGGER_KEY } from '../../src/core/bypass.js';
+import { BYPASS_WINDOW_MS, bypassOf, gateRanAround, gateRanOn, invocationWords, OUTCOMES, statusChangeOf, subjectOf, TRIGGER_KEY } from '../../src/core/bypass.js';
 import { COVERAGE, coverageRows, projectKeyOf, sightingOf, STALE_DAYS as COVERAGE_STALE_DAYS } from '../../src/core/sightings.js';
 import { approvalState, CLEARANCE_READ_LIMIT, lessonMap, overrideState, sinceOf, STALE_DAYS, staleDefinition } from '../../src/core/lessonmap.js';
 import { standingOverride } from '../../src/core/override.js';
@@ -11,7 +11,8 @@ import { utcDay } from '../../src/core/aicontrols.js';
 // Adversarial tests of the counting and classification behind the admin
 // page's coverage and lesson-map views (decisions S7 and S8, the lesson map of
 // 2026-11-17). Everything is deterministic: fixed clocks, in-memory rows, no
-// network. A test marked `todo: 'DEFECT: ...'` fails on the code as it is.
+// network. The defects the first version of this file found are fixed, and their tests
+// now pass without a `todo`.
 
 const SECOND = 1000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -144,7 +145,7 @@ test('S7: the note counts with the right number words at 0, 1 and 2', () => {
   assert.match(runs(1, 2), /\(2 runs on 2 transitions\)/);
 });
 
-test('S7: a project whose gate ran once reads "1 run", not "1 runs"', { todo: 'DEFECT: the Gate seen note always says "runs" ("The gate last ran here on ... (1 runs on 1 transition)"); the first run on a fresh site, the judge\'s case, reads wrongly' }, () => {
+test('S7: a project whose gate ran once reads "1 run", not "1 runs"', () => {
   const note = coverageRows({ projects: PAY, sightings: [sighting(iso(NOW - DAY), { count: 1 })], activity: [], now: NOW })[0].note;
   assert.doesNotMatch(note, /\b1 runs\b/);
 });
@@ -201,7 +202,7 @@ test('S7: a project key is read from a work item key only in the shape Jira keys
   assert.equal(sightingOf({ issueKey: 'PAY-1', transition: { from: { id: '' }, to: null }, code: 'C', pass: true }).fromStatus, '?');
 });
 
-test('S7: a sighting for a status object that has no id is "unknown", not the text of the object', { todo: 'DEFECT: statusId() turns a status object without id into "[object Object]", which the admin page would show as status [object Object]' }, () => {
+test('S7: a sighting for a status object that has no id is "unknown", not the text of the object', () => {
   const row = sightingOf({ issueKey: 'PAY-1', transition: { from: { name: 'Open' }, to: { id: '2' } }, code: 'CLEARED', pass: true });
   assert.equal(row.fromStatus, '?');
 });
@@ -280,7 +281,7 @@ test('S8: a bypass with no count or an unreadable date still yields a row and a 
   assert.doesNotMatch(rows[0].note, /NaN|undefined|null/);
 });
 
-test('S8: a bypass whose count cannot be read never shows "NaN status changes" on the page', { todo: 'DEFECT: Number(bypass.count) of an unreadable count is NaN and the note says "NaN status changes"; one malformed row breaks the sentence' }, () => {
+test('S8: a bypass whose count cannot be read never shows "NaN status changes" on the page', () => {
   const rows = coverageRows({ projects: PAY, sightings: [], activity: [], bypasses: [{ projectKey: 'PAY', fromStatus: '1', toStatus: '2', lastSeen: iso(NOW), count: 'many' }], now: NOW });
   assert.doesNotMatch(rows[0].note, /NaN/);
 });
@@ -298,12 +299,12 @@ test('S8: the status change is the status item of the changelog, whatever comes 
   assert.equal(statusChangeOf(event([{ field: 'status', from: '1', to: '2', fromString: 'x'.repeat(400) }])).fromName.length, 255);
 });
 
-test('S8: a status item that carries no toString reads with no name, not with the text of Object.prototype.toString', { todo: 'DEFECT: statusChangeOf reads change.toString, which on an item without that key is the inherited function, so toName becomes "function toString() { [native code] }"; Jira sends the key, an event from another source or a trimmed payload would not' }, () => {
+test('S8: a status item that carries no toString reads with no name, not with the text of Object.prototype.toString', () => {
   const change = statusChangeOf({ changelog: { items: [{ field: 'status', from: '1', to: '2' }] } });
   assert.equal(change.toName, null);
 });
 
-test('S8: a custom field that happens to be called status is not a status change', { todo: 'DEFECT: statusChangeOf matches item.field === "status" before looking at fieldId, so a custom field named "status" (fieldId customfield_*) is read as a transition and can be recorded as a bypass' }, () => {
+test('S8: a custom field that happens to be called status is not a status change', () => {
   const change = statusChangeOf({ changelog: { items: [{ field: 'status', fieldId: 'customfield_10100', fieldtype: 'custom', from: 'a', to: 'b' }] } });
   assert.equal(change, null);
 });
@@ -574,7 +575,7 @@ const detect = async (event, { at = '2026-11-20T12:00:00.000Z', on = true, resul
   const outcome = lines.map((line) => JSON.parse(line)).find((entry) => entry.event === 'detector' || entry.event === 'detector-error');
   return { outcome: outcome?.outcome ?? outcome?.event, lines };
 };
-const GATE_RAN = (at, extra = {}) => withClock(at, () => recordSighting(sightingOf({ issueKey: 'LJC-6', projectKey: 'LJC', projectId: '10001', transition: { from: { id: '1' }, to: { id: '10005' } }, code: 'CLEARED', pass: true, ...extra })));
+const GATE_RAN = (at, extra = {}) => withClock(at, () => recordSighting(sightingOf({ issueKey: 'LJC-7', projectKey: 'LJC', projectId: '10001', transition: { from: { id: '1' }, to: { id: '10005' } }, code: 'CLEARED', pass: true, ...extra })));
 
 test('S8: with the switch off the detector counts the status change, reads nothing and records nothing', async () => {
   resetDb();
@@ -628,7 +629,7 @@ test('S8: a run of the gate on the same project and transition at 60 s before th
 
 test('S8: the database keeps whole seconds, so a run written at 12:00:00.999 reads as 12:00:00 and the window is measured from there', async () => {
   resetDb();
-  await withClock('2026-11-20T12:00:00.999Z', () => recordSighting(sightingOf({ issueKey: 'LJC-6', projectKey: 'LJC', transition: { from: { id: '1' }, to: { id: '10005' } }, code: 'CLEARED', pass: true })));
+  await withClock('2026-11-20T12:00:00.999Z', () => recordSighting(sightingOf({ issueKey: 'LJC-7', projectKey: 'LJC', transition: { from: { id: '1' }, to: { id: '10005' } }, code: 'CLEARED', pass: true })));
   assert.equal((await detect(transitionEvent(), { at: '2026-11-20T12:01:00.000Z' })).outcome, OUTCOMES.GATE_SEEN, 'the stored second is 12:00:00: 60.000 s');
   assert.equal((await detect(transitionEvent(), { at: '2026-11-20T12:01:00.001Z' })).outcome, OUTCOMES.BYPASSED, 'one millisecond later it is outside');
 });
@@ -712,14 +713,14 @@ test('S8: a status change on a transition the gate just refused is still a gate 
   assert.equal((await detect(transitionEvent(), { at: '2026-11-20T12:00:10.000Z' })).outcome, OUTCOMES.GATE_SEEN);
 });
 
-test('S8: a gate run on one work item does not hide a status change of another work item on the same transition within the minute', { todo: 'DEFECT: the detector compares only project and transition, so while a gated work item moved on a transition a status change of an ungated work item of the same project on that transition (a second workflow sharing the statuses) is not recorded; the sighting keeps last_issue_key but nothing reads it' }, async () => {
+test('S8: a gate run on one work item does not hide a status change of another work item on the same transition within the minute', async () => {
   resetDb();
   await GATE_RAN('2026-11-20T12:00:00.000Z', { issueKey: 'LJC-6' });
   const { outcome } = await detect(transitionEvent({ key: 'LJC-77' }), { at: '2026-11-20T12:00:30.000Z' });
   assert.equal(outcome, OUTCOMES.BYPASSED);
 });
 
-test('S8: a work item the gate refused does not hide a status change of another work item on the same transition within the minute', { todo: 'DEFECT: a refusal of work item A (the transition did not happen) is counted as a gate run for the status change of work item B on the same transition, so B is not flagged' }, async () => {
+test('S8: a work item the gate refused does not hide a status change of another work item on the same transition within the minute', async () => {
   resetDb();
   await GATE_RAN('2026-11-20T12:00:00.000Z', { issueKey: 'LJC-6', code: 'CHECKS_OPEN', pass: false });
   const { outcome } = await detect(transitionEvent({ key: 'LJC-77' }), { at: '2026-11-20T12:00:30.000Z' });
@@ -916,7 +917,7 @@ test('lesson map: the approval state follows the knowledge version strictly, a c
   assert.equal(approvalState(approval({ a: 1 }, { active: null }), { a: 9 }), 'ended');
 });
 
-test('lesson map: an active approval whose stamp could not be read is not counted as current', { todo: 'DEFECT: approvalState reads a missing or empty stamp (parseJson fallback of a corrupt stamp_json) as no components, so an active approval nobody can classify is counted as "current"' }, () => {
+test('lesson map: an active approval whose stamp could not be read is not counted as current', () => {
   for (const stamp of [undefined, null, {}, { lessons: ['L1'] }]) {
     assert.notEqual(approvalState({ active: true, approvedAt: at(-1), stamp }, { 'payments-db': 4 }), 'current', JSON.stringify(stamp));
   }
@@ -940,13 +941,13 @@ test('lesson map: the override states used, revoked, lapsed and standing agree w
   }
 });
 
-test('lesson map: an override at the very millisecond of its expiry is lapsed, as the gate reads it', { todo: 'DEFECT: overrideState uses expires < now, the gate (standingOverride) uses !(expires > now); at exactly expiresAt the page counts the override as standing while the gate has already refused it' }, () => {
+test('lesson map: an override at the very millisecond of its expiry is lapsed, as the gate reads it', () => {
   const override = { grantedAt: at(-1), expiresAt: iso(NOW_MAP), consumedAt: null, revokedAt: null, components: ['a'] };
   assert.equal(gateReason(override, {}, NOW_MAP), 'EXPIRED');
   assert.equal(overrideState(override, NOW_MAP), 'lapsed');
 });
 
-test('lesson map: an override whose expiry cannot be read is not counted as standing, as the gate fails closed on it', { todo: 'DEFECT: overrideState counts an override with a null or unreadable expiresAt as standing, the gate treats it as expired (fail closed), so the page shows a standing override the gate would never honour' }, () => {
+test('lesson map: an override whose expiry cannot be read is not counted as standing, as the gate fails closed on it', () => {
   for (const expiresAt of [null, undefined, 'garbage']) {
     const override = { grantedAt: at(-1), expiresAt, consumedAt: null, revokedAt: null, components: ['a'] };
     assert.equal(gateReason(override, {}, NOW_MAP), 'EXPIRED');
@@ -954,7 +955,7 @@ test('lesson map: an override whose expiry cannot be read is not counted as stan
   }
 });
 
-test('lesson map: an override made void by a lesson confirmed after the grant is not standing now', { todo: 'DEFECT: the page counts "standing now" from the expiry alone; an override whose component gained a lesson after the grant is void for the gate (KNOWLEDGE_CHANGED, decision T) but stays standing on the page for up to 24 hours, because the stored versions are dropped by overrideRows' }, () => {
+test('lesson map: an override made void by a lesson confirmed after the grant is not standing now', () => {
   const override = { grantedAt: at(-0.5), expiresAt: at(0.5), consumedAt: null, revokedAt: null, components: ['a'], versions: { a: 1 } };
   assert.equal(gateReason(override, { a: 2 }, NOW_MAP), 'KNOWLEDGE_CHANGED');
   assert.notEqual(overrideState(override, NOW_MAP, { a: 2 }), 'standing');
@@ -1022,21 +1023,21 @@ test('lesson map: no account or person can reach the page, even when the stored 
   assert.doesNotMatch(JSON.stringify(map), /acct-1234567890|Ada said|accountId|reviewer|proposedBy|confirmedBy|grantedBy|addedBy|attestedBy|actor/);
 });
 
-test('lesson map: the totals say how many lessons are confirmed, matching the component rows', { todo: 'DEFECT: totals.confirmed counts only CONFIRMED lessons with a readable confirmedAt while the component rows count every CONFIRMED lesson, so a confirmed lesson without a date makes the headline line and the table disagree' }, () => {
+test('lesson map: the totals say how many lessons are confirmed, matching the component rows', () => {
   const lessons = [confirmed('A', -30), { id: 'B', state: 'CONFIRMED', title: 'No date', confirmedAt: null, components: ['payments-db'] }];
   const map = lessonMap({ lessons, versions: { 'payments-db': 1 }, migrations: allMigrations, now: NOW_MAP });
   const rowTotal = map.components.reduce((sum, row) => sum + row.confirmed, 0);
   assert.equal(map.totals.confirmed, rowTotal);
 });
 
-test('lesson map: the page says an empty table is empty instead of printing zeros, as it promises in its own first paragraph', { todo: 'DEFECT: LessonMap prints "0 confirmed, 0 retired, 0 waiting" and "0 current, 0 expired because the team learned something, 0 superseded or revoked" for tables that exist and hold no rows, while its text says "An empty table is shown as empty, never as zero"; only a missing table (no since date) is worded differently' }, () => {
+test('lesson map: the page says an empty table is empty instead of printing zeros, as it promises in its own first paragraph', () => {
   const page = readFileSync(new URL('../../src/frontend/admin.jsx', import.meta.url), 'utf8');
   const part = page.slice(page.indexOf('const LessonMap = '), page.indexOf('const App = '));
   assert.match(part, /never as zero/, 'the promise is on the page');
   assert.ok(/(approvals\.(read|total) === 0|!approvals\.(read|total)|totals\.lessons === 0|!totals\.lessons)/.test(part), 'some branch for the empty table');
 });
 
-test('lesson map: the list of lessons confirmed by one incident does not claim every lesson has two incidents on a site with no confirmed lesson', { todo: 'DEFECT: with no confirmed lesson (or no lesson_sources table yet) singleSource is empty and the page prints "None: every confirmed lesson is confirmed by at least two incidents.", a statement of strength where there is nothing to count' }, () => {
+test('lesson map: the list of lessons confirmed by one incident does not claim every lesson has two incidents on a site with no confirmed lesson', () => {
   const page = readFileSync(new URL('../../src/frontend/admin.jsx', import.meta.url), 'utf8');
   const part = page.slice(page.indexOf('const LessonMap = '), page.indexOf('const App = '));
   const section = part.slice(part.indexOf('Lessons confirmed by one incident only'), part.indexOf('Overrides of a block'));
@@ -1044,4 +1045,49 @@ test('lesson map: the list of lessons confirmed by one incident does not claim e
   const map = lessonMap({ migrations: allMigrations, now: NOW_MAP });
   assert.deepEqual(map.singleSource, []);
   assert.equal(map.totals.confirmed, 0);
+});
+
+// What the fixes added.
+
+test('S8: a gate run closes the window only for the work item it judged; a sighting without a work item counts as before', () => {
+  const now = Date.parse('2026-11-20T12:00:30.000Z');
+  const row = (extra = {}) => ({ projectKey: 'LJC', fromStatus: '1', toStatus: '10005', lastSeen: '2026-11-20T12:00:00.000Z', lastIssueKey: 'LJC-7', ...extra });
+  const ask = (rows, issueKey = 'LJC-7', extra = {}) => gateRanOn(rows, { projectKey: 'LJC', fromStatus: '1', toStatus: '10005', issueKey, ...extra }, now);
+  assert.equal(ask([row()]), true);
+  assert.equal(ask([row()], 'LJC-8'), false, 'another work item');
+  assert.equal(ask([row({ lastIssueKey: null })], 'LJC-8'), true, 'a sighting that names no work item cannot be compared');
+  assert.equal(ask([row()], null), true, 'nor can an event that names none');
+  assert.equal(ask([row({ lastSeen: '2026-11-20T11:59:29.999Z' })]), false, 'the window still applies');
+  assert.equal(ask([row({ projectKey: 'OPS' })]), false);
+  assert.equal(ask([row({ toStatus: '3' })]), false);
+  assert.equal(ask([]), false);
+  assert.equal(ask(undefined), false);
+});
+
+test('lesson map: an approval whose stamp cannot be read is counted apart, so current, expired and ended still add up to what could be read', () => {
+  const clearances = [
+    { approvedAt: at(-1), active: true, stamp: { components: { a: 1 }, lessons: [] } },
+    { approvedAt: at(-2), active: true, stamp: {} },
+    { approvedAt: at(-3), active: true, stamp: { components: [] } },
+    { approvedAt: at(-4), active: false, stamp: {} },
+  ];
+  const map = lessonMap({ clearances, versions: { a: 1 }, migrations: allMigrations, now: NOW_MAP });
+  assert.deepEqual(map.approvals, { read: 4, total: 4, current: 1, expired: 0, ended: 1, truncated: false });
+  assert.equal(map.unreadableApprovals, 2);
+});
+
+test('lesson map: an override voided by a later lesson is counted with the lapsed, not as standing, and an override without stamped versions is judged by its expiry alone', () => {
+  const grant = { grantedAt: at(-0.5), expiresAt: at(0.5), consumedAt: null, revokedAt: null, components: ['a'] };
+  assert.equal(overrideState({ ...grant, versions: { a: 1 } }, NOW_MAP, { a: 1 }), 'standing');
+  assert.equal(overrideState({ ...grant, versions: { a: 1 } }, NOW_MAP, { a: 2 }), 'void');
+  assert.equal(overrideState({ ...grant, versions: { a: 1 } }, NOW_MAP, { b: 9 }), 'standing', 'a component the override does not name');
+  assert.equal(overrideState(grant, NOW_MAP, { a: 2 }), 'standing', 'no stamped versions: nothing to compare');
+  const map = lessonMap({ overrides: [{ ...grant, versions: { a: 1 } }, { ...grant, versions: { a: 2 } }], versions: { a: 2 }, migrations: allMigrations, now: NOW_MAP });
+  assert.deepEqual(map.overrides, { granted: 2, used: 0, revoked: 0, lapsed: 1, standing: 1 });
+});
+
+test('S8: the field ID decides which changelog item is the status, and a status named only by its field still reads', () => {
+  const items = [{ field: 'status', fieldId: 'customfield_1', from: 'x', to: 'y' }, { field: 'status', fieldId: 'status', from: '1', to: '2', fromString: 'Open', toString: 'Done' }];
+  assert.deepEqual(statusChangeOf({ changelog: { items } }), { from: '1', to: '2', fromName: 'Open', toName: 'Done' });
+  assert.equal(statusChangeOf({ changelog: { items: [{ field: 'status', from: '1', to: '2' }] } }).from, '1');
 });

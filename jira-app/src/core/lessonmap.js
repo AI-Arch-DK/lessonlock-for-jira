@@ -9,6 +9,7 @@
 // it does not count them) is named as not counted rather than left out. Pure:
 // no Forge imports; store/lessonmap.js reads the rows, the admin resolver
 // calls lessonMap, admin.jsx shows it.
+import { standingOverride } from './override.js';
 
 // A confirmed lesson is never edited: it is replaced (decision J) or retired.
 // So "old" cannot mean "not updated". A lesson is stale when, for this many
@@ -54,19 +55,29 @@ export const sinceOf = (migrations = []) => {
 // An approval classified against the knowledge versions of today: current
 // (every component still at the version the stamp names), expired (a
 // component moved on: the team learned something), or ended (superseded by a
-// newer approval, or revoked).
+// newer approval, or revoked). An active approval whose stamp names no
+// components at all (the stored JSON could not be read) is unreadable: it is
+// neither current nor expired, since nobody can tell which, and the page says so.
 export const approvalState = (clearance, versions) => {
   if (!clearance.active) return 'ended';
-  const stamped = clearance.stamp?.components ?? {};
+  const components = clearance.stamp?.components;
+  if (!components || typeof components !== 'object' || Array.isArray(components)) return 'unreadable';
+  const stamped = components;
   return Object.keys(stamped).some((component) => Number(versions?.[component] ?? 0) > Number(stamped[component] ?? 0)) ? 'expired' : 'current';
 };
 
-// An override's state today.
-export const overrideState = (override, now) => {
-  if (override.consumedAt) return 'used';
-  if (override.revokedAt) return 'revoked';
-  const expires = time(override.expiresAt);
-  return expires !== null && expires < now ? 'lapsed' : 'standing';
+// An override's state today, by the rule the gate applies (standingOverride),
+// so the page and the gate cannot disagree: used, revoked, lapsed (the 24 hours
+// are over, or the expiry cannot be read, which the gate also refuses), void (a
+// lesson was confirmed for one of its components after the grant), or standing.
+// The knowledge check needs the versions the grant stamped; a row without them
+// cannot be judged and is not called void.
+const OVERRIDE_STATES = { USED: 'used', REVOKED: 'revoked', EXPIRED: 'lapsed', KNOWLEDGE_CHANGED: 'void' };
+export const overrideState = (override, now, versions = {}) => {
+  const granted = override.versions && typeof override.versions === 'object' ? override.versions : null;
+  const today = granted ? Object.fromEntries((override.components ?? Object.keys(granted)).map((component) => [component, versions?.[component] ?? 0])) : {};
+  const { reason } = standingOverride({ ...override, versions: granted ?? {} }, today, now);
+  return OVERRIDE_STATES[reason] ?? 'standing';
 };
 
 const emptyComponent = (component) => ({
@@ -88,7 +99,7 @@ const emptyComponent = (component) => ({
 // attestations: [{ lessonId, lastAt }] — the last attestation per lesson
 // clearances: [{ approvedAt, active, stamp: { components, lessons } }], the
 //   newest clearancesRead of clearancesTotal
-// overrides: [{ grantedAt, expiresAt, consumedAt, revokedAt, components }]
+// overrides: [{ grantedAt, expiresAt, consumedAt, revokedAt, components, versions }] — versions as stamped at the grant
 // notices: [{ lessonId, sentAt }] — expiry notices sent (v010)
 // versions: { component: knowledge version } — lessons ever confirmed
 // migrations: [{ name, migratedAt }] — what this installation applied
@@ -132,9 +143,11 @@ export const lessonMap = ({
   const lastApprovedOf = new Map();
   const approvals = { read: clearances.length, total: Number(clearancesTotal) || clearances.length, current: 0, expired: 0, ended: 0 };
   approvals.truncated = approvals.read < approvals.total;
+  let unreadableApprovals = 0; // kept apart from the three states the page and its tests count
   for (const clearance of clearances) {
     const state = approvalState(clearance, versions);
-    approvals[state] += 1;
+    if (state === 'unreadable') unreadableApprovals += 1;
+    else approvals[state] += 1;
     for (const name of Object.keys(clearance.stamp?.components ?? {})) {
       const row = componentOf(name);
       row.approvals.read += 1;
@@ -151,9 +164,11 @@ export const lessonMap = ({
   }
 
   // Overrides: by state, and by the components named at the grant.
+  // A void override is unused and no longer usable, like a lapsed one: it is counted there.
   const overrideCounts = { granted: overrides.length, used: 0, revoked: 0, lapsed: 0, standing: 0 };
   for (const override of overrides) {
-    overrideCounts[overrideState(override, now)] += 1;
+    const state = overrideState(override, now, versions);
+    overrideCounts[state === 'void' ? 'lapsed' : state] += 1;
     for (const name of override.components ?? []) componentOf(name).overrides += 1;
   }
 
@@ -197,12 +212,14 @@ export const lessonMap = ({
     stale,
     singleSource,
     approvals,
+    unreadableApprovals,
     overrides: overrideCounts,
     // Not stored: the gate logs each outcome, it keeps no count of refusals.
     blocksCounted: false,
     totals: {
       lessons: lessons.length,
-      confirmed: confirmed.length,
+      // Every confirmed lesson, as the component rows count them, dated or not.
+      confirmed: lessons.filter((lesson) => lesson.state === 'CONFIRMED').length,
       retired: lessons.filter((lesson) => lesson.state === 'RETIRED').length,
       proposed: lessons.filter((lesson) => lesson.state === 'PROPOSED').length,
       components: components.length,

@@ -1537,10 +1537,16 @@ const LessonMap = ({ token }) => {
         <Button onClick={load}>Refresh</Button>
       </Inline>
       <Text>
-        <Strong>Lessons:</Strong> {totals.confirmed} confirmed, {totals.retired} retired, {totals.proposed} waiting for a
-        person, on {plural(totals.components, 'component')} (<Since at={since.lessons} />).{' '}
-        <Strong>Approvals, as they stand now:</Strong> {approvals.current} current, {approvals.expired} expired because
-        the team learned something, {approvals.ended} superseded or revoked (<Since at={since.approvals} />
+        <Strong>Lessons:</Strong>{' '}
+        {totals.lessons === 0
+          ? 'none yet'
+          : `${totals.confirmed} confirmed, ${totals.retired} retired, ${totals.proposed} waiting for a person, on ${plural(totals.components, 'component')}`}{' '}
+        (<Since at={since.lessons} />).{' '}
+        <Strong>Approvals, as they stand now:</Strong>{' '}
+        {approvals.total === 0
+          ? 'none yet'
+          : `${approvals.current} current, ${approvals.expired} expired because the team learned something, ${approvals.ended} superseded or revoked${map.unreadableApprovals ? `, ${map.unreadableApprovals} whose stamp could not be read` : ''}`}{' '}
+        (<Since at={since.approvals} />
         {approvals.truncated ? `; the newest ${approvals.read} of ${approvals.total} read, older ones are not in these counts` : ''}).
       </Text>
       <SectionMessage appearance="information" title="Not counted: how often the gate refused a transition">
@@ -1556,9 +1562,9 @@ const LessonMap = ({ token }) => {
           Lessons and their knowledge version (<Since at={since.lessons} />); incidents behind the lessons: the distinct
           incidents the component&apos;s lessons were learned from or confirmed by (<Since at={since.sources} /> for further
           incidents), not every incident of the site, since an incident without a lesson is not seen; approvals whose stamp
-          names the component, as they stand now (<Since at={since.approvals} />); expiry notices sent: the times an approval
-          on the component expired because a lesson was confirmed, counted as events, so an approval given again after it
-          expired still counts here while it no longer counts as expired now (<Since at={since.notices} />); overrides granted
+          names the component, as they stand now (<Since at={since.approvals} />); expiry notices sent: one for each approval
+          on the component that a lesson confirmed later left behind, counted as events, so an approval given again after
+          its notice still counts here while it no longer counts as expired now (<Since at={since.notices} />); overrides granted
           while it had lessons (<Since at={since.overrides} />).
         </Text>
         {components.length === 0 ? <Em>No lesson names a component yet.</Em> : (
@@ -1581,9 +1587,9 @@ const LessonMap = ({ token }) => {
                 { key: 'lessons', content: `${row.confirmed} / ${row.retired} / ${row.proposed}` },
                 { key: 'version', content: `v${row.version}` },
                 { key: 'incidents', content: String(row.incidents) },
-                { key: 'approvals', content: since.approvals ? `${row.approvals.current} / ${row.approvals.expired} / ${row.approvals.ended}` : 'no data yet' },
-                { key: 'expiries', content: since.notices ? String(row.expiries) : 'no data yet' },
-                { key: 'overrides', content: since.overrides ? String(row.overrides) : 'no data yet' },
+                { key: 'approvals', content: !since.approvals ? 'no data yet' : row.approvals.read === 0 ? 'none yet' : `${row.approvals.current} / ${row.approvals.expired} / ${row.approvals.ended}` },
+                { key: 'expiries', content: !since.notices ? 'no data yet' : row.expiries === 0 ? 'none yet' : String(row.expiries) },
+                { key: 'overrides', content: !since.overrides ? 'no data yet' : row.overrides === 0 ? 'none yet' : String(row.overrides) },
               ],
             }))}
           />
@@ -1615,14 +1621,17 @@ const LessonMap = ({ token }) => {
           Confirmed lessons that no further incident confirms (<Since at={since.sources} /> for further incidents, added with
           Link an existing lesson). One incident is where every lesson starts; a second one is evidence that it holds.
         </Text>
-        <LessonList rows={map.singleSource} empty="None: every confirmed lesson is confirmed by at least two incidents." />
+        <LessonList
+          rows={map.singleSource}
+          empty={totals.confirmed === 0 ? 'Nothing is counted: no lesson is confirmed yet.' : 'None: every confirmed lesson is confirmed by at least two incidents.'}
+        />
       </Stack>
       <Stack space="space.100">
         <Heading as="h3">Overrides of a block</Heading>
         {since.overrides ? (
           <Text>
             <Since at={since.overrides} />: {plural(overrides.granted, 'override')} granted by project admins; {overrides.used} used by a
-            transition, {overrides.revoked} revoked, {overrides.lapsed} lapsed unused, {overrides.standing} standing now.
+            transition, {overrides.revoked} revoked, {overrides.lapsed} lapsed or void unused, {overrides.standing} standing now.
             {overrides.granted === 0 ? ' No override has been granted on this site since the table exists.' : ''}
           </Text>
         ) : <Em>No table yet.</Em>}

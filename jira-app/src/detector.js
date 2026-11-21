@@ -1,8 +1,8 @@
-import { BYPASS_WINDOW_MS, bypassOf, gateRanAround, OUTCOMES, statusChangeOf, subjectOf, TRIGGER_KEY } from './core/bypass.js';
+import { BYPASS_WINDOW_MS, bypassOf, gateRanOn, OUTCOMES, statusChangeOf, subjectOf, TRIGGER_KEY } from './core/bypass.js';
 import { utcDay } from './core/aicontrols.js';
 import { countInvocation, recordBypass } from './store/detector';
 import { getSettings } from './store/settings';
-import { lastSightingOf } from './store/sightings';
+import { listSightings } from './store/sightings';
 import { logError, logEvent } from './log';
 import { evaluateItem } from './service';
 
@@ -35,9 +35,9 @@ export const detectBypass = async (event) => {
     if (!result) return done(OUTCOMES.UNREADABLE);
     if (!result.evaluation.lessons.length) return done(OUTCOMES.NO_LESSONS);
     const projectKey = result.item.projectKey ?? subject.projectKey;
-    const lastSeen = await lastSightingOf({ projectKey, fromStatus: change.from, toStatus: change.to });
-    if (gateRanAround(lastSeen, Date.now(), BYPASS_WINDOW_MS)) return done(OUTCOMES.GATE_SEEN);
-    await recordBypass(bypassOf({ subject: { ...subject, projectKey, projectId: result.item.projectId ?? subject.projectId, key: result.item.key ?? subject.key }, change }));
+    const issueKey = result.item.key ?? subject.key;
+    if (gateRanOn(await listSightings(), { projectKey, fromStatus: change.from, toStatus: change.to, issueKey }, Date.now(), BYPASS_WINDOW_MS)) return done(OUTCOMES.GATE_SEEN);
+    await recordBypass(bypassOf({ subject: { ...subject, projectKey, projectId: result.item.projectId ?? subject.projectId, key: issueKey }, change }));
     return done(OUTCOMES.BYPASSED, { lessons: result.evaluation.lessons.length });
   } catch (error) {
     logError('detector-error', error, { issue: subject.key, ms: Date.now() - started });

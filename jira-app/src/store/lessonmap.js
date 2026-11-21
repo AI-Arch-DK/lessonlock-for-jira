@@ -67,16 +67,22 @@ export const recentClearanceRows = async (limit = CLEARANCE_READ_LIMIT) => {
   };
 };
 
-// Overrides of a block (v025), with the components named at the grant.
+// Overrides of a block (v025), with the components named at the grant and the
+// knowledge versions stamped then: the page judges "standing" by the gate's own
+// rule, which voids an override once a component has moved past them.
 export const overrideRows = async () => {
   const rows = await run('SELECT granted_at, expires_at, consumed_at, revoked_at, versions_json FROM review_overrides');
-  return rows.map((row) => ({
-    grantedAt: isoTime(row.granted_at),
-    expiresAt: isoTime(row.expires_at),
-    consumedAt: isoTime(row.consumed_at),
-    revokedAt: isoTime(row.revoked_at),
-    components: Object.keys(parseJson(row.versions_json, {}) ?? {}),
-  }));
+  return rows.map((row) => {
+    const versions = parseJson(row.versions_json, {}) ?? {};
+    return {
+      grantedAt: isoTime(row.granted_at),
+      expiresAt: isoTime(row.expires_at),
+      consumedAt: isoTime(row.consumed_at),
+      revokedAt: isoTime(row.revoked_at),
+      components: Object.keys(versions),
+      versions,
+    };
+  });
 };
 
 // Expiry notices sent (v010): the lesson whose confirmation expired an approval.
