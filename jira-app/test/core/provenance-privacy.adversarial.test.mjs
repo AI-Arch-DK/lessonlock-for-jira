@@ -377,11 +377,11 @@ test('a quote from a page is as long as any other quote, or it is evidence of no
   assert.equal(quoteOf('x'.repeat(MIN_QUOTE)).ok, true);
   // Zero-width characters do not make up the length.
   assert.equal(quoteOf(`the orders${'​'.repeat(5)}`).ok, false);
-  // The dialog holds the same number, not a copy of it.
+  // The dialog applies the same rule (quoteOf), not a copy of the number, and no length of its own.
   const dialog = readFileSync(new URL('../../src/frontend/confluence.jsx', import.meta.url), 'utf8');
-  assert.match(dialog, /import \{ MIN_PAGE_QUOTE \} from '\.\.\/core\/confluence\.js';/);
-  assert.match(dialog, /selected\.length < MIN_PAGE_QUOTE/);
-  assert.doesNotMatch(dialog, /selected\.length < \d/);
+  assert.match(dialog, /import \{ MAX_PAGE_QUOTE, MIN_PAGE_QUOTE, quoteOf \} from '\.\.\/core\/confluence\.js';/);
+  assert.match(dialog, /const selection = quoteOf\(context\?\.extension\?\.selectedText\);/);
+  assert.doesNotMatch(dialog, /selected\.length [<>]=? (?:MIN|MAX|\d)/);
 });
 
 test('the quote is the selection from the module\'s context, never a quote, selection or page the browser sends', () => {

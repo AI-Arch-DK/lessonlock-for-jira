@@ -16,7 +16,8 @@ import ForgeReconciler, {
   useProductContext,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { MIN_PAGE_QUOTE } from '../core/confluence.js';
+import { MAX_PAGE_QUOTE, MIN_PAGE_QUOTE, quoteOf } from '../core/confluence.js';
+import { visibleLength } from '../core/input.js';
 
 // "Propose as Lessonlock lesson" in Confluence (decision R): the text the
 // person selected on a postmortem page becomes the quote of a lesson proposed
@@ -28,7 +29,6 @@ import { MIN_PAGE_QUOTE } from '../core/confluence.js';
 // highlighted on the page anyway), short notices, the button right after the
 // incident, the wording in two rows.
 
-const MAX_QUOTE = 2000;
 const FOLDED = 120;
 
 const Note = ({ children, color = 'color.text.subtle' }) => <Text size="small" color={color}>{children}</Text>;
@@ -40,7 +40,14 @@ const Padded = ({ children }) => <Box paddingInline="space.200" paddingBlock="sp
 
 const App = () => {
   const context = useProductContext();
-  const selected = (context?.extension?.selectedText ?? '').trim();
+  // The server's rule on the selection (core/confluence.js quoteOf), applied
+  // here first: what it refuses, the dialog refuses before anyone types an
+  // incident key, in the same words. A selection of zero-width characters has
+  // a length but nothing visible, so the length shown is the visible one.
+  const selection = quoteOf(context?.extension?.selectedText);
+  const selected = selection.ok ? selection.quote : String(context?.extension?.selectedText ?? '').trim();
+  const visible = visibleLength(selected);
+  const tooLong = !selection.ok && visible >= MIN_PAGE_QUOTE;
   const [issueKey, setIssueKey] = useState('');
   const [incident, setIncident] = useState(null);
   const [visibility, setVisibility] = useState(null);
@@ -50,7 +57,7 @@ const App = () => {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
-  const lesson = statement ?? selected.slice(0, MAX_QUOTE);
+  const lesson = statement ?? selected.slice(0, MAX_PAGE_QUOTE);
 
   const find = async () => {
     setBusy('find');
@@ -97,10 +104,8 @@ const App = () => {
     );
   }
 
-  // The server decides (core/confluence.js quoteOf); the dialog says the same
-  // before anyone types an incident key.
-  if (selected.length < MIN_PAGE_QUOTE) {
-    return <Padded><Text>Select a sentence on the page first, at least {MIN_PAGE_QUOTE} characters: the selection becomes the lesson&apos;s quote.</Text></Padded>;
+  if (!selection.ok && !tooLong) {
+    return <Padded><Text>{selection.message}</Text></Padded>;
   }
 
   const long = selected.length > FOLDED;
@@ -109,7 +114,7 @@ const App = () => {
       <Stack space="space.075">
         <Inline space="space.050" alignBlock="center" shouldWrap>
           <Note>
-            Quote ({selected.length} characters): “{unfolded || !long ? selected : `${selected.slice(0, FOLDED)}…`}”
+            Quote ({visible} characters): “{unfolded || !long ? selected : `${selected.slice(0, FOLDED)}…`}”
           </Note>
           {long && (
             <Button appearance="subtle" spacing="compact" onClick={() => setUnfolded(!unfolded)}>
@@ -117,9 +122,7 @@ const App = () => {
             </Button>
           )}
         </Inline>
-        {selected.length > MAX_QUOTE && (
-          <Note color="color.text.danger">Select at most {MAX_QUOTE} characters, one or two sentences.</Note>
-        )}
+        {tooLong && <Note color="color.text.danger">{selection.message}</Note>}
         <Label labelFor="incident-key">Incident key in Jira</Label>
         <Inline space="space.050" alignBlock="center">
           <Textfield id="incident-key" isCompact placeholder="OPS-12" value={issueKey} onChange={(event) => setIssueKey(event.target.value)} />
@@ -136,7 +139,7 @@ const App = () => {
                 appearance="primary"
                 spacing="compact"
                 isLoading={busy === 'propose'}
-                isDisabled={Boolean(busy) || !incident.canEdit || selected.length > MAX_QUOTE || !lesson.trim()}
+                isDisabled={Boolean(busy) || !incident.canEdit || !selection.ok || !lesson.trim()}
                 onClick={propose}
               >
                 Propose lesson

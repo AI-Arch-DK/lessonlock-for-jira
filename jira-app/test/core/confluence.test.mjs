@@ -80,6 +80,29 @@ test('R: the selection is the quote, verbatim, within limits', () => {
   assert.match(quoteOf('x'.repeat(MAX_PAGE_QUOTE + 1)).message, /at most 2000 characters/);
 });
 
+test('R: a selection of zero-width characters is no quote, in the dialog as on the server; the dialog applies the server\'s rule before the incident key is typed', () => {
+  // Twelve U+200B have a length of 12 and nothing visible: the dialog used to open on them with
+  // "Quote (12 characters)" and ask for the incident, and the server refused afterwards.
+  const invisible = '\u200b'.repeat(MIN_PAGE_QUOTE);
+  assert.equal(invisible.length, MIN_PAGE_QUOTE);
+  assert.equal(quoteOf(invisible).ok, false);
+  assert.match(quoteOf(invisible).message, /at least 12 characters/);
+  assert.equal(quoteOf(`lock${'\u200b'.repeat(20)}`).ok, false, 'padding with zero-width characters does not make a short selection a quote');
+  assert.equal(quoteOf('lock\u200b_timeout').ok, true, 'a zero-width character inside twelve visible ones takes nothing away');
+  assert.deepEqual(quoteOf('lock_timeout'), { ok: true, quote: 'lock_timeout' });
+  // The dialog decides by the same function and shows the visible length, not String.length.
+  const dialog = readFileSync(new URL('../../src/frontend/confluence.jsx', import.meta.url), 'utf8');
+  assert.match(dialog, /import \{ MAX_PAGE_QUOTE, MIN_PAGE_QUOTE, quoteOf \} from '\.\.\/core\/confluence\.js';/);
+  assert.match(dialog, /import \{ visibleLength \} from '\.\.\/core\/input\.js';/);
+  assert.match(dialog, /const selection = quoteOf\(context\?\.extension\?\.selectedText\);/);
+  assert.match(dialog, /const visible = visibleLength\(selected\);/);
+  assert.match(dialog, /if \(!selection\.ok && !tooLong\) \{\s*return <Padded><Text>\{selection\.message\}<\/Text><\/Padded>;/);
+  assert.match(dialog, /Quote \(\{visible\} characters\)/);
+  assert.doesNotMatch(dialog, /selected\.length [<>]=? (?:MIN|MAX|\d)/);
+  assert.doesNotMatch(dialog, /at least \{MIN_PAGE_QUOTE\}/);
+  assert.match(dialog, /isDisabled=\{Boolean\(busy\) \|\| !incident\.canEdit \|\| !selection\.ok \|\| !lesson\.trim\(\)\}/);
+});
+
 test('R: who may propose — the incident must be visible and editable by the person', () => {
   const ok = propose();
   assert.equal(ok.ok, true);
