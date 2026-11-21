@@ -179,17 +179,38 @@ const PLACEHOLDER = /^[$<{%*]/;
 // "secret: changeme". Compared whole, without letter case.
 const PLACEHOLDER_WORDS = /^(?:password|passwd|pass|pwd|secret|changeme|change[-_]me|example|placeholder|redacted|your[-_]?password|my[-_]?password|x{3,}|\*{3,}|\.{3})$/i;
 const isPlaceholder = (value) => PLACEHOLDER.test(value) || PLACEHOLDER_WORDS.test(value);
+// Words joined by hyphens are prose however long: a lesson may well say
+// "password: rotated-every-quarter" as the rule it is.
+const PROSE = /^[a-z]+(?:-[a-z]+)+$/i;
 const looksLikeValue = (value) =>
-  !isPlaceholder(value) && ((/\d/.test(value) && /[A-Za-z]/.test(value)) || value.length >= 16);
+  !isPlaceholder(value) && ((/\d/.test(value) && /[A-Za-z]/.test(value)) || (value.length >= 16 && !PROSE.test(value)));
+
+// The user:password behind "Basic …", base64-encoded. Only a value that
+// decodes to printable text with a colon counts, so prose such as "basic
+// responsibilities" does not, and a placeholder password is an example.
+const basicCredentials = (encoded) => {
+  let decoded;
+  try {
+    decoded = atob(encoded);
+  } catch {
+    return false;
+  }
+  const parts = /^[\x21-\x39\x3b-\x7e]{1,128}:([\x20-\x7e]{1,128})$/.exec(decoded);
+  return Boolean(parts) && !isPlaceholder(parts[1]);
+};
 
 // Domains reserved for documentation and testing (RFC 2606, RFC 6761): an
-// address there names nobody.
-const RESERVED_DOMAIN = /(?:^|\.)(?:example(?:\.[a-z]{2,})+|[^.]+\.(?:invalid|test|localhost|example))$|^(?:invalid|test|localhost|example)$/i;
+// address there names nobody. "example" counts as the label right before the
+// top-level domain (example.com, mail.example.org), not anywhere: a host
+// named example under somebody's domain is theirs.
+const RESERVED_DOMAIN = /(?:^|\.)(?:example\.[a-z]{2,}|[^.]+\.(?:invalid|test|localhost|example))$|^(?:invalid|test|localhost|example)$/i;
 
-// Issuer prefixes of the common card networks (Visa, Mastercard, American
-// Express, Discover, JCB, Diners), so a 13-digit timestamp in milliseconds is
-// not taken for a card even when it passes the Luhn check.
-const CARD_PREFIX = /^(?:4|5[1-5]|2[2-7]|3[47]|3[05689]|6(?:011|5))/;
+// Issuer prefixes of the card networks, so a 13-digit timestamp in
+// milliseconds (it starts with 1) is not taken for a card even when it passes
+// the Luhn check: Visa 4; Mastercard 51–55 and 22–27; American Express 34 and
+// 37; Diners 30, 36, 38, 39; JCB 35; Maestro 50 and 56–69, a range that takes
+// in Discover (6011, 644–649, 65) and UnionPay (62).
+const CARD_PREFIX = /^(?:4|5[1-5]|2[2-7]|3[47]|3[05689]|50|5[6-9]|6)/;
 
 // Whether a run of digit groups ("4111 1111 1111 1111 123") starts with a card
 // number that ends at one of its group boundaries. A run without separators is
@@ -212,18 +233,23 @@ export const SECRET_PATTERNS = Object.freeze([
     kind: 'AWS_ACCESS_KEY',
     label: 'an AWS access key ID',
     // A key has 16 characters after the prefix; a pasted one may be cut short
-    // or run on, so 12 or more count. At least one digit among them, so a word
-    // in capitals such as ASIAPACIFICREGION does not.
-    pattern: /\b(?:AKIA|ASIA|ABIA|ACCA)([0-9A-Z]{12,})\b/g,
-    valid: (match) => /\d/.test(match[1]),
+    // or run on, also straight into the next word ("…was rotated"), so 12 or
+    // more count, up to the first character that is not a capital or a digit.
+    // With a digit among them, so a word in capitals such as ASIAPACIFICREGION
+    // does not; without one, only exactly 16 of the key alphabet (A–Z, 2–7)
+    // count, since about one real key in 28 has no digit.
+    pattern: /\b(?:AKIA|ASIA|ABIA|ACCA)([0-9A-Z]{12,})(?![0-9A-Z])/g,
+    valid: (match) => /\d/.test(match[1]) || /^[A-Z2-7]{16}$/.test(match[1]),
   },
   // The variable names below may carry a prefix such as MY_ or DB_: "_" is a
   // word character, so they start after anything but a letter or a digit.
   { kind: 'AWS_SECRET_KEY', label: 'an AWS secret access key', pattern: /(?<![A-Za-z0-9])aws_?secret_?access_?key\b\W{0,5}[A-Za-z0-9/+]{40}\b/i },
   // A pasted token may be cut short: 20 characters after the prefix count.
-  { kind: 'GITHUB_TOKEN', label: 'a GitHub token', pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{20,255}|github_pat_[A-Za-z0-9_]{20,255})\b/ },
+  // No upper bound, as in the hooks: a token that runs on is still a token.
+  { kind: 'GITHUB_TOKEN', label: 'a GitHub token', pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/ },
   { kind: 'GITLAB_TOKEN', label: 'a GitLab token', pattern: /\bglpat-[A-Za-z0-9_-]{20,}/ },
-  { kind: 'SLACK_TOKEN', label: 'a Slack token', pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}/ },
+  // Bot, user and other tokens, xoxe- refresh tokens and xapp- app-level tokens.
+  { kind: 'SLACK_TOKEN', label: 'a Slack token', pattern: /\b(?:xox[abposre]|xapp)-[A-Za-z0-9-]{10,}/ },
   { kind: 'SLACK_WEBHOOK', label: 'a Slack webhook URL', pattern: /hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]+/ },
   {
     kind: 'PRIVATE_KEY',
@@ -241,17 +267,27 @@ export const SECRET_PATTERNS = Object.freeze([
     kind: 'OPENAI_KEY',
     label: 'an OpenAI-compatible API key',
     // "sk-" keys of OpenAI and of the many servers that copy its API; with
-    // letters and digits, so a name such as sk-payments-migration-runbook does
-    // not count. Anthropic's "sk-ant-" keys have their own rule.
+    // letters and digits and a run of 16 of them without a hyphen, as random
+    // key material has, so a name such as sk-payments-migration-runbook does
+    // not count, nor does one with a version number or a ticket number among
+    // its words. Anthropic's "sk-ant-" keys have their own rule.
     pattern: /\bsk-(?!ant-)([A-Za-z0-9_-]{20,200})/g,
-    valid: (match) => /\d/.test(match[1]) && /[A-Za-z]/.test(match[1]),
+    valid: (match) => /\d/.test(match[1]) && /[A-Za-z]/.test(match[1]) && /[A-Za-z0-9]{16}/.test(match[1]),
   },
   { kind: 'ANTHROPIC_KEY', label: 'an Anthropic API key', pattern: /\bsk-ant-[A-Za-z0-9_-]{20,}/ },
   { kind: 'HUGGING_FACE_TOKEN', label: 'a Hugging Face token', pattern: /\bhf_[A-Za-z0-9]{30,}\b/ },
   { kind: 'NPM_TOKEN', label: 'an npm token', pattern: /\bnpm_[A-Za-z0-9]{36}\b/ },
   { kind: 'SENDGRID_KEY', label: 'a SendGrid API key', pattern: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b/ },
   { kind: 'AZURE_ACCOUNT_KEY', label: 'an Azure storage account key', pattern: /\bAccountKey=[A-Za-z0-9+/]{40,}={0,2}/ },
-  { kind: 'BEARER_TOKEN', label: 'a bearer token', pattern: /\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*/ },
+  {
+    kind: 'BEARER_TOKEN',
+    label: 'a bearer token',
+    // The credentials of an Authorization header, in any letter case (HTTP
+    // does not care, and logs print it either way): a bearer token that is not
+    // hyphen-joined words, or the base64 user:password of Basic.
+    pattern: /\b(?:Bearer\s+([A-Za-z0-9._~+/-]{20,})=*|Basic\s+([A-Za-z0-9+/]{8,}={0,2}))/gi,
+    valid: (match) => (match[1] !== undefined ? !PROSE.test(match[1]) : basicCredentials(match[2])),
+  },
   {
     kind: 'TELEGRAM_BOT_TOKEN',
     label: 'a Telegram bot token',
@@ -270,18 +306,25 @@ export const SECRET_PATTERNS = Object.freeze([
   {
     kind: 'PASSWORD_ASSIGNMENT',
     label: 'a password or key assigned in text',
-    // password=…, secret: …, and the JSON or YAML form "API_KEY": "…".
-    pattern: /(?<![A-Za-z0-9])(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)["']?\s{0,16}[:=]\s{0,16}["']?([^\s"']{8,})/gi,
+    // password=…, secret: …, the JSON or YAML form "API_KEY": "…", and the
+    // command-line option "--password …". A name may end in _KEY or _TOKEN
+    // (SECRET_KEY, GITHUB_TOKEN), and a password may be glued to a word in
+    // front of it (PGPASSWORD); the short names (pass, pwd, token) start a
+    // word, so "bypass" and "compass" do not count. Every part has a bound.
+    pattern:
+      /(?:(?<![A-Za-z0-9])(?:[A-Za-z]{0,16}pass(?:word|wd|phrase)|pass|pwd|secret|token|private[_-]?key|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)(?:[_-]?(?:key|token))?["']?\s{0,16}[:=]|--(?:pass(?:word|wd)?|token|secret|api[_-]?key)\s)\s{0,16}["']?([^\s"']{8,})/gi,
     valid: (match) => looksLikeValue(match[1]),
   },
   {
     kind: 'LICENSE_KEY',
     label: 'a license or product key',
     // Four to six groups of four to six capital letters and digits joined by
-    // hyphens ("ABCDE-12345-…"), the whole token and with both letters and
-    // digits, so a date, an uppercase UUID or a run of words does not count.
+    // hyphens ("ABCDE-12345-…"), the whole token, so a date, an uppercase UUID
+    // or a run of words does not count. At least two of the groups mix letters
+    // and digits, as generated key groups do, so an order or release name (a
+    // word, then a date and a number) does not count either.
     pattern: /(?<![A-Za-z0-9-])[A-Z0-9]{4,6}(?:-[A-Z0-9]{4,6}){3,5}(?![A-Za-z0-9-])/g,
-    valid: (match) => /\d/.test(match[0]) && /[A-Z]/.test(match[0]),
+    valid: (match) => match[0].split('-').filter((group) => /\d/.test(group) && /[A-Z]/.test(group)).length >= 2,
   },
   {
     kind: 'CARD_NUMBER',
@@ -327,6 +370,15 @@ const matches = (pattern, text) => {
   return false;
 };
 
+// Characters that show nothing (Unicode format characters: zero-width space,
+// soft hyphen, word joiner, byte order mark) are dropped, and no-break spaces
+// read as spaces, before the scan: text pasted from a rich editor carries
+// them, and one inside a key must not hide it. Only the scan reads this form;
+// a lesson is stored as it was typed.
+const INVISIBLE = /\p{Cf}/gu;
+const NO_BREAK_SPACE = /[\u00a0\u2007\u202f]/g;
+const forScan = (text) => text.replace(INVISIBLE, '').replace(NO_BREAK_SPACE, ' ');
+
 const found = (patterns, text) =>
   patterns.filter((pattern) => matches(pattern, text)).map(({ kind, label }) => ({ kind, label }));
 
@@ -334,7 +386,7 @@ const found = (patterns, text) =>
 // each kind at most once; a card number is a secret, not personal data:
 // storing one would break the card rules wherever the lesson is shown.
 export const scanText = (value) => {
-  const text = typeof value === 'string' ? value : '';
+  const text = forScan(typeof value === 'string' ? value : '');
   if (!text) return { secrets: [], personal: [] };
   return { secrets: found(SECRET_PATTERNS, text), personal: found(PERSONAL_PATTERNS, text) };
 };
@@ -449,8 +501,12 @@ export const screenProposals = ({ proposals, rationale = null }) => {
 // how many secrets were taken out.
 export const REDACTED = '[secret removed]';
 
+// The text is redacted in the form the scan reads (forScan): a key with a
+// zero-width space inside would otherwise reach the AI client, and the quote
+// a draft stores is cut from this text. Text without such characters comes
+// back unchanged apart from the secrets.
 export const redactSecrets = (value) => {
-  let text = typeof value === 'string' ? value : '';
+  let text = forScan(typeof value === 'string' ? value : '');
   let removed = 0;
   for (const pattern of SECRET_PATTERNS) {
     const source = pattern.redact ?? pattern.pattern;

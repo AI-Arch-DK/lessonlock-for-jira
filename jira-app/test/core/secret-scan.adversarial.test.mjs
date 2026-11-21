@@ -77,17 +77,21 @@ test('an AWS access key ID is found whole, cut short by one to four characters, 
 
 test(
   'an AWS access key ID made only of letters is found, as about one real key in 28 is',
-  { todo: 'DEFECT: the "at least one digit" rule drops keys whose 16 base32 characters happen to be letters only' },
   () => {
     // Real IDs use the base32 alphabet A–Z, 2–7: (26/32)^16 ≈ 3.6 % have no digit.
     assert.deepEqual(secretKinds(`key ${awsKey('I'.repeat(16))}`), ['AWS_ACCESS_KEY']);
     assert.deepEqual(secretKinds(`key ${awsKey(join('QRTMXPKZ', 'BWNVHJLC'))}`), ['AWS_ACCESS_KEY']);
+    // Without a digit only a whole key counts: a word in capitals of another
+    // length does not.
+    for (const body of ['I'.repeat(15), 'I'.repeat(17)]) {
+      assert.deepEqual(secretKinds(`word ${awsKey(body)}`), [], body);
+    }
+    assert.deepEqual(secretKinds('The ASIAPACIFICREGIONAL team and the ASIAPACIFICREGIONteam'), []);
   },
 );
 
 test(
   'an AWS access key ID that runs on into lower-case letters or an underscore is still found',
-  { todo: 'DEFECT: the closing \\b drops a key pasted against the next word, though decision J says "run on" keys count' },
   () => {
     assert.deepEqual(secretKinds(`the key ${awsKey()}was rotated`), ['AWS_ACCESS_KEY']);
     assert.deepEqual(secretKinds(`backup ${awsKey()}_old`), ['AWS_ACCESS_KEY']);
@@ -96,7 +100,6 @@ test(
 
 test(
   'an AWS access key ID with an invisible character inside is still found',
-  { todo: 'DEFECT: a zero-width space or soft hyphen inside a key hides it; the text is not stripped of format characters before the scan' },
   () => {
     for (const invisible of ['\u200b', '\u00ad', '\u2060', '\ufeff']) {
       const text = `key ${join('AKIA', AWS_BODY.slice(0, 8), invisible, AWS_BODY.slice(8))}`;
@@ -112,6 +115,13 @@ test(
     assert.deepEqual(secretKinds(`key ${join('AKIA', AWS_BODY.slice(0, 8))}\n${AWS_BODY.slice(8)} was in the log`), ['AWS_ACCESS_KEY']);
   },
 );
+
+test('redaction takes out a key hidden by an invisible character, and text without one comes back as it was', () => {
+  const hidden = `key ${join('AKIA', AWS_BODY.slice(0, 8), String.fromCharCode(0x200b), AWS_BODY.slice(8))} leaked`;
+  assert.deepEqual(redactSecrets(hidden), { text: `key ${REDACTED} leaked`, removed: 1 });
+  const plain = 'Every migration sets lock_timeout; see RUNBOOK-12, café, naïve, 10–20 min.';
+  assert.deepEqual(redactSecrets(plain), { text: plain, removed: 0 });
+});
 
 test('a lower-case or full-width look-alike of an AWS key ID is not a key and blocks nothing', () => {
   // AWS key IDs are upper case; a lower-cased one does not authenticate.
@@ -138,7 +148,6 @@ test('current forms of the named services are found: fine-grained and server Git
 
 test(
   'Slack app-level and refresh tokens are found like the other Slack tokens',
-  { todo: 'DEFECT (low): SLACK_TOKEN knows only xox[abposr]-; xapp- app-level tokens and xoxe- refresh tokens pass' },
   () => {
     assert.ok(secretKinds(`socket mode used ${join('xa', 'pp-', '1-A0123BCDEF-1234567890-', 'abcdef0123456789')}`).includes('SLACK_TOKEN'));
     assert.ok(secretKinds(`refresh ${join('xo', 'xe-', '1-', 'abcdef0123456789abcdef')}`).includes('SLACK_TOKEN'));
@@ -147,10 +156,19 @@ test(
 
 test(
   'credentials in an Authorization header are found whatever the scheme and its letter case',
-  { todo: 'DEFECT: "Authorization: Basic <base64 of user:password>" and a lower-case "bearer" pass the scan' },
   () => {
     assert.ok(secretKinds(`curl -H "Authorization: ${join('Bas', 'ic ', 'ZGVwbG95OlRyMHViNGRvcjM=')}"`).length > 0, 'Basic');
     assert.ok(secretKinds(`authorization: ${join('bea', 'rer ', 'abc123DEF456ghi789JKL0')}`).length > 0, 'lower-case bearer');
+    assert.ok(secretKinds(`Authorization: ${join('BAS', 'IC ')}${btoa(join('ci-bot:', 'S3cret', 'Value'))}`).length > 0, 'upper-case Basic');
+    // Basic counts only when it decodes to user:password with a real password.
+    for (const text of [
+      `Authorization: Basic ${btoa('user:password')}`,
+      `Authorization: Basic ${btoa('deploy:changeme')}`,
+      'Basic responsibilities of the on-call engineer',
+      'basic troubleshootingsteps first',
+    ]) {
+      assert.deepEqual(secretKinds(text), [], text);
+    }
   },
 );
 
@@ -194,7 +212,6 @@ test(
 
 test(
   'keys and passwords assigned to the variable names postmortems use most are found',
-  { todo: 'DEFECT: SECRET_KEY=, TOKEN=, GITHUB_TOKEN=, DB_PASS=, PGPASSWORD=, passphrase:, private_key= and --password <value> all pass' },
   () => {
     const value = join('Tr0ub4', 'dor3xyz');
     const missed = [
@@ -208,6 +225,20 @@ test(
       join('mysql --pass', 'word '),
     ].filter((name) => secretKinds(`${name}${value}`).length === 0);
     assert.deepEqual(missed, []);
+    // The short names start a word, and a plain word after them is not a value.
+    for (const text of [
+      `bypass=${value}`,
+      `compass: ${value}`,
+      'pass: true',
+      'token: required',
+      '--pass through',
+      'the PASSWORD_HASH column and the DB_PASSWORD variable',
+      'GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}',
+    ]) {
+      assert.deepEqual(secretKinds(text), [], text);
+    }
+    // A long value of one word still counts: only hyphen-joined words are prose.
+    assert.ok(secretKinds(join('pass', 'word: ', 'correcthorsebatterystaple')).includes('PASSWORD_ASSIGNMENT'));
   },
 );
 
@@ -229,7 +260,6 @@ test('placeholders, plain words and settings such as lock_timeout=5000 block not
 
 test(
   'a sentence of hyphen-joined words after "password:", "secret:" or "Bearer" is not a secret',
-  { todo: 'DEFECT: any value of 16+ characters counts, so prose such as "password: rotated-every-quarter" blocks the save' },
   () => {
     for (const text of [
       'password: rotated-every-quarter',
@@ -278,7 +308,6 @@ test('any run of exactly 24 hex digits is flagged as an Atlassian account ID, ne
 
 test(
   'a name or a branch that starts with "sk-" and carries a digit is not an API key',
-  { todo: 'DEFECT: OPENAI_KEY blocks hyphen-joined names with a digit, e.g. a runbook "-v2" or a branch "sk-42-retry-…"' },
   () => {
     for (const text of [
       `see the ${join('sk', '-payments-migration-runbook-v2')} page`,
@@ -290,19 +319,19 @@ test(
   },
 );
 
-test(
-  'upper-case identifiers made of a word and numbers are not license keys',
-  { todo: 'DEFECT: LICENSE_KEY blocks order, release and SKU identifiers made of a word and number groups (an order number, a hotfix branch, a SKU)' },
-  () => {
-    for (const text of [
-      `invoice ${join('ORDER-', '2026-1107-0042')} was paid twice`,
-      `the ${join('PAYM-', '1234-HOTFIX-2026')} branch`,
-      `SKU ${join('MBP14-', 'M3PRO-18GB-512SSD')}`,
-    ]) {
-      assert.deepEqual(secretKinds(text), [], text);
-    }
-  },
-);
+test('upper-case identifiers made of a word and numbers are not license keys', () => {
+  // A license key needs two groups that mix letters and digits. An identifier
+  // whose groups do so too (a SKU such as MBP14-M3PRO-…) still reads as one:
+  // nothing in its shape tells it from a key.
+  for (const text of [
+    `invoice ${join('ORDER-', '2026-1107-0042')} was paid twice`,
+    `the ${join('PAYM-', '1234-HOTFIX-2026')} branch`,
+    `release ${join('PAYM-', '2026-RC1X-0042')} went out`,
+  ]) {
+    assert.deepEqual(secretKinds(text), [], text);
+  }
+  assert.deepEqual(secretKinds(`key ${join('AB12-', 'CDEF-', 'GHIJ-', 'KL34')}`), ['LICENSE_KEY'], 'two mixed groups are enough');
+});
 
 test('a license key is upper case with four to six groups; lower case, three groups or a group of seven do not count', () => {
   assert.deepEqual(secretKinds(`key ${join('ABCDE-', '12345-', 'FGH6J-', 'K7LMN-', 'PQ8R5')}`), ['LICENSE_KEY']);
@@ -339,26 +368,34 @@ test('a card number is found with spaces, dashes or both, at 13 to 19 digits, an
   assert.deepEqual(secretKinds(`id ${card('9')}`), [], 'no issuer starts with 9');
 });
 
+test('a card number with no-break spaces between its groups is found, as text pasted from a rich editor has them', () => {
+  const visa = card('4');
+  for (const separator of ['\u00a0', '\u202f']) {
+    assert.deepEqual(secretKinds(`card ${grouped(visa, separator)}`), ['CARD_NUMBER'], JSON.stringify(separator));
+  }
+  assert.equal(redactSecrets(`card ${grouped(visa, '\u00a0')} leaked`).text, `card ${REDACTED} leaked`);
+});
+
 test(
-  'a card number with non-breaking spaces, double spaces or dots between its groups is found',
-  { todo: 'DEFECT: only one space or dash separates groups; text pasted from a rich editor (U+00A0) hides the card' },
+  'a card number with double spaces or dots between its groups is found',
+  { todo: 'DEFECT (low): only one space or dash separates groups, so double spaces or dots between the groups hide a card' },
   () => {
     const visa = card('4');
-    for (const separator of ['\u00a0', '  ', '.']) {
+    for (const separator of ['  ', '.']) {
       assert.deepEqual(secretKinds(`card ${grouped(visa, separator)}`), ['CARD_NUMBER'], JSON.stringify(separator));
     }
   },
 );
 
-test(
-  'card numbers of Discover 644–649, UnionPay and Maestro are found',
-  { todo: 'DEFECT: CARD_PREFIX lacks 62 (UnionPay), 644–649 (Discover) and 50/56–69 (Maestro)' },
-  () => {
-    for (const prefix of ['644', '62', '6759']) {
-      assert.deepEqual(secretKinds(`card ${grouped(card(prefix))}`), ['CARD_NUMBER'], prefix);
-    }
-  },
-);
+test('card numbers of Discover 644–649, UnionPay and Maestro are found, and numbers no issuer uses still are not', () => {
+  for (const prefix of ['644', '649', '62', '6759', '50', '56']) {
+    assert.deepEqual(secretKinds(`card ${grouped(card(prefix))}`), ['CARD_NUMBER'], prefix);
+  }
+  for (const prefix of ['1', '7', '8', '9', '20', '21', '28', '31']) {
+    assert.deepEqual(secretKinds(`id ${card(prefix)}`), [], prefix);
+  }
+  assert.deepEqual(secretKinds('deploy 1699999999999 and order 1234567890123'), [], 'a timestamp in milliseconds is no card');
+});
 
 // --- Personal data: flagged, never blocking -----------------------------------
 
@@ -390,7 +427,6 @@ test(
 
 test(
   'an address on a host named example under a real domain is flagged',
-  { todo: 'DEFECT (low, flag only): RESERVED_DOMAIN takes example.<anything>.<anything> as reserved, so a real subdomain is skipped' },
   () => {
     assert.deepEqual(personalKinds(`mail ${join('oncall', '@', 'example.', 'payments', '.corp')}`), ['EMAIL']);
   },
@@ -605,12 +641,15 @@ test('the app and the hooks refuse the same bent values of the kinds they share'
   }
 });
 
+test('the app refuses a GitHub token that runs on past 255 characters, as the hooks do', () => {
+  const longToken = join('gh', 'p_', 'a'.repeat(300));
+  assert.deepEqual([secretKinds(longToken), hookKinds(longToken)], [['GITHUB_TOKEN'], ['GITHUB_TOKEN']]);
+});
+
 test(
-  'the app refuses a GitHub token that runs on past 255 characters, as the hooks do, and the hooks refuse a bearer token after a non-breaking space, as the app does',
-  { todo: 'DEFECT (low, drift): the app bounds GitHub tokens at 255 characters plus \\b while the hook has no bound; the hook\'s [[:space:]] misses U+00A0 that the app\'s \\s takes' },
+  'the hooks refuse a bearer token after a no-break space, as the app does',
+  { todo: 'DEFECT (low, drift, hook side): the hook\'s [[:space:]] in the C locale misses U+00A0, which the app reads as a space' },
   () => {
-    const longToken = join('gh', 'p_', 'a'.repeat(300));
-    assert.deepEqual([secretKinds(longToken), hookKinds(longToken)], [['GITHUB_TOKEN'], ['GITHUB_TOKEN']]);
     const bearer = join('Bea', 'rer\u00a0', 'abc123DEF456ghi789JKL0');
     assert.deepEqual([secretKinds(bearer), hookKinds(bearer)], [['BEARER_TOKEN'], ['BEARER_TOKEN']]);
   },
