@@ -96,6 +96,15 @@ export const accessRequestComment = ({ key, recipients, projectAdmins = [] }) =>
       'project\'s work item security scheme include that role.',
     )));
   }
+  // Sent to the project administrators alone, the request has no Jira
+  // administrators' paragraph to name the policy first, so it says it before
+  // their own: they can only pass it on, and must know that it comes first.
+  if (toProject && !toJira) {
+    asks.push(paragraph(text(
+      'The cause we know of is an organization\'s data security policy that blocks apps in this project ' +
+      '(Atlassian Administration → Security → Data security policy), which only an organization admin can change.',
+    )));
+  }
   if (toProject) {
     asks.push(paragraph(text(
       'Project administrators: if the work item has a security level, move it to a level that includes the role ' +

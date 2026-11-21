@@ -15,12 +15,13 @@ import { CODES, OVERRIDABLE } from '../../src/core/codes.js';
 import { pageProposal, quoteOf } from '../../src/core/confluence.js';
 import { draftingAllowed, extractorFor, parseDraft } from '../../src/core/draft.js';
 import { evaluate } from '../../src/core/evaluate.js';
-import { MAX_PROPOSALS } from '../../src/core/extract.js';
+import { extractLessons, MAX_PROPOSALS } from '../../src/core/extract.js';
 import { scanFields, screenProposals } from '../../src/core/input.js';
 import { invitesPostmortem, NO_COMPONENT_NOTE, POSTMORTEM_QUESTIONS } from '../../src/core/postmortem.js';
 import { MIN_QUOTE, pendingByComponent, provenanceView, redactSource, SHOWN_QUOTE } from '../../src/core/provenance.js';
 import { linkableElsewhere } from '../../src/core/scope.js';
-import { pay48 } from './fixtures.mjs';
+import { adfToBlocks } from '../../src/core/adf.js';
+import { doc, heading, paragraph, pay48 } from './fixtures.mjs';
 
 const read = (path) => readFileSync(new URL(`../../src/${path}`, import.meta.url), 'utf8');
 const awsKey = () => ['AKIA', 'IOSFODNN7', 'EXAMPLE'].join('');
@@ -140,7 +141,7 @@ test('"Previously:" shows the replaced lesson\'s wording cut for display, never 
   assert.deepEqual(leaks(view, HIDDEN_KEY, HIDDEN_QUOTE), []);
 });
 
-test('a replacement still waiting for a person, proposed on a hidden incident, is not named on a lesson card when the proposal hint hides it', { todo: 'DEFECT: provenanceView shows a PROPOSED successor\'s title to a viewer who cannot see the incident both lessons come from, while pendingByComponent hides that same proposal' }, () => {
+test('a replacement still waiting for a person, proposed on a hidden incident, is not named on a lesson card when the proposal hint hides it', () => {
   // A replacement is proposed on the incident the lesson was learned from
   // (README: Replace… sits on that incident's card) and quotes the same
   // excerpt, so it shares the lesson's source. On a change, the panel's
@@ -156,6 +157,18 @@ test('a replacement still waiting for a person, proposed on a hidden incident, i
   assert.equal(hint.hidden, 1, 'the hint hides it');
   const view = provenanceView({ lesson: fromHidden(), successor: { id: 'L9', title: proposedWording, state: 'PROPOSED' }, visible });
   assert.deepEqual(leaks(view, proposedWording), [], 'the provenance line must not name what the hint hides');
+  assert.equal(view.replacement, null, 'no line rather than an empty one');
+  // A viewer who can see the incident is told; so is everyone once the replacement is confirmed.
+  const seen = provenanceView({ lesson: fromHidden(), successor: { id: 'L9', title: proposedWording, state: 'PROPOSED' }, visible: new Set([HIDDEN_ID]) });
+  assert.equal(seen.replacement.title, proposedWording);
+  const confirmed = provenanceView({ lesson: fromHidden(), successor: { id: 'L9', title: proposedWording, state: 'CONFIRMED' }, visible });
+  assert.equal(confirmed.replacement.title, proposedWording);
+  // A source the store names for the replacement decides over the lesson's own.
+  assert.equal(provenanceView({ lesson: fromHidden(), successor: { id: 'L9', title: proposedWording, state: 'PROPOSED', sourceId: 10003 }, visible }).replacement.title, proposedWording);
+  assert.equal(provenanceView({ lesson: fromHidden({ source: { issueId: 10003, issueKey: 'PAY-3' } }), successor: { id: 'L9', title: proposedWording, state: 'PROPOSED', sourceId: HIDDEN_ID }, visible }).replacement, null);
+  // Callers that already checked (visible null) and a lesson without a source see it, as before.
+  assert.equal(provenanceView({ lesson: fromHidden(), successor: { id: 'L9', title: proposedWording, state: 'PROPOSED' } }).replacement.title, proposedWording);
+  assert.equal(provenanceView({ lesson: fromHidden({ source: null }), successor: { id: 'L9', title: proposedWording, state: 'PROPOSED' }, visible }).replacement.title, proposedWording);
 });
 
 // --- The draft pipeline --------------------------------------------------------
@@ -170,9 +183,15 @@ test('the same drafted lesson in other letter case, spacing or bullet is stored 
   assert.deepEqual(proposals.map((proposal) => proposal.statement), ['Every migration on payments-db sets lock_timeout.']);
 });
 
-test('the same drafted lesson with or without its final full stop is stored once', { todo: 'DEFECT: parseDraft and the store\'s dedupe key compare case and spacing only, so "Set lock_timeout." and "Set lock_timeout" become two proposals' }, () => {
-  const { proposals } = parseDraft('Every migration on payments-db sets lock_timeout.\nEvery migration on payments-db sets lock_timeout');
-  assert.equal(proposals.length, 1);
+test('the same drafted lesson with or without its final full stop is stored once, with the wording it came first in', () => {
+  const { proposals } = parseDraft('Every migration on payments-db sets lock_timeout.\nEvery migration on payments-db sets lock_timeout\nEvery migration on payments-db sets lock_timeout!!  ');
+  assert.deepEqual(proposals.map((proposal) => proposal.statement), ['Every migration on payments-db sets lock_timeout.'], 'the stored text keeps its full stop');
+  // Punctuation inside the sentence still tells lessons apart.
+  assert.equal(parseDraft('Set lock_timeout: 5s.\nSet lock_timeout 5s.').proposals.length, 2);
+  // A long run of dots is trimmed in linear time.
+  const started = Date.now();
+  parseDraft(`Lesson${'.'.repeat(1900)}\nLesson`);
+  assert.ok(Date.now() - started < 500);
 });
 
 test('repeats are dropped before the cap, so ten lessons and their repeats are not reported as cut', () => {
@@ -235,20 +254,56 @@ test('a drafted lesson with a secret is dropped whole, a root cause with one is 
   assert.match(draft, /for \(const \{ proposal, personal: found \} of screened\.kept\)/);
 });
 
-test('a draft line that holds a private key is blocked: the bullet stripper must not eat the key\'s dashes', { todo: 'DEFECT: draft.js unbullet strips a leading "-" with no space after it, so "-----BEGIN … PRIVATE KEY-----" becomes "----BEGIN …", which the PRIVATE_KEY pattern no longer matches, and the whole key on one line is kept' }, () => {
+test('a draft line that holds a private key is blocked: the bullet stripper does not eat the key\'s dashes', () => {
   const line = `${pemHeader()} ${pemBody()} ${pemFooter()}`;
   assert.ok(scanFields({ statement: line }).secrets.length > 0, 'the line as sent holds a private key');
-  const { proposals } = parseDraft(`${line}\nCheck replica lag before a backfill.`);
-  const screened = screenProposals({ proposals });
-  assert.equal(screened.blocked, 1);
-  assert.deepEqual(screened.kept.map(({ proposal }) => proposal.statement), ['Check replica lag before a backfill.']);
+  for (const draft of [line, `- ${line}`, `-${line}`]) {
+    const { proposals } = parseDraft(`${draft}\nCheck replica lag before a backfill.`);
+    const screened = screenProposals({ proposals });
+    assert.equal(screened.blocked, 1, draft.slice(0, 12));
+    assert.deepEqual(screened.kept.map(({ proposal }) => proposal.statement), ['Check replica lag before a backfill.']);
+    assert.deepEqual(screened.secrets.map((hit) => hit.kind), ['PRIVATE_KEY']);
+  }
+  // A dash with white space after it is still a bullet.
+  assert.equal(parseDraft('-   Check replica lag.').proposals[0].statement, 'Check replica lag.');
+  assert.equal(parseDraft('— Check replica lag.').proposals[0].statement, 'Check replica lag.');
 });
 
-test('a private key pasted into a draft over several lines is not stored line by line: its body is the secret, not only its header', { todo: 'DEFECT: parseDraft splits a PEM block into lines and screens each alone; the base64 body lines match no pattern and would be stored as proposals (the BEGIN line too, see the test above)' }, () => {
-  const { proposals } = parseDraft([pemHeader(), pemBody(), pemBody().split('').reverse().join(''), pemFooter(), 'Check replica lag before a backfill.'].join('\n'));
-  const screened = screenProposals({ proposals });
+test('a private key pasted into a draft over several lines is not stored line by line: its body is the secret, not only its header', () => {
+  const block = [pemHeader(), pemBody(), pemBody().split('').reverse().join(''), pemFooter()];
+  for (const lines of [block, block.map((line) => `- ${line}`), block.join('\r\n').split('\n')]) {
+    const { proposals } = parseDraft(['Keep migrations short.', ...lines, 'Check replica lag before a backfill.'].join('\n'));
+    const screened = screenProposals({ proposals });
+    const stored = screened.kept.map(({ proposal }) => proposal.statement);
+    assert.deepEqual(stored, ['Keep migrations short.', 'Check replica lag before a backfill.'], `${stored.length} lines kept`);
+    assert.equal(screened.blocked, 1, 'one key, one blocked proposal for the audit log');
+    assert.ok(!JSON.stringify(screened.kept).includes(pemBody()));
+  }
+  // Without its END line the key runs to the end of the draft: nothing after the header is stored.
+  const open = screenProposals(parseDraft(['Keep migrations short.', pemHeader(), pemBody(), 'Check replica lag before a backfill.'].join('\n')));
+  assert.deepEqual(open.kept.map(({ proposal }) => proposal.statement), ['Keep migrations short.']);
+});
+
+test('a private key pasted into a description as one paragraph per line is blocked whole on the rules path too', () => {
+  const description = doc(
+    heading('What we will do differently'),
+    paragraph('Every migration on payments-db sets lock_timeout.'),
+    paragraph(pemHeader()),
+    paragraph(pemBody()),
+    paragraph(pemFooter()),
+    paragraph('Check replica lag before a backfill.'),
+  );
+  const extraction = extractLessons(adfToBlocks(description));
+  assert.ok(extraction.proposals.some((proposal) => proposal.statement === pemBody()), 'the rules make the body a proposal of its own');
+  const screened = screenProposals({ proposals: extraction.proposals, rationale: extraction.rationale });
   const stored = screened.kept.map(({ proposal }) => proposal.statement);
-  assert.deepEqual(stored, ['Check replica lag before a backfill.'], `${stored.length} lines kept`);
+  assert.ok(!stored.some((statement) => statement.includes(pemBody())), JSON.stringify(stored));
+  assert.ok(!stored.some((statement) => /PRIVATE KEY/.test(statement)));
+  assert.ok(stored.includes('Every migration on payments-db sets lock_timeout.'));
+  assert.ok(stored.includes('Check replica lag before a backfill.'));
+  // The panel's extraction screens before it stores, so the same screening applies there.
+  const panel = read('resolvers/index.js');
+  assert.match(panel, /const screened = screenProposals\(\{ proposals: extraction\.proposals, rationale: extraction\.rationale \}\);/);
 });
 
 test('no AI client drafts for a SEALED project or for a project it cannot place, on the defaults that drafting follows', () => {
@@ -286,14 +341,17 @@ test('the title of a lesson from a page is its wording cut to 120 characters, an
   assert.equal(fromPage({ statement: '   Set lock_timeout.  ', selectedText: 'y'.repeat(300) }).title, 'Set lock_timeout.');
 });
 
-test('the title cut never splits a character in two', { todo: 'DEFECT: confluence.js pageProposal cuts the title with slice(0, 119), so an emoji or other astral character at the cut leaves a lone surrogate in the stored title' }, () => {
+test('the title cut never splits a character in two', () => {
   const { title } = fromPage({ statement: `${'a'.repeat(118)}😀${'b'.repeat(10)}` });
   assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(title), JSON.stringify(title.slice(-3)));
 });
 
-test('the title cut leaves no white space before the ellipsis, as every other cut does', { todo: 'DEFECT: confluence.js cuts at 119 code units without trimming, so a word boundary at the cut gives "… word …" with a space before the ellipsis, unlike extract.js truncate' }, () => {
+test('the title cut leaves no white space before the ellipsis, as every other cut does', () => {
   const { title } = fromPage({ statement: `${'a'.repeat(118)} ${'b'.repeat(40)}` });
   assert.doesNotMatch(title, /\s…$/);
+  assert.equal(title, `${'a'.repeat(118)}…`);
+  // An emoji at the cut and white space before it: neither half a character nor a space before the ellipsis.
+  assert.equal(fromPage({ statement: `${'a'.repeat(117)} 😀${'b'.repeat(10)}` }).title, `${'a'.repeat(117)}…`);
 });
 
 test('a selection of white space only, in any of its forms, is no quote and stores nothing', () => {
@@ -304,12 +362,16 @@ test('a selection of white space only, in any of its forms, is no quote and stor
   }
 });
 
-test('a selection of invisible characters only is no quote', { todo: 'DEFECT: quoteOf trims with String.prototype.trim, which keeps zero-width spaces and joiners, so three of them pass as a quote' }, () => {
+test('a selection of invisible characters only is no quote', () => {
   assert.equal(quoteOf('​​​').ok, false);
   assert.equal(quoteOf('​‌‍﻿').ok, false);
+  assert.equal(quoteOf('​   ⁠   ​').ok, false, 'white space between them is still nothing');
+  assert.equal(quoteOf('ab​').ok, false, 'two visible characters are below the minimum');
+  // Zero-width characters in a real selection stay in the quote, matched as written.
+  assert.deepEqual(quoteOf(' lock​_timeout '), { ok: true, quote: 'lock​_timeout' });
 });
 
-test('a quote from a page is as long as any other quote, or it is evidence of nothing', { todo: `DEFECT: confluence.js MIN_PAGE_QUOTE is 3 while provenance.js MIN_QUOTE (${MIN_QUOTE}) says a shorter quote ("the", "lock") is not evidence of anything` }, () => {
+test('a quote from a page is as long as any other quote, or it is evidence of nothing', { todo: `DEFECT: confluence.js MIN_PAGE_QUOTE is 3 while provenance.js MIN_QUOTE (${MIN_QUOTE}) says a shorter quote ("the", "lock") is not evidence of anything; left for the owner, since confluence.test.mjs pins 3 on purpose` }, () => {
   assert.equal(quoteOf('lock').ok, false);
   assert.equal(quoteOf('the orders').ok, false);
   assert.equal(quoteOf('x'.repeat(MIN_QUOTE)).ok, true);
@@ -442,9 +504,19 @@ test('the request for access carries no account ID but the mentions of the proje
   assert.doesNotMatch(JSON.stringify(odd), /mention|acc-x|acc-y/);
 });
 
-test('a request to the project administrators alone also names the data security policy first, as the gate message does', { todo: 'DEFECT: appaccess.js accessRequestComment, recipients "project": the paragraph tells the project administrators to move the security level and names the data security policy only after it' }, () => {
-  const text = textOf(accessRequestComment({ key: 'PAY-48', recipients: 'project', projectAdmins: [] }));
-  const policy = text.indexOf('data security policy');
-  assert.ok(policy >= 0);
-  assert.ok(policy < text.indexOf('security level'), text);
+test('a request to the project administrators alone also names the data security policy first, as the gate message does', () => {
+  for (const projectAdmins of [[], ['acc-1']]) {
+    const comment = accessRequestComment({ key: 'PAY-48', recipients: 'project', projectAdmins });
+    const text = textOf(comment);
+    const policy = text.indexOf('data security policy');
+    assert.ok(policy >= 0);
+    assert.ok(policy < text.indexOf('security level'), text);
+    // The opening the Automation rule matches on is unchanged.
+    assert.match(text, projectAdmins.length ? /^Project administrators @: Lessonlock cannot see this work item as an app/ : /^Project administrators: Lessonlock cannot see this work item as an app/);
+    assert.equal(comment.content.length, 4, 'address, policy, what project administrators can do, footer');
+  }
+  // With the Jira administrators asked too, their paragraph names the policy first, and it is said once there.
+  const both = textOf(accessRequestComment({ key: 'PAY-48', recipients: 'both', projectAdmins: [] }));
+  assert.ok(!both.includes('The cause we know of'));
+  assert.ok(!textOf(accessRequestComment({ key: 'PAY-48', recipients: 'jira' })).includes('The cause we know of'));
 });

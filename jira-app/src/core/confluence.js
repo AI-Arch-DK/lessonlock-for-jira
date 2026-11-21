@@ -8,7 +8,7 @@
 // involved, and a person confirms the lesson in the panel as before.
 // Pure: no Forge imports.
 import { clip } from './extract.js';
-import { InputError, LIMITS, parseStatement } from './input.js';
+import { InputError, LIMITS, parseStatement, visibleLength } from './input.js';
 
 export const MIN_PAGE_QUOTE = 3;
 export const MAX_PAGE_QUOTE = LIMITS.statement;
@@ -78,15 +78,24 @@ export const pageView = (page, siteUrl) => (page ? { words: pageWords(page), url
 const refused = (code, message) => ({ ok: false, code, message });
 
 // The selection as the lesson's quote: verbatim, ends trimmed, within limits.
+// Zero-width characters are kept in the quote but do not count towards the
+// minimum: trim() leaves them, so a selection of nothing visible would pass.
 export const quoteOf = (selectedText) => {
   const quote = typeof selectedText === 'string' ? selectedText.trim() : '';
-  if (quote.length < MIN_PAGE_QUOTE) {
+  if (visibleLength(quote) < MIN_PAGE_QUOTE || visibleLength(quote.replace(/\s/g, '')) === 0) {
     return refused('INVALID_INPUT', 'Select a sentence on the page first: the selection becomes the lesson\'s quote.');
   }
   if (quote.length > MAX_PAGE_QUOTE) {
     return refused('INVALID_INPUT', `Select at most ${MAX_PAGE_QUOTE} characters: one or two sentences the lesson comes from.`);
   }
   return { ok: true, quote };
+};
+
+// The title of a long wording: cut between characters (clip), and without
+// the white space a cut at a word boundary leaves before the ellipsis.
+const titleOf = (statement) => {
+  const cut = clip(statement, 120);
+  return cut === statement ? cut : `${cut.slice(0, -1).trimEnd()}…`;
 };
 
 // Whether a proposal from a page may be made, and what it is. extension: the
@@ -118,7 +127,7 @@ export const pageProposal = ({ extension, payload, item, canEdit }) => {
     page,
     quote: selection.quote,
     statement,
-    title: clip(statement, 120),
+    title: titleOf(statement),
     components: [...new Set(wanted)],
   };
 };

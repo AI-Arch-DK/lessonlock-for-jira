@@ -378,19 +378,54 @@ const proposalFields = (proposal) => ({
   checks: (proposal?.checks ?? []).map((check) => check?.title),
 });
 
+// Where the secrets that run over several lines sit in a text: those whose
+// pattern has a redaction of its own, a private key above all. Its body
+// follows the header on lines that match nothing alone, so a text split into
+// lines before it is scanned (one lesson per line, one per paragraph) would
+// keep the body. Without its END line the key runs to the end of the text,
+// as redactSecrets takes it: where the body stops cannot be told, so
+// everything after the header counts. Returns [{ start, end, kind, label }].
+export const multilineSecretSpans = (value) => {
+  const text = typeof value === 'string' ? value : '';
+  const spans = [];
+  for (const pattern of SECRET_PATTERNS) {
+    if (!pattern.redact) continue;
+    for (const match of text.matchAll(pattern.redact)) {
+      if (pattern.valid && !pattern.valid(match)) continue;
+      spans.push({ start: match.index, end: match.index + match[0].length, kind: pattern.kind, label: pattern.label });
+    }
+  }
+  return spans;
+};
+
 // Splits extracted or drafted proposals into the ones that may be stored and
-// the ones that may not. A proposal with a secret is dropped whole; the
-// rationale, shared by all proposals of one incident, is scanned once and
-// dropped (stored as none) when it holds a secret. Kept proposals carry the
-// personal data found in them, for the flag.
+// the ones that may not. A proposal with a secret is dropped whole; so is
+// every proposal that holds a part of a secret running over several of them,
+// in their order (a private key pasted as one paragraph or line per row of
+// its body). The rationale, shared by all proposals of one incident, is
+// scanned once and dropped (stored as none) when it holds a secret. Kept
+// proposals carry the personal data found in them, for the flag.
 export const screenProposals = ({ proposals, rationale = null }) => {
   const secrets = new Map();
   const kept = [];
   let blocked = 0;
   const why = scanText(rationale ?? '');
   for (const hit of why.secrets) secrets.set(hit.kind, hit);
-  for (const proposal of proposals ?? []) {
+  const list = Array.isArray(proposals) ? proposals : [];
+  const texts = list.map((proposal) => (typeof proposal?.statement === 'string' ? proposal.statement : ''));
+  const ranges = [];
+  let at = 0;
+  for (const text of texts) {
+    ranges.push([at, at + text.length]);
+    at += text.length + 1;
+  }
+  const spans = multilineSecretSpans(texts.join('\n'));
+  const spanned = (index) => spans.filter((span) => span.start < ranges[index][1] && span.end > ranges[index][0]);
+  for (const [index, proposal] of list.entries()) {
     const scan = scanFields(proposalFields(proposal));
+    for (const { kind, label } of spanned(index)) {
+      if (!scan.secrets.some((hit) => hit.kind === kind)) scan.secrets.push({ kind, label });
+    }
     if (scan.secrets.length) {
       blocked += 1;
       for (const hit of scan.secrets) secrets.set(hit.kind, hit);

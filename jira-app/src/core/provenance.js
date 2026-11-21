@@ -94,8 +94,24 @@ export const provenanceView = ({ lesson, sources = [], predecessor = null, succe
         retiredAt: predecessor.retiredAt ?? null,
       }
       : null,
-    replacement: successor ? { id: successor.id, title: successor.title, state: successor.state } : null,
+    replacement: replacementSeen(successor, lesson, visible)
+      ? { id: successor.id, title: successor.title, state: successor.state }
+      : null,
   };
+};
+
+// A replacement still proposed is unconfirmed text of the work item it was
+// proposed on, which is the source of the lesson it replaces (the resolver
+// gives it that source: resolvers/index.js replaceLesson), unless the store
+// names its own (`sourceId`). A viewer who cannot see that work item is not
+// told its wording, as pendingByComponent only counts such a proposal; the
+// panel then shows no replacement line rather than an empty one. A confirmed
+// replacement is a lesson like any other, and its title is shown.
+const replacementSeen = (successor, lesson, visible) => {
+  if (!successor) return false;
+  if (successor.state !== 'PROPOSED') return true;
+  const sourceId = successor.sourceId ?? lesson?.source?.issueId ?? null;
+  return !sourceId || canSee(visible, sourceId);
 };
 
 // How many proposals to name per component; the rest are counted.

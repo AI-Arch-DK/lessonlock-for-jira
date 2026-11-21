@@ -11,6 +11,7 @@
 import { adfToBlocks } from './adf.js';
 import { CALLERS } from './disclosure.js';
 import { MAX_PROPOSALS, MAX_TEXT, MAX_TITLE, suggestChecks, truncate } from './extract.js';
+import { multilineSecretSpans } from './input.js';
 
 export const EXTRACTOR = 'rovo';
 // The extractor stored on a drafted lesson, and the tool names an answer
@@ -39,26 +40,51 @@ export const draftingAllowed = (level, caller = CALLERS.ROVO) => DRAFTING[caller
 
 // "- lesson", "* lesson", "– lesson", "1. lesson", "1) lesson", "- [ ] lesson"
 // → "lesson". Inner whitespace is collapsed the way adf.js does it, so a
-// drafted sentence equals the same sentence found by the rules.
+// drafted sentence equals the same sentence found by the rules. A dash is a
+// bullet only with white space after it, as in adf.js: "-----BEGIN … PRIVATE
+// KEY-----" with one dash taken off is a header no scan knows.
 const unbullet = (line) =>
   line
-    .replace(/^\s*(?:[-*•–—]\s*|\d+[.)]\s+)(?:\[[ xX]\]\s*)?/, '')
+    .replace(/^\s*(?:[-–—]\s+|[*•]\s*|\d+[.)]\s+)(?:\[[ xX]\]\s*)?/, '')
     .replace(/\s+/g, ' ')
     .trim();
+
+const secretsOnOneLine = (text) => {
+  let joined = text;
+  for (const { start, end } of multilineSecretSpans(text).sort((a, b) => b.start - a.start)) {
+    joined = joined.slice(0, start) + joined.slice(start, end).replace(/\s*[\r\n]+\s*/g, ' ') + joined.slice(end);
+  }
+  return joined;
+};
+
+// What two drafted lines are told apart by: letter case and the sentence
+// punctuation at the end do not make another lesson. Trimmed by a loop, as
+// extract.js trims, since a regular expression over a long run of dots is
+// quadratic. The key only: the stored text keeps its full stop.
+const dedupeKey = (statement) => {
+  const lower = statement.toLowerCase();
+  let end = lower.length;
+  while (end > 0 && /[\s.!?;:…。]/.test(lower[end - 1])) end -= 1;
+  return lower.slice(0, end);
+};
 
 // One lesson per line. Returns the proposals in order, without repeats, at
 // most MAX_PROPOSALS of them; `truncated` says lines were dropped at the cap,
 // `shortened` how many lines were cut at MAX_TEXT. Anything but a string is
-// an empty draft.
+// an empty draft. The whole draft is looked at for a secret that runs over
+// several lines (a private key) before it is split, and such a secret is put
+// on one line: it becomes one proposal that the scan blocks whole
+// (screenProposals), not a header that is blocked and body lines that match
+// nothing and would be stored.
 export const parseDraft = (text) => {
-  const lines = (typeof text === 'string' ? text : '').split(/\r?\n/).map(unbullet).filter(Boolean);
+  const lines = secretsOnOneLine(typeof text === 'string' ? text : '').split(/\r?\n/).map(unbullet).filter(Boolean);
   const seen = new Set();
   const proposals = [];
   let shortened = 0;
   for (const raw of lines) {
     const statement = truncate(raw, MAX_TEXT);
     if (statement !== raw) shortened += 1;
-    const key = statement.toLowerCase();
+    const key = dedupeKey(statement);
     if (seen.has(key)) continue;
     seen.add(key);
     proposals.push({ title: truncate(statement, MAX_TITLE), statement, excerpt: statement, checks: suggestChecks(statement) });
