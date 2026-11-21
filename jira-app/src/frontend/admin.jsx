@@ -101,11 +101,15 @@ const SampleData = ({ admin, act, busy }) => {
         value={project}
         onChange={pickProject}
       />
+      {/* A team-managed project has no Components setting at all (spike 07),
+          so telling its admin to create one there would send them looking for a
+          page that does not exist. */}
       {components && components.length === 0 && (
         <SectionMessage appearance="warning">
           <Text>
-            This project has no components. Create one in Project settings → Components (for example payments-db),
-            then choose the project again.
+            {admin.projects.find((candidate) => candidate.id === project?.value)?.companyManaged === false
+              ? 'This is a team-managed project, and team-managed projects have no components: choose a company-managed project.'
+              : 'This project has no components. Create one in Project settings → Components (for example payments-db), then choose the project again.'}
           </Text>
         </SectionMessage>
       )}
@@ -534,8 +538,15 @@ const Gateways = ({ admin, act, busy }) => {
         </LoadingButton>
       </Inline>
       {added && (
-        <SectionMessage appearance="success" title={`Put the ID of "${added.name}" into the gateway's configuration`}>
+        <SectionMessage appearance="success" title={`Add the ID of "${added.name}" to the gateway's gateway.json`}>
           <Stack space="space.100">
+            {/* The box holds the ID only, so it is not the whole file: the gateway refuses a gateway.json without its
+                key file and route (README, gateway step 3). */}
+            <Text>
+              This is not the whole file: gateway.json also names the key file keygen wrote, the route (host-local for a
+              gateway on the user&apos;s machine, org-internal for one inside your organisation) and the model, as step 3
+              of the gateway in the README shows.
+            </Text>
             <CodeBlock language="json" text={added.config} />
             <ButtonGroup>
               <Button onClick={() => setAdded(null)}>Done</Button>
@@ -780,8 +791,9 @@ const IncidentMarkers = ({ admin, act, busy }) => {
     <Stack space="space.100">
       <Heading as="h3">What counts as an incident</Heading>
       <Text>
-        On an incident the Lessonlock panel leads with Propose lessons; on any other work item it shows lessons
-        proposed for its components as a hint. The Confluence dialog and the incident-text tools for AI clients say
+        On an incident the Lessonlock panel leads with Propose lessons, offers Link an existing lesson and, once the
+        incident is closed with no lesson from it, asks the three postmortem questions; on any other work item it shows
+        lessons proposed for its components as a hint. The Confluence dialog and the incident-text tools for AI clients say
         whether a work item is one. Nothing else depends on it: not the gate, not the checks, not the AI access settings.
       </Text>
       <Text>Now: {config.rule}.</Text>
@@ -1060,7 +1072,7 @@ const Companion = ({ busy, setBusy, setNotice }) => {
           </Text>
         </ListItem>
         <ListItem>
-          <Text><Strong>In Bitbucket:</Strong> Workspace settings → Forge apps → Lessonlock → paste the address below → Create key pair → copy the public key.</Text>
+          <Text><Strong>In Bitbucket:</Strong> Workspace settings → Forge apps → Lessonlock → paste the address below → Save address → Create key pair → copy the public key.</Text>
         </ListItem>
         <ListItem>
           <Text><Strong>Here:</Strong> paste the public key, name it after the workspace, Add. Check that both pages show the same fingerprint, then press Test connection in Bitbucket.</Text>

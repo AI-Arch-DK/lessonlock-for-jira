@@ -97,6 +97,17 @@ const versionChange = (component, stamp, versions) => {
   return ` (${change}stamp ${stampHash(stamp)})`;
 };
 
+// What to do about the first open check. Only an attestation is done in the
+// Lessonlock panel; a field rule is met on the work item itself, which the
+// check reads live, so sending a person to the panel for it would send them
+// to a place with no button for it.
+const openCheckRemedy = (check) => {
+  if (check.kind === 'FIELD_RULE' && check.rule?.type === 'label') return `Add the label "${short(check.rule.label)}" to the work item, then try again.`;
+  if (check.kind === 'FIELD_RULE' && check.rule?.type === 'field') return `Fill in the field ${short(check.rule.name ?? check.rule.fieldId)} on the work item, then try again.`;
+  if (check.kind === 'FIELD_RULE' && check.rule?.type === 'link') return 'Add the link to the work item, then try again.';
+  return 'Complete it in the Lessonlock panel, then try again.';
+};
+
 // Builds the message Jira shows when the validator blocks, and the panel shows
 // as the item's status. It starts with the reason code so that people can
 // search for it and the Rovo agent can explain it.
@@ -119,7 +130,7 @@ const messageFor = (code, { key, lesson, check, component, stamp, versions, extr
       if (check.reason === 'FIELD_UNAVAILABLE') {
         return `Lessonlock: CHECKS_OPEN. "${short(check.title)}" from the lesson "${short(lesson.title)}" cannot be checked on ${key}${more}: the field ${short(check.rule?.name ?? check.rule?.fieldId)} is not available on this work item (not on its screens, or not in its project and type). An admin adds the field, or the lesson is replaced.`;
       }
-      return `Lessonlock: CHECKS_OPEN. "${short(check.title)}" from the lesson "${short(lesson.title)}" is not done on ${key}${more}. Complete it in the Lessonlock panel, then try again.`;
+      return `Lessonlock: CHECKS_OPEN. "${short(check.title)}" from the lesson "${short(lesson.title)}" is not done on ${key}${more}. ${openCheckRemedy(check)}`;
     case CODES.APPROVAL_MISSING:
       return `Lessonlock: APPROVAL_MISSING. Every check on ${key} passes, but nobody has approved it yet. A reviewer approves it in the Lessonlock panel.`;
     case CODES.EVIDENCE_CHANGED:

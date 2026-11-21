@@ -157,7 +157,7 @@ const App = () => {
                   />
                 </Stack>
               )
-              : <Note>{incident.key} has no component yet: add one in Jira before the lesson is confirmed.</Note>}
+              : <Note>{incident.key} has no component, so the lesson gets none: add one to the lesson with Edit in the Lessonlock panel before it is confirmed.</Note>}
           </Stack>
         )}
       </Stack>

@@ -114,7 +114,7 @@ export const extractLessons = (blocks) => {
   let current = null;
 
   const open = (kind, title) => {
-    current = { kind, title, items: [], paragraphs: [] };
+    current = { kind, title, lead: [], items: [], paragraphs: [] };
     sections.push(current);
   };
 
@@ -134,7 +134,7 @@ export const extractLessons = (blocks) => {
       const inline = inlineSection(block.text);
       if (inline) {
         open(inline.kind, block.text);
-        current.paragraphs.push(inline.rest);
+        current.lead.push(inline.rest);
         continue;
       }
     }
@@ -145,15 +145,18 @@ export const extractLessons = (blocks) => {
 
   const rationale = sections
     .filter((section) => section.kind === 'rationale')
-    .flatMap((section) => [...section.paragraphs, ...section.items])
+    .flatMap((section) => [...section.lead, ...section.paragraphs, ...section.items])
     .join(' ')
     .trim();
 
   // Inside a lesson section, list items win; paragraphs count only when the
-  // section has no list (prose such as "Next time we will …").
+  // section has no list (prose such as "Next time we will …"). The text after
+  // an inline opening ("Action items: set lock_timeout.") is a lesson either
+  // way: it was written as one, and the README offers that form, so a list
+  // that follows must not drop it.
   const statements = sections
     .filter((section) => section.kind === 'lesson')
-    .flatMap((section) => (section.items.length ? section.items : section.paragraphs));
+    .flatMap((section) => [...section.lead, ...(section.items.length ? section.items : section.paragraphs)]);
 
   const seen = new Set();
   const proposals = [];

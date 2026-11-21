@@ -91,9 +91,11 @@ export const noticeComment = (evaluation) => {
       ...(items.length
         ? [paragraph(text(fresh.length === 1 ? 'New since the approval:' : 'New since the approval (all of them apply):')), { type: 'bulletList', content: items }]
         : []),
+      // The job comments whether or not a workflow carries the gate (README,
+      // "Install now, gate later"), so the block is promised only where it is.
       paragraph(text(
-        'The release transition stays blocked until these checks pass and someone approves the work item again. ' +
-        'Lessonlock checks every transition live; this comment is only a notice.',
+        'Where the workflow has the Lessonlock gate, the release transition stays blocked until these checks pass and ' +
+        'someone approves the work item again: there, Lessonlock checks every transition live; this comment is only a notice.',
         [{ type: 'em' }],
       )),
     ],

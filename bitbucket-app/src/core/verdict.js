@@ -47,7 +47,7 @@ export const verdictFor = ({ paired, results, more = false, commitsComplete = tr
     return {
       success: false,
       state: 'NOT_PAIRED',
-      message: 'Lessonlock is not paired with Jira yet: a workspace admin creates a key pair in Workspace settings → Lessonlock and adds its public key on the Lessonlock admin page in Jira.',
+      message: 'Lessonlock is not paired with Jira yet: a workspace admin saves the Jira address and creates a key pair in Workspace settings → Forge apps → Lessonlock, and adds its public key on the Lessonlock admin page in Jira.',
     };
   }
   const channel = results.find((result) => CHANNEL_CODES.has(result.code));
@@ -55,7 +55,7 @@ export const verdictFor = ({ paired, results, more = false, commitsComplete = tr
     return {
       success: false,
       state: 'CHANNEL',
-      message: `Lessonlock could not ask Jira: ${wordsFor(channel.code)}. A workspace admin can test the connection in Workspace settings → Lessonlock.`,
+      message: `Lessonlock could not ask Jira: ${wordsFor(channel.code)}. A workspace admin can test the connection in Workspace settings → Forge apps → Lessonlock.`,
     };
   }
   // Commits Lessonlock did not read may name work items it did not check,

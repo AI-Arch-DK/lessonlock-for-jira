@@ -20,12 +20,15 @@ export const APP_ROLE = 'atlassian-addons-project-access';
 
 // The gate's message. It keeps the CHECKS_UNVERIFIABLE code (the companion's
 // static outputs and the reason code table know it) and says what to change.
+// The panel is offered only "if it is shown": under a data security policy,
+// the cause we know of, Jira hides the app's panel in the project, so the
+// request cannot come from there and goes to an organization admin.
 export const unreadableMessage = (key) =>
   `Lessonlock: ${CODES.CHECKS_UNVERIFIABLE}. Lessonlock cannot see ${key} as an app, so the transition is blocked. ` +
   'Ask an organization admin whether a data security policy blocks apps in this project (Atlassian Administration → ' +
   `Security → Data security policy). Also check that the project's permission scheme gives the project role ${APP_ROLE} ` +
-  '"Browse projects" and that the work item\'s security level includes that role; the Lessonlock panel on the work item ' +
-  'can send that request.';
+  '"Browse projects" and that the work item\'s security level includes that role. If the Lessonlock panel is shown on ' +
+  'the work item, it can send that request; otherwise ask an organization admin.';
 
 // The panel's warning, shown before anyone tries the transition. The panel
 // holds no copy of these words: it renders the title and the body from here,
@@ -105,11 +108,15 @@ export const accessRequestComment = ({ key, recipients, projectAdmins = [] }) =>
       '(Atlassian Administration → Security → Data security policy), which only an organization admin can change.',
     )));
   }
+  // Check, not move: no security level hid a work item from the app in our
+  // own checks, so moving a work item to a wider level would expose it and
+  // most likely change nothing. The request goes on to the policy either way.
   if (toProject) {
     asks.push(paragraph(text(
-      'Project administrators: if the work item has a security level, move it to a level that includes the role ' +
-      `${APP_ROLE}; otherwise pass this request on to a Jira administrator, who can ask an organization admin whether ` +
-      'a data security policy blocks apps in this project.',
+      'Project administrators: if the work item has a security level, check that the level includes the role ' +
+      `${APP_ROLE} (in our own checks no level hid a work item from the app, so do not move it to a wider level for ` +
+      'this alone); either way, pass this request on to a Jira administrator, who can ask an organization admin ' +
+      'whether a data security policy blocks apps in this project.',
     )));
   }
   return {

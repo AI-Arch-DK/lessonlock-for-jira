@@ -30,7 +30,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
 import { UNREADABLE_TITLE, unreadableWarning } from '../core/appaccess.js';
-import { emptyProposal, INVITATION_LEAD, invitesPostmortem, NO_COMPONENT_NOTE, POSTMORTEM_QUESTIONS } from '../core/postmortem.js';
+import { emptyProposal, INVITATION_ANSWERS, INVITATION_LEAD, invitesPostmortem, NO_COMPONENT_NOTE, POSTMORTEM_QUESTIONS, PROPOSE_HINT } from '../core/postmortem.js';
 import { NOT_SEEN_TITLE, notSeenHint } from '../core/sightings.js';
 
 // Must match the rovo:agent module in manifest.yml.
@@ -536,7 +536,7 @@ const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = 
       </Inline>
       {lesson.statement !== lesson.title && <Text>{lesson.statement}</Text>}
       <Text>
-        {lesson.components.length ? `Components: ${lesson.components.join(', ')}` : 'No components yet: add one before confirming.'}
+        {lesson.components.length ? `Components: ${lesson.components.join(', ')}` : 'No components yet: add one with Edit before confirming.'}
       </Text>
       {lesson.checks.map((check) => (
         <Text key={check.id}>• {check.kind === 'ATTESTATION' ? 'Attest' : 'Rule'}: {check.title}</Text>
@@ -822,17 +822,13 @@ const LessonsSection = ({ item, sourced, linked, candidates, provenance, allowSe
               <Text key={question}><Strong>{question}</Strong> {hint}</Text>
             ))}
             {!item.components?.length && <Text><Em>{NO_COMPONENT_NOTE}</Em></Text>}
-            <Text>
-              Write the answers in the description (sections such as "Root cause", "What we will do differently",
-              "Action items"), then press Propose lessons from description. Nothing becomes a check until a person
-              confirms it.
-            </Text>
+            <Text>{INVITATION_ANSWERS}</Text>
           </Stack>
         )
         : (
           <Text>
             {item.looksLikeIncident
-              ? 'Propose lessons from the postmortem in the description (sections such as "Root cause", "What we will do differently", "Action items"). Nothing becomes a check until a person confirms it.'
+              ? PROPOSE_HINT
               : 'If this work item is an incident, propose lessons from its postmortem.'}
           </Text>
         ))}
@@ -847,7 +843,7 @@ const LessonsSection = ({ item, sourced, linked, candidates, provenance, allowSe
             if (result.duplicates) parts.push(`${result.duplicates} already proposed earlier`);
             if (result.blocked) parts.push(`${result.blocked} not stored because it looks like it contains ${result.secrets}; remove it from the description`);
             if (result.rationaleBlocked) parts.push(`the root cause was not stored because it looks like it contains ${result.secrets}`);
-            if (result.componentsMissing) parts.push('add components before confirming');
+            if (result.componentsMissing) parts.push('this work item has no component, so add one to each lesson with Edit before confirming');
             return `${parts.join('; ')}.${personalNote(result)}`;
           })}
         >
