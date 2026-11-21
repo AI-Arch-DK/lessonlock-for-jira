@@ -232,6 +232,21 @@ export const parsePublicKey = (input) => {
   return { ok: true, publicKey: value };
 };
 
+// Whether a public key may be registered as a new gateway: not while a gateway
+// with it is active, and never again once a gateway with it was revoked. A key
+// is revoked because it may have leaked, so whoever holds it must not be let
+// back in under a new gateway; the companion's keys are kept the same way. A
+// new key pair (keygen --force) gives a new key. Returns null when it may, or
+// { reason, message }.
+export const gatewayKeyConflict = (existing, publicKey) => {
+  const same = (existing ?? []).filter((gateway) => gateway?.publicKey === publicKey);
+  if (same.some((gateway) => !gateway.revokedAt)) return { reason: 'ACTIVE', message: 'A gateway with this public key is registered already.' };
+  if (same.length) {
+    return { reason: 'REVOKED', message: 'This key was revoked and cannot be added again. Make a new key pair with the gateway (keygen --force) and add its public key.' };
+  }
+  return null;
+};
+
 // Hidden characters that could disguise a name, as for model names (N1).
 const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
 

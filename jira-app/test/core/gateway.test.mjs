@@ -273,3 +273,19 @@ test('Q: AI usage counts requests signed by a gateway apart from external client
   ], { now: new Date('2026-11-08T18:00:00Z') });
   assert.deepEqual(Object.fromEntries(usage.byClient.map((row) => [row.key, row.total])), { mcp: 3, 'mcp-signed': 1, rovo: 1 });
 });
+
+test('a public key may not be registered again while its gateway is active, nor ever after that gateway was revoked', async () => {
+  const { gatewayKeyConflict } = await import('../../src/core/gateway.js');
+  const key = 'xc9nxAZFPlX9UyD5nseSpDUXQ5fJ8Klk4_nlWnWIiRM';
+  assert.equal(gatewayKeyConflict([], key), null);
+  assert.equal(gatewayKeyConflict([{ publicKey: 'other', revokedAt: null }], key), null);
+  assert.equal(gatewayKeyConflict([{ publicKey: key, revokedAt: null }], key).reason, 'ACTIVE');
+  // Revoked because it may have leaked: whoever holds it does not come back under a new gateway.
+  const revoked = gatewayKeyConflict([{ publicKey: key, revokedAt: '2026-11-08T15:06:11Z' }], key);
+  assert.equal(revoked.reason, 'REVOKED');
+  assert.match(revoked.message, /revoked and cannot be added again/);
+  assert.equal(gatewayKeyConflict([{ publicKey: key, revokedAt: '2026-11-08T15:06:11Z' }, { publicKey: key, revokedAt: null }], key).reason, 'ACTIVE');
+  // The resolver asks this before it adds a gateway.
+  const admin = readFileSync(new URL('../../src/resolvers/admin.js', import.meta.url), 'utf8');
+  assert.match(admin, /const conflict = gatewayKeyConflict\(existing, key\.publicKey\);\n {2}if \(conflict\) throw new UserError\('INVALID_INPUT', conflict\.message\);/);
+});

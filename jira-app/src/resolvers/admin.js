@@ -9,7 +9,7 @@ import { APPROVER_OPTIONS, approverWords, parseApproverPermission, readApproverP
 import { describeAudit } from '../core/audit.js';
 import { lessonScopeWords, parseLessonScope, readLessonScope } from '../core/scope.js';
 import { fingerprintOf, MAX_COMPANION_KEYS, parseCompanionKey, parseLabel } from '../core/companion.js';
-import { GATEWAY_KINDS, gatewayConfig, MAX_ACTIVE_GATEWAYS, newGatewayId, parseGatewayName, parsePublicKey } from '../core/gateway.js';
+import { GATEWAY_KINDS, gatewayConfig, gatewayKeyConflict, MAX_ACTIVE_GATEWAYS, newGatewayId, parseGatewayName, parsePublicKey } from '../core/gateway.js';
 import { auditCsv, cut, EXPORT_LIMITS, exportAuditDetail, exportSince, lessonsExport, parseExportRequest } from '../core/export.js';
 import { DEFAULT_INCIDENT_WORDS, describeIncidentMarkers, isIncident, parseIncidentMarkers, readIncidentMarkers } from '../core/incident.js';
 import { fallbackLevel, isPrivacyLevel, levelOf } from '../core/privacy.js';
@@ -467,9 +467,8 @@ define('addGateway', async ({ payload, accountId }) => {
   const key = parsePublicKey(payload.publicKey);
   if (!key.ok) throw new UserError('INVALID_INPUT', key.message);
   const existing = await listGateways();
-  if (existing.some((gateway) => !gateway.revokedAt && gateway.publicKey === key.publicKey)) {
-    throw new UserError('INVALID_INPUT', 'A gateway with this public key is registered already.');
-  }
+  const conflict = gatewayKeyConflict(existing, key.publicKey);
+  if (conflict) throw new UserError('INVALID_INPUT', conflict.message);
   if (existing.filter((gateway) => !gateway.revokedAt).length >= MAX_ACTIVE_GATEWAYS) {
     throw new UserError('INVALID_INPUT', `At most ${MAX_ACTIVE_GATEWAYS} gateways can be active. Revoke one first.`);
   }
