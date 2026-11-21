@@ -134,7 +134,10 @@ export const parseArgs = (argv, env = process.env) => {
     } else if (KEY_OPTION.test(arg)) {
       throw new ConfigError('the private key is read from its file only, never from the command line');
     } else {
-      throw new ConfigError(`unknown option ${arg}; usage: lessonlock-gateway --config <file> -- <upstream command> [args…]`);
+      // Named without its value: what follows "=" or stands alone may be a key
+      // under a name this gateway does not know, and nothing of a key is printed.
+      const what = arg.startsWith('-') ? `unknown option ${arg.split('=')[0]}` : 'an unexpected argument before "--"';
+      throw new ConfigError(`${what}; usage: lessonlock-gateway --config <file> -- <upstream command> [args…]`);
     }
   }
   const upstream = argv.slice(index);

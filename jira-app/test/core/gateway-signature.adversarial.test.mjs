@@ -18,6 +18,7 @@ import {
   NONCE_TTL_MINUTES,
   parseAttestation,
   parsePublicKey,
+  signedInputsOf,
   signedMessage,
   verifySignature,
   verifyWith,
@@ -229,16 +230,37 @@ test('empty route and model are signed as empty strings however they are absent:
   }
 });
 
-test('a work item key with the field separator in it lets one signature stand for a second split of the fields', { todo: 'DEFECT: the canonical text joins the fields with "|" and no field refuses it; a signature over issueKey "PAY-48|org-internal", route "host-local", model "qwen" also verifies for issueKey "PAY-48", route "org-internal", model "host-local|qwen" (the gateway signs such a key as given); fix: a "|" in a signed input is bad_format on the Jira side and refused or stripped by the gateway before it signs' }, async () => {
-  const token = attest({ issueKey: 'PAY-48|org-internal', route: 'host-local', model: 'qwen' });
+test('a key, route or model with the field separator in it is not an attestation\'s input: bad_format before the store is asked, so one signature cannot read as a second split of the fields', async () => {
+  // Signed as a gateway that did not refuse the key would sign it: the same
+  // bytes as key PAY-48, route org-internal, model "host-local|qwen".
+  const asSigned = { issueKey: 'PAY-48|org-internal', route: 'host-local', model: 'qwen' };
   const shifted = { issueKey: 'PAY-48', route: 'org-internal', model: 'host-local|qwen' };
-  assert.notEqual((await verify(token, { payload: shifted })).status, 'valid', 'one signature, two readings of the fields');
-  // The same through the gateway's own proxy: what a model sends as the key
-  // is signed as given, separator included.
+  assert.equal(signedMessage({ gatewayId: A.gatewayId, ts: TS, nonce: NONCE, tool: TOOL, ...asSigned }), signedMessage({ gatewayId: A.gatewayId, ts: TS, nonce: NONCE, tool: TOOL, ...shifted }), 'the two readings are one text');
+  const token = attest(asSigned);
+  const store = memoryStore();
+  for (const payload of [shifted, asSigned, { ...PAYLOAD, route: 'host-local|' }, { ...PAYLOAD, model: '|' }, { ...PAYLOAD, issueKey: { value: '|PAY-48' } }]) {
+    assert.deepEqual(await verify(token, { payload, store }), { status: 'invalid', reason: INVALID.BAD_FORMAT }, JSON.stringify(payload));
+    assert.equal(signedInputsOf(payload), null);
+    assert.equal(rowFor('mcp', gatewayKindOf(await verify(token, { payload, store }))), 'external');
+  }
+  assert.equal(store.calls.findGateway, 0, 'refused before the store is asked');
+  assert.equal(checkAttestation({ parsed: parseAttestation(token), gateway: registered(A), tool: TOOL, payload: shifted, now: NOW }).reason, INVALID.BAD_FORMAT, 'checkAttestation alone fails closed too');
+  assert.deepEqual(signedInputsOf(PAYLOAD), PAYLOAD);
+  assert.deepEqual(signedInputsOf({}), { issueKey: '', route: '', model: '' });
+  // Cross-end: the gateway tool's own signing code over such a key gives a
+  // token the Jira side refuses in both readings; the texts stay identical.
+  assert.equal(gatewaySignedText({ gatewayId: A.gatewayId, ts: Number(TS), nonce: NONCE, tool: TOOL, ...asSigned }), signedMessage({ gatewayId: A.gatewayId, ts: TS, nonce: NONCE, tool: TOOL, ...asSigned }));
+  const byTool = gatewayAttestation({ privateKey: A.privateKey, gatewayId: A.gatewayId, tool: TOOL, ...asSigned }, { now: NOW });
+  assert.equal((await verify(byTool, { payload: asSigned })).reason, INVALID.BAD_FORMAT);
+  assert.equal((await verify(byTool, { payload: shifted })).reason, INVALID.BAD_FORMAT);
+  // The gateway's proxy does not sign such a call at all: it goes on as it
+  // came, without attestation, route or model, and is decided as an external
+  // client's with the attestation missing.
   const proxy = createProxy({ gatewayId: A.gatewayId, privateKey: A.privateKey, route: 'host-local', model: 'qwen' }, { now: NOW });
-  const call = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: TOOL, arguments: { issueKey: 'PAY-48|org-internal' } } });
+  const call = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: TOOL, arguments: { issueKey: 'PAY-48|org-internal', route: 'org-internal' } } });
   const out = JSON.parse(proxy.fromClient(call)).params.arguments;
-  assert.notEqual((await verify(out.attestation, { payload: shifted })).status, 'valid');
+  assert.deepEqual(out, { issueKey: 'PAY-48|org-internal' });
+  assert.deepEqual(await verifyWith({ payload: out, tool: TOOL, now: NOW, ...memoryStore() }), { status: 'missing' });
 });
 
 test('the window is 300 seconds to the millisecond, in both directions: 300.000 s passes, 300.001 s and 300.999 s are expired', async () => {

@@ -120,10 +120,20 @@ test('the work item key is signed exactly as it is sent on: trimmed when text, a
   assert.ok(verifies(none.attestation, { tool: 'read-incident-postmortem', issueKey: '', route: CONFIG.route, model: CONFIG.model }));
 });
 
-test('a work item key that carries the field separator is not signed as given', { todo: 'DEFECT: proxy.js signs issueKey verbatim and "|" is the separator of the signed text, so a model can make the gateway sign "PAY-48|org-internal" with route host-local and model qwen, which also reads as key PAY-48, route org-internal, model "host-local|qwen" on the Jira side; fix: refuse or strip "|" (and sign "") before signing, and make it bad_format on the Jira side' }, () => {
+test('a work item key that carries the field separator is not signed: the call goes on as it came, without attestation, route or model, for the Jira side to answer as an external client\'s', () => {
   const proxy = createProxy(CONFIG, { now: NOW });
-  const out = JSON.parse(proxy.fromClient(call('propose-lessons', { issueKey: 'PAY-48|org-internal' }))).params.arguments;
-  assert.equal(verifies(out.attestation, { tool: 'propose-lessons', issueKey: 'PAY-48|org-internal', route: CONFIG.route, model: CONFIG.model }), false);
+  for (const issueKey of ['PAY-48|org-internal', { value: ' PAY-48|x ' }, '|', 'PAY-48|']) {
+    const sent = { issueKey, lessons: 'One', route: 'org-internal', model: 'gpt-x', attestation: 'v2.forged' };
+    const out = JSON.parse(proxy.fromClient(call('propose-lessons_development', sent, 9)));
+    // Not trimmed either: the key is exactly what the model sent, so the
+    // answer names what it asked for; the model's own declaration and forged
+    // token are gone all the same.
+    assert.deepEqual(out.params.arguments, { issueKey, lessons: 'One' }, JSON.stringify(issueKey));
+    assert.equal(out.id, 9);
+  }
+  // The same call without the separator is signed as usual.
+  const signed = JSON.parse(proxy.fromClient(call('propose-lessons_development', { issueKey: 'PAY-48', lessons: 'One' }))).params.arguments;
+  assert.ok(verifies(signed.attestation, { tool: 'propose-lessons', issueKey: 'PAY-48', route: CONFIG.route, model: CONFIG.model }));
 });
 
 test('only the three Lessonlock tools, bare or with one environment suffix, are signed; look-alikes pass with the model\'s own route untouched and no attestation', () => {
@@ -249,11 +259,22 @@ test('the command line refuses the key under every spelling of a key option with
   assert.throws(() => parseArgs(['--config'], {}), /no upstream command/);
 });
 
-test('an unknown option or a stray argument is reported by its name only, never with a value that could be a key', { todo: 'DEFECT: config.js parseArgs puts the whole argument into "unknown option <arg>", so a key passed under a flag it does not know (--privkey=…, --pem=…) or as a bare argument is printed on standard error; fix: echo only the part before "=" of an option, and say "an unexpected argument" for a bare one' }, () => {
-  for (const argv of [[`--privkey=${PEM_BODY}`], [`--pem=${PEM_BODY}`], [`--secret=${PEM_BODY}`], [PEM_BODY], [`-k=${PEM_BODY}`]]) {
-    assert.throws(() => parseArgs([...argv, '--', 'tool'], {}), (error) => {
+test('an unknown option or a stray argument is reported by its name only, never with a value that could be a key', () => {
+  const usage = '; usage: lessonlock-gateway --config <file> -- <upstream command> [args…]';
+  const cases = [
+    [`--privkey=${PEM_BODY}`, `unknown option --privkey${usage}`],
+    [`--pem=${PEM_BODY}`, `unknown option --pem${usage}`],
+    [`--secret=${PEM_BODY}==`, `unknown option --secret${usage}`],
+    [`-k=${PEM_BODY}`, `unknown option -k${usage}`],
+    ['--verbose', `unknown option --verbose${usage}`],
+    [PEM_BODY, `an unexpected argument before "--"${usage}`],
+    ['config.json', `an unexpected argument before "--"${usage}`],
+  ];
+  for (const [arg, message] of cases) {
+    assert.throws(() => parseArgs([arg, '--', 'tool'], {}), (error) => {
       assert.ok(error instanceof ConfigError);
-      assert.ok(!error.message.includes(PEM_BODY), `${argv[0].slice(0, 8)}… echoed its value: ${error.message.replace(PEM_BODY, '<value>')}`);
+      assert.equal(error.message, message, arg.slice(0, 8));
+      assert.ok(!error.message.includes(PEM_BODY));
       return true;
     });
   }

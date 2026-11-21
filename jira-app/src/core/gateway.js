@@ -15,9 +15,10 @@
 // x), so Lessonlock stores no secret. tool is the action's key in the
 // manifest without the environment suffix; issueKey, route and model are the
 // inputs as they arrived ({ value } unwrapped, nothing trimmed), "" when
-// absent. So a signature covers one tool, one work item and one declaration,
-// for 300 seconds, once. Version v1 (HMAC with a shared key, never shipped)
-// is not accepted.
+// absent; an input with "|" in it, the separator of the signed text, is not an
+// attestation's input (bad_format). So a signature covers one tool, one work
+// item and one declaration, for 300 seconds, once. Version v1 (HMAC with a
+// shared key, never shipped) is not accepted.
 // A missing or invalid attestation is never refused: the request is decided
 // as an external AI client's, whatever route it declares (fail closed on
 // access). Pure: no Forge imports; the store checks the nonce.
@@ -77,9 +78,25 @@ export const parseAttestation = (input) => {
 // { value }; "" when absent or of another kind.
 export const signedInput = (value) => textInput(value) ?? '';
 
+// The separator of the signed text. No other part can hold it: the gateway
+// ID, the time, the nonce and the signature are checked against alphabets
+// without it, and the tool is a key of the manifest.
+const SEPARATOR = '|';
+
+// The three inputs the signature covers, as signed; null when one of them
+// holds the separator. Such an input would let one signature read as another
+// split of the fields: key "PAY-4|org-internal" with route "host-local" and
+// model "qwen" signs the same bytes as key "PAY-4" with route "org-internal"
+// and model "host-local|qwen". So it is not an attestation's input at all,
+// whatever the signature says (fail closed).
+export const signedInputsOf = (payload) => {
+  const inputs = { issueKey: signedInput(payload?.issueKey), route: signedInput(payload?.route), model: signedInput(payload?.model) };
+  return Object.values(inputs).some((value) => value.includes(SEPARATOR)) ? null : inputs;
+};
+
 // The signed text of a request.
 export const signedMessage = ({ gatewayId, ts, nonce, tool, issueKey, route, model }) =>
-  [ATTESTATION_VERSION, gatewayId, ts, nonce, tool, issueKey, route, model].map((part) => String(part ?? '')).join('|');
+  [ATTESTATION_VERSION, gatewayId, ts, nonce, tool, issueKey, route, model].map((part) => String(part ?? '')).join(SEPARATOR);
 
 // The public key as Node takes it; null when it is not one.
 const publicKeyObject = (publicKey) => {
@@ -110,21 +127,16 @@ export const verifySignature = (publicKey, message, sig) => {
 // gateway with that ID or null, the request's tool and inputs, now in
 // milliseconds. Returns { status: 'valid' } or { status: 'invalid', reason }.
 // The order keeps an unsigned caller from learning anything but the format:
-// the gateway, then the time, then the signature. The store records the
-// nonce only after a valid signature, so nobody can fill its table.
+// the inputs' format, the gateway, then the time, then the signature. The
+// store records the nonce only after a valid signature, so nobody can fill
+// its table.
 export const checkAttestation = ({ parsed, gateway, tool, payload, now = Date.now() }) => {
+  const inputs = signedInputsOf(payload);
+  if (!inputs) return { status: 'invalid', reason: INVALID.BAD_FORMAT };
   if (!gateway) return { status: 'invalid', reason: INVALID.UNKNOWN_GATEWAY };
   if (gateway.revokedAt) return { status: 'invalid', reason: INVALID.REVOKED };
   if (Math.abs(now / 1000 - Number(parsed.ts)) > MAX_SKEW_SECONDS) return { status: 'invalid', reason: INVALID.EXPIRED };
-  const message = signedMessage({
-    gatewayId: parsed.gatewayId,
-    ts: parsed.ts,
-    nonce: parsed.nonce,
-    tool,
-    issueKey: signedInput(payload?.issueKey),
-    route: signedInput(payload?.route),
-    model: signedInput(payload?.model),
-  });
+  const message = signedMessage({ gatewayId: parsed.gatewayId, ts: parsed.ts, nonce: parsed.nonce, tool, ...inputs });
   if (!verifySignature(gateway.publicKey, message, parsed.sig)) return { status: 'invalid', reason: INVALID.BAD_SIGNATURE };
   return { status: 'valid' };
 };
@@ -139,6 +151,9 @@ export const checkAttestation = ({ parsed, gateway, tool, payload, now = Date.no
 export const verifyWith = async ({ payload, tool, now = Date.now(), findGateway, recordNonce }) => {
   const parsed = parseAttestation(payload?.attestation);
   if (parsed.status !== 'parsed') return parsed;
+  // An input with the separator in it is refused before the store is asked,
+  // like any other flaw of the format.
+  if (!signedInputsOf(payload)) return { status: 'invalid', reason: INVALID.BAD_FORMAT };
   const { gatewayId } = parsed;
   try {
     const gateway = await findGateway(gatewayId);

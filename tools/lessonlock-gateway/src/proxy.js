@@ -48,6 +48,14 @@ export const createProxy = (config, options = {}) => {
       : {};
     for (const name of HIDDEN_INPUTS) delete args[name];
     const issueKey = keyInput(args.issueKey);
+    // "|" separates the fields of the signed text: a key with it in would let
+    // the signature read as another split of the fields, and the Jira side
+    // refuses such a request as bad_format. Signing a changed key would sign
+    // something else than what was sent, and this side of the pipe has no
+    // way to answer the client, so the call goes on as it came, unsigned and
+    // undeclared: an external client's, which Lessonlock answers with "no
+    // valid work item key".
+    if (issueKey !== null && issueKey.includes('|')) return { ...message, params: { ...message.params, arguments: args } };
     if (issueKey !== null) args.issueKey = issueKey;
     args.route = config.route;
     if (config.model) args.model = config.model;
