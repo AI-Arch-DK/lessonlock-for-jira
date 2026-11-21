@@ -17,7 +17,7 @@ import { FINDING_LABELS } from './input.js';
 // client request has an empty actor when the platform does not name the user
 // (MCP calls). Any other entry with an empty actor belongs to an account that
 // was closed and erased by the personal data job.
-const APP_ACTIONS = new Set(['CLEARANCE_EXPIRED']);
+const APP_ACTIONS = new Set(['CLEARANCE_EXPIRED', 'OVERRIDE_USED']);
 const UNNAMED_ACTIONS = new Set(['AI_ACCESS']);
 // Requests of the Bitbucket companion app come over a web trigger, which
 // carries no user at all.

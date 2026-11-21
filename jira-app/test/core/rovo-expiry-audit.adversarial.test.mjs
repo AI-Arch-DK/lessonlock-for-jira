@@ -456,7 +456,7 @@ test('at SEALED an external MCP client is told nothing about the work item, not 
   });
 });
 
-test('a work item no lesson applies to is answered with NO_LESSONS, and the answer itself says it is not an approval', { todo: 'DEFECT: the NO_LESSONS answer (full or minimal, Rovo or MCP) never says it is not an approval; only the Rovo agent prompt and the skill do, so an MCP client has no such phrase' }, async () => {
+test('a work item no lesson applies to is answered with NO_LESSONS, and the answer itself says it is not an approval', async () => {
   await inWorld((world) => { world.lessons = []; setLevel(world, 'OPEN'); }, async () => {
     for (const call of Object.values(CALLS)) {
       const text = await call({ issueKey: 'PAY-48', context });
@@ -907,7 +907,7 @@ test('expiry: a failed audit write does not undo or repeat a comment that was se
   });
 });
 
-test('expiry: when the notice cannot be marked sent after the comment was posted, the audit log still gets the entry', { todo: 'DEFECT: expiry.js:43-49 marks the notice sent before it audits, so a failure of that one UPDATE leaves a posted comment with no CLEARANCE_EXPIRED entry, and the retry skips it as ALREADY_NOTIFIED (the claim is only taken over after 10 minutes, the retries come after 1 to 3)' }, async () => {
+test('expiry: when the notice cannot be marked sent after the comment was posted, the audit log still gets the entry', async () => {
   await inWorld((world) => {
     expired(world);
     const original = world.sql;
@@ -1117,7 +1117,7 @@ test('audit: who did it is a role. An action the app takes by itself is "the app
   assert.equal(by('CLEARANCE_APPROVED', null), 'former-user', 'an erased account');
 });
 
-test('audit: an override used by the gate has no actor and is the app\'s doing, not a former user\'s', { todo: 'DEFECT: core/audit.js:20 lists only CLEARANCE_EXPIRED as an app action, but gate.js:42 writes OVERRIDE_USED with actor null, so the admin page and the CSV export show "a former user" for it' }, () => {
+test('audit: an override used by the gate has no actor and is the app\'s doing, not a former user\'s', () => {
   assert.equal(auditModule.describeAudit({ action: 'OVERRIDE_USED', actor: null, detail: { code: 'CHECKS_OPEN', from: '1', to: '3' } }).by, 'app');
   assert.match(read('gate.js'), /action: 'OVERRIDE_USED',?\s/);
 });
@@ -1228,7 +1228,7 @@ test('jira: a work item that is not there or not visible is null, any other fail
   }
 });
 
-test('jira: an answer of 200 that is not a work item (no ID, no key) is a failure, so the gate cannot read it as a work item with no components', { todo: 'DEFECT: jira.js:23-30 reads a 200 whose body is {} (or [], 12, "x") as a work item with id "undefined", no key and no components, which the gate passes as NO_LESSONS; a check for an ID and a key is missing' }, async () => {
+test('jira: an answer of 200 that is not a work item (no ID, no key) is a failure, so the gate cannot read it as a work item with no components', async () => {
   for (const raw of ['{}', '[]', '12', '"x"']) {
     await inWorld((world) => respond(world, 200, raw), async () => {
       await assert.rejects(jira.readItem('PAY-48'), undefined, raw);
@@ -1281,7 +1281,7 @@ test('jira: a permission key that names something on every object is not a grant
   });
 });
 
-test('jira: havePermission has to be the boolean true to count', { todo: 'DEFECT: jira.js:165, :177, :190, :243 read Boolean(havePermission), so a malformed answer ("false", "no", {}, [], 1) grants EDIT_ISSUES, ADMINISTER_PROJECTS, ADMINISTER and any approver permission; === true is the fail-closed reading' }, async () => {
+test('jira: havePermission has to be the boolean true to count', async () => {
   for (const [name, [permission, read]] of Object.entries(PERMISSION_READERS)) {
     for (const value of ['false', 'no', {}, [], 1]) {
       await inWorld((world) => { world.permissions[permission] = { permissions: { [permission]: { havePermission: value } } }; }, async () => {
@@ -1312,7 +1312,7 @@ test('jira: a comment is added only when Jira answers 2xx with a comment ID; eve
   }
 });
 
-test('jira: a comment answer without an ID is a failure, not a comment with the ID "undefined"', { todo: 'DEFECT: jira.js:203 and :216 return String(comment.id), so a 2xx answer without an ID is recorded by the expiry job as comment "undefined" and counts as sent' }, async () => {
+test('jira: a comment answer without an ID is a failure, not a comment with the ID "undefined"', async () => {
   for (const add of [() => jira.addAppComment('10042', {}), () => jira.addUserComment('10042', {})]) {
     await inWorld((world) => { world.commentPost = () => response(201, {}); }, async () => {
       await assert.rejects(add());
@@ -1359,4 +1359,20 @@ test('jira: only these helpers act as the app; every other read or write goes th
   const functions = read('jira.js').split(/\n(?=export const )/).filter((part) => part.startsWith('export const ') && /asApp\(\)/.test(part));
   assert.deepEqual(functions.map((part) => part.match(/^export const (\w+)/)[1]).sort(), ['addAppComment', 'appCanRead', 'availableFieldIds', 'projectAdminIds']);
   assert.match(read('jira.js'), /const requester = \(as\) => \(as === 'app' \? asApp\(\) : asUser\(\)\);/, 'readItem chooses by its caller; anything but app is the user');
+});
+
+test('NO_LESSONS: the full and the minimal answer carry the same sentence under the same key, and only at NO_LESSONS', async () => {
+  const sentences = [];
+  for (const level of ['OPEN', 'SEALED']) {
+    await inWorld((world) => { world.lessons = []; setLevel(world, level); }, async () => {
+      const answer = JSON.parse(await rovo.getChecks({ issueKey: 'PAY-48' }));
+      assert.equal(answer.transition.code, 'NO_LESSONS');
+      sentences.push(answer.approvalNote);
+    });
+  }
+  assert.equal(sentences[0], 'This is not an approval: nothing was checked or reviewed.');
+  assert.equal(sentences[1], sentences[0]);
+  await inWorld((world) => { cleared(world); setLevel(world, 'OPEN'); }, async () => {
+    assert.equal(JSON.parse(await rovo.getChecks({ issueKey: 'PAY-48' })).approvalNote, undefined, 'a cleared work item is approved, so the sentence would be false');
+  });
 });

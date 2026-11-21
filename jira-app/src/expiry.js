@@ -40,7 +40,6 @@ const notifyOne = async (clearance, lesson) => {
     await releaseNotice(clearance.id);
     throw error;
   }
-  await markNoticeSent(clearance.id, commentId);
   // Knowledge version per component of the lesson: at the approval and now.
   const versions = Object.fromEntries(
     lesson.components.filter((component) => evaluation.versions[component] !== undefined)
@@ -54,6 +53,10 @@ const notifyOne = async (clearance, lesson) => {
     // The stamp hash of the approval that expired, as the comment quotes it.
     detail: { key: item.key, reason: evaluation.clearance.reason, clearanceId: clearance.id, stamp: evaluation.clearance.stampHash ?? null, versions, notice: 'COMMENTED' },
   });
+  // Last: the comment is posted and audited by now, so if this one statement
+  // fails the retry finds the claim and skips the work item. Marking first
+  // would leave a comment with no audit entry, which no retry repairs.
+  await markNoticeSent(clearance.id, commentId);
   logEvent('expiry-notice-sent', { issue: item.key });
   return 'SENT';
 };

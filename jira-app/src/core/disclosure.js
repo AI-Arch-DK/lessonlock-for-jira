@@ -25,6 +25,15 @@ const MATRIX = Object.freeze({
 // An unknown caller or level gets nothing.
 export const disclosureFor = (caller, level) => MATRIX[caller]?.[level] ?? DECISIONS.DENIED;
 
+// A work item no lesson applies to passes the gate, and a client that reads
+// "passes" as "approved" tells the user so. The agent's prompt and the skill
+// say it is not; an MCP client sees neither, so the answer itself says it, in
+// the same words, under the same key, in the full and the minimal answer. A
+// key of its own rather than a longer `note` or `message`: existing tests pin
+// those wordings.
+export const NOT_AN_APPROVAL = 'This is not an approval: nothing was checked or reviewed.';
+const approvalNote = (evaluation) => (evaluation.gate.code === CODES.NO_LESSONS ? { approvalNote: NOT_AN_APPROVAL } : {});
+
 // The full answer.
 export const summarize = (evaluation) => ({
   issueKey: evaluation.key,
@@ -61,6 +70,7 @@ export const summarize = (evaluation) => ({
         : 'No confirmed Lessonlock lessons apply to the components of this work item.',
     }
     : {}),
+  ...approvalNote(evaluation),
 });
 
 // The gate messages name lessons and components; these do not.
@@ -99,6 +109,7 @@ export const minimalSummary = (evaluation, level) => ({
     openChecks: evaluation.openChecks,
     newSinceApproval: evaluation.lessons.filter((lesson) => lesson.novelty).length,
   },
+  ...approvalNote(evaluation),
   withheld: withheldNote(level, evaluation.clearance.stampHash),
 });
 

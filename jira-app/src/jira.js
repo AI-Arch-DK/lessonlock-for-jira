@@ -21,6 +21,10 @@ export const readItem = async (idOrKey, { as = 'user', extraFields = [] } = {}) 
   if ([401, 403, 404].includes(response.status)) return null;
   if (!response.ok) throw new Error(`Jira answered ${response.status} when reading a work item`);
   const body = await response.json();
+  // A 2xx that is not a work item (no ID, no key) is a failure like any other
+  // unreadable answer: read as an item with no components it would pass the
+  // gate as NO_LESSONS.
+  if (typeof body?.id !== 'string' || typeof body?.key !== 'string') throw new Error('Jira answered with something that is not a work item');
   const values = body.fields ?? {};
   const issueType = values.issuetype?.name ?? '';
   const labels = Array.isArray(values.labels) ? values.labels : [];
@@ -192,6 +196,14 @@ export const userHasPermission = async (issueId, permission) => {
   return body?.permissions?.[permission]?.havePermission === true;
 };
 
+// The ID of the comment Jira created. An answer without one is no proof that
+// the comment exists, so it fails instead of recording the ID "undefined".
+const commentIdOf = (comment) => {
+  const id = comment?.id;
+  if ((typeof id !== 'string' || !id) && !Number.isFinite(id)) throw new Error('Jira answered without the ID of the comment');
+  return String(id);
+};
+
 // Adds a comment as the calling user: a reviewer's reason for sending a work
 // item back is their own words (core/review.js). Any failure throws; the
 // caller keeps the send-back and says the comment could not be posted.
@@ -202,7 +214,7 @@ export const addUserComment = async (issueId, body) => {
     body: JSON.stringify(commentPayload(body)),
   });
   if (!response.ok) throw new Error(`Jira answered ${response.status} when adding a comment`);
-  return String((await response.json()).id);
+  return commentIdOf(await response.json());
 };
 
 // Adds a comment as the app (the expiry notice has no user to act as).
@@ -214,8 +226,7 @@ export const addAppComment = async (issueId, body) => {
     body: JSON.stringify(commentPayload(body)),
   });
   if (!response.ok) throw new Error(`Jira answered ${response.status} when adding a comment`);
-  const comment = await response.json();
-  return String(comment.id);
+  return commentIdOf(await response.json());
 };
 
 // --- Admin page. Everything below reads or writes as the calling admin. ---
