@@ -1,6 +1,7 @@
 // Validation of what people type into the panel. Pure, so it is unit-tested;
 // the resolvers reject anything that does not pass, whatever the UI sent.
 import { normalizeComponent, normalizeComponents } from './components.js';
+import { labelCheckTitle, MAX_RULE_LABEL } from './extract.js';
 import { parseLinkRule } from './linkrule.js';
 import { MAX_QUOTE, MIN_QUOTE } from './provenance.js';
 
@@ -26,7 +27,9 @@ export class InputError extends Error {
 // the minimum; they stay in the text that is kept, because a quote or an
 // identifier is matched as written.
 const ZERO_WIDTH = /[\u200b-\u200d\u2060\ufeff]/g;
-export const visibleLength = (value) => value.replace(ZERO_WIDTH, '').length;
+// Trimmed again after they are gone: zero-width characters around spaces
+// ("\u200b" + ten spaces + "\u200b") would otherwise count the spaces.
+export const visibleLength = (value) => value.replace(ZERO_WIDTH, '').trim().length;
 const blank = (value) => value.replace(ZERO_WIDTH, '').trim() === '';
 
 // Control characters other than tab, line breaks and carriage returns, and the
@@ -50,9 +53,9 @@ const text = (value, field, max, { required = true, min = 1, plain = true } = {}
 
 // Jira labels cannot contain spaces.
 const LABEL = /^\S{1,255}$/;
-// 'Label "' + label + '" is present' must fit the 255 of a check's title.
-const labelTitle = (label) => `Label "${label}" is present`;
-const MAX_RULE_LABEL = LIMITS.title - labelTitle('').length;
+// 'Label "' + label + '" is present' must fit the 255 of a check's title:
+// core/extract.js, shared with the checks rules suggest.
+const labelTitle = labelCheckTitle;
 
 // Components arrive as a comma-separated string or a list of strings. Anything
 // else is refused rather than read as its string form, and a name the

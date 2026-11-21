@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { adfToBlocks } from '../../src/core/adf.js';
-import { extractLessons, labelIn, MAX_PROPOSALS, truncate } from '../../src/core/extract.js';
+import { extractLessons, labelIn, MAX_PROPOSALS, MAX_RULE_LABEL, suggestChecks, truncate } from '../../src/core/extract.js';
+import { parseCheck } from '../../src/core/input.js';
 import { bullets, doc, heading, paragraph, postmortem } from './fixtures.mjs';
 
 test('the demo postmortem yields two proposals with rationale and checks', () => {
@@ -80,4 +81,17 @@ test('labels are found only in unambiguous forms', () => {
   assert.equal(labelIn('label rollback-plan'), 'rollback-plan');
   assert.equal(labelIn('Label it clearly'), null);
   assert.equal(labelIn('No labels here'), null);
+});
+
+test('a label rule suggested from a statement fits the 255 characters of a check title, as the lesson form allows', () => {
+  assert.equal(MAX_RULE_LABEL, 236);
+  const fits = suggestChecks(`Schema changes carry the label "${'x'.repeat(236)}" before release.`);
+  assert.equal(fits[1].rule.label.length, 236);
+  assert.ok(fits[1].title.length <= 255, String(fits[1].title.length));
+  // The same title as the lesson form gives the same label.
+  assert.equal(fits[1].title, parseCheck({ kind: 'FIELD_RULE', label: 'x'.repeat(236) }).title);
+  // One character more: no label rule (a title of 256 would not fit), the attestation stays.
+  const long = suggestChecks(`Schema changes carry the label "${'x'.repeat(237)}" before release.`);
+  assert.deepEqual(long.map((check) => check.kind), ['ATTESTATION']);
+  assert.ok(long[0].title.length <= 255);
 });

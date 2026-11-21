@@ -7,7 +7,7 @@
 // shows as its own reason code, OVERRIDDEN; the approval, the checks and the
 // stamp do not change. Pure: no Forge imports.
 import { CODES, OVERRIDABLE } from './codes.js';
-import { InputError, LIMITS } from './input.js';
+import { hostileCharacters, InputError, LIMITS, visibleLength } from './input.js';
 
 export const OVERRIDE_HOURS = 24;
 export const MIN_REASON = 10;
@@ -29,10 +29,17 @@ export const overrideDecision = ({ enabled, isProjectAdmin, admin, assignee, all
 // The reason as the admin typed it, ends trimmed; kept word for word.
 export const parseOverrideReason = (value) => {
   const reason = typeof value === 'string' ? value.trim() : '';
-  if (reason.length < MIN_REASON) {
+  // As for every text typed into the panel (core/input.js): zero-width
+  // characters do not count towards the minimum, and control or
+  // text-direction characters are refused, since the reason is posted as a
+  // comment and kept in the audit log as typed.
+  if (visibleLength(reason) < MIN_REASON) {
     throw new InputError('INVALID_INPUT', `Say why in at least ${MIN_REASON} characters: an override is on record with its reason.`);
   }
   if (reason.length > MAX_REASON) throw new InputError('INVALID_INPUT', `The reason has at most ${MAX_REASON} characters.`);
+  if (hostileCharacters(reason)) {
+    throw new InputError('INVALID_INPUT', 'The reason contains control or text-direction characters, which cannot be shown.');
+  }
   return reason;
 };
 

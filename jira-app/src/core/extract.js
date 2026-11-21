@@ -88,13 +88,20 @@ export const labelIn = (statement) => {
   return match ? match[1] : null;
 };
 
+// A check's title is stored in 255 characters (core/input.js LIMITS.title). A
+// label rule is titled after its label, so the label fits what is left; the
+// panel's lesson form refuses a longer one (core/input.js parseCheck).
+export const MAX_CHECK_TITLE = 255;
+export const labelCheckTitle = (label) => `Label "${label}" is present`;
+export const MAX_RULE_LABEL = MAX_CHECK_TITLE - labelCheckTitle('').length;
+
 // Checks suggested for a statement: always an attestation, plus a label rule
-// when the statement names a label.
+// when the statement names a label short enough to title the check after.
 export const suggestChecks = (statement) => {
-  const checks = [{ kind: 'ATTESTATION', title: truncate(statement, 255), rule: null }];
+  const checks = [{ kind: 'ATTESTATION', title: truncate(statement, MAX_CHECK_TITLE), rule: null }];
   const label = labelIn(statement);
-  if (label) {
-    checks.push({ kind: 'FIELD_RULE', title: `Label "${label}" is present`, rule: { type: 'label', label } });
+  if (label && label.length <= MAX_RULE_LABEL) {
+    checks.push({ kind: 'FIELD_RULE', title: labelCheckTitle(label), rule: { type: 'label', label } });
   }
   return checks;
 };

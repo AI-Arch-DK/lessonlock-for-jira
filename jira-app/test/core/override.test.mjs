@@ -126,3 +126,16 @@ test('outside: AI answers name the code, never the reason; Bitbucket keeps the m
     'Overrides of a block by project admins allowed',
   );
 });
+
+test('a reason of zero-width characters, or padded with them, is too short; control and text-direction characters are refused', () => {
+  const ZW = '\u200b';
+  for (const bad of [ZW.repeat(20), `${ZW}${' '.repeat(12)}${ZW}`, `${ZW}Hotfix${ZW}`]) {
+    assert.throws(() => parseOverrideReason(bad), /at least 10 characters/, JSON.stringify(bad));
+  }
+  for (const bad of ['Hotfix for the \u202Eoutage now', 'Hotfix for the outage\u0007 now', 'Hotfix for the \u2066outage\u2069 now']) {
+    assert.throws(() => parseOverrideReason(bad), /control or text-direction characters/, JSON.stringify(bad));
+  }
+  // Zero-width characters inside an otherwise long enough reason stay as typed; tabs and line breaks are allowed.
+  assert.equal(parseOverrideReason(`Hotfix for${ZW} the outage`), `Hotfix for${ZW} the outage`);
+  assert.equal(parseOverrideReason('Hotfix for the outage:\n\tsee the incident'), 'Hotfix for the outage:\n\tsee the incident');
+});

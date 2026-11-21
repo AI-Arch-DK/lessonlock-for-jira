@@ -96,11 +96,11 @@ const walk = (node, blocks) => {
 // captions and decisions, which the block list leaves out (a SQL snippet
 // under "What we will do differently" is not a lesson). Emojis, status
 // lozenges, mentions and links by URL count as inlineText reads them. A media
-// file, a date, a macro or a card with no URL alone holds no words. This is
+// file, a date, a macro, a card with no URL or zero-width characters alone
+// hold no words. This is
 // what a "field is filled" rule asks (core/fieldrule.js): a Rollback plan
 // written as one code block is filled in.
-export const hasWords = (document) =>
-  (typeof document === 'string' ? document.trim() !== '' : clean(inlineText(document)) !== '');
+export const hasWords = (document) => hasText(typeof document === 'string' ? document : inlineText(document));
 
 // Accepts an ADF document, a plain string (Jira can return either, depending on
 // the API version) or nothing, and returns the block list.

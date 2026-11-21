@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adfToBlocks } from '../../src/core/adf.js';
+import { adfToBlocks, hasWords } from '../../src/core/adf.js';
+import { isEmptyValue } from '../../src/core/fieldrule.js';
 import { bullets, doc, heading, paragraph, postmortem } from './fixtures.mjs';
 
 test('headings, paragraphs and list items come out in reading order', () => {
@@ -48,4 +49,17 @@ test('plain text and wiki markup fall back to line rules', () => {
 test('empty or odd input gives no blocks', () => {
   assert.deepEqual(adfToBlocks(null), []);
   assert.deepEqual(adfToBlocks(doc(heading(' '), paragraph(''))), []);
+});
+
+test('zero-width characters alone are no words, in a document or a string, as for the block list', () => {
+  const zw = '\u200b\u200c\u200d\u2060\ufeff';
+  const only = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: zw }] }] };
+  assert.equal(hasWords(only), false);
+  assert.equal(hasWords(zw), false);
+  assert.equal(hasWords(` ${zw} `), false);
+  assert.deepEqual(adfToBlocks(only), []);
+  // A Rollback plan field of nothing but those is empty; one word next to them is filled, and a code block still counts.
+  assert.equal(isEmptyValue(only), true);
+  assert.equal(hasWords({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: `${zw}Revert` }] }] }), true);
+  assert.equal(hasWords({ type: 'doc', version: 1, content: [{ type: 'codeBlock', content: [{ type: 'text', text: 'DROP INDEX x;' }] }] }), true);
 });
