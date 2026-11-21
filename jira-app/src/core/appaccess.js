@@ -14,7 +14,7 @@
 // administrators or both, as a comment of their own on the work item. Pure:
 // no Forge imports; jira.js reads the project role, the resolver posts the
 // comment.
-import { CODES } from './evaluate.js';
+import { CODES } from './codes.js';
 
 export const APP_ROLE = 'atlassian-addons-project-access';
 

@@ -2,7 +2,7 @@
 // work items that share a component with it expire; Lessonlock tells people
 // with a comment on each such work item. The notice is for people only: the
 // workflow validator evaluates every transition live and never reads it.
-import { CODES } from './evaluate.js';
+import { CODES } from './codes.js';
 import { truncate } from './extract.js';
 
 // Enqueueing the notice job: one more try after a failure, after a short

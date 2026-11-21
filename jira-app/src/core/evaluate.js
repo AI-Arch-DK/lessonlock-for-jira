@@ -7,26 +7,11 @@ import { evaluateLinkRule } from './linkrule.js';
 import { intersects } from './components.js';
 import { truncate } from './extract.js';
 import { SUBTASK_NOTE } from './subtask.js';
+import { CODES, OVERRIDABLE } from './codes.js';
 
-export const CODES = Object.freeze({
-  NO_LESSONS: 'NO_LESSONS',
-  CLEARED: 'CLEARED',
-  KNOWLEDGE_CHANGED: 'KNOWLEDGE_CHANGED',
-  SCOPE_CHANGED: 'SCOPE_CHANGED',
-  CHECKS_OPEN: 'CHECKS_OPEN',
-  APPROVAL_MISSING: 'APPROVAL_MISSING',
-  EVIDENCE_CHANGED: 'EVIDENCE_CHANGED',
-  CHECKS_UNVERIFIABLE: 'CHECKS_UNVERIFIABLE',
-  // A project admin let this work item through one transition despite the
-  // block (SCOPE stretch 8, core/override.js).
-  OVERRIDDEN: 'OVERRIDDEN',
-});
-
-// The blocks a project admin may override. Not CHECKS_UNVERIFIABLE: when the
-// data cannot be read, neither can the override.
-export const OVERRIDABLE = Object.freeze(new Set([
-  CODES.KNOWLEDGE_CHANGED, CODES.SCOPE_CHANGED, CODES.CHECKS_OPEN, CODES.APPROVAL_MISSING, CODES.EVIDENCE_CHANGED,
-]));
+// The reason codes and the blocks an override covers live in core/codes.js,
+// which imports nothing, so the panel can use them; exported here as before.
+export { CODES, OVERRIDABLE };
 
 // What counts as an empty field, and a field the work item does not have:
 // core/fieldrule.js, in one place.

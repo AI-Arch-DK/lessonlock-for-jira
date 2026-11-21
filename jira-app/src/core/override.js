@@ -6,7 +6,7 @@
 // components after it (the same rule that expires an approval). Outside it
 // shows as its own reason code, OVERRIDDEN; the approval, the checks and the
 // stamp do not change. Pure: no Forge imports.
-import { CODES, OVERRIDABLE } from './evaluate.js';
+import { CODES, OVERRIDABLE } from './codes.js';
 import { InputError, LIMITS } from './input.js';
 
 export const OVERRIDE_HOURS = 24;

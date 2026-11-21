@@ -24,7 +24,7 @@
 // unsigned caller learns nothing. Every refusal is the same 401. The shared
 // pairing code of version 1 is not accepted any more.
 import { createHash } from 'node:crypto';
-import { CODES } from './evaluate.js';
+import { CODES } from './codes.js';
 import { parsePublicKey, verifySignature } from './gateway.js';
 
 export const PROTOCOL_VERSION = 'v2';

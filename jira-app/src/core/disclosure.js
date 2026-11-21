@@ -10,7 +10,7 @@
 //   MINIMIZED — only whether the transition is allowed, the reason code and
 //               counts; no lesson, check or component names;
 //   DENIED    — nothing about the work item.
-import { CODES } from './evaluate.js';
+import { CODES } from './codes.js';
 
 export const CALLERS = Object.freeze({ ROVO: 'rovo', MCP: 'mcp' });
 export const DECISIONS = Object.freeze({ SENT: 'SENT', MINIMIZED: 'MINIMIZED', DENIED: 'DENIED' });
