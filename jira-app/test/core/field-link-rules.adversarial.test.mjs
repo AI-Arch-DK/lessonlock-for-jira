@@ -206,7 +206,7 @@ test('a smart link by URL counts as text, an emoji by its text counts, an empty 
 
 // ------------------------------------ 3. DEFECTS in is filled (not empty)
 
-test('a description that is only a code block is filled in, not empty', { todo: 'DEFECT: fieldrule.js:19 via adf.js walk(): a codeBlock is not read, so a Rollback plan written as one SQL snippet counts as EMPTY and the check never passes' }, () => {
+test('a description that is only a code block is filled in, not empty', () => {
   const sql = doc({ type: 'codeBlock', attrs: { language: 'sql' }, content: [textNode('DROP INDEX idx_orders_created;')] });
   assert.equal(isEmptyValue(sql), false);
   assert.equal(check(fieldRule(), workItem({ customfield_10050: sql })).passed, true);

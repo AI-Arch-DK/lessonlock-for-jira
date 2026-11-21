@@ -76,6 +76,17 @@ const walk = (node, blocks) => {
   for (const child of node.content ?? []) walk(child, blocks);
 };
 
+// Whether a document holds any words a person wrote, anywhere in the tree:
+// besides paragraphs, headings and list items, the text of code blocks,
+// captions and decisions, which the block list leaves out (a SQL snippet
+// under "What we will do differently" is not a lesson). Emojis, status
+// lozenges, mentions and links by URL count as inlineText reads them. A media
+// file, a date, a macro or a card with no URL alone holds no words. This is
+// what a "field is filled" rule asks (core/fieldrule.js): a Rollback plan
+// written as one code block is filled in.
+export const hasWords = (document) =>
+  (typeof document === 'string' ? document.trim() !== '' : clean(inlineText(document)) !== '');
+
 // Accepts an ADF document, a plain string (Jira can return either, depending on
 // the API version) or nothing, and returns the block list.
 export const adfToBlocks = (document) => {

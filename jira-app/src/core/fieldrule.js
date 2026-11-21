@@ -3,20 +3,21 @@
 // decides which fields a rule may name, what counts as empty, and whether a
 // field is on the work item at all. Pure: no Forge imports; jira.js reads the
 // field list and the work item, service.js passes them in.
-import { adfToBlocks } from './adf.js';
+import { hasWords } from './adf.js';
 import { normalizeComponents } from './components.js';
 import { mergeLinks } from './linkrule.js';
 
 // Empty: nothing, blank text, an empty list or object, a rich text document
-// without any text (an empty document, empty paragraphs, line breaks only:
-// adf.js walks the whole tree), an option whose value is empty (a cascading
-// select is decided by its parent). Not empty: a number (0 included), a date,
-// a chosen option, a person.
+// without any words (an empty document, empty paragraphs, line breaks only, or
+// only a media file, a date or a macro: adf.js hasWords reads the whole tree,
+// code blocks included), an option whose value is empty (a cascading select is
+// decided by its parent). Not empty: a number (0 included), a date, a chosen
+// option, a person.
 export const isEmptyValue = (value) => {
   if (value === null || value === undefined) return true;
   if (typeof value === 'string') return value.trim() === '';
   if (Array.isArray(value)) return value.length === 0;
-  if (typeof value === 'object' && value.type === 'doc') return adfToBlocks(value).length === 0;
+  if (typeof value === 'object' && value.type === 'doc') return !hasWords(value);
   if (typeof value === 'object' && Object.hasOwn(value, 'value')) return isEmptyValue(value.value);
   if (typeof value === 'object') return Object.keys(value).length === 0;
   return false;

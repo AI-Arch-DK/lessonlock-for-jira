@@ -364,7 +364,7 @@ test('a lesson confirmed for one of the work item\'s components voids the overri
   assert.equal(standingOverride(override({ versions: { 'payments-db': 2, 'checkout-cache': 4 } }), { 'payments-db': 2 }, NOW).override?.id, 'O1');
 });
 
-test('an override whose recorded versions cannot be read as numbers is void, not standing', { todo: 'DEFECT: standingOverride compares Number(version) > Number(granted[component]); with a non-numeric recorded value the right side is NaN, the comparison is false and the override stands although the team learned something' }, () => {
+test('an override whose recorded versions cannot be read as numbers is void, not standing', () => {
   for (const recorded of ['two', {}, [1, 2], true]) {
     const result = standingOverride(override({ versions: { 'payments-db': recorded } }), { 'payments-db': 3 }, NOW);
     assert.equal(result.override, null, JSON.stringify(recorded));

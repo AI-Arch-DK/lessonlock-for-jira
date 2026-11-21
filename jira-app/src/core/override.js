@@ -45,7 +45,11 @@ export const standingOverride = (override, versions, now) => {
   if (override.revokedAt) return { override: null, reason: 'REVOKED' };
   if (!(Date.parse(override.expiresAt) > now)) return { override: null, reason: 'EXPIRED' };
   const granted = override.versions ?? {};
-  const grew = Object.entries(versions ?? {}).some(([component, version]) => Number(version) > Number(granted[component] ?? 0));
+  // A recorded version that is not a whole number counts as 0, as a recorded
+  // set that is not an object does: any lesson since then voids the override
+  // (fails closed; comparing with NaN would let it stand).
+  const recorded = (component) => (Number.isInteger(granted[component]) ? granted[component] : 0);
+  const grew = Object.entries(versions ?? {}).some(([component, version]) => Number(version) > recorded(component));
   if (grew) return { override: null, reason: 'KNOWLEDGE_CHANGED' };
   return { override, reason: null };
 };
