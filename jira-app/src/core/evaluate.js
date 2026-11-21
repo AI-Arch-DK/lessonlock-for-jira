@@ -17,21 +17,34 @@ export { CODES, OVERRIDABLE };
 // core/fieldrule.js, in one place.
 export { isEmptyValue };
 
+// The keys each kind of rule may carry, as the app writes them (core/input.js
+// parseCheck, core/fieldrule.js resolveFieldRules, core/linkrule.js). A rule
+// with any other key, an operator or a negation say, is one this version does
+// not understand: read as the plain rule it would pass where it should not
+// ({ label, negate: true } on a work item that has the label).
+const RULE_KEYS = Object.freeze({
+  label: new Set(['type', 'label']),
+  field: new Set(['type', 'fieldId', 'name', 'fieldType']),
+  link: new Set(['type', 'linkTypeId', 'linkTypeName', 'direction', 'linkLabel', 'targetTypeId', 'targetTypeName']),
+});
+const understood = (rule) => Object.hasOwn(RULE_KEYS, rule?.type) && Object.keys(rule).every((key) => RULE_KEYS[rule.type].has(key));
+
 // Field rules read the work item as it is now. An unknown rule fails, so a
 // rule this version does not understand blocks instead of passing silently.
 const evaluateRule = (rule, item) => {
-  if (rule?.type === 'label' && typeof rule.label === 'string') {
+  if (!understood(rule)) return { passed: false, reason: 'UNKNOWN_RULE' };
+  if (rule.type === 'label' && typeof rule.label === 'string') {
     const wanted = rule.label.toLowerCase();
     const passed = (item.labels ?? []).some((label) => String(label).toLowerCase() === wanted);
     return { passed, reason: passed ? null : 'LABEL_MISSING' };
   }
-  if (rule?.type === 'field' && typeof rule.fieldId === 'string') {
+  if (rule.type === 'field' && typeof rule.fieldId === 'string') {
     const state = fieldState({ fields: item.fields, fieldId: rule.fieldId, available: item.availableFields ?? null, edited: item.transitionFields ?? null });
     if (state === FIELD_STATES.FILLED) return { passed: true, reason: null };
     return { passed: false, reason: state === FIELD_STATES.UNAVAILABLE ? 'FIELD_UNAVAILABLE' : 'FIELD_EMPTY' };
   }
   // A link of the given type to a work item of the given type (core/linkrule.js).
-  if (rule?.type === 'link') return evaluateLinkRule(rule, item.fields?.issuelinks);
+  if (rule.type === 'link') return evaluateLinkRule(rule, item.fields?.issuelinks);
   return { passed: false, reason: 'UNKNOWN_RULE' };
 };
 

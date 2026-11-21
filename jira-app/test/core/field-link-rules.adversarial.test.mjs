@@ -331,20 +331,20 @@ test('a check of an unknown kind never passes, and neither does a lower-case fie
   assert.equal(gate(fieldRule(), workItem({ customfield_10050: 'set' })).code, CODES.APPROVAL_MISSING, 'sanity: the same rule as FIELD_RULE passes the check');
 });
 
-test('a field rule that names an operator this version does not know (equals, not empty with a value) is not evaluated as "is filled"', { todo: 'DEFECT: evaluate.js:28 a { type: "field" } rule is decided by the field ID alone, so { fieldId, operator: "equals", value: "High" } passes on any filled value, e.g. "Low"; the comment above promises "a rule this version does not understand blocks"' }, () => {
+test('a field rule that names an operator this version does not know (equals, not empty with a value) is not evaluated as "is filled"', () => {
   const rule = { type: 'field', fieldId: 'customfield_10054', operator: 'equals', value: 'High' };
   const verdict = check(rule, workItem({ customfield_10054: { value: 'Low' } }));
   assert.equal(verdict.passed, false);
 });
 
-test('a label rule that names an operator this version does not know (absent, negate) is not evaluated as "is present"', { todo: 'DEFECT: evaluate.js:23 a { type: "label" } rule is decided by the label alone, so { label, negate: true } or { label, operator: "absent" } passes when the label IS present' }, () => {
+test('a label rule that names an operator this version does not know (absent, negate) is not evaluated as "is present"', () => {
   for (const extra of [{ negate: true }, { operator: 'absent' }, { operator: 'not' }]) {
     const verdict = check({ type: 'label', label: 'rollback-plan', ...extra }, workItem({}, { labels: ['rollback-plan'] }));
     assert.equal(verdict.passed, false, JSON.stringify(extra));
   }
 });
 
-test('a link rule that names an operator this version does not know is not evaluated as "has the link"', { todo: 'DEFECT: linkrule.js:132 evaluateLinkRule reads only the link type, direction and target type; { negate: true } or { operator: "absent" } passes when the link exists' }, () => {
+test('a link rule that names an operator this version does not know is not evaluated as "has the link"', () => {
   const verdict = check({ ...LINK_RULE, negate: true }, workItem({ issuelinks: [link()] }));
   assert.equal(verdict.passed, false);
 });
@@ -475,13 +475,16 @@ test('components set on the screen are normalised and choose the lessons: a clea
   assert.equal(evaluate({ item: cleared, lessons: [lessonWith(labelRule())] }).gate.code, CODES.NO_LESSONS);
 });
 
-test('a components value that is not a list does not end the lessons that apply', { todo: 'DEFECT: fieldrule.js:162 a string or object under "components" is normalised to [], so the work item has no components, no lesson applies, and the gate passes with NO_LESSONS instead of failing closed (the label branch next to it also drops a malformed value, but there that only closes the check)' }, () => {
+test('a components value that is not a list does not end the lessons that apply', () => {
+  // Neither a list nor null (cleared): the components cannot be read, so the transition is not evaluated as one with
+  // no components. applyTransition throws, and the gate's catch blocks with CHECKS_UNVERIFIABLE (gate.js).
   const stored = workItem({});
-  for (const components of ['payments-db', { name: 'payments-db' }, 7]) {
-    const after = applyTransition(stored, { components });
-    const result = evaluate({ item: after, lessons: [lessonWith(labelRule())] });
-    assert.notEqual(result.gate.code, CODES.NO_LESSONS, JSON.stringify(components));
+  for (const components of ['payments-db', { name: 'payments-db' }, 7, true]) {
+    assert.throws(() => applyTransition(stored, { components }), /components set on the transition screen could not be read/, JSON.stringify(components));
   }
+  // null still means cleared, and a list is read as before (pinned above).
+  assert.deepEqual(applyTransition(stored, { components: null }).components, []);
+  assert.deepEqual(applyTransition(stored, { components: [{ name: 'payments-db' }] }).components, ['payments-db']);
 });
 
 test('modifiedFieldsOf reads the top of the event first, then transition, and nothing that is not a plain object', () => {

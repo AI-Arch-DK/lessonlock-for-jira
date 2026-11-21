@@ -156,6 +156,13 @@ export const applyTransition = (item, modifiedFields) => {
   const changed = Object.keys(modifiedFields);
   if (!changed.length) return item;
   const has = (key) => Object.hasOwn(modifiedFields, key);
+  // Components decide which lessons apply. A value that is neither a list nor
+  // null (cleared) cannot be read, and taking it for "no components" would let
+  // the transition through with NO_LESSONS; thrown, it reaches the gate's
+  // catch, which blocks with CHECKS_UNVERIFIABLE.
+  if (has('components') && modifiedFields.components !== null && !Array.isArray(modifiedFields.components)) {
+    throw new Error('The components set on the transition screen could not be read.');
+  }
   return {
     ...item,
     fields: { ...item.fields, ...modifiedFields, ...(has('issuelinks') ? { issuelinks: mergeLinks(item.fields?.issuelinks, modifiedFields.issuelinks) } : {}) },
