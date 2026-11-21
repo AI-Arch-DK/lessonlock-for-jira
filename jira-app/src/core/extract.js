@@ -26,12 +26,18 @@ export const MAX_PROPOSALS = 10;
 export const MAX_TITLE = 120;
 export const MAX_TEXT = 2000;
 
+// White space, colons and full stops at the end, trimmed by a loop: the
+// regular expression /[\s:.]+$/ retries from every position of a long run of
+// them, quadratic in its length (seconds for a paragraph of 40 000 dots).
+const trimTrailing = (text) => {
+  let end = text.length;
+  while (end > 0 && /[\s:.]/.test(text[end - 1])) end -= 1;
+  return text.slice(0, end);
+};
+
 // "3. Action items:" → "action items"
 const sectionKey = (text) =>
-  text
-    .toLowerCase()
-    .replace(/^(?:\d+[.)]\s*|#+\s*)/, '')
-    .replace(/[\s:.]+$/, '')
+  trimTrailing(text.toLowerCase().replace(/^(?:\d+[.)]\s*|#+\s*)/, ''))
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -135,7 +141,8 @@ export const extractLessons = (blocks) => {
   for (const raw of statements) {
     const statement = truncate(raw.trim(), MAX_TEXT);
     const key = statement.toLowerCase();
-    if (!statement || seen.has(key)) continue;
+    // A line of punctuation only ("...", "-") says nothing to confirm.
+    if (!/[\p{L}\p{N}]/u.test(statement) || seen.has(key)) continue;
     seen.add(key);
     proposals.push({
       title: truncate(statement, MAX_TITLE),

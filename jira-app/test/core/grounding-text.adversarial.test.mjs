@@ -1,6 +1,6 @@
 // Adversarial tests of the text logic behind "Found in the postmortem" (core/grounding.js, core/quote.js) and of the
 // rule-based extractor (core/extract.js). A test marked { todo: 'DEFECT: …' } fails on the current code and states what
-// the code or the README promises; the suite stays green until it is fixed.
+// the code or the README promises; the suite stays green until it is fixed. The tests at the end were such defects.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { adfToBlocks } from '../../src/core/adf.js';
@@ -200,8 +200,10 @@ test('every quote is a verbatim span of the source text, however the source is s
     const text = parts.join('');
     const source = sourceOf(text);
     for (const sentence of source.sentences) assert.equal(source.text.slice(sentence.start, sentence.end), sentence.text);
-    const from = Math.floor((random() * text.length) / 2);
-    const lesson = normalizeWithMap(text.slice(from, from + 20 + Math.floor(random() * 60))).norm;
+    // The lesson starts and ends at a space, as word for word matches are of whole words.
+    const from = text.indexOf(' ', Math.floor((random() * text.length) / 2)) + 1;
+    const to = text.lastIndexOf(' ', from + 20 + Math.floor(random() * 60));
+    const lesson = normalizeWithMap(text.slice(from, Math.max(from, to))).norm;
     const result = groundLesson(lesson, source);
     if (result.status !== FOUND) continue;
     found += 1;
@@ -212,7 +214,7 @@ test('every quote is a verbatim span of the source text, however the source is s
 });
 
 test('a long source sentence is quoted at most MAX_QUOTE characters, its start cut verbatim', () => {
-  const long = `Every migration on payments-db sets lock_timeout ${'and waits for the queue '.repeat(40)}before release.`;
+  const long = `Every migration on payments-db sets lock_timeout ${'and waits for the queue '.repeat(40)}to drain.`;
   const { status: outcome, quote } = groundLesson('Every migration on payments-db sets lock_timeout', sourceOf(long));
   assert.equal(outcome, FOUND);
   assert.equal(quote.length, MAX_QUOTE);
@@ -313,34 +315,26 @@ test('a description that is missing or malformed yields no proposals and does no
   assert.deepEqual(extractLessons(null).proposals, []);
 });
 
-// --- Defects: each fails on the current code ---------------------------------------------------------------------------
+// --- Defects these tests found, fixed since; the one still marked todo fails on the current code -----------------------
 
-test('a word for word match must start and end on word boundaries: "safe" is not found inside "unsafe"', {
-  todo: 'DEFECT: locate() matches by indexOf without word boundaries, so a prefix such as un- that reverses the lesson is ignored',
-}, () => {
+test('a word for word match must start and end on word boundaries: "safe" is not found inside "unsafe"', () => {
   assert.equal(status('safe to retry the payment webhook after a timeout.', 'It is unsafe to retry the payment webhook after a timeout.'), NOT_FOUND);
   assert.equal(status('able to deploy on Fridays after the review', 'Engineers are unable to deploy on Fridays after the review.'), NOT_FOUND);
 });
 
-test('a lesson shorter than twelve characters is not matched word for word, as the code says', {
-  todo: 'DEFECT: groundLesson falls back to locate() without minChars, so "lock" or "test" is found word for word (even inside "latest")',
-}, () => {
+test('a lesson shorter than twelve characters is not matched word for word, as the code says', () => {
   assert.equal(status('lock', 'Lock the table.'), NOT_FOUND);
   assert.equal(status('test', 'Use the latest driver.'), NOT_FOUND);
   assert.equal(status('Roll back.', 'Never roll back without approval from the owner.'), NOT_FOUND);
 });
 
-test('two negations in separate clauses or sentences do not cancel each other out', {
-  todo: 'DEFECT: negations are counted by parity over the whole enclosing text, so "Never X. Do not Y." supports "X and Y"',
-}, () => {
+test('two negations in separate clauses or sentences do not cancel each other out', () => {
   assert.equal(status('Deploy on Fridays and skip the review.', 'Never deploy on Fridays. Do not skip the review.'), NOT_FOUND);
   assert.equal(status('Deploy on Fridays and skip the review.', 'Never deploy on Fridays, and do not skip the review.'), NOT_FOUND);
   assert.equal(status('Skip the review for hotfixes on payments-db.', 'Nobody may deploy on Fridays, and we never skip the review for hotfixes on payments-db.'), NOT_FOUND);
 });
 
-test('"no more than", "more than", "fewer than" and "at least" are different bounds', {
-  todo: 'DEFECT: negations() blanks "no more than" and the bound words are stopwords, so "more than 1000 rows" is found in "no more than 1000 rows"',
-}, () => {
+test('"no more than", "more than", "fewer than" and "at least" are different bounds', () => {
   const sample = 'Backfills on payments-db must be split into batches of no more than 1000 rows.';
   assert.equal(status('Backfills on payments-db must be split into batches of more than 1000 rows.', sample), NOT_FOUND);
   assert.equal(status('Backfills on payments-db must be split into batches of at least 1000 rows.', sample), NOT_FOUND);
@@ -349,31 +343,23 @@ test('"no more than", "more than", "fewer than" and "at least" are different bou
   assert.equal(status('Run migrations no later than 16:00 on Fridays.', 'Run migrations later than 16:00 on Fridays.'), NOT_FOUND);
 });
 
-test('a word of direction only the source sentence has still makes another lesson', {
-  todo: 'DEFECT: agrees() checks the lesson\'s direction words in the source but not the source\'s in the lesson (before/unless/except dropped)',
-}, () => {
+test('a word of direction only the source sentence has still makes another lesson', () => {
   assert.equal(status('Restart the payment workers when the deploy finishes.', 'Restart the payment workers before the deploy finishes.'), NOT_FOUND);
   assert.equal(status('Run the full smoke test suite once the deploy is done', 'Run the full smoke test suite unless the deploy is done.'), NOT_FOUND);
   assert.equal(status('Freeze schema changes on payments-db for all teams.', 'Freeze schema changes on payments-db for all teams except the platform team.'), NOT_FOUND);
 });
 
-test('the unit after a number is kept as the number is: 30 seconds is not 30 minutes', {
-  todo: 'DEFECT: specials() keeps "30" but not its unit, so "under 30 seconds" is found in "under 30 minutes"',
-}, () => {
+test('the unit after a number is kept as the number is: 30 seconds is not 30 minutes', () => {
   assert.equal(status('Keep replica lag under 30 seconds on payments-db.', 'Keep replica lag under 30 minutes on payments-db.'), NOT_FOUND);
 });
 
-test('a negation written without its apostrophe still counts', {
-  todo: 'DEFECT: NEGATIONS knows "don\'t" but not "dont", "wont", "cant", "isnt", common in comments',
-}, () => {
+test('a negation written without its apostrophe still counts', () => {
   for (const negation of ['dont', 'wont', 'cant', 'shouldnt']) {
     assert.equal(status('Restart the payment workers after each deploy finishes.', `We ${negation} restart the payment workers after each deploy finishes.`), NOT_FOUND, negation);
   }
 });
 
-test('the quote of a long sentence shows the words the lesson was found by, and never half a character', {
-  todo: 'DEFECT: quoteOf() keeps the first 499 code units of the sentence, which may not hold the match and may split a surrogate pair',
-}, () => {
+test('the quote of a long sentence shows the words the lesson was found by, and never half a character', () => {
   const late = groundLesson('Every migration on payments-db sets lock_timeout.', sourceOf(`${'word '.repeat(200)}every migration on payments-db sets lock_timeout.`));
   assert.equal(late.status, FOUND);
   assert.match(late.quote, /payments-db sets lock_timeout/);
@@ -382,9 +368,7 @@ test('the quote of a long sentence shows the words the lesson was found by, and 
   assert.doesNotMatch(quote, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
 });
 
-test('a negation that belongs to the lesson\'s own sentence is not borrowed from a sentence the splitter missed', {
-  todo: 'DEFECT: no split after a closing quote (." Next), so a "no" of the previous sentence flips the parity and the lesson is found',
-}, () => {
+test('a negation that belongs to the lesson\'s own sentence is not borrowed from a sentence the splitter missed', () => {
   assert.equal(status('Deploy on Fridays without review.', 'Careful, no shortcuts." Never deploy on Fridays without review.'), NOT_FOUND);
   // The same miss the other way round: a lesson that is there is reported as written by the AI (fail closed).
   assert.equal(status('Retry the payment twice before failing.', 'He said "never retry." Retry the payment twice before failing.'), FOUND);
@@ -396,36 +380,70 @@ test('a negation in a trailing clause that confirms the lesson does not hide it 
   assert.equal(status('Run smoke tests before the deploy', 'Run smoke tests before the deploy, not after.'), FOUND);
 });
 
-test('an abbreviation such as "e.g." does not cut a sentence in two (fail closed)', {
-  todo: 'DEFECT: "e.g. PgBouncer" splits the sentence, so a paraphrase whose words straddle it is not found',
-}, () => {
+test('an abbreviation such as "e.g." does not cut a sentence in two (fail closed)', () => {
   assert.equal(status('Use a connection pooler for every payments-db client.', 'Use a pooler, e.g. PgBouncer, for every payments-db client.'), FOUND);
 });
 
-test('a lesson word repeated far away in the same sentence does not undo a close match (fail closed)', {
-  todo: 'DEFECT: bestSentence measures the spread over every occurrence of a matched word, not over the closest occurrences',
-}, () => {
+test('a lesson word repeated far away in the same sentence does not undo a close match (fail closed)', () => {
   assert.equal(status('Alpha bravo charlie delta echo.', `Echo delta charlie bravo ${'zulu '.repeat(40)}yankee.`), FOUND);
   assert.equal(status('Alpha bravo charlie delta echo.', `Echo delta charlie bravo ${'zulu '.repeat(40)}echo.`), FOUND);
 });
 
-test('a source object without a sentence list is not checked rather than a crash', {
-  todo: 'DEFECT: groundLesson throws on { text } without sentences although its last line guards source.sentences?.length',
-}, () => {
+test('a source object without a sentence list is not checked rather than a crash', () => {
   assert.equal(groundLesson('Every migration on payments-db sets lock_timeout.', { text: 'Every migration on payments-db sets lock_timeout.' }).status, FOUND);
   assert.equal(groundLesson('Rotate the credentials of payments-db every quarter.', { text: 'Checkout was down.', sentences: null }).status, NOT_CHECKED);
 });
 
-test('a lesson heading of a long run of dots or colons is read in linear time', {
-  todo: 'DEFECT: sectionKey() trims with /[\\s:.]+$/, quadratic on a long run of ".:" (20 000 chars ≈ 0.85 s, 40 000 ≈ 4 s, 100 KB > 25 s)',
-}, () => {
+test('a lesson heading of a long run of dots or colons is read in linear time', () => {
   const started = performance.now();
   extractLessons(adfToBlocks(doc(paragraph(`${'.:'.repeat(10_000)}x`))));
   assert.ok(performance.now() - started < 200, `${performance.now() - started} ms`);
 });
 
-test('a list item of punctuation only is not proposed as a lesson', {
-  todo: 'DEFECT: extractLessons proposes "..." and "-" as lessons; they have no letter or digit',
-}, () => {
+test('a list item of punctuation only is not proposed as a lesson', () => {
   assert.deepEqual(statements(doc(heading('Lessons'), bullets('...', '-', 'Add alerts'))), ['Add alerts']);
+});
+
+test('a 100 KB run of dots and colons in a description extracts in well under a second', () => {
+  const run = '.:'.repeat(50_000);
+  const started = performance.now();
+  const result = extractLessons(adfToBlocks(doc(heading(run), paragraph(`${run}x`), heading(`Lessons${run}`), paragraph(`${run}x`), bullets(`Add alerts${run}`))));
+  const took = performance.now() - started;
+  assert.ok(took < 1000, `${took} ms`);
+  assert.equal(result.proposals.length, 1);
+});
+
+test('a negating prefix on a word the other text has unprefixed turns the lesson around, either way', () => {
+  assert.equal(status('Lock the orders table after the backfill.', 'Unlock the orders table after the backfill.'), NOT_FOUND);
+  assert.equal(status('Unlock the orders table after the backfill.', 'Lock the orders table after the backfill.'), NOT_FOUND);
+  assert.equal(status('Keep the payments consumer non-blocking during the backfill.', 'Keep the payments consumer blocking during the backfill.'), NOT_FOUND);
+});
+
+test('a negation or a condition in a clause without the lesson\'s words still turns the whole sentence around', () => {
+  assert.equal(status('Run the migration before the freeze.', 'Never, for any reason, run the migration before the freeze.'), NOT_FOUND);
+  assert.equal(status('Run the migration on payments-db.', 'Unless the freeze is on, run the migration on payments-db.'), NOT_FOUND);
+});
+
+test('a comma more or less before "and" or "but" does not change the clauses a negation belongs to', () => {
+  assert.equal(status('Never deploy on Fridays and never skip the review.', 'Never deploy on Fridays, and never skip the review.'), FOUND);
+  assert.equal(status('Never deploy on Fridays, and never skip the review.', 'Never deploy on Fridays and never skip the review.'), FOUND);
+  assert.equal(status('Deploy on Fridays but never skip the review.', 'Deploy on Fridays, but never skip the review.'), FOUND);
+  assert.equal(status('Deploy on Fridays and skip the review.', 'Never deploy on Fridays and do not skip the review.'), NOT_FOUND);
+});
+
+test('a bound written another way is the same bound, and a number keeps its unit in a paraphrase too', () => {
+  const sample = 'Backfills on payments-db must be split into batches of no more than 1000 rows.';
+  assert.equal(status('Split payments-db backfills into batches of at most 1000 rows.', sample), FOUND);
+  assert.equal(status('Split payments-db backfills into batches of no more than 1000 jobs.', sample), NOT_FOUND);
+  assert.equal(status('Every request is capped at 5 seconds.', 'Every request is capped at 5 seconds of wall time.'), FOUND);
+});
+
+test('the window quoted from a long sentence holds the words found and starts at a word', () => {
+  const long = `${'the on-call checked the dashboards and '.repeat(30)}set lock_timeout in each payments-db migration, and ${'the team waited for the queue '.repeat(20)}to drain.`;
+  const { status: outcome, quote } = groundLesson('Set lock_timeout in every payments-db migration.', sourceOf(long));
+  assert.equal(outcome, FOUND);
+  assert.ok(quote.length <= MAX_QUOTE);
+  assert.match(quote, /set lock_timeout in each payments-db migration/);
+  assert.match(quote, /^…\p{L}/u);
+  assert.ok(long.includes(quote.slice(1, -1)));
 });

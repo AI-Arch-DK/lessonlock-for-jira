@@ -104,6 +104,13 @@ export const significantWords = (norm) => {
 const trimMarks = (norm) => norm.replace(/^(?:[-*•]\s+)?["']*/, '').replace(/["']+$/, '').trim();
 const trimPunctuation = (norm) => norm.replace(/["'.!?;:,]+$/, '').trim();
 
+// Whether `candidate` at `at` in `norm` neither starts nor ends inside a word:
+// an edge that is punctuation may touch anything.
+const isWordChar = (char) => char !== undefined && /[\p{L}\p{N}_]/u.test(char);
+const bounded = (norm, candidate, at) =>
+  (!isWordChar(candidate[0]) || !isWordChar(norm[at - 1])) &&
+  (!isWordChar(candidate[candidate.length - 1]) || !isWordChar(norm[at + candidate.length]));
+
 export const ANCHOR_WORDS = 4;
 export const MAX_SPREAD = 1.6;
 
@@ -113,15 +120,20 @@ export const MAX_SPREAD = 1.6;
 // source in that order (all of them, for a quote of up to twice that many)
 // within MAX_SPREAD times the quote's length; a quote with fewer significant
 // words is no anchor at all. `minChars` refuses quotes too short to mean
-// anything; `anchors: false` asks for the exact match only.
-export const locate = (source, quote, { minChars = 0, anchors = true } = {}) => {
+// anything; `anchors: false` asks for the exact match only. `wholeWords` asks
+// the exact match to start and end at word boundaries: grounding needs it, as
+// "safe to retry" inside "unsafe to retry" is the opposite lesson.
+export const locate = (source, quote, { minChars = 0, anchors = true, wholeWords = false } = {}) => {
   const src = normalizeWithMap(source);
   const marked = trimMarks(normalizeWithMap(quote).norm);
   const wanted = trimPunctuation(marked);
   if (!wanted || wanted.length < minChars || !src.norm) return null;
   for (const candidate of new Set([marked, wanted])) {
-    const exact = src.norm.indexOf(candidate);
-    if (exact >= 0) return { kind: 'exact', ...originalSpan(source, src, exact, exact + candidate.length) };
+    for (let exact = src.norm.indexOf(candidate); exact >= 0; exact = src.norm.indexOf(candidate, exact + 1)) {
+      if (!wholeWords || bounded(src.norm, candidate, exact)) {
+        return { kind: 'exact', ...originalSpan(source, src, exact, exact + candidate.length) };
+      }
+    }
   }
   if (!anchors) return null;
   const words = significantWords(wanted).map((word) => word.stem);
