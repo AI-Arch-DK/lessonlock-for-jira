@@ -159,15 +159,11 @@ test('README and the admin page agree on who may revoke an approval', {
   assert.doesNotMatch(flat(README), /Revoke approval\*\* in the panel, which anyone who may approve can press/);
 });
 
-test('the agent skill does not send a single-user tester to "a person other than the assignee"', {
-  todo: 'DEFECT: SKILL.md APPROVAL_MISSING says "ask a person other than the assignee to press Approve"; with self-approval allowed (README step 5) the assignee may approve, and a judge testing alone has nobody else',
-}, () => {
+test('the agent skill does not send a single-user tester to "a person other than the assignee"', () => {
   assert.doesNotMatch(flat(SKILL), /ask a person other than the assignee to press \*\*Approve\*\*/);
 });
 
-test('the skill\'s fallback for a refused draft works for the person refused for lack of edit permission', {
-  todo: 'DEFECT: SKILL.md (and the agent prompt) send a user refused "because you may not edit the incident" to the Rovo agent or Propose lessons from description, both of which need edit permission too (rovo.js userCanEdit, resolvers proposeLessons requireEdit)',
-}, () => {
+test('the skill\'s fallback for a refused draft works for the person refused for lack of edit permission', () => {
   assert.doesNotMatch(flat(SKILL), /because you may not edit the incident, say so: the person can use the Rovo agent or \*\*Propose lessons from description\*\*/);
 });
 
@@ -206,9 +202,7 @@ test('the in-product pairing steps name Save address, as README step 2 does', ()
 
 // --- Automation -----------------------------------------------------------------
 
-test('Automation import: the postmortem rule is not restricted to the projects that carry the gate', {
-  todo: 'DEFECT: step 4 says to restrict every imported rule to "the projects whose workflows use the Lessonlock gate"; incidents often live in a project without the gate, and in "Install now, gate later" no project has it although README says the rules work from the first day',
-}, () => {
+test('Automation import: the postmortem rule is not restricted to the projects that carry the gate', () => {
   assert.doesNotMatch(flat(AUTOMATION), /choose the projects whose workflows use the \*Lessonlock gate\*; the file names none/);
 });
 
