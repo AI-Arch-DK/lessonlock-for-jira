@@ -27,12 +27,20 @@ export const DEFAULT_SETTINGS = Object.freeze({
   aiMonthlyBudget: 0,
 });
 
+// Settings whose default is not their closed value: a row that cannot be read
+// counts as this instead of the default, so a corrupt row never opens up what
+// the admin had closed (the default privacy level is FILTERED, but the admin
+// may have chosen SEALED).
+const UNREADABLE_COUNTS_AS = Object.freeze({ defaultPrivacyLevel: 'SEALED' });
+
 export const getSettings = async () => {
   const rows = await run('SELECT setting_key, value_json FROM settings');
-  const stored = Object.fromEntries(rows.map((row) => [row.setting_key, parseJson(row.value_json, undefined)]));
+  const stored = Object.fromEntries(rows.map((row) => [row.setting_key, parseJson(row.value_json, UNREADABLE)]));
   const settings = { ...DEFAULT_SETTINGS };
   for (const key of Object.keys(DEFAULT_SETTINGS)) {
-    if (stored[key] !== undefined) settings[key] = stored[key];
+    if (stored[key] === UNREADABLE) {
+      if (Object.hasOwn(UNREADABLE_COUNTS_AS, key)) settings[key] = UNREADABLE_COUNTS_AS[key];
+    } else if (stored[key] !== undefined) settings[key] = stored[key];
   }
   return settings;
 };
@@ -55,17 +63,24 @@ export const setSetting = async (key, value, accountId) => {
   );
 };
 
-// The level of projects without their own, checked: an unknown stored value
-// reads as SEALED.
-export const defaultPrivacyLevel = async () => fallbackLevel((await getSettings()).defaultPrivacyLevel);
+// The level of projects without their own, checked: an unknown stored value,
+// or one whose JSON cannot be read, reads as SEALED; no row reads as the
+// built-in default. Read on its own, since every AI request asks for it.
+export const defaultPrivacyLevel = async () => {
+  const rows = await run('SELECT value_json FROM settings WHERE setting_key = ?', 'defaultPrivacyLevel');
+  return fallbackLevel(rows.length ? parseJson(rows[0].value_json, UNREADABLE) : undefined);
+};
 
 // Privacy level per Jira project, one row each in the same table. Projects
 // without a row are at the default level above.
 const PRIVACY_PREFIX = 'privacy.project.';
 
+// A row whose JSON cannot be read is kept as UNREADABLE, never as null: null
+// would read as a project without a level, at the default, while UNREADABLE is
+// not a level and so counts as SEALED (core/privacy.js levelOf).
 export const privacyLevels = async () => {
   const rows = await run(`SELECT setting_key, value_json FROM settings WHERE setting_key LIKE 'privacy.project.%'`);
-  return Object.fromEntries(rows.map((row) => [row.setting_key.slice(PRIVACY_PREFIX.length), parseJson(row.value_json, null)]));
+  return Object.fromEntries(rows.map((row) => [row.setting_key.slice(PRIVACY_PREFIX.length), parseJson(row.value_json, UNREADABLE)]));
 };
 
 export const setPrivacyLevel = async (projectId, level, accountId) => {

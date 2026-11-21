@@ -11,7 +11,7 @@
 // text carries it: a statement that lost its guard would lose it here too.
 //
 // A test marked `todo: 'DEFECT: …'` fails on the current code and documents a
-// defect; it is reported, not fixed here.
+// defect that is still open.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -420,7 +420,7 @@ test('editing a proposal never writes components or checks once the lesson has l
   assert.deepEqual(checkTitlesOf(db, 'l1'), ['old']);
 });
 
-test('an edit saved while another person confirms the proposal either keeps every check it saved or says it was not saved', { todo: 'DEFECT: updateProposal returns true after a confirm slipped in between its check inserts; the confirmed lesson silently lacks checks the editor saved' }, async () => {
+test('an edit saved while another person confirms the proposal either keeps every check it saved or says it was not saved', async () => {
   // The confirm lands after the edit's first check: the proposal then has a
   // component and a check, so the guarded confirm passes, and the edit's
   // second check is refused by its own guard without the edit noticing.
@@ -445,6 +445,17 @@ test('an edit saved while another person confirms the proposal either keeps ever
   });
   const stored = checkTitlesOf(db, 'l1');
   assert.ok(!saved || stored.length === 2, `the edit reported saved=${saved} but the confirmed lesson has the checks ${JSON.stringify(stored)}`);
+  // Without a revision column the rows written before the confirmation stay;
+  // what is pinned is that the edit is not reported as saved.
+  assert.equal(saved, false);
+});
+
+test('an edit whose every component and check was written is reported as saved', async () => {
+  const db = lessonModel({ lessons: { l1: { state: 'PROPOSED' } }, components: ['l1|old'], checks: [{ id: 'c0', lessonId: 'l1', title: 'old' }] });
+  use(db.handler);
+  assert.equal(await store.lessons.updateProposal('l1', { title: 'A', statement: 'A', components: ['cache', 'db'], checks: [{ kind: 'ATTESTATION', title: 'one' }, { kind: 'ATTESTATION', title: 'two' }] }), true);
+  assert.deepEqual(componentsOf(db, 'l1'), ['cache', 'db']);
+  assert.deepEqual(checkTitlesOf(db, 'l1'), ['one', 'two']);
 });
 
 test('two edits of one proposal saved at once leave the lesson as one of the two edits, not a mix of both', { todo: 'DEFECT: updateProposal is DELETE-then-INSERT in separate statements; two concurrent edits interleave and the lesson gets the components and checks of both' }, async () => {
@@ -1031,15 +1042,24 @@ test('a project privacy level that is stored but not a level counts as SEALED', 
   assert.equal(levelOf(levels, '10002', 'OPEN'), 'SEALED');
 });
 
-test('a project privacy level whose stored JSON cannot be read counts as SEALED, not as a project without a level', { todo: 'DEFECT: privacyLevels() parses an unreadable row to null, which levelOf treats as "no level" and gives the default level (FILTERED or OPEN) instead of SEALED' }, async () => {
-  use(() => select([{ setting_key: 'privacy.project.10001', value_json: '"SEAL' }]));
+test('a project privacy level whose stored JSON cannot be read counts as SEALED, not as a project without a level', async () => {
+  use(() => select([{ setting_key: 'privacy.project.10001', value_json: '"SEAL' }, { setting_key: 'privacy.project.10002', value_json: '' }]));
   const levels = await store.settings.privacyLevels();
+  assert.equal(levels['10001'], UNREADABLE);
   assert.equal(levelOf(levels, '10001', 'OPEN'), 'SEALED');
+  assert.equal(levelOf(levels, '10002', 'OPEN'), 'SEALED');
+  assert.equal(levelOf(levels, '10003', 'OPEN'), 'OPEN', 'a project without a row still gets the default');
 });
 
-test('a default privacy level whose stored JSON cannot be read counts as SEALED, not as the built-in FILTERED', { todo: 'DEFECT: getSettings() drops an unreadable defaultPrivacyLevel row and returns the built-in FILTERED, so an admin\'s SEALED default opens up to FILTERED' }, async () => {
-  use(() => select([{ setting_key: 'defaultPrivacyLevel', value_json: '"SEALED' }]));
+test('a default privacy level whose stored JSON cannot be read counts as SEALED, not as the built-in FILTERED, for the AI paths and the admin page alike', async () => {
+  const calls = use(({ q }) => (q.startsWith('SELECT value_json') ? select([{ value_json: '"SEALED' }]) : select([{ setting_key: 'defaultPrivacyLevel', value_json: '"SEALED' }])));
   assert.equal(await store.settings.defaultPrivacyLevel(), 'SEALED');
+  assert.deepEqual(calls[0].params, ['defaultPrivacyLevel'], 'read on its own key');
+  assert.equal((await store.settings.getSettings()).defaultPrivacyLevel, 'SEALED');
+  use(({ q }) => (q.startsWith('SELECT value_json') ? select([{ value_json: '"OPEN"' }]) : select([])));
+  assert.equal(await store.settings.defaultPrivacyLevel(), 'OPEN');
+  use(() => select([]));
+  assert.equal(await store.settings.defaultPrivacyLevel(), 'FILTERED', 'no row: the built-in default');
 });
 
 // --- Rows the database returns in odd shapes ------------------------------------

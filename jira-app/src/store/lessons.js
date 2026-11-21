@@ -71,22 +71,28 @@ export const dedupeKeyOf = (sourceIssueId, excerpt) =>
 
 // Adds components and checks to a lesson that is still PROPOSED. Each row is
 // one conditional statement; nothing is written once the lesson has left
-// PROPOSED.
+// PROPOSED. Returns whether every row was written: a confirmation can land
+// between two of these statements, and its caller must not then report the
+// whole edit as saved.
 const addParts = async (lessonId, components, checks) => {
+  let refused = 0;
   for (const component of components) {
-    await run(
+    const result = await run(
       `INSERT INTO lesson_components (lesson_id, component)
        SELECT id, ? FROM lessons WHERE id = ? AND state = 'PROPOSED'`,
       component, lessonId,
     );
+    if (affected(result) !== 1) refused += 1;
   }
   for (const [index, check] of checks.entries()) {
-    await run(
+    const result = await run(
       `INSERT INTO checks (id, lesson_id, sort_order, kind, title, rule_json)
        SELECT ?, id, ?, ?, ?, ? FROM lessons WHERE id = ? AND state = 'PROPOSED'`,
       randomUUID(), index, check.kind, check.title, check.rule ? JSON.stringify(check.rule) : null, lessonId,
     );
+    if (affected(result) !== 1) refused += 1;
   }
+  return refused === 0;
 };
 
 // source_grounded (v015): 1 found, 0 not found, 2 not checked (K1).
@@ -132,7 +138,11 @@ export const createProposal = async ({ proposal, source, rationale, extractor, c
 };
 
 // Replaces title, statement, components and checks of a PROPOSED lesson.
-// Returns false when the lesson is not (or no longer) PROPOSED.
+// Returns false when the lesson is not (or no longer) PROPOSED, also when it
+// was confirmed while the edit was being written and some of its components
+// or checks were refused: the edit is then not saved as a whole, and the
+// editor must not be told it was. Without transactions the rows written
+// before the confirmation stay.
 export const updateProposal = async (id, { title, statement, components, checks }) => {
   const updated = await run(
     `UPDATE lessons SET title = ?, statement = ? WHERE id = ? AND state = 'PROPOSED'`,
@@ -149,8 +159,7 @@ export const updateProposal = async (id, { title, statement, components, checks 
        AND lesson_id IN (SELECT id FROM lessons WHERE id = ? AND state = 'PROPOSED')`,
     id, id,
   );
-  await addParts(id, components, checks);
-  return true;
+  return addParts(id, components, checks);
 };
 
 // State changes. Each is one UPDATE guarded by the expected current state, so
