@@ -269,6 +269,11 @@ define('setAiControl', async ({ payload, accountId }) => {
 // declare it. One settings row holds the table; every change is audited.
 const PRICE_INPUT = `A price is a number of dollars per 1M tokens from 0 to ${MAX_PRICE}.`;
 
+// The table is a plain object keyed by the model's name, so a name that
+// Object's prototype already has (constructor, __proto__) would read as a
+// price that is not there, or set the prototype instead of a row.
+const reservedPriceKey = (key) => key === null || key in Object.prototype;
+
 define('setAiPrice', async ({ payload, accountId }) => {
   await requireAdmin();
   const model = parseModel(payload.model);
@@ -278,7 +283,8 @@ define('setAiPrice', async ({ payload, accountId }) => {
   if (input === null || output === null) throw new UserError('INVALID_INPUT', PRICE_INPUT);
   const table = pricesOf((await getSettings()).aiPrices);
   const key = priceKey(model);
-  if (!table[key] && Object.keys(table).length >= MAX_PRICED_MODELS) {
+  if (reservedPriceKey(key)) throw new UserError('INVALID_INPUT', 'This name cannot be used for a model.');
+  if (!Object.hasOwn(table, key) && Object.keys(table).length >= MAX_PRICED_MODELS) {
     throw new UserError('INVALID_INPUT', `The price table holds at most ${MAX_PRICED_MODELS} models. Remove one first.`);
   }
   table[key] = { model, input, output };
@@ -291,7 +297,7 @@ define('removeAiPrice', async ({ payload, accountId }) => {
   await requireAdmin();
   const table = pricesOf((await getSettings()).aiPrices);
   const key = priceKey(payload.model);
-  if (!key || !table[key]) throw new UserError('INVALID_INPUT', 'This model has no price.');
+  if (reservedPriceKey(key) || !Object.hasOwn(table, key)) throw new UserError('INVALID_INPUT', 'This model has no price.');
   const { model } = table[key];
   delete table[key];
   await setSetting('aiPrices', table, accountId);

@@ -11,7 +11,9 @@ export const DEFAULT_PRIVACY_LEVEL = 'FILTERED';
 
 const RANK = Object.freeze({ OPEN: 0, FILTERED: 1, SEALED: 2 });
 
-export const isPrivacyLevel = (value) => Object.hasOwn(RANK, value);
+// A string only: a property lookup would take ['OPEN'] for OPEN and store the
+// list, which nothing that compares levels would ever equal.
+export const isPrivacyLevel = (value) => typeof value === 'string' && Object.hasOwn(RANK, value);
 
 // When data from several projects meets (a lesson learned in one project
 // applies to a work item in another), the most restrictive level wins. An

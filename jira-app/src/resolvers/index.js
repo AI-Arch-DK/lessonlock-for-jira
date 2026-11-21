@@ -87,7 +87,7 @@ const lessonView = (lesson) => ({
   checks: lesson.checks,
   proposedBy: lesson.proposedBy,
   proposedAt: lesson.proposedAt,
-  confirmedBy: lesson.confirmedBy,
+  // Who confirmed is in the audit log; the panel shows only the proposer.
   confirmedAt: lesson.confirmedAt,
   retiredAt: lesson.retiredAt,
   rejectedAt: lesson.rejectedAt,
@@ -474,7 +474,10 @@ const retireReplaced = async (replacement, accountId) => {
 const DECISIONS = { confirm: 'LESSON_CONFIRMED', reject: 'LESSON_REJECTED', retire: 'LESSON_RETIRED' };
 
 define('decideLesson', async ({ payload, context, accountId }) => {
-  const action = DECISIONS[payload.action] ? payload.action : null;
+  // Own keys of a string only: a property lookup would take "constructor" for
+  // a decision, and ["confirm"] for "confirm" while the checks below, which
+  // compare with the string, were skipped.
+  const action = typeof payload.action === 'string' && Object.hasOwn(DECISIONS, payload.action) ? payload.action : null;
   if (!action) throw new UserError('INVALID_INPUT', 'Unknown decision.');
   const lesson = await lessonForEdit(payload.lessonId, context);
   if (action === 'confirm' && !lesson.components.length) throw new UserError('NO_COMPONENTS');
@@ -651,7 +654,7 @@ define('withdraw', async ({ payload, context, accountId }) => {
 define('approve', async ({ context, accountId }) => {
   const { item, evaluation } = await reviewed(context);
   const settings = await getSettings();
-  const decision = approvalDecision({ evaluation, reviewer: accountId, assignee: item.assignee, allowSelfApproval: settings.allowSelfApproval });
+  const decision = approvalDecision({ evaluation, reviewer: accountId, assignee: item.assignee, allowSelfApproval: settings.allowSelfApproval === true });
   if (!decision.ok) throw new UserError(decision.code);
   const stamp = buildStamp(evaluation);
   const outcome = await approve({ issueId: item.id, reviewer: accountId, selfApproved: decision.selfApproved, stamp });
@@ -672,7 +675,7 @@ define('sendBack', async ({ payload, context, accountId }) => {
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
   const { item, evaluation } = await reviewed(context);
   const settings = await getSettings();
-  const decision = sendBackDecision({ evaluation, reviewer: accountId, assignee: item.assignee, allowSelfApproval: settings.allowSelfApproval });
+  const decision = sendBackDecision({ evaluation, reviewer: accountId, assignee: item.assignee, allowSelfApproval: settings.allowSelfApproval === true });
   if (!decision.ok) throw new UserError(decision.code);
   const reason = parseReason(payload.reason);
   const personal = await refuseSecrets({ fields: { reason }, path: 'review', issueId: item.id, accountId });

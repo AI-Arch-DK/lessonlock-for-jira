@@ -154,7 +154,9 @@ export const availableFieldIds = async (issueId) => {
 };
 
 // Whether the calling user may edit the work item. Writes (attest, approve,
-// propose or decide lessons) require it; seeing the item is not enough.
+// propose or decide lessons) require it; seeing the item is not enough. Every
+// reader below grants on the boolean true alone: anything else Jira or a
+// proxy might answer is a no.
 export const userCanEdit = async (issueId) => {
   const query = new URLSearchParams({ issueId: String(issueId), permissions: 'EDIT_ISSUES' });
   const response = await asUser().requestJira(route`/rest/api/3/mypermissions?${query}`, {
@@ -162,7 +164,7 @@ export const userCanEdit = async (issueId) => {
   });
   if (!response.ok) return false;
   const body = await response.json();
-  return Boolean(body?.permissions?.EDIT_ISSUES?.havePermission);
+  return body?.permissions?.EDIT_ISSUES?.havePermission === true;
 };
 
 // Whether the calling user administers the work item's project (Administer
@@ -174,7 +176,7 @@ export const userIsProjectAdmin = async (issueId) => {
   });
   if (!response.ok) return false;
   const body = await response.json();
-  return Boolean(body?.permissions?.ADMINISTER_PROJECTS?.havePermission);
+  return body?.permissions?.ADMINISTER_PROJECTS?.havePermission === true;
 };
 
 // Whether the calling user holds one Jira permission on the work item: who
@@ -187,7 +189,7 @@ export const userHasPermission = async (issueId, permission) => {
   });
   if (!response.ok) return false;
   const body = await response.json();
-  return Boolean(body?.permissions?.[permission]?.havePermission);
+  return body?.permissions?.[permission]?.havePermission === true;
 };
 
 // Adds a comment as the calling user: a reviewer's reason for sending a work
@@ -240,7 +242,7 @@ export const userIsJiraAdmin = async () => {
   });
   if (!response.ok) return false;
   const body = await response.json();
-  return Boolean(body?.permissions?.ADMINISTER?.havePermission);
+  return body?.permissions?.ADMINISTER?.havePermission === true;
 };
 
 const MAX_PROJECTS = 100;

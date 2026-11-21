@@ -465,7 +465,7 @@ test('a permission answer that is an error, empty, without the flag or false nev
   assert.deepEqual(world.audits, []);
 });
 
-test('a permission flag that is not the boolean true does not grant', { todo: 'DEFECT: jira.js reads havePermission with Boolean(), so the string "false" grants Edit issues, Administer projects and the approver permission' }, async () => {
+test('a permission flag that is not the boolean true does not grant', async () => {
   fresh();
   world.permissionResponse = ({ key }) => response(200, { permissions: { [key]: { key, havePermission: 'false' } } });
   refused(await call('attest', { payload: { checkId: 'C1', evidence: EVIDENCE } }), 'NOT_ALLOWED');
@@ -549,11 +549,12 @@ test('the assignee cannot approve, send back or override their own work item unl
   assert.equal(world.audits.at(-1).detail.selfApproved, true);
 });
 
-test('a self-approval switch stored as anything but true counts as off for approving, as it does for the panel and for overrides', { todo: 'DEFECT: approve and sendBack pass settings.allowSelfApproval through as it is stored, so a row holding the string "false" lets the assignee approve, while getPanel and overrideBlock compare with === true' }, async () => {
+test('a self-approval switch stored as anything but true counts as off for approving, as it does for the panel and for overrides', async () => {
   fresh();
   world.settings.allowSelfApproval = 'false';
   world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
   refused(await call('approve'), 'SELF_APPROVAL_NOT_ALLOWED');
+  refused(await call('sendBack', { payload: { reason: 'The rollback plan is missing a step.' } }), 'SELF_APPROVAL_NOT_ALLOWED');
   assert.deepEqual(world.writes, []);
 });
 
@@ -614,7 +615,7 @@ test('deciding a lesson checks visibility and Edit issues on the incident it cam
   assert.deepEqual(world.writes, []);
 });
 
-test('a decision that is not confirm, reject or retire is refused as INVALID_INPUT, prototype property names included', { todo: 'DEFECT: decideLesson looks payload.action up with DECISIONS[action] on a plain object, so "constructor", "toString" or "__proto__" pass the check and reach the store, which throws; the person gets INTERNAL instead of a refusal' }, async () => {
+test('a decision that is not confirm, reject or retire is refused as INVALID_INPUT, prototype property names included', async () => {
   fresh();
   world.lessons.push(LP());
   for (const action of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
@@ -623,11 +624,11 @@ test('a decision that is not confirm, reject or retire is refused as INVALID_INP
   assert.deepEqual(world.called('getLesson'), []);
 });
 
-test('a decision wrapped in an array is refused; it is not a confirmation that skips the self-confirmation rule and the expiry notice', { todo: 'DEFECT: DECISIONS[payload.action] reads ["confirm"] as "confirm", so the lesson is confirmed by the store, while every step guarded by action === "confirm" is skipped: the proposer confirms their own lesson with the switch off, no selfConfirmed mark, no knowledge versions in the audit, no expiry notice queued' }, async () => {
+test('a decision wrapped in an array is refused; it is not a confirmation that skips the self-confirmation rule and the expiry notice', async () => {
   fresh();
   world.lessons.push(LP());
-  const result = await call('decideLesson', { as: PROPOSER, item: OPS12, payload: { lessonId: 'LP', action: ['confirm'] } });
-  assert.equal(result.ok, false, JSON.stringify(result));
+  refused(await call('decideLesson', { as: PROPOSER, item: OPS12, payload: { lessonId: 'LP', action: ['confirm'] } }), 'INVALID_INPUT');
+  assert.deepEqual(world.called('getLesson'), []);
   assert.deepEqual(world.called('transitionLesson'), []);
 });
 
@@ -810,7 +811,7 @@ test('an incident the viewer cannot see is also hidden from Link an existing les
   assert.deepEqual(seen.elsewhere, [{ id: 'LH', title: 'Rotate the signing key after an exposure.' }]);
 });
 
-test('the panel sends no account ID it does not show', { todo: 'DEFECT: lessonView returns confirmedBy for every sourced and linked lesson although the panel never renders it; only proposedBy, reviewer, override.grantedBy, sentBack.reviewer and attestation.attestedBy are shown' }, async () => {
+test('the panel sends no account ID it does not show', async () => {
   fresh();
   world.sources = new Map([['LH', [{ issueId: PAY48.id, issueKey: PAY48.key, excerpt: 'A quote in PAY-48 itself.', addedAt: '2026-11-05T10:00:00.000Z' }]]]);
   world.attestations = [attestation(PAY48, 'C1')];
@@ -932,12 +933,44 @@ test('an administrator\'s payloads are validated: prototype names, other types a
   assert.deepEqual(world.writes.filter((name) => name !== 'setSetting'), []);
 });
 
-test('a privacy level is one of the three words, not a list holding one', { todo: 'DEFECT: isPrivacyLevel uses Object.hasOwn(RANK, value), so ["OPEN"] passes for setPrivacyLevel and setDefaultPrivacyLevel and is stored as a JSON array; levelOf then returns the array, which strict comparisons in core/access.js (adjustmentsAt) never equal' }, async () => {
+test('a privacy level is one of the three words, not a list holding one', async () => {
   fresh();
   const admin = (name, payload) => call(name, { as: JIRA_ADMIN, payload, handlers: adminHandler });
   refused(await admin('setPrivacyLevel', { projectId: '10000', level: ['OPEN'] }), 'INVALID_INPUT');
   refused(await admin('setDefaultPrivacyLevel', { level: ['SEALED'] }), 'INVALID_INPUT');
   assert.deepEqual(world.writes, []);
+});
+
+test('a model price cannot be set under a name Object\'s prototype already has: the row would read as present or set the prototype', async () => {
+  fresh();
+  const admin = (name, payload) => call(name, { as: JIRA_ADMIN, payload, handlers: adminHandler });
+  // The key is the name in lower case, so only the lower-case prototype names collide.
+  for (const model of ['constructor', '__proto__', ' Constructor ', '__PROTO__']) {
+    refused(await admin('setAiPrice', { model, input: 1, output: 2 }), 'INVALID_INPUT', model);
+  }
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.settings.aiPrices, {});
+  const priced = await admin('setAiPrice', { model: 'local-model', input: 1, output: 2 });
+  assert.equal(priced.ok, true, JSON.stringify(priced));
+  // A name that only looks like a prototype property is an ordinary row.
+  const spelled = await admin('setAiPrice', { model: 'toString', input: 3, output: 4 });
+  assert.equal(spelled.ok, true, JSON.stringify(spelled));
+  assert.deepEqual(world.settings.aiPrices, { 'local-model': { model: 'local-model', input: 1, output: 2 }, tostring: { model: 'toString', input: 3, output: 4 } });
+  assert.deepEqual(Object.getPrototypeOf(world.settings.aiPrices), Object.prototype);
+});
+
+test('removing a model price that is not an own row of the table is refused, prototype names included, and the table is not rewritten', async () => {
+  fresh();
+  const admin = (name, payload) => call(name, { as: JIRA_ADMIN, payload, handlers: adminHandler });
+  world.settings.aiPrices = { 'local-model': { model: 'local-model', input: 1, output: 2 } };
+  for (const model of ['constructor', '__proto__', 'toString', 'other-model', '', null, ['local-model']]) {
+    refused(await admin('removeAiPrice', { model }), 'INVALID_INPUT', JSON.stringify(model));
+  }
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+  const removed = await admin('removeAiPrice', { model: 'LOCAL-MODEL' });
+  assert.equal(removed.ok, true, JSON.stringify(removed));
+  assert.deepEqual(world.settings.aiPrices, {});
 });
 
 // --- Input at the boundary of the panel ----------------------------------------
