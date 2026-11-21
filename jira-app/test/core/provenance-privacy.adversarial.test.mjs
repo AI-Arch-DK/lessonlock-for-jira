@@ -371,10 +371,17 @@ test('a selection of invisible characters only is no quote', () => {
   assert.deepEqual(quoteOf(' lock​_timeout '), { ok: true, quote: 'lock​_timeout' });
 });
 
-test('a quote from a page is as long as any other quote, or it is evidence of nothing', { todo: `DEFECT: confluence.js MIN_PAGE_QUOTE is 3 while provenance.js MIN_QUOTE (${MIN_QUOTE}) says a shorter quote ("the", "lock") is not evidence of anything; left for the owner, since confluence.test.mjs pins 3 on purpose` }, () => {
+test('a quote from a page is as long as any other quote, or it is evidence of nothing', () => {
   assert.equal(quoteOf('lock').ok, false);
   assert.equal(quoteOf('the orders').ok, false);
   assert.equal(quoteOf('x'.repeat(MIN_QUOTE)).ok, true);
+  // Zero-width characters do not make up the length.
+  assert.equal(quoteOf(`the orders${'​'.repeat(5)}`).ok, false);
+  // The dialog holds the same number, not a copy of it.
+  const dialog = readFileSync(new URL('../../src/frontend/confluence.jsx', import.meta.url), 'utf8');
+  assert.match(dialog, /import \{ MIN_PAGE_QUOTE \} from '\.\.\/core\/confluence\.js';/);
+  assert.match(dialog, /selected\.length < MIN_PAGE_QUOTE/);
+  assert.doesNotMatch(dialog, /selected\.length < \d/);
 });
 
 test('the quote is the selection from the module\'s context, never a quote, selection or page the browser sends', () => {

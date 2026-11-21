@@ -16,6 +16,7 @@ import ForgeReconciler, {
   useProductContext,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { MIN_PAGE_QUOTE } from '../core/confluence.js';
 
 // "Propose as Lessonlock lesson" in Confluence (decision R): the text the
 // person selected on a postmortem page becomes the quote of a lesson proposed
@@ -96,8 +97,10 @@ const App = () => {
     );
   }
 
-  if (selected.length < 3) {
-    return <Padded><Text>Select a sentence on the page first: the selection becomes the lesson&apos;s quote.</Text></Padded>;
+  // The server decides (core/confluence.js quoteOf); the dialog says the same
+  // before anyone types an incident key.
+  if (selected.length < MIN_PAGE_QUOTE) {
+    return <Padded><Text>Select a sentence on the page first, at least {MIN_PAGE_QUOTE} characters: the selection becomes the lesson&apos;s quote.</Text></Padded>;
   }
 
   const long = selected.length > FOLDED;

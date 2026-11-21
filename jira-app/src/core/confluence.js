@@ -9,8 +9,12 @@
 // Pure: no Forge imports.
 import { clip } from './extract.js';
 import { InputError, LIMITS, parseStatement, visibleLength } from './input.js';
+import { MIN_QUOTE } from './provenance.js';
 
-export const MIN_PAGE_QUOTE = 3;
+// One rule for what counts as a quote (owner, 2026-11-21): a selection is
+// held to the minimum of a quote pasted to link an incident, since a shorter
+// one ("the", "lock") is evidence of nothing, wherever it was taken from.
+export const MIN_PAGE_QUOTE = MIN_QUOTE;
 export const MAX_PAGE_QUOTE = LIMITS.statement;
 export const PAGE_TYPES = Object.freeze(['page', 'blogpost']);
 
@@ -83,7 +87,7 @@ const refused = (code, message) => ({ ok: false, code, message });
 export const quoteOf = (selectedText) => {
   const quote = typeof selectedText === 'string' ? selectedText.trim() : '';
   if (visibleLength(quote) < MIN_PAGE_QUOTE || visibleLength(quote.replace(/\s/g, '')) === 0) {
-    return refused('INVALID_INPUT', 'Select a sentence on the page first: the selection becomes the lesson\'s quote.');
+    return refused('INVALID_INPUT', `Select a sentence on the page first, at least ${MIN_PAGE_QUOTE} characters: the selection becomes the lesson's quote.`);
   }
   if (quote.length > MAX_PAGE_QUOTE) {
     return refused('INVALID_INPUT', `Select at most ${MAX_PAGE_QUOTE} characters: one or two sentences the lesson comes from.`);

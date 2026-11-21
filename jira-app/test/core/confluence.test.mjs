@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describeAudit } from '../../src/core/audit.js';
 import {
   MAX_PAGE_QUOTE,
+  MIN_PAGE_QUOTE,
   pageDedupeText,
   pageJson,
   pageOf,
@@ -17,6 +18,7 @@ import {
 import { answerFor, DECISIONS } from '../../src/core/disclosure.js';
 import { confirmationDecision, evaluate } from '../../src/core/evaluate.js';
 import { scanFields } from '../../src/core/input.js';
+import { MIN_QUOTE } from '../../src/core/provenance.js';
 import { lockTimeout, pay48 } from './fixtures.mjs';
 
 // The module's context as Confluence sends it (spike 09): no `location`.
@@ -66,7 +68,14 @@ test('R: the page address is built on the viewer\'s site', () => {
 
 test('R: the selection is the quote, verbatim, within limits', () => {
   assert.deepEqual(quoteOf(`  ${QUOTE}\n`), { ok: true, quote: QUOTE });
-  for (const bad of ['', '  ', 'ab', null, 42]) assert.equal(quoteOf(bad).ok, false, String(bad));
+  for (const bad of ['', '  ', 'ab', 'lock', null, 42]) assert.equal(quoteOf(bad).ok, false, String(bad));
+  // One rule for what counts as a quote: a selection needs as many characters
+  // as a quote pasted to link an incident (it used to be 3).
+  assert.equal(MIN_PAGE_QUOTE, MIN_QUOTE);
+  assert.equal(MIN_PAGE_QUOTE, 12);
+  assert.equal(quoteOf('x'.repeat(MIN_PAGE_QUOTE - 1)).ok, false);
+  assert.match(quoteOf('the orders').message, /at least 12 characters/);
+  assert.equal(quoteOf(`  ${'x'.repeat(MIN_PAGE_QUOTE)}  `).ok, true);
   assert.equal(quoteOf('x'.repeat(MAX_PAGE_QUOTE)).ok, true);
   assert.match(quoteOf('x'.repeat(MAX_PAGE_QUOTE + 1)).message, /at most 2000 characters/);
 });
