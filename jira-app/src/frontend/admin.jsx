@@ -145,7 +145,8 @@ const SampleData = ({ admin, act, busy }) => {
 // so it records every run of the gate and judges by those traces: seen,
 // used but never seen (a warning), or nothing observed yet, which is never
 // shown as covered. Bypassed (decision S8) comes from the detector: a status
-// change of a work item that lessons apply to went through without the gate.
+// change of a work item that lessons apply to into a done-category status, the
+// transition that closes it, went through without the gate.
 const COVERAGE_LOZENGE = {
   BYPASSED: { appearance: 'removed', text: 'Bypassed' },
   SEEN: { appearance: 'success', text: 'Gate seen' },
@@ -171,7 +172,8 @@ const GateCoverage = ({ coverage, detector }) => (
       instead: the project, the transition and the outcome. A project where people approve or attest but the gate has never
       run is a warning: its workflow has no gate, or lost it. A project with nothing observed is not covered; it is not
       measured yet. With the detector on (Settings → Transitions that bypass the gate), a status change of a work item
-      that lessons apply to with no run of the gate on that transition is a failure: Bypassed. Both tables start empty
+      that lessons apply to into a done-category status, the transition that closes it, with no run of the gate on that
+      transition is a failure: Bypassed. Both tables start empty
       on the version that added them, so a project the gate ran in before that upgrade appears here only after its
       next gated transition.
     </Text>
@@ -928,17 +930,18 @@ const Settings = ({ admin, act, busy }) => {
             id="detect-bypasses"
             isChecked={settings.detectBypasses === true}
             isDisabled={Boolean(busy)}
-            onChange={() => act('setDetectBypasses', { value: settings.detectBypasses !== true }, settings.detectBypasses === true ? 'The detector is off again: it only counts status changes now.' : 'The detector is on: a status change without the gate is recorded as Bypassed.')}
+            onChange={() => act('setDetectBypasses', { value: settings.detectBypasses !== true }, settings.detectBypasses === true ? 'The detector is off again: it only counts status changes now.' : 'The detector is on: a transition that closes a work item without the gate is recorded as Bypassed.')}
           />
           <Label labelFor="detect-bypasses">Detect transitions that bypass the gate</Label>
         </Inline>
         <Text>
           Off by default. Jira sends Lessonlock an event for every status change of a work item on this site, on or off;
           each one is a function invocation that counts against the app&apos;s Forge allowance. Off, the detector only counts
-          them, so you can read what it would cost here and under Where the gate has been seen. On, it reads the work item
-          as the gate would, and when confirmed lessons apply to it and the gate did not run on that transition in that
-          project within a minute, it records the transition as Bypassed: the workflow lacks the gate there. Nothing is
-          blocked after the fact, and no account ID is stored.
+          them, so you can read what it would cost here and under Where the gate has been seen. On, for a status change
+          into a done-category status (the transition that closes a work item) it reads the work item as the gate would,
+          and when confirmed lessons apply to it and the gate did not run on that transition in that project within a
+          minute, it records the transition as Bypassed: the workflow lacks the gate there. Other status changes are only
+          counted. Nothing is blocked after the fact, and no account ID is stored.
         </Text>
         <DetectorLine detector={admin.detector} />
       </Stack>

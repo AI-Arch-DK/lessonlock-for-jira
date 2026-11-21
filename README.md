@@ -575,8 +575,9 @@ things to know (the reasoning and the sources are in
   the admin page's *Where the gate has been seen* lists, per project, the transitions the gate ran on (*Gate seen*),
   the projects where people approve or attest but the gate never ran (*Gate not seen*, a warning), and the projects
   with nothing observed, which are never shown as covered. With *Detect transitions that bypass the gate* switched on
-  (*Settings*, off by default), a status change of a work item that lessons apply to, with no run of the gate on that
-  transition, is recorded as *Bypassed*: the workflow lacks the gate there. The detector costs one function invocation
+  (*Settings*, off by default), a status change of a work item that lessons apply to into a done-category status (the
+  transition that closes it), with no run of the gate on that transition, is recorded as *Bypassed*: the workflow lacks
+  the gate there; other status changes are only counted. The detector costs one function invocation
   per status change on the site, so while it is off it only counts them, and the admin page shows the count for today
   and the month before you switch it on.
 - **Automation and notifications.** The expiry comment is an ordinary comment by *Lessonlock for Jira*, so your
