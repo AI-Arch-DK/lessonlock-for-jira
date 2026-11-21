@@ -8,7 +8,7 @@ import { describeAudit } from '../../src/core/audit.js';
 const transitionEvent = (overrides = {}) => ({
   eventType: 'avi:jira:updated:issue',
   selfGenerated: false,
-  issue: { id: '10042', key: 'LJC-7', fields: { project: { id: '10001', key: 'LJC' }, status: { id: '10005', name: 'Done' } } },
+  issue: { id: '10042', key: 'LJC-7', fields: { project: { id: '10001', key: 'LJC' }, status: { id: '10005', name: 'Done', statusCategory: { key: 'done' } } } },
   changelog: {
     id: '12345',
     items: [
@@ -20,7 +20,7 @@ const transitionEvent = (overrides = {}) => ({
 });
 
 test('S8: the status change is read from the changelog, with the IDs the gate keys sightings by', () => {
-  assert.deepEqual(statusChangeOf(transitionEvent()), { from: '1', to: '10005', fromName: 'Open', toName: 'Done' });
+  assert.deepEqual(statusChangeOf(transitionEvent()), { from: '1', to: '10005', fromName: 'Open', toName: 'Done', toCategory: 'done' });
   assert.equal(statusChangeOf(transitionEvent({ changelog: { items: [{ field: 'summary', from: null, to: null }] } })), null, 'an edit without a status change');
   assert.equal(statusChangeOf(transitionEvent({ changelog: undefined })), null, 'no changelog at all');
   assert.equal(statusChangeOf(transitionEvent({ changelog: { items: [{ field: 'status', from: null, to: '3' }] } })), null, 'half a change is no change');
@@ -65,7 +65,7 @@ test('S8: the measurement is worded for the admin page and the trigger key match
   assert.match(invocationWords({ today: 1, month: 14 }), /^1 status change received today, 14 this month \(UTC\)/);
   assert.match(invocationWords({ today: 0, month: 0 }), /^0 status changes received today, 0 this month/);
   assert.match(invocationWords({}), /0 status changes received today, 0 this month/);
-  assert.deepEqual(Object.values(OUTCOMES).sort(), ['bypassed', 'counted', 'gate-seen', 'item-unreadable', 'no-lessons', 'no-status-change']);
+  assert.deepEqual(Object.values(OUTCOMES).sort(), ['bypassed', 'category-absent', 'counted', 'gate-seen', 'item-unreadable', 'no-lessons', 'no-status-change', 'not-closing']);
 });
 
 const DAY = 24 * 60 * 60 * 1000;

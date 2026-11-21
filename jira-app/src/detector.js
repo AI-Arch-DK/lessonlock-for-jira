@@ -1,4 +1,4 @@
-import { BYPASS_WINDOW_MS, bypassOf, gateRanOn, OUTCOMES, statusChangeOf, subjectOf, TRIGGER_KEY } from './core/bypass.js';
+import { BYPASS_WINDOW_MS, bypassOf, CLOSING_CATEGORY, gateRanOn, OUTCOMES, statusChangeOf, subjectOf, TRIGGER_KEY } from './core/bypass.js';
 import { utcDay } from './core/aicontrols.js';
 import { countInvocation, recordBypass } from './store/detector';
 import { getSettings } from './store/settings';
@@ -28,6 +28,11 @@ export const detectBypass = async (event) => {
     // invocation happened.
     if (!change) return done(OUTCOMES.NO_STATUS_CHANGE);
     if ((await getSettings()).detectBypasses !== true) return done(OUTCOMES.COUNTED);
+    // Only the transition that closes a work item is recorded: a status change
+    // into any other category is not a place for the gate. An event that does
+    // not carry the category records nothing, and the log says so.
+    if (!change.toCategory) return done(OUTCOMES.CATEGORY_ABSENT);
+    if (change.toCategory !== CLOSING_CATEGORY) return done(OUTCOMES.NOT_CLOSING, { category: change.toCategory });
     const ref = subject.id ?? subject.key;
     const result = ref ? await evaluateItem(ref, { as: 'app' }) : null;
     // The gate itself cannot read this work item (S1): whether lessons apply

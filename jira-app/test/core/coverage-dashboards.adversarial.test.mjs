@@ -288,7 +288,7 @@ test('S8: a bypass whose count cannot be read never shows "NaN status changes" o
 
 test('S8: the status change is the status item of the changelog, whatever comes first, and half a change is none', () => {
   const event = (items) => ({ changelog: { items } });
-  assert.deepEqual(statusChangeOf(event([{ field: 'status', from: '0', to: '10', fromString: null, toString: null }])), { from: '0', to: '10', fromName: null, toName: null }, 'status id 0');
+  assert.deepEqual(statusChangeOf(event([{ field: 'status', from: '0', to: '10', fromString: null, toString: null }])), { from: '0', to: '10', fromName: null, toName: null, toCategory: null }, 'status id 0');
   assert.equal(statusChangeOf(event([{ field: 'status', from: '', to: '3' }])), null);
   assert.equal(statusChangeOf(event([{ field: 'status', from: '1', to: undefined }])), null);
   assert.equal(statusChangeOf(event([null, undefined, 7, { field: 'status', from: '1', to: '2' }])).to, '2', 'junk items are skipped');
@@ -554,10 +554,10 @@ test('S7: a failed write of a sighting or an activity is logged and never thrown
 
 // The detector, event by event.
 
-const transitionEvent = ({ from = '1', to = '10005', key = 'LJC-7', projectKey = 'LJC' } = {}) => ({
+const transitionEvent = ({ from = '1', to = '10005', key = 'LJC-7', projectKey = 'LJC', category = 'done' } = {}) => ({
   eventType: 'avi:jira:updated:issue',
   user: { accountId: 'acct-1234567890' },
-  issue: { id: '10042', key, fields: { project: { id: '10001', key: projectKey } } },
+  issue: { id: '10042', key, fields: { project: { id: '10001', key: projectKey }, status: { id: to, name: 'Done', statusCategory: category ? { key: category } : undefined } } },
   changelog: { items: [{ field: 'status', fieldId: 'status', from, to, fromString: 'Open', toString: 'Done' }] },
 });
 const lessonsApply = (key = 'LJC-7', projectKey = 'LJC') => ({ item: { key, projectKey, projectId: '10001' }, evaluation: { lessons: [{ id: 'L1' }] } });
@@ -1088,6 +1088,53 @@ test('lesson map: an override voided by a later lesson is counted with the lapse
 
 test('S8: the field ID decides which changelog item is the status, and a status named only by its field still reads', () => {
   const items = [{ field: 'status', fieldId: 'customfield_1', from: 'x', to: 'y' }, { field: 'status', fieldId: 'status', from: '1', to: '2', fromString: 'Open', toString: 'Done' }];
-  assert.deepEqual(statusChangeOf({ changelog: { items } }), { from: '1', to: '2', fromName: 'Open', toName: 'Done' });
+  assert.deepEqual(statusChangeOf({ changelog: { items } }), { from: '1', to: '2', fromName: 'Open', toName: 'Done', toCategory: null });
   assert.equal(statusChangeOf({ changelog: { items: [{ field: 'status', from: '1', to: '2' }] } }).from, '1');
+});
+
+// A bypass is a status change into a done status only (decision of 2026-11-21).
+
+test('S8: only a status change into a status of the done category is recorded; every other category is counted and left alone', async () => {
+  for (const category of ['new', 'indeterminate', 'undefined', 'something-new']) {
+    resetDb();
+    const { outcome } = await detect(transitionEvent({ from: '10000', to: '3', category }));
+    assert.equal(outcome, OUTCOMES.NOT_CLOSING, category);
+    assert.equal(evaluated.length, 0, 'the work item is not even read for a change that does not close it');
+    assert.equal(db.bypasses.size, 0, category);
+    assert.equal((await invocationsOf(TRIGGER_KEY, { day: '2026-11-20', month: '2026-11' })).today, 1, 'the invocation counter still counts it');
+  }
+  for (const category of ['done', 'DONE']) {
+    resetDb();
+    assert.equal((await detect(transitionEvent({ category }))).outcome, OUTCOMES.BYPASSED, category);
+    assert.equal(db.bypasses.size, 1);
+  }
+});
+
+test('S8: an event that does not carry the category records nothing and the log says the category was absent', async () => {
+  resetDb();
+  const { outcome, lines } = await detect(transitionEvent({ category: null }));
+  assert.equal(outcome, OUTCOMES.CATEGORY_ABSENT);
+  assert.equal(db.bypasses.size, 0);
+  assert.equal(evaluated.length, 0);
+  assert.ok(lines.some((line) => line.includes('category-absent')));
+  const other = transitionEvent();
+  other.issue.fields.status.id = '99';
+  assert.equal((await detect(other)).outcome, OUTCOMES.CATEGORY_ABSENT, 'the category of a status the work item is not in says nothing about the one it moved to');
+  const noFields = transitionEvent();
+  delete noFields.issue.fields.status;
+  assert.equal((await detect(noFields)).outcome, OUTCOMES.CATEGORY_ABSENT);
+  assert.equal(db.bypasses.size, 0);
+});
+
+test('S8: the category may also come on the changelog item, and is read in lower case', () => {
+  const change = statusChangeOf({ changelog: { items: [{ field: 'status', fieldId: 'status', from: '1', to: '2', toStatusCategory: 'Done' }] } });
+  assert.equal(change.toCategory, 'done');
+  assert.equal(statusChangeOf({ changelog: { items: [{ field: 'status', from: '1', to: '2' }] }, issue: { fields: { status: { id: '2', statusCategory: { key: 'indeterminate' } } } } }).toCategory, 'indeterminate');
+  assert.equal(statusChangeOf({ changelog: { items: [{ field: 'status', from: '1', to: '2' }] }, issue: { fields: { status: { id: '2', statusCategory: {} } } } }).toCategory, null);
+});
+
+test('S8: the note says the transition closes the work item, since that is the only kind the detector records', () => {
+  const note = coverageRows({ projects: PAY, sightings: [], activity: [], bypasses: [{ projectKey: 'PAY', fromStatus: '3', toStatus: '4', lastSeen: iso(NOW), count: 1, lastIssueKey: 'PAY-9' }], now: NOW })[0].note;
+  assert.match(note, /Add the Lessonlock gate to that transition in the workflow: it closes the work item/);
+  assert.match(note, /only transitions that close a work item are recorded/);
 });

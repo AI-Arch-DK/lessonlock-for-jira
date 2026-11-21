@@ -145,7 +145,7 @@ export const coverageRows = ({ projects = [], sightings = [], activity = [], byp
         state = COVERAGE.BYPASSED;
         const changes = open.reduce((sum, bypass) => sum + bypass.count, 0);
         const latest = open[0];
-        note = `${changes} ${changes === 1 ? 'status change' : 'status changes'} of work items that lessons apply to went through without the gate (last: ${latest.lastIssueKey ?? 'a work item'}, ${latest.fromName} → ${latest.toName}, ${latest.lastSeen ?? 'unknown date'}). Add the Lessonlock gate to ${open.length === 1 ? 'that transition' : 'those transitions'} in the workflow.`;
+        note = `${changes} ${changes === 1 ? 'status change' : 'status changes'} of work items that lessons apply to went through without the gate (last: ${latest.lastIssueKey ?? 'a work item'}, ${latest.fromName} → ${latest.toName}, ${latest.lastSeen ?? 'unknown date'}). Add the Lessonlock gate to ${open.length === 1 ? 'that transition' : 'those transitions'} in the workflow: ${open.length === 1 ? 'it closes' : 'they close'} the work item, and only transitions that close a work item are recorded.`;
       } else if (row.transitions.length) {
         state = COVERAGE.SEEN;
         const runs = row.transitions.reduce((sum, transition) => sum + transition.count, 0);

@@ -941,7 +941,7 @@ test('expiry: an enqueue that fails twice is reported as false and logged, never
 
 const statusEvent = (changes = [{ field: 'status', fieldId: 'status', from: '1', to: '3', fromString: 'Open', toString: 'Done' }], extra = {}) => ({
   eventType: 'avi:jira:updated:issue',
-  issue: { id: '10042', key: 'PAY-48', fields: { project: { id: '10001', key: 'PAY' } } },
+  issue: { id: '10042', key: 'PAY-48', fields: { project: { id: '10001', key: 'PAY' }, status: { id: '3', name: 'Done', statusCategory: { key: 'done' } } } },
   user: { accountId: ACCOUNT, displayName: 'Alice Example', emailAddress: 'alice@example.test' },
   atlassianId: ACCOUNT,
   changelog: { items: changes },
