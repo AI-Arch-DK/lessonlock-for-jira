@@ -234,8 +234,12 @@ Six actions exist, and none of them confirms, attests, approves or edits a lesso
 - Each draft is matched back against the incident's text as the client got it: found as it is after normalisation, or
   its first and last **four** significant words occurring in order within 1.6× its length (all of them, for a lesson
   of up to eight significant words), or one sentence holding at least 60 % of its significant words and at least four
-  of them, standing within the same 1.6× —
-  and the quote must keep the lesson's polarity and every number, version and identifier. Outcomes: **found** (with
+  of them, standing within the same 1.6× — and the sentence the quote sits in must **agree with the lesson**: the
+  same polarity, every number, version and identifier, and every word that sets when or on what condition the lesson
+  holds (*before*, *after*, *until*, *unless*, *except*). That last rule is why *"Run migrations without
+  lock_timeout"* is not found inside *"Never run migrations without lock_timeout."* Beyond those, the comparison is
+  of words and not of meaning. A mark is given when the draft is stored and never recomputed, so a lesson confirmed
+  under an earlier version carries the mark it was given then. Outcomes: **found** (with
   the quote, cut from the incident's own text through a map back to the original positions, never from the client's
   words), **not in the postmortem**, **not checked** when the text was empty or unreadable.
 - Lines in an incident matching four known phrases ("ignore previous instructions", "disregard the above", "you are
@@ -361,8 +365,11 @@ fingerprint; **Revoke** cuts a workspace off at once. The earlier shared-code pr
 
 Its merge check passes when every Jira work item the pull request names is `CLEARED` or has no lessons, and when the
 pull request names no work item at all — unless a workspace admin sets *When a pull request names no Jira work item*
-to *Fail*. It fails closed when it cannot see the whole pull request (more than 20 work items, or more than 50 commits
-or commits it could not read). An overridden block in Jira answers `pass: false`: a pull request waits for a real
+to *Fail*. A word that only looks like a key — `SHA-256`, or a branch read as `RELEASE-1` — names no Jira project,
+and Jira answers so: it is listed as not a work item and blocks nothing. It fails closed when it cannot see the
+whole pull request: more than 50 commits, or commits it could not read, and more than 20 work items, where it checks
+the first 20 — blocking if one of those is blocked, and answering *Not cleared* when they all pass, because the rest
+are unknown. An overridden block in Jira answers `pass: false`: a pull request waits for a real
 approval. On Bitbucket Free and Standard a custom merge check can only warn, so the real gate there is a branch
 restriction that lists only the app for merge access plus **Merge with Lessonlock** in the pull request menu. A dry
 run on the companion's settings page shows what the check would say about a repository's ten most recently updated
@@ -372,10 +379,10 @@ or merge attempt.
 
 ## The administrator's page
 
-One admin page with five tabs — **Get started**, **Settings**, **Bitbucket**, **Audit log**, **AI usage** — reachable
-from Atlassian Administration → Connected apps → *Lessonlock for Jira* → **Get Started** / **Configure** (Jira itself
-no longer lists app pages). Every resolver re-checks *Administer* on its own, because a resolver can be called without
-the page.
+One admin page with six tabs — **Get started**, **Settings**, **Bitbucket**, **Audit log**, **AI usage** and
+**Lesson map** — reachable from Atlassian Administration → Connected apps → *Lessonlock for Jira* →
+**Get Started** / **Configure** (Jira itself no longer lists app pages). Every resolver re-checks *Administer* on
+its own, because a resolver can be called without the page.
 
 - **Get started** — a checklist with live status where the app can know it, **Load sample data** (an incident with a
   postmortem and a change, labelled `lessonlock-sample`; no lessons are written — that is the judge's part), and
@@ -403,6 +410,14 @@ the page.
   message makes the agent call Lessonlock. The MCP tool calls registered no credits, but that was measured on a site
   without Rovo, where there is nothing to charge, so it is not yet evidence of anything. Atlassian sets those prices,
   not us.
+- **Lesson map** — what a site's lessons add up to, by component, counted from rows that are already there:
+  confirmed, retired and waiting lessons with the knowledge version, the incidents behind them, approvals current or
+  expired against today's versions, overrides, lessons nothing has exercised for 180 days by a definition printed
+  next to the list, and lessons that rest on a single incident. Every number says since when it counts on this
+  installation — the day this installation created the table it comes from — so a judge's site, a customer's site
+  and ours each read their own truth. An empty table is said to be empty rather than shown as zero, and what is not
+  stored at all (how often the gate refused a transition: it logs its outcomes, it does not count them) is named as
+  not counted. It writes nothing.
 
 ## Platform and data
 
@@ -429,9 +444,11 @@ the page.
 - **Scopes were frozen on 2026-11-06** at `read:jira-work`, `write:jira-work` and `report:personal-data`; every
   feature since has been a minor version, checked with `forge lint -e production --verbose` before deploying, because
   a new scope would require every administrator's consent.
-- **Pure logic is separated**: `src/core/` has no Forge imports and is unit-tested with `node --test` — 305 tests on
-  the Jira app, 24 on the Bitbucket companion and 20 on the gateway, all passing at the time of writing — with store,
-  resolvers, validator and actions adding only I/O.
+- **Pure logic is separated**: `src/core/` has no Forge imports and is unit-tested with `node --test` — on
+  2026-11-22, 1,269 tests on the Jira app of which 1,239 pass and 30 stand as `todo`, questions the tests ask and a
+  person has yet to answer; 89 on the Bitbucket companion and 38 on the gateway, all passing — with store,
+  resolvers, validator and actions adding only I/O. The suites grew by a round of adversarial tests written against
+  the app's own assumptions rather than its happy paths.
 
 ## What has been exercised live
 
@@ -456,7 +473,7 @@ A sample, in the order of the loop:
 | Transitions that bypass the gate | 2026-11-16, development site | Off, only counted; on, an ungated *Start progress* recorded as **Bypassed**, a gated pass not; the gate added to that transition closed the bypass; no event at all for a work item under a security level without the app's role |
 | A judge's path, end to end | 2026-11-08, a plain free site of a second account | Uninstall, install by the sharing link, migrations applied in one event, the README steps including the expiry and the re-approval. That walkthrough has not been re-run end to end since, and the steps added later (*Where lessons apply*, the current way the panel is added) have run on the development site |
 | The coverage features on the installed build | 2026-11-16, the production deploy and the same plain free site | *Where the gate has been seen*, the bypass detector, *Where lessons apply* and the README section for an existing Jira went to production at 11:26 UTC as a minor version; the four migrations behind the coverage and bypass tables applied there a minute later, and the detector's own invocation counter was seen rising on two status changes with the gate not involved |
-| Bitbucket companion | 2026-11-07 on a fresh Free workspace, and 2026-11-08 on the development workspace | The Free-workspace walkthrough (pairing, check, card, *Merge with Lessonlock* under a branch restriction) used the shared-code pairing protocol that has since been replaced; the current public-key protocol was exercised on the development workspace: a blocked check and card for `KNOWLEDGE_CHANGED`, *Merge with Lessonlock* disabled while blocked, and a merge by the app at `NO_LESSONS` |
+| Bitbucket companion | 2026-11-07 on a fresh Free workspace, 2026-11-08 and again 2026-11-21/22 on the development workspace | The Free-workspace walkthrough (pairing, check, card, *Merge with Lessonlock* under a branch restriction) used the shared-code pairing protocol that has since been replaced; the current public-key protocol was exercised on the development workspace: a blocked check and card for `KNOWLEDGE_CHANGED`, *Merge with Lessonlock* disabled while blocked, and a merge by the app at `NO_LESSONS`. On the later runs a word that only looks like a key, `SHA-256`, was answered as naming no Jira project and blocked nothing — the pull request that also named a real key stayed blocked by it, the one that named only the word passed as naming no work item, and the audit log said why |
 
 ### What is covered by unit tests only
 

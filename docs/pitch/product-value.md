@@ -130,9 +130,11 @@ What we did not find elsewhere is the **cause** and the **reach**:
    and not one of them writes an approval or a check. Each AI-drafted lesson is matched back against the incident's
    own text and marked **Found in the postmortem** with the quote, **Not in the postmortem**, or **Not checked
    against the postmortem** when the text could not be read — a check that did not run is never reported as "not
-   found". The matcher was built against its own failures: word overlap alone had accepted *never* for *always* and
-   *30 seconds* for *5 seconds*, so a quote now has to keep the lesson's polarity and every number, version and
-   identifier.
+   found". The matcher was built against its own failures, twice: word overlap alone had accepted *never* for
+   *always* and *30 seconds* for *5 seconds*, and a lesson found word for word inside a longer sentence ignored what
+   the rest of that sentence said. Now the sentence a quote sits in has to agree with the lesson — its polarity,
+   every number, version and identifier, and every word of direction such as *before* or *until* — so
+   *"Run migrations without lock_timeout"* is not found inside *"Never run migrations without lock_timeout."*
 6. **A Jira administrator decides what each kind of AI client may be told, per project.** A privacy level
    (`OPEN` / `FILTERED` / `SEALED`, default `FILTERED`) gives defaults; within the level the admin may adjust each
    client — the Lessonlock agent in Rovo, external clients such as ChatGPT or Claude, and models behind a gateway
