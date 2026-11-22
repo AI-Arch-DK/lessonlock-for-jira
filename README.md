@@ -274,7 +274,9 @@ and expect two open checks rather than three.
 If your site has Rovo: **Ask Rovo** → the agent selector at the top of the chat → **Lessonlock** → ask *"Why is
 PAY-5 blocked, and what is left to do?"* (use your change's key). On a work item with lessons the panel also shows
 **Analyze in Rovo**. The agent calls the same evaluation the gate enforces, so it explains instead of guessing. How
-much it is told depends on the project's privacy level (below).
+much it is told depends on the project's privacy level (below). Ask the **Lessonlock** agent, not the general Rovo
+chat: the general chat cannot call Lessonlock's evaluation, so it does not see the state of the gate and describes the
+app from a generic picture of Forge apps; the agent answers from the data.
 
 The agent can also draft lessons from an incident. Open the sample incident from step 6 and ask the Lessonlock agent
 *"Draft lessons from this incident"* (one of its conversation starters; in a chat outside the work item, give its

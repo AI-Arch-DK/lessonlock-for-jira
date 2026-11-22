@@ -26,6 +26,33 @@ work item.
 - This is the only tool of this skill. Outside Rovo, MCP clients get the same evaluation and may draft lessons through
   Lessonlock's MCP tools; their recipe is in the README (*From ChatGPT, Claude or another MCP client*), not here.
 
+## How Lessonlock decides
+
+Facts to hold to when you explain the app, against the usual picture of a Forge app:
+
+- **The privacy level is a setting of this app.** A Jira administrator sets it per project on the Lessonlock admin page
+  (OPEN, FILTERED or SEALED; a project without one follows the default the admin chose there, FILTERED until changed).
+  It is not Jira's issue security level and not Jira's data classification; Lessonlock reads neither for it.
+- **The level decides only what AI clients are told.** By default OPEN gives every kind of AI client the status with
+  names and the incident text; FILTERED gives that to the Lessonlock agent, which runs on Atlassian, and only the reason
+  code and counts, without names, to AI clients outside Atlassian; SEALED gives the agent the code and counts and
+  outside clients nothing. Nothing is "masked" at FILTERED: an answer either carries the names or it does not. The
+  rules, the panel and the gate work the same at every level.
+- **Secrets are handled the same at every level.** Before an incident's text goes to any AI client, every secret in it
+  is replaced with "[secret removed]". A secret in a lesson or in the evidence of an attestation blocks the save, and
+  the refusal is in the audit log; personal data is only flagged. The level does not switch this on or off.
+- **The gate checks facts about the work item, not documents.** A field rule reads the work item live: a label is
+  present, a required field is filled (not what it says), a link of a given type and direction exists. An attestation
+  is a person's statement with the evidence they typed, a link or a short note; Lessonlock stores it and does not open
+  the link or read a rollback plan, a description or any other document. The description is read only when a person or
+  an AI client drafts lessons from an incident.
+- **The panel shows the server's state; the gate reads the work item at the transition.** The panel reloads after every
+  one of its own buttons and when the work item is opened again; a label added in Jira shows after a reload. The gate
+  reads the fields as the transition leaves them, including what the transition screen sets.
+- **An approval expires when the team learns something.** Confirming a lesson for a component the approval was stamped
+  with expires every approval on that component; the expired approval is not deleted and stays in the history as what
+  the team knew then.
+
 ## Steps
 
 1. Call the tool with the work item key. On a work item page, use that item; a key the user types wins over the page.

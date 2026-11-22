@@ -82,6 +82,7 @@ modules:
         - Why is this work item blocked?
         - Which Lessonlock checks are still open here?
         - What changed since this work item was approved?
+        - Who may approve this work item?
         - Draft lessons from this incident
       actions:
         - get-lessonlock-checks

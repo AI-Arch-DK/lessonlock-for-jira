@@ -296,6 +296,7 @@ const CheckRow = ({ check, busy, attesting, setAttesting, act }) => {
         <Stack space="space.050">
           <Label labelFor={`evidence-${check.id}`}>Evidence: a link or a short note that shows it is done</Label>
           <Textfield id={`evidence-${check.id}`} value={evidence} onChange={(event) => setEvidence(event.target.value)} />
+          <Em>Lessonlock records your statement and the evidence as you typed it; it does not open the link or read any document.</Em>
           <ButtonGroup>
             <LoadingButton
               appearance="primary"

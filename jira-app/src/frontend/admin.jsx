@@ -1016,8 +1016,10 @@ const Settings = ({ admin, act, busy }) => {
       <Stack space="space.100">
         <Heading as="h3">Privacy level per project</Heading>
         <Text>
-          The level decides what Lessonlock tells AI assistants about a project&apos;s work items, by the AI access table
-          above. The Lessonlock agent in Rovo runs on Atlassian; external AI clients (ChatGPT, Claude and others connected
+          The level is a setting of this app, chosen here per project; it is not Jira&apos;s issue security level or data
+          classification, and secrets are cut out at every level: a secret is replaced before an incident&apos;s text goes
+          to any AI client, and one in a lesson or in attestation evidence blocks the save. The level decides what
+          Lessonlock tells AI assistants about a project&apos;s work items, by the AI access table above. The Lessonlock agent in Rovo runs on Atlassian; external AI clients (ChatGPT, Claude and others connected
           through Atlassian&apos;s MCP endpoint) run outside it. A code-only answer says whether the transition is allowed,
           the reason code and how many checks are open, without lesson, check or component names. Within its level a
           project&apos;s AI access can be adjusted client by client; changing the level resets that to the new level&apos;s
