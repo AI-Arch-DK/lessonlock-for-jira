@@ -34,6 +34,10 @@ export const EXTRACTOR = 'forge-llm';
 // Claude Haiku 4.5 as the Forge LLMs models page names it (read 2026-11-22,
 // page updated 2026-08-03: ACTIVE, "Not sooner than October 15, 2026").
 export const MODEL = 'claude-haiku-4-5-20251001';
+// Owner, 2026-11-22: the model used only when the platform answers that MODEL
+// is not available (Haiku 4.5's tentative retirement date has passed; see
+// docs/design/forge-llm.md). Never chosen for any other reason.
+export const FALLBACK_MODEL = 'claude-sonnet-4-6';
 // The answer is a short JSON object; five sentences of at most a few dozen
 // words fit with room to spare.
 export const MAX_COMPLETION_TOKENS = 1024;
@@ -55,6 +59,11 @@ export const FORGE_LLM_DEFAULTS = Object.freeze({ forgeLlmEnabled: false, forgeL
 // 2026-11-22, page updated 2026-07-23). An admin's price for MODEL in the
 // price table on the Settings tab replaces it.
 export const LIST_PRICE = Object.freeze({ input: 1, output: 5 });
+// USD per 1M tokens for FALLBACK_MODEL. The pricing page (read 2026-11-22)
+// lists no Sonnet 4.6 row; it lists the Sonnet tier as "Sonnet 4.5": 30
+// credits per 1M tokens, $3 in and $15 out. That tier price is used.
+export const FALLBACK_LIST_PRICE = Object.freeze({ input: 3, output: 15 });
+const LIST_PRICES = Object.freeze({ [MODEL]: LIST_PRICE, [FALLBACK_MODEL]: FALLBACK_LIST_PRICE });
 export const PROVIDER_COST_BASIS = Object.freeze({ ADMIN: COST_BASIS.ADMIN, LIST: 'list_price' });
 
 // The levels at which the incident text may go to Atlassian's hosted model
@@ -210,8 +219,8 @@ export const userPrompt = ({ issueKey, summary, components, postmortem, comments
 
 // The request as @forge/llm chat() takes it (API reference, 2026-08-03):
 // model, messages, max_completion_tokens, temperature.
-export const chatRequest = (job) => ({
-  model: MODEL,
+export const chatRequest = (job, model = MODEL) => ({
+  model,
   messages: [
     { role: 'system', content: SYSTEM_PROMPT },
     { role: 'user', content: userPrompt(job) },
@@ -280,6 +289,39 @@ export const OUTCOMES = Object.freeze({
   STORE_FAILED: 'STORE_FAILED',
 });
 
+// Whether an error of the call says that the model itself is not available, so
+// that one call with FALLBACK_MODEL is worth making. Conservative: only an
+// error that names the model counts, and a rate limit, a timeout, a moderation
+// block, a server error, an authorisation error or a request the SDK refused
+// to send never does (a second model would not help, and it would be a second
+// billed call). The SDK's error (@forge/llm 1.0.10, ForgeLlmAPIError) has an
+// integer `status`, a `code` and a `message`; the shape of the platform's
+// answer for a retired model is not documented, so two readings count:
+//   - status 400, 404, 410 or 422 and a code that names the model's state
+//     (MODEL_NOT_FOUND, MODEL_NOT_AVAILABLE, MODEL_UNAVAILABLE, MODEL_RETIRED,
+//     MODEL_DEPRECATED, MODEL_UNSUPPORTED, UNSUPPORTED_MODEL, UNKNOWN_MODEL,
+//     INVALID_MODEL, with or without underscores, any letter case);
+//   - the same statuses and a message that has the word "model" with a word
+//     for its state (not available, unavailable, not found, retired,
+//     deprecated, no longer available or supported, not supported,
+//     unsupported, does not exist, unknown, invalid, not enabled).
+// Anything in the code or the message that says rate, quota, throttle,
+// timeout, moderation, blocked, policy, content filter, high-risk, token(s),
+// temperature or top_p overrides both readings. The message is read, never
+// stored. Not verified against a real answer: nothing was deployed.
+const FALLBACK_STATUSES = Object.freeze([400, 404, 410, 422]);
+const MODEL_CODE = /^(?:MODEL_?(?:NOT_?FOUND|NOT_?AVAILABLE|UNAVAILABLE|RETIRED|DEPRECATED|UNSUPPORTED|NOT_?SUPPORTED|NOT_?ENABLED)|(?:UNSUPPORTED|UNKNOWN|INVALID|RETIRED|DEPRECATED)_?MODEL)$/;
+const MODEL_STATE = /\b(?:not\s+(?:be\s+)?(?:available|found|supported|enabled)|unavailable|retired|deprecated|no\s+longer\s+(?:available|supported)|unsupported|does\s+not\s+exist|unknown|invalid)\b/i;
+const NOT_THE_MODEL = /rate|quota|throttl|time-?out|timed\s+out|moderat|block|polic|content\s+filter|high-?risk|token|temperature|top_p|too\s+many/i;
+export const shouldFallBack = (error) => {
+  if (!error || typeof error !== 'object' || !FALLBACK_STATUSES.includes(error.status)) return false;
+  const code = typeof error.code === 'string' ? error.code : '';
+  const message = typeof error.message === 'string' ? error.message : '';
+  if (NOT_THE_MODEL.test(code) || NOT_THE_MODEL.test(message)) return false;
+  if (MODEL_CODE.test(code.trim().toUpperCase().replace(/[\s-]+/g, '_'))) return true;
+  return /\bmodel\b/i.test(message) && MODEL_STATE.test(message);
+};
+
 // What an error tells the audit log: its HTTP status and code, never its
 // message (which could quote the request).
 const errorDetail = (error) => ({
@@ -288,12 +330,25 @@ const errorDetail = (error) => ({
   ...(typeof error?.name === 'string' ? { errorName: error.name.slice(0, 64) } : {}),
 });
 
+// The audit entry of a call that fell back to FALLBACK_MODEL: the model used,
+// the flag, and why the primary was not used (its status and code only). One
+// entry per job: the failed primary attempt reported no tokens and adds no
+// cost or call of its own.
+const fallbackNote = (primaryFailure) => ({
+  fallback: true,
+  primaryModel: MODEL,
+  ...(primaryFailure.status ? { primaryStatus: primaryFailure.status } : {}),
+  ...(primaryFailure.errorCode ? { primaryErrorCode: primaryFailure.errorCode } : {}),
+});
+
 // One job. job: { issueId, issueKey, projectId, level, components, accountId,
 // summary, postmortem, comments, partial, injection } as the resolver
 // enqueued it. deps:
 //   settingsNow()  — { ai, provider } read again: the admin may have switched
 //                    it off since the job was queued;
-//   chat(request)  — @forge/llm chat;
+//   chat(request)  — @forge/llm chat. When the first call fails with an error
+//                    that says MODEL is not available (shouldFallBack), one
+//                    more call is made with FALLBACK_MODEL; no other retry;
 //   createProposal, audit, auditBlocked — the store;
 //   now()          — milliseconds, for the duration.
 // Never throws for the model's answer or an error of the call: every outcome
@@ -311,17 +366,33 @@ export const runDraftJob = async (job, deps) => {
   }
   const started = now();
   let response;
+  let used = MODEL;
+  let primaryFailure = null;
   try {
-    response = await deps.chat(chatRequest(job));
+    response = await deps.chat(chatRequest(job, MODEL));
   } catch (error) {
-    const detail = { ...base, outcome: OUTCOMES.ERROR, tokensIn: 0, tokensOut: 0, ms: now() - started, ...errorDetail(error) };
-    await deps.audit({ actor, action: 'PROVIDER_CALL', issueId: job.issueId, detail });
-    return { outcome: OUTCOMES.ERROR, detail };
+    if (shouldFallBack(error)) {
+      // The primary model is not available: it reported no tokens and is not
+      // priced. One call with the fallback model, and no more.
+      primaryFailure = errorDetail(error);
+      used = FALLBACK_MODEL;
+      try {
+        response = await deps.chat(chatRequest(job, FALLBACK_MODEL));
+      } catch (second) {
+        const detail = { ...base, model: used, ...fallbackNote(primaryFailure), outcome: OUTCOMES.ERROR, tokensIn: 0, tokensOut: 0, ms: now() - started, ...errorDetail(second) };
+        await deps.audit({ actor, action: 'PROVIDER_CALL', issueId: job.issueId, detail });
+        return { outcome: OUTCOMES.ERROR, detail };
+      }
+    } else {
+      const detail = { ...base, outcome: OUTCOMES.ERROR, tokensIn: 0, tokensOut: 0, ms: now() - started, ...errorDetail(error) };
+      await deps.audit({ actor, action: 'PROVIDER_CALL', issueId: job.issueId, detail });
+      return { outcome: OUTCOMES.ERROR, detail };
+    }
   }
   const ms = now() - started;
   const usage = usageOf(response);
   const finishReason = finishReasonOf(response);
-  const call = { ...base, ...usage, ms, ...(finishReason ? { finishReason } : {}) };
+  const call = { ...base, model: used, ...(primaryFailure ? fallbackNote(primaryFailure) : {}), ...usage, ms, ...(finishReason ? { finishReason } : {}) };
   const answer = parseModelAnswer(responseText(response));
   if (!answer.ok) {
     const detail = { ...call, outcome: answer.error };
@@ -376,7 +447,7 @@ export const runDraftJob = async (job, deps) => {
         lessonId: outcome.id,
         detail: {
           extractor: EXTRACTOR,
-          model: MODEL,
+          model: used,
           ...(grounded === GROUNDING.NOT_CHECKED ? { grounding: grounded } : { grounded: grounded === GROUNDING.FOUND }),
           ...(personal.length ? { personal: personal.map((hit) => hit.kind) } : {}),
         },
@@ -405,13 +476,16 @@ export const runDraftJob = async (job, deps) => {
 
 // --- Cost on the AI usage tab -------------------------------------------------
 
-// The price of MODEL: the admin's entry in the price table when there is one,
-// else the list price.
-export const providerPrice = (prices) => {
+// The price of a model the job used (MODEL when none is given): the admin's
+// entry in the price table when there is one, else the list price. A model
+// that is neither MODEL nor FALLBACK_MODEL (an entry from another version) is
+// priced at the higher list price, so an estimate is never too low.
+export const providerPrice = (prices, model = MODEL) => {
   const table = pricesOf(prices);
-  const key = priceKey(MODEL);
+  const key = priceKey(model);
   if (key && Object.hasOwn(table, key)) return { basis: PROVIDER_COST_BASIS.ADMIN, input: table[key].input, output: table[key].output };
-  return { basis: PROVIDER_COST_BASIS.LIST, input: LIST_PRICE.input, output: LIST_PRICE.output };
+  const list = Object.hasOwn(LIST_PRICES, model) ? LIST_PRICES[model] : FALLBACK_LIST_PRICE;
+  return { basis: PROVIDER_COST_BASIS.LIST, input: list.input, output: list.output };
 };
 
 const round = (value) => Math.round(value * 1_000_000) / 1_000_000;
@@ -422,17 +496,20 @@ const number = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
 // reported, the estimated cost billed to the developer, outcomes, refusals.
 // Unlike the AI client estimate (core/aicost.js) the tokens are not guessed:
 // they are what the model reported for each call. A call that failed reports
-// none and adds nothing.
+// none and adds nothing. Each call is priced by the model its entry names (a
+// job that fell back to FALLBACK_MODEL is one entry, with the fallback's
+// tokens and the fallback's price); the failed primary attempt of such a job
+// is not a call of its own. `price` and `model` stay those of MODEL; `models`
+// has one row per model used, `fallbackCalls` counts the calls that fell back.
 export const summarizeProviderCalls = (entries, { prices = {}, now = new Date(), truncated = false } = {}) => {
   const month = monthStart(now).slice(0, 7);
   const today = now.toISOString().slice(0, 10);
-  const price = providerPrice(prices);
   const outcomes = {};
+  const perModel = new Map();
   let calls = 0;
   let callsToday = 0;
   let refused = 0;
-  let tokensIn = 0;
-  let tokensOut = 0;
+  let fallbackCalls = 0;
   let created = 0;
   for (const entry of entries ?? []) {
     if (typeof entry?.at !== 'string' || entry.at.slice(0, 7) !== month) continue;
@@ -444,23 +521,36 @@ export const summarizeProviderCalls = (entries, { prices = {}, now = new Date(),
     if (entry.action !== 'PROVIDER_CALL') continue;
     calls += 1;
     if (entry.at.slice(0, 10) === today) callsToday += 1;
-    tokensIn += number(detail.tokensIn);
-    tokensOut += number(detail.tokensOut);
+    if (detail.fallback === true) fallbackCalls += 1;
+    const model = typeof detail.model === 'string' && detail.model ? detail.model : MODEL;
+    const row = perModel.get(model) ?? { model, calls: 0, tokensIn: 0, tokensOut: 0 };
+    row.calls += 1;
+    row.tokensIn += number(detail.tokensIn);
+    row.tokensOut += number(detail.tokensOut);
+    perModel.set(model, row);
     created += number(detail.created);
     const outcome = typeof detail.outcome === 'string' ? detail.outcome : 'UNKNOWN';
     outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
   }
+  const models = [...perModel.values()]
+    .map((row) => {
+      const price = providerPrice(prices, row.model);
+      return { ...row, price, cost: round((row.tokensIn * price.input + row.tokensOut * price.output) / 1_000_000) };
+    })
+    .sort((a, b) => b.calls - a.calls || a.model.localeCompare(b.model));
   return {
     month,
     model: MODEL,
     calls,
     callsToday,
     refused,
-    tokensIn,
-    tokensOut,
+    fallbackCalls,
+    tokensIn: models.reduce((total, row) => total + row.tokensIn, 0),
+    tokensOut: models.reduce((total, row) => total + row.tokensOut, 0),
     created,
-    cost: round((tokensIn * price.input + tokensOut * price.output) / 1_000_000),
-    price,
+    cost: round(models.reduce((total, row) => total + row.cost, 0)),
+    price: providerPrice(prices),
+    models,
     outcomes: Object.entries(outcomes).map(([outcome, total]) => ({ outcome, total })).sort((a, b) => b.total - a.total || a.outcome.localeCompare(b.outcome)),
     truncated: Boolean(truncated),
   };

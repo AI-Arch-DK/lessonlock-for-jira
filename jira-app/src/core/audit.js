@@ -242,6 +242,7 @@ const providerRefusal = (value) =>
 const providerCall = (value) =>
   [
     value.model ? `model ${value.model}` : '',
+    value.fallback === true ? `fallback: ${value.primaryModel ?? 'the first model'} was not available${Number.isInteger(value.primaryStatus) ? ` (status ${value.primaryStatus})` : ''}` : '',
     value.level ?? '',
     PROVIDER_OUTCOMES[value.outcome] ?? value.outcome ?? '',
     Number.isInteger(value.tokensIn) ? `${value.tokensIn} tokens in, ${value.tokensOut ?? 0} out` : '',

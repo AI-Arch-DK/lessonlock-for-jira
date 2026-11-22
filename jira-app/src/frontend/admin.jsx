@@ -709,7 +709,9 @@ const ForgeLlm = ({ admin, act, busy }) => {
         Forge LLM calls today: {forgeLlm.today ?? 0}
         {forgeLlm.dailyCap > 0 ? ` of ${forgeLlm.dailyCap}` : ''}. Each answer is at most {forgeLlm.maxOutputTokens} tokens;
         Atlassian lists ${forgeLlm.listPrice?.input} per 1M input and ${forgeLlm.listPrice?.output} per 1M output tokens for this
-        model. A price for {forgeLlm.model} in the table below replaces that in the estimate on the AI usage tab.
+        model. Only if the platform says that model is not available does Lessonlock make one call with {forgeLlm.fallbackModel}
+        instead, at ${forgeLlm.fallbackListPrice?.input} per 1M input and ${forgeLlm.fallbackListPrice?.output} per 1M output
+        tokens. A price for either model in the table below replaces its list price in the estimate on the AI usage tab.
       </Text>
     </Stack>
   );
@@ -1510,6 +1512,9 @@ const ProviderCost = ({ provider }) => {
       <Em>
         Tokens as the model reported them for each call ({provider.model}); a call that failed reports none. The bill itself is
         in the developer&apos;s Forge usage, not here.
+        {provider.fallbackCalls > 0
+          ? ` ${provider.fallbackCalls} call(s) used the fallback model because ${provider.model} was not available; each is priced at its own model: ${(provider.models ?? []).map((row) => `${row.model} ${row.calls} call(s), ${money(row.cost)} at $${row.price?.input} in, $${row.price?.output} out`).join('; ')}.`
+          : ''}
       </Em>
       {provider.truncated ? (
         <SectionMessage appearance="warning">

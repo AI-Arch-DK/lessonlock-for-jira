@@ -4,7 +4,7 @@ import { ACCESS_LEVELS, ACCESS_ROWS, adjustmentsAt, adjustmentsToReset, allowedV
 import { aiSettingsState, EDITABLE_AI_SETTINGS, MAX_DAILY_CAP, parseCap, utcDay } from '../core/aicontrols.js';
 import { MAX_PRICE, MAX_PRICED_MODELS, monthStart, parsePrice, priceKey, pricesOf, summarizeAiCost } from '../core/aicost.js';
 import { parseModel } from '../core/declared.js';
-import { FORGE_LLM_SETTINGS, forgeLlmState, LIST_PRICE, MAX_COMPLETION_TOKENS, MODEL, summarizeProviderCalls } from '../core/forgellm.js';
+import { FALLBACK_LIST_PRICE, FALLBACK_MODEL, FORGE_LLM_SETTINGS, forgeLlmState, LIST_PRICE, MAX_COMPLETION_TOKENS, MODEL, summarizeProviderCalls } from '../core/forgellm.js';
 import { summarizeAiUsage, USAGE_DAYS, USAGE_ROW_LIMIT, usageSince } from '../core/aiusage.js';
 import { APPROVER_OPTIONS, approverWords, parseApproverPermission, readApproverPermission } from '../core/approver.js';
 import { describeAudit } from '../core/audit.js';
@@ -138,6 +138,8 @@ define('getAdmin', async () => {
       model: MODEL,
       maxOutputTokens: MAX_COMPLETION_TOKENS,
       listPrice: LIST_PRICE,
+      fallbackModel: FALLBACK_MODEL,
+      fallbackListPrice: FALLBACK_LIST_PRICE,
     },
     // The local AI gateways (decision Q) with their public keys.
     gateways,

@@ -9,6 +9,8 @@ import {
   chatRequest,
   decideProviderCall,
   EXTRACTOR,
+  FALLBACK_LIST_PRICE,
+  FALLBACK_MODEL,
   FORGE_LLM_DEFAULTS,
   forgeLlmAllowedAt,
   forgeLlmState,
@@ -23,6 +25,7 @@ import {
   refusalWords,
   responseText,
   runDraftJob,
+  shouldFallBack,
   summarizeProviderCalls,
   SYSTEM_PROMPT,
   usageOf,
@@ -233,8 +236,9 @@ const harness = ({ reply, settings = { ai: ai(), provider: provider(ON) }, failO
     settingsNow: async () => settings,
     chat: async (request) => {
       calls.chat.push(request);
-      if (reply instanceof Error) throw reply;
-      return reply;
+      const next = Array.isArray(reply) ? reply[calls.chat.length - 1] : reply;
+      if (next instanceof Error) throw next;
+      return next;
     },
     createProposal: async (args) => {
       if (failOn && args.proposal.statement.includes(failOn)) throw new Error('database unreachable');
@@ -250,6 +254,8 @@ const harness = ({ reply, settings = { ai: ai(), provider: provider(ON) }, failO
   };
   return { calls, deps, run: (job = JOB) => runDraftJob(job, deps) };
 };
+
+const unavailable = () => Object.assign(new Error('The model claude-haiku-4-5-20251001 is not available'), { status: 404, code: 'MODEL_NOT_FOUND', name: 'ForgeLlmAPIError' });
 
 const providerCalls = (calls) => calls.audits.filter((entry) => entry.action === 'PROVIDER_CALL');
 
@@ -359,6 +365,97 @@ test('an error of the call is audited with its status only and stores nothing; t
   assert.ok(!JSON.stringify(call).includes('payments-db'), 'the error message is not kept');
 });
 
+test('shouldFallBack: true only for an error that says the model is not available', () => {
+  const api = (status, code, message) => Object.assign(new Error(message), { status, code, name: 'ForgeLlmAPIError' });
+  // By code.
+  for (const code of ['MODEL_NOT_FOUND', 'model_not_available', 'MODEL_UNAVAILABLE', 'MODEL_RETIRED', 'MODEL_DEPRECATED', 'UNSUPPORTED_MODEL', 'UNKNOWN_MODEL', 'INVALID_MODEL', 'MODELNOTFOUND']) {
+    assert.equal(shouldFallBack(api(404, code, '')), true, code);
+  }
+  // By message, with the model named and a word for its state.
+  assert.equal(shouldFallBack(api(400, 'FORGE_API_ERROR', 'Model claude-haiku-4-5-20251001 is no longer available')), true);
+  assert.equal(shouldFallBack(api(404, 'UNKNOWN_ERROR', 'The requested model was not found')), true);
+  assert.equal(shouldFallBack(api(410, undefined, 'This model has been retired')), true);
+  assert.equal(shouldFallBack(api(422, undefined, 'Unsupported model: claude-haiku-4-5-20251001')), true);
+  // Not the model: a rate limit, a timeout, a moderation block, a server error, authorisation.
+  assert.equal(shouldFallBack(api(429, 'RATE_LIMITED', 'Too many requests for this model')), false);
+  assert.equal(shouldFallBack(api(408, 'TIMEOUT', 'The model did not answer in time')), false);
+  assert.equal(shouldFallBack(api(504, 'GATEWAY_TIMEOUT', 'model timed out')), false);
+  assert.equal(shouldFallBack(api(500, 'INTERNAL', 'model not available')), false, 'a server error is not a retired model');
+  assert.equal(shouldFallBack(api(503, undefined, 'The model is unavailable')), false);
+  assert.equal(shouldFallBack(api(401, 'UNAUTHORIZED', 'model not enabled')), false);
+  assert.equal(shouldFallBack(api(403, 'FORBIDDEN', 'model not enabled for this app')), false);
+  assert.equal(shouldFallBack(api(400, 'MODERATION_BLOCKED', 'High-risk message blocked; model not available for it')), false);
+  assert.equal(shouldFallBack(api(400, 'CONTENT_POLICY', 'Request blocked by policy')), false);
+  assert.equal(shouldFallBack(api(400, 'INVALID_REQUEST', 'Invalid temperature 2 for the model')), false);
+  assert.equal(shouldFallBack(api(400, 'INVALID_REQUEST', 'max_completion_tokens is invalid for this model')), false);
+  assert.equal(shouldFallBack(api(404, 'NOT_FOUND', 'Resource not found')), false, 'a 404 that does not name the model');
+  assert.equal(shouldFallBack(api(400, 'BAD_REQUEST', 'Malformed request')), false);
+  // An error with no status (a network failure, the SDK refusing to send) or no shape at all.
+  assert.equal(shouldFallBack(new Error('Model is required.')), false);
+  assert.equal(shouldFallBack(Object.assign(new Error('model not available'), { name: 'PromptValidationError' })), false);
+  assert.equal(shouldFallBack(Object.assign(new Error('model not available'), { status: '404' })), false);
+  for (const nothing of [null, undefined, 'model not available', 404, {}, []]) assert.equal(shouldFallBack(nothing), false);
+});
+
+test('the primary model is not available: one call with the fallback, the entry names the fallback model, the failed attempt reports no tokens', async () => {
+  const { calls, run } = harness({
+    reply: [unavailable(), answer({ lessons: ['Every migration on payments-db sets lock_timeout.'], rootCause: '' }, { input_tokens: 1000, output_tokens: 100 })],
+  });
+  const result = await run();
+  assert.equal(result.outcome, 'OK');
+  assert.deepEqual(calls.chat.map((request) => request.model), [MODEL, FALLBACK_MODEL]);
+  assert.equal(FALLBACK_MODEL, 'claude-sonnet-4-6');
+  assert.deepEqual({ ...calls.chat[1], model: MODEL }, calls.chat[0], 'the same request, only the model differs');
+  assert.equal(calls.created.length, 1);
+  const proposed = calls.audits.filter((entry) => entry.action === 'LESSON_PROPOSED');
+  assert.equal(proposed[0].detail.model, FALLBACK_MODEL);
+  const entries = providerCalls(calls);
+  assert.equal(entries.length, 1, 'one entry per job: the failed primary attempt is not a call of its own');
+  assert.deepEqual(
+    { ...entries[0].detail },
+    {
+      key: 'OPS-12', provider: 'forge-llm', model: FALLBACK_MODEL, fallback: true, primaryModel: MODEL, primaryStatus: 404, primaryErrorCode: 'MODEL_NOT_FOUND',
+      level: 'OPEN', tokensIn: 1000, tokensOut: 100, ms: 250, finishReason: 'end_turn', outcome: 'OK', given: 1, created: 1, duplicates: 0, found: 1, notFound: 0, unchecked: 0, blocked: 0,
+    },
+  );
+  assert.ok(!JSON.stringify(entries[0]).includes('is not available'), 'the error message is not kept');
+  const text = describeAudit({ action: 'PROVIDER_CALL', actor: 'acct-requester', detail: entries[0].detail });
+  assert.match(text.detail, /model claude-sonnet-4-6; fallback: claude-haiku-4-5-20251001 was not available \(status 404\)/);
+});
+
+test('the fallback fails too: two calls at most, an ERROR entry on the fallback model with no tokens', async () => {
+  const second = Object.assign(new Error('rate limited'), { status: 429, code: 'RATE_LIMITED', name: 'ForgeLlmAPIError' });
+  const { calls, run } = harness({ reply: [unavailable(), second, answer({ lessons: ['never read'] })] });
+  const result = await run();
+  assert.equal(result.outcome, 'ERROR');
+  assert.equal(calls.chat.length, 2, 'no third call');
+  assert.equal(calls.created.length, 0);
+  const [call] = providerCalls(calls);
+  assert.equal(providerCalls(calls).length, 1);
+  assert.deepEqual(
+    { ...call.detail },
+    { key: 'OPS-12', provider: 'forge-llm', model: FALLBACK_MODEL, fallback: true, primaryModel: MODEL, primaryStatus: 404, primaryErrorCode: 'MODEL_NOT_FOUND', level: 'OPEN', outcome: 'ERROR', tokensIn: 0, tokensOut: 0, ms: 250, status: 429, errorCode: 'RATE_LIMITED', errorName: 'ForgeLlmAPIError' },
+  );
+});
+
+test('a rate limit, a timeout or a moderation block does not fall back: one call, outcome ERROR on the primary model', async () => {
+  for (const error of [
+    Object.assign(new Error('slow down'), { status: 429, code: 'RATE_LIMITED', name: 'ForgeLlmAPIError' }),
+    Object.assign(new Error('model timed out'), { status: 504, code: 'TIMEOUT', name: 'ForgeLlmAPIError' }),
+    Object.assign(new Error('High-risk message blocked'), { status: 400, code: 'MODERATION', name: 'ForgeLlmAPIError' }),
+  ]) {
+    const { calls, run } = harness({ reply: error });
+    const result = await run();
+    assert.equal(result.outcome, 'ERROR');
+    assert.equal(calls.chat.length, 1);
+    assert.equal(calls.chat[0].model, MODEL);
+    const [call] = providerCalls(calls);
+    assert.equal(call.detail.model, MODEL);
+    assert.equal(call.detail.fallback, undefined);
+    assert.equal(call.detail.tokensIn, 0);
+  }
+});
+
 test('switched off or SEALED by the time the job runs: refused, audited, and the model is never called', async () => {
   for (const [settings, job, reason] of [
     [{ ai: ai(), provider: provider() }, JOB, 'DISABLED'],
@@ -425,6 +522,39 @@ test('the AI usage line: the month\'s calls with the tokens the model reported, 
   assert.equal(priced.cost, 0.013);
   assert.deepEqual(providerPrice({ other: { model: 'other', input: 50, output: 50 } }).basis, 'list_price', 'another model\'s price is never used');
   assert.equal(summarizeProviderCalls([], { now }).cost, 0);
+});
+
+test('the AI usage line prices each call by the model it used: the fallback at the Sonnet price, the failed attempt at nothing', () => {
+  const now = new Date('2026-11-22T12:00:00Z');
+  const entries = [
+    { at: '2026-11-22T10:00:00.000Z', action: 'PROVIDER_CALL', detail: { model: FALLBACK_MODEL, fallback: true, primaryModel: MODEL, primaryStatus: 404, outcome: 'OK', tokensIn: 3000, tokensOut: 500, created: 2 } },
+    { at: '2026-11-21T10:00:00.000Z', action: 'PROVIDER_CALL', detail: { model: FALLBACK_MODEL, fallback: true, outcome: 'ERROR', tokensIn: 0, tokensOut: 0 } },
+    { at: '2026-11-20T10:00:00.000Z', action: 'PROVIDER_CALL', detail: { model: MODEL, outcome: 'OK', tokensIn: 1000, tokensOut: 200, created: 1 } },
+    { at: '2026-11-19T10:00:00.000Z', action: 'PROVIDER_CALL', detail: { outcome: 'OK', tokensIn: 1000, tokensOut: 0 } },
+  ];
+  assert.deepEqual(FALLBACK_LIST_PRICE, { input: 3, output: 15 });
+  const summary = summarizeProviderCalls(entries, { now });
+  assert.equal(summary.calls, 4);
+  assert.equal(summary.fallbackCalls, 2);
+  assert.equal(summary.tokensIn, 5000);
+  assert.equal(summary.tokensOut, 700);
+  // Sonnet: 3000 x $3 + 500 x $15 = 0.0165. Haiku: (1000 + 1000) x $1 + 200 x $5 = 0.003.
+  assert.deepEqual(summary.models.map((row) => [row.model, row.calls, row.tokensIn, row.tokensOut, row.cost]), [
+    [MODEL, 2, 2000, 200, 0.003],
+    [FALLBACK_MODEL, 2, 3000, 500, 0.0165],
+  ]);
+  assert.deepEqual(summary.models[1].price, { basis: 'list_price', input: 3, output: 15 });
+  assert.equal(summary.cost, 0.0195);
+  assert.deepEqual(summary.price, { basis: 'list_price', input: LIST_PRICE.input, output: LIST_PRICE.output });
+  // The admin's price for a model replaces that model's list price only.
+  const priced = summarizeProviderCalls(entries, { now, prices: { [FALLBACK_MODEL]: { model: FALLBACK_MODEL, input: 4, output: 20 } } });
+  assert.deepEqual(priced.models[1].price, { basis: 'admin_price', input: 4, output: 20 });
+  assert.deepEqual(priced.models[0].price.basis, 'list_price');
+  assert.equal(priced.cost, 0.025);
+  // A model this version does not know is priced at the higher list price.
+  assert.deepEqual(providerPrice({}, 'claude-future'), { basis: 'list_price', input: 3, output: 15 });
+  assert.deepEqual(providerPrice({}, FALLBACK_MODEL), { basis: 'list_price', input: 3, output: 15 });
+  assert.deepEqual(providerPrice({}), { basis: 'list_price', input: 1, output: 5 });
 });
 
 test('the audit log and its export describe calls, refusals and drafted lessons without an account ID', () => {

@@ -293,8 +293,10 @@ as proposed lessons of the incident with no recorded proposer; the rest of the a
 refusal is an audit log entry with counts, never the text.
 
 Forge LLM is an Atlassian service: the request does not leave Atlassian's platform, and Atlassian applies the same
-moderation to it as to its own AI features. The call is billed to us, the developer of the app, by the tokens it
-uses, not to your organisation. An administrator limits the calls per day on the admin page, and switching the main
+moderation to it as to its own AI features. The app uses Claude Haiku 4.5 and falls back to Claude Sonnet 4.6, which
+is dearer per token, only if the platform says Haiku is not available; the same text goes to whichever model answers,
+on the same platform, and the audit log names the model used. The call is billed to us, the developer of the app, by
+the tokens it uses, not to your organisation. An administrator limits the calls per day on the admin page, and switching the main
 AI switch off stops them too.
 
 ## Why the data is used

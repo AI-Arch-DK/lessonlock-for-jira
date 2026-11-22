@@ -6,10 +6,12 @@ import { audit, auditBlocked } from './store/audit';
 import { createProposal } from './store/lessons';
 
 // The consumer of the Forge LLM drafting queue (core/forgellm.js runDraftJob):
-// one call of Atlassian-hosted Claude per job, through @forge/llm chat(). It
-// never asks the platform to retry: a second delivery would be a second call,
-// billed again, so every outcome (an error of the call included) is audited
-// once and the job ends. The person can press the button again.
+// one call of Atlassian-hosted Claude per job, through @forge/llm chat(). Only
+// when the platform says the primary model is not available does the job make
+// one second call, with the fallback model. It never asks the platform to
+// retry: a second delivery would be a second call, billed again, so every
+// outcome (an error of the call included) is audited once and the job ends.
+// The person can press the button again.
 export const runForgeLlmDraft = async (event) => {
   const started = Date.now();
   const job = event?.body;
@@ -30,6 +32,8 @@ export const runForgeLlmDraft = async (event) => {
     logEvent('forge-llm-job-done', {
       issue: job.issueKey,
       outcome: result.outcome,
+      model: detail.model ?? null,
+      ...(detail.fallback ? { fallback: true } : {}),
       tokensIn: detail.tokensIn ?? 0,
       tokensOut: detail.tokensOut ?? 0,
       created: detail.created ?? 0,

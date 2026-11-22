@@ -215,3 +215,50 @@ settings, *Who receives the data*), the admin page (the switch's note and the pr
 `docs/design/core-loop.md`. `docs/SCOPE.md` notes that "no built-in
 AI provider ships" are left as they were: they describe decision H's option 1, which this reserve does not undo while
 it is off.
+
+## 6. Fallback model (2026-11-22)
+
+retirement date on the models page ("Not sooner than October 15, 2026") has passed while the status is still ACTIVE
+(section 1), so a **fallback model**, `claude-sonnet-4-6` (`FALLBACK_MODEL`), is used **only** when the platform answers
+that the primary model is not available.
+
+- **Price.** The pricing page (read 2026-11-22; the fetched text carries no date line, the earlier read in section 1
+  recorded "updated Jul 23, 2026") lists three rows: Opus 4.6, **Sonnet 4.5** (30 credits per 1M tokens: $3 input, $15
+  output) and Haiku 4.5. It lists **no Sonnet 4.6 row**, so `FALLBACK_LIST_PRICE` is the Sonnet tier price it does
+  list, $3 / $15 per 1M tokens, three times Haiku's. An admin's price for `claude-sonnet-4-6` in the AI cost table
+  replaces it. A model id this version does not know is priced at the higher list price, so an estimate is never too
+  low. Sonnet 4.6 takes `temperature` (the models that take neither it nor `top_p` are named in section 1), so the
+  fallback request is the primary's with only `model` changed.
+- **When it falls back (`shouldFallBack(error)` in `core/forgellm.js`, pure).** The SDK's `ForgeLlmAPIError`
+  (`@forge/llm` 1.0.10: integer `status`, string `code`, `message`; `code` is the platform's structured code, else the
+  `forge-proxy-error` header, else `UNKNOWN_ERROR`) is read. The platform's answer for a retired model is **not
+  documented and was never seen**, so the match is conservative and has two readings, both only for status **400, 404,
+  410 or 422**:
+  1. a code that names the model's state: `MODEL_NOT_FOUND`, `MODEL_NOT_AVAILABLE`, `MODEL_UNAVAILABLE`,
+     `MODEL_RETIRED`, `MODEL_DEPRECATED`, `MODEL_UNSUPPORTED`, `MODEL_NOT_SUPPORTED`, `MODEL_NOT_ENABLED`,
+     `UNSUPPORTED_MODEL`, `UNKNOWN_MODEL`, `INVALID_MODEL`, `RETIRED_MODEL`, `DEPRECATED_MODEL` (letter case, spaces and
+     hyphens ignored);
+  2. a message with the word "model" and a word for its state (not available / found / supported / enabled,
+     unavailable, retired, deprecated, no longer available or supported, unsupported, does not exist, unknown,
+     invalid). The message is read, never stored.
+
+  A code or message that says rate, quota, throttle, timeout, moderation, block, policy, content filter, high-risk,
+  token, temperature, top_p or "too many" **overrides both readings**. A 401, 403, 408, 429 or 5xx, an error with no
+  integer status (a network failure, `PromptValidationError` from the SDK's own checks) and anything that is not an
+  object never falls back: a second model would not help, and a rate limit, a timeout or a moderation block would only
+  bill a second call.
+- **The job (`runDraftJob`).** The primary is called first; if `shouldFallBack(error)`, **exactly one** second call is
+  made with `FALLBACK_MODEL`, with the same request; no other retry, and the queue consumer still never asks the
+  platform to redeliver. The fallback takes no second slot of the daily caps: one press is one call to the caps.
+- **Audit.** One `PROVIDER_CALL` entry per job. `model` is the model **actually used**; after a fallback it also has
+  `fallback: true`, `primaryModel`, and the primary's `primaryStatus` and `primaryErrorCode` (status and code only,
+  never the message). The failed primary attempt reported no tokens and is not an entry of its own, so the call count
+  stays one per job and nothing is priced for it. If the fallback fails too, the entry is `ERROR` on the fallback
+  model with its own `status` and `errorCode` and no tokens. The audit text reads "model claude-sonnet-4-6; fallback:
+  claude-haiku-4-5-20251001 was not available (status 404)".
+- **AI usage tab.** `summarizeProviderCalls` prices each entry by its `model` (the admin's price for that model, else
+  its list price) and returns a `models` row per model plus `fallbackCalls`; `price` and `model` stay Haiku's. When
+  any call fell back, the note under the line lists each model's calls and cost.
+- **Not verified:** the real error of an unavailable model (nothing was deployed), and that the development
+  environment lets the app call `claude-sonnet-4-6` (both models are in the `claude` family the `llm` module declares,
+  so the manifest does not change).

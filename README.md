@@ -434,9 +434,13 @@ person to confirm, exactly like a draft of the Rovo agent.
   off stops it too.
 - **What it costs, and whom:** each call is billed to the developer of this app, per token (Atlassian lists $1 per
   1M input and $5 per 1M output tokens for Haiku 4.5, with no free quota), not to your organisation and not in Rovo
-  credits. A call reads a few thousand tokens and answers in at most 1024. The **AI usage** tab shows the month's
-  calls with the tokens the model reported and an estimated cost (*Forge LLM calls: N, tokens in/out, estimated
-  cost*); a price for `claude-haiku-4-5-20251001` in the **AI cost estimate** table replaces the list price there.
+  credits. A call reads a few thousand tokens and answers in at most 1024. The app uses Haiku 4.5, and falls back to
+  Claude Sonnet 4.6 only if the platform says Haiku is not available (it makes that one call instead, never a rate
+  limit's or a timeout's retry); Sonnet costs three times as much per token (Atlassian lists $3 per 1M input and $15
+  per 1M output tokens for its Sonnet tier). The **AI usage** tab shows the month's calls with the tokens the model
+  reported and an estimated cost (*Forge LLM calls: N, tokens in/out, estimated cost*), each call priced by the model
+  it used; a price for `claude-haiku-4-5-20251001` or `claude-sonnet-4-6` in the **AI cost estimate** table replaces
+  that model's list price there.
 - **What reaches the model:** the incident's summary, its description and its comments as the person who pressed the
   button can see them, cut to the same lengths as for the Rovo agent, with every secret replaced by *[secret
   removed]*, and its component names. Nothing else: no lessons of other incidents, no account IDs, no names from Jira
@@ -448,8 +452,8 @@ person to confirm, exactly like a draft of the Rovo agent.
   they have no proposer, so anyone who may edit the incident confirms, edits or rejects them. An answer that is not
   in the expected form, or a failed call, stores nothing; **Propose lessons from description** (rules only) always
   works.
-- **Audit:** every call is a *Forge LLM call* entry with the model, the tokens in and out, the time it took and the
-  outcome, never the text; every refusal is a *Forge LLM call refused* entry with the reason (switched off, SEALED,
+- **Audit:** every call is a *Forge LLM call* entry with the model it used (and, after a fallback, that Haiku was not
+  available), the tokens in and out, the time it took and the outcome, never the text; every refusal is a *Forge LLM call refused* entry with the reason (switched off, SEALED,
   daily limit). Both are in the CSV export, without account IDs.
 - **Runs on Atlassian:** the model runs on Atlassian's platform, so the app still makes no call outside Atlassian and
   keeps its *Runs on Atlassian* eligibility. Adding the feature is a major version of the app: an administrator
