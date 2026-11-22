@@ -112,3 +112,33 @@ above are the tests of `bitbucket-app/test/falsekeys.test.mjs` (no longer `todo`
 output: a minor version. **Still unmeasured:** whether a project hidden from apps by an organization's data security
 policy answers 404 to the app's project read; if it does, keys of such a project pass in Bitbucket. This must be
 measured on the development site before the change goes to production.
+
+## The hidden-project question, checked against the documentation (2026-11-22)
+
+The question left open above — does a project that an organization's data security policy hides from apps answer
+404 to the app's project read, so that its keys would pass as `UNKNOWN_PROJECT`? — was taken up on 2026-11-22 by
+reading, not by measuring. Three facts, kept apart.
+
+1. **It cannot be measured on the development installation.** Atlassian's coverage summary for the *Marketplace and
+   custom app access* control (https://support.atlassian.com/security-and-access-policies/docs/app-access-rule-coverage-summary/)
+   says the control "can only be applied to private apps in production": a private Forge app installed in its
+   development or staging environment cannot be blocked by it, and a Forge app installed from the CLI must be
+   shared before the control reaches it. Our development site carries the development installation, so a policy
+   created there would not touch Lessonlock, and no 404 can be observed on it. The policy page itself is reachable
+   on the Standard plan (the control offers *Create draft* without Atlassian Guard; the same page says "Atlassian
+   Cloud: Any plan"); no policy and no override exists on the development organization.
+
+2. **By documentation, not measured: the project read is not blocked.** The reference *App Access for Jira Cloud
+   REST APIs* (https://confluence.atlassian.com/display/AAR/App+Access+for+Jira+Cloud+REST+APIs; the page states no
+   date) lists *Get issue* (`GET /rest/api/3/issue/{issueIdOrKey}`) and *Get my permissions* among the APIs that
+   are blocked when the control applies, and *Get project* (`GET /rest/api/3/project/{projectIdOrKey}`) and *Get
+   projects paginated* among the APIs that are not blocked: "when an app is blocked from a project, it can't read
+   or write to any of the objects in the project, but it can still read and write to project-level data". If the
+   platform behaves as the page says, a hidden project answers the app 200 on the project read, the app keeps
+   answering `NOT_FOUND` for keys of that project, and the pull request stays blocked — a block, not a pass. Option
+   (d) loses nothing there. This is the documented behaviour; it has not been seen.
+
+3. **What a live measurement needs.** A production installation of the Jira app (the control does not reach a
+   development one), a throwaway project on that site, and an override of the *Marketplace and custom app access*
+   control that blocks Lessonlock in that project alone; then one companion request for a key of that project,
+   version there must log the project read, which production 3.x does not.
