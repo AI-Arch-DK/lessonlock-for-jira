@@ -54,6 +54,8 @@ modules:
         history as what the team knew then, it just no longer lets the change through without a new review. Tell the
         user what to do next in the Lessonlock panel on the work item: attest a check with evidence, add a required
         label, or ask a person who may approve to approve: not the assignee, unless the admin allows self-approval.
+        Who may approve is an admin setting (by default anyone who may edit the work item, or people with a chosen
+        Jira permission on it); the panel tells a person whether they may, you cannot tell from the action's answer.
 
         If the answer says that names are withheld by Lessonlock's AI access settings, give the status, the reason code,
         the counts and the approval's stamp hash it contains (the hash names nothing, so it is never withheld), say that

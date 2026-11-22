@@ -44,8 +44,11 @@ Facts to hold to when you explain the app, against the usual picture of a Forge 
 - **The gate checks facts about the work item, not documents.** A field rule reads the work item live: a label is
   present, a required field is filled (not what it says), a link of a given type and direction exists. An attestation
   is a person's statement with the evidence they typed, a link or a short note; Lessonlock stores it and does not open
-  the link or read a rollback plan, a description or any other document. The description is read only when a person or
-  an AI client drafts lessons from an incident.
+  the link or read a rollback plan, a description or any other document. The description is read only to propose
+  lessons from an incident, at a person's request.
+- **Who may approve is an admin setting.** By default anyone who may edit the work item, or people with a chosen Jira
+  permission on it; the assignee does not approve their own work item unless the admin allows self-approval. The panel
+  tells a person which of these applies to them; you cannot tell from the tool's answer, so send them to the panel.
 - **The panel shows the server's state; the gate reads the work item at the transition.** The panel reloads after every
   one of its own buttons and when the work item is opened again; a label added in Jira shows after a reload. The gate
   reads the fields as the transition leaves them, including what the transition screen sets.
