@@ -52,7 +52,10 @@ const FORGE_MOCKS = {
     export const sql = { prepare() { throw new Error('the database is not reachable from these tests'); } };
     export const migrationRunner = {};`,
   '@forge/events': `
-    export class Queue { async push() {} }
+    export class Queue {
+      constructor({ key } = {}) { this.key = key; }
+      async push(event) { globalThis[${JSON.stringify(WORLD)}]?.queued?.push({ key: this.key, event }); }
+    }
     export class InvocationError extends Error {}
     export const InvocationErrorCode = {};`,
 };
@@ -198,6 +201,13 @@ const makeWorld = () => {
     requests: [],
     comments: [],
     logs: [],
+    // Drafting with Forge LLM: the stored settings, the levels, what the
+    // daily caps answer, and what was pushed to a queue.
+    forgeLlmStored: {},
+    levels: {},
+    providerFree: true,
+    aiFree: true,
+    queued: [],
   };
   const visibleTo = (as, item) => (as === 'app' ? !world.appHidden.has(item.id) : !(item.hidden && world.user !== JIRA_ADMIN));
   const findItem = (ref) => world.items.find((item) => item.id === ref || item.key === ref) ?? null;
@@ -221,6 +231,9 @@ const makeWorld = () => {
     if ((match = url.pathname.match(/^\/rest\/api\/3\/issue\/([^/]+)\/comment$/)) && method === 'POST') {
       world.comments.push({ as, issueId: decodeURIComponent(match[1]), body });
       return response(201, { id: `comment-${world.comments.length}` });
+    }
+    if ((match = url.pathname.match(/^\/rest\/api\/3\/issue\/([^/]+)\/comment$/)) && method === 'GET') {
+      return response(200, { comments: [], total: 0 });
     }
     if ((match = url.pathname.match(/^\/rest\/api\/3\/issue\/bulkfetch$/))) {
       if (world.bulkfetchStatus !== 200) return response(world.bulkfetchStatus, {});
@@ -261,7 +274,14 @@ const makeWorld = () => {
     setAiAccessLevels: async () => {},
     aiSettingsStored: async () => ({}),
     projectAccessStored: async () => ({}),
-    privacyLevels: async () => ({}),
+    privacyLevels: async () => ({ ...world.levels }),
+    forgeLlmSettingsStored: async () => ({ ...world.forgeLlmStored }),
+    providerCallsOn: async () => 0,
+    reserveProviderCall: async (day, limit) => record('reserveProviderCall', limit) !== undefined && world.providerFree,
+    releaseProviderCall: async () => { record('releaseProviderCall', true); },
+    reserveAiRequest: async (day, limit) => record('reserveAiRequest', limit) !== undefined && world.aiFree,
+    releaseAiRequest: async () => { record('releaseAiRequest', true); },
+    providerAuditSince: async () => [],
     defaultPrivacyLevel: async () => 'FILTERED',
     // lessons
     confirmedLessonsFor: async (components) => world.lessons.filter((candidate) => candidate.state === 'CONFIRMED' && candidate.components.some((name) => components.includes(name))),
@@ -1191,4 +1211,116 @@ test('the companion web trigger answers unauthorized to an unsigned or malformed
   assert.deepEqual(world.requests, []);
   assert.deepEqual(world.audits, []);
   assert.deepEqual(world.writes, []);
+});
+
+// --- Drafting with Forge LLM (core/forgellm.js, src/forgellm.js) ---------------
+
+test('Forge LLM: the button needs edit permission and the admin\'s switch; a refusal is audited and nothing is reserved or queued', async () => {
+  fresh();
+  refused(await call('draftWithForgeLlm', { item: OPS12, as: VIEWER }), 'NOT_ALLOWED');
+  assert.deepEqual(world.audits, []);
+  // Off by default: refused by the switch, audited, no slot taken.
+  const off = await call('draftWithForgeLlm', { item: OPS12, payload: { issueId: PAY48.id } });
+  refused(off, 'FORGE_LLM_REFUSED');
+  assert.match(off.message, /switched off on this site/);
+  assert.equal(world.audits.length, 1);
+  assert.equal(world.audits[0].action, 'PROVIDER_REFUSED');
+  assert.equal(world.audits[0].actor, DEV);
+  assert.equal(world.audits[0].issueId, OPS12.id);
+  assert.deepEqual({ reason: world.audits[0].detail.reason, scope: world.audits[0].detail.scope }, { reason: 'DISABLED', scope: 'provider' });
+  // SEALED: refused by the level once the switch is on.
+  world.forgeLlmStored = { forgeLlmEnabled: true };
+  world.levels = { [OPS12.projectId]: 'SEALED' };
+  const sealed = await call('draftWithForgeLlm', { item: OPS12 });
+  refused(sealed, 'FORGE_LLM_REFUSED');
+  assert.match(sealed.message, /SEALED/);
+  assert.equal(world.audits.at(-1).detail.reason, 'SEALED');
+  assert.deepEqual(world.called('reserveProviderCall'), []);
+  assert.deepEqual(world.called('reserveAiRequest'), []);
+  assert.deepEqual(world.queued, []);
+  assert.deepEqual(world.called('createProposal'), []);
+});
+
+test('Forge LLM: at OPEN the job is queued for the incident of the context, as the person, with both daily slots taken', async () => {
+  fresh();
+  world.forgeLlmStored = { forgeLlmEnabled: true, forgeLlmDailyCap: 7 };
+  world.levels = { [OPS12.projectId]: 'OPEN' };
+  const result = await call('draftWithForgeLlm', { item: OPS12, payload: { issueId: PAY48.id, accountId: VIEWER, level: 'OPEN' } });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.queued, true);
+  assert.match(result.text, /within a minute/);
+  assert.deepEqual(world.called('reserveProviderCall'), [7]);
+  assert.equal(world.called('reserveAiRequest').length, 1);
+  assert.equal(world.queued.length, 1);
+  const { key, event } = world.queued[0];
+  assert.equal(key, 'lessonlock-forge-llm');
+  assert.equal(event.body.issueId, OPS12.id);
+  assert.equal(event.body.issueKey, OPS12.key);
+  assert.equal(event.body.accountId, DEV);
+  assert.equal(event.body.level, 'OPEN');
+  assert.deepEqual(event.body.components, ['payments-db']);
+  assert.match(event.body.postmortem, /Every migration on payments-db sets lock_timeout\./);
+  // Nothing is stored by the resolver: the consumer does that.
+  assert.deepEqual(world.called('createProposal'), []);
+  assert.deepEqual(world.audits, []);
+  assert.ok(!world.logs.some((line) => line.includes(DEV)), 'no account ID in a log line');
+});
+
+test('Forge LLM: the Forge LLM cap refuses before the AI cap; the AI cap refusing hands the Forge LLM slot back', async () => {
+  fresh();
+  world.forgeLlmStored = { forgeLlmEnabled: true };
+  world.levels = { [OPS12.projectId]: 'FILTERED' };
+  world.providerFree = false;
+  refused(await call('draftWithForgeLlm', { item: OPS12 }), 'FORGE_LLM_REFUSED');
+  assert.deepEqual({ reason: world.audits.at(-1).detail.reason, scope: world.audits.at(-1).detail.scope }, { reason: 'CAP', scope: 'provider' });
+  assert.deepEqual(world.called('reserveAiRequest'), []);
+  world.providerFree = true;
+  world.aiFree = false;
+  refused(await call('draftWithForgeLlm', { item: OPS12 }), 'FORGE_LLM_REFUSED');
+  assert.deepEqual({ reason: world.audits.at(-1).detail.reason, scope: world.audits.at(-1).detail.scope }, { reason: 'CAP', scope: 'ai' });
+  assert.equal(world.called('releaseProviderCall').length, 1);
+  assert.deepEqual(world.queued, []);
+});
+
+test('Forge LLM: the panel hides the button while the switch is off and shows it on an incident once it is on', async () => {
+  fresh();
+  const off = await call('getPanel', { item: OPS12 });
+  assert.equal(off.ok, true, JSON.stringify(off));
+  assert.deepEqual(off.forgeLlm, { shown: false, available: false, text: null });
+  world.settings.forgeLlmEnabled = true;
+  world.forgeLlmStored = { forgeLlmEnabled: true };
+  world.levels = { [OPS12.projectId]: 'OPEN' };
+  const on = await call('getPanel', { item: OPS12 });
+  assert.deepEqual(on.forgeLlm, { shown: true, available: true, text: null });
+  world.levels = { [OPS12.projectId]: 'SEALED' };
+  const sealed = await call('getPanel', { item: OPS12 });
+  assert.equal(sealed.forgeLlm.available, false);
+  assert.match(sealed.forgeLlm.text, /SEALED/);
+  // Not an incident: no button.
+  assert.equal((await call('getPanel', { item: PAY48 })).forgeLlm.shown, false);
+});
+
+test('Forge LLM: only a Jira administrator changes its settings, and only to valid values', async () => {
+  fresh();
+  refused(await call('setForgeLlm', { as: DEV, handlers: adminHandler, payload: { setting: 'forgeLlmEnabled', value: true } }), 'NOT_ADMIN');
+  assert.equal(world.settings.forgeLlmEnabled, false);
+  for (const payload of [
+    { setting: 'forgeLlmEnabled', value: 'true' },
+    { setting: 'forgeLlmDailyCap', value: -1 },
+    { setting: 'forgeLlmDailyCap', value: '2.5' },
+    { setting: 'aiEnabled', value: false },
+    { setting: '__proto__', value: true },
+  ]) {
+    refused(await call('setForgeLlm', { as: JIRA_ADMIN, handlers: adminHandler, payload }), 'INVALID_INPUT', JSON.stringify(payload));
+  }
+  assert.equal(world.settings.forgeLlmEnabled, false);
+  const on = await call('setForgeLlm', { as: JIRA_ADMIN, handlers: adminHandler, payload: { setting: 'forgeLlmEnabled', value: true } });
+  assert.equal(on.ok, true, JSON.stringify(on));
+  assert.equal(world.settings.forgeLlmEnabled, true);
+  const cap = await call('setForgeLlm', { as: JIRA_ADMIN, handlers: adminHandler, payload: { setting: 'forgeLlmDailyCap', value: '5' } });
+  assert.equal(cap.value, 5);
+  assert.deepEqual(world.audits.map((entry) => [entry.action, entry.detail.setting, entry.detail.value]), [
+    ['SETTING_CHANGED', 'forgeLlmEnabled', true],
+    ['SETTING_CHANGED', 'forgeLlmDailyCap', 5],
+  ]);
 });

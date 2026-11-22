@@ -102,13 +102,16 @@ export const auditCsv = (entries, keys = {}) => {
 };
 
 // Who proposed or decided a lesson, without the account. A proposal through an
-// MCP client names no user; an erased account reads as a former user.
-const lessonRole = (accountId, mcp = false) => {
+// MCP client names no user; one drafted through Forge LLM is stored by the app
+// (core/forgellm.js); an erased account reads as a former user.
+const NO_PROPOSER = Object.freeze({ mcp: 'an AI client', 'forge-llm': 'the app' });
+
+const lessonRole = (accountId, extractor = null) => {
   if (accountId) return 'a person';
-  return mcp ? 'an AI client' : 'a former user';
+  return (extractor && Object.hasOwn(NO_PROPOSER, extractor) ? NO_PROPOSER[extractor] : null) ?? 'a former user';
 };
 
-const step = (at, accountId, mcp = false) => (at ? { at, by: lessonRole(accountId, mcp) } : null);
+const step = (at, accountId, extractor = null) => (at ? { at, by: lessonRole(accountId, extractor) } : null);
 
 // lessons: as the store returns them (with components and checks); sources:
 // Map(lessonId → further incidents); links: Map(lessonId → { predecessor,
@@ -154,7 +157,7 @@ const buildLessonsExport = (lessons, { sources = new Map(), links = new Map(), g
     })),
     replaces: links.get(lesson.id)?.predecessor?.id ?? null,
     replacedBy: links.get(lesson.id)?.successor?.id ?? null,
-    proposed: step(lesson.proposedAt, lesson.proposedBy, lesson.extractor === 'mcp'),
+    proposed: step(lesson.proposedAt, lesson.proposedBy, lesson.extractor),
     confirmed: step(lesson.confirmedAt, lesson.confirmedBy),
     rejected: step(lesson.rejectedAt, lesson.rejectedBy),
     retired: step(lesson.retiredAt, lesson.retiredBy),
