@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalDecision, buildStamp, canonicalStamp, CODES, evaluate, isEmptyValue, STAMP_HASH_LENGTH, stampHash, unverifiableMessage } from '../../src/core/evaluate.js';
+import { approvalDecision, buildStamp, canonicalStamp, CODES, evaluate, isEmptyValue, revokeDecision, STAMP_HASH_LENGTH, stampHash, unverifiableMessage } from '../../src/core/evaluate.js';
 import { cacheLesson, doc, lockTimeout, pay48, paragraph, replicaLag, rollbackPlan } from './fixtures.mjs';
 
 const attested = [{ id: 'A1', checkId: 'C1', attestedAt: '2026-11-20T10:00:00Z' }];
@@ -172,6 +172,15 @@ test('approval rules: self-approval, nothing to approve, already cleared', () =>
 
   const cleared = evaluate({ item: pay48(), lessons: [lockTimeout], attestations: attested, clearance: approve(ready) });
   assert.equal(approvalDecision({ evaluation: cleared, reviewer: 'r', assignee: 'a' }).code, 'ALREADY_CLEARED');
+});
+
+test('revoking follows the assignee rule of approving, and nothing else of it', () => {
+  assert.deepEqual(revokeDecision({ reviewer: 'a', assignee: 'a', allowSelfApproval: false }), { ok: false, code: 'SELF_APPROVAL_NOT_ALLOWED' });
+  assert.deepEqual(revokeDecision({ reviewer: 'a', assignee: 'a', allowSelfApproval: true }), { ok: true, code: null });
+  assert.deepEqual(revokeDecision({ reviewer: 'r', assignee: 'a', allowSelfApproval: false }), { ok: true, code: null });
+  assert.deepEqual(revokeDecision({ reviewer: 'a', assignee: null, allowSelfApproval: false }), { ok: true, code: null });
+  // A switch stored as anything but true counts as off.
+  assert.equal(revokeDecision({ reviewer: 'a', assignee: 'a', allowSelfApproval: undefined }).ok, false);
 });
 
 test('the fail-closed message names the code and the item', () => {

@@ -1,13 +1,14 @@
-// Who may approve a work item and send it back from review (decision S3,
-// 2026-11-09). By default anyone who may edit it (EDIT_ISSUES), as before; a
+// Who may approve a work item, send it back from review and revoke its
+// approval (decision S3, 2026-11-09; revoking since 2026-11-22). By default anyone who may edit it (EDIT_ISSUES), as before; a
 // Jira admin may instead require one Jira permission on the work item, from a
 // short list that permission schemes already grant to reviewers and release
 // managers. The person's permission is asked of Jira as that person
 // (mypermissions), so the project's own permission scheme decides who has it.
-// With a permission chosen, it replaces Edit issues for approving and sending
-// back: a release manager who may resolve but not edit can approve. The
-// assignee rule (decision O) applies either way. Everything else (attesting,
-// revoking, proposing and deciding lessons) still needs Edit issues. Pure.
+// With a permission chosen, it replaces Edit issues for approving, sending
+// back and revoking: a release manager who may resolve but not edit can
+// approve and revoke. The assignee rule (decision O) applies either way.
+// Everything else (attesting, proposing and deciding lessons) still needs
+// Edit issues. Pure.
 
 export const APPROVER_PERMISSIONS = Object.freeze({
   RESOLVE_ISSUES: 'Resolve issues',
@@ -44,7 +45,7 @@ export const readApproverPermission = (stored) => {
 // The one Jira permission a reviewer needs, to ask mypermissions for.
 export const reviewPermission = (permission) => permission ?? EDIT;
 
-// Whether the person may approve and send back, from mypermissions' answer
+// Whether the person may approve, send back and revoke, from mypermissions' answer
 // ({ [key]: boolean }); a missing key is a no.
 export const mayReview = (permission, granted) => granted?.[reviewPermission(permission)] === true;
 
@@ -55,7 +56,7 @@ export const approverWords = (permission) =>
 
 // The refusal, naming the work item and the rule.
 export const notApproverMessage = (permission, key) =>
-  `On this site only ${approverWords(permission)} may approve ${key ?? 'it'} or send it back (a Lessonlock admin setting).` +
+  `On this site only ${approverWords(permission)} may approve ${key ?? 'it'}, send it back or revoke its approval (a Lessonlock admin setting).` +
   ' Ask someone who has it, or a Jira admin.';
 
 // The choices for the admin page, the default first.

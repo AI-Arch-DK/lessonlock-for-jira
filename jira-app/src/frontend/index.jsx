@@ -425,8 +425,8 @@ const ApprovalSection = ({ item, evaluation, reviewer, sentBack, override, viewe
   const { clearance } = evaluation;
   const canApprove = evaluation.openChecks === 0 && clearance.status !== 'VALID';
   const blockedAsAssignee = item.viewerIsAssignee && !settings.allowSelfApproval;
-  // Who may approve and send back is an admin setting (decision S3); the
-  // server checks it again.
+  // Who may approve, send back and revoke is an admin setting (decision S3);
+  // the server checks it again.
   const notReviewer = review?.allowed === false;
   // Send back is open whenever there is no current approval, open checks or not.
   const canSendBack = clearance.status !== 'VALID' && !blockedAsAssignee && !notReviewer;
@@ -472,8 +472,13 @@ const ApprovalSection = ({ item, evaluation, reviewer, sentBack, override, viewe
       {canApprove && blockedAsAssignee && (
         <Em>You are the assignee, so another person approves this work item.</Em>
       )}
-      {notReviewer && clearance.status !== 'VALID' && (
-        <Em>On this site only {review.rule} may approve it or send it back (a Lessonlock admin setting).</Em>
+      {!canApprove && blockedAsAssignee && clearance.status !== 'NONE' && (
+        <Em>You are the assignee, so another person revokes this approval.</Em>
+      )}
+      {notReviewer && (
+        <Em>
+          On this site only {review.rule} may approve it, send it back or revoke its approval (a Lessonlock admin setting).
+        </Em>
       )}
       {evaluation.openChecks > 0 && <Em>Approval opens once every check is done ({evaluation.openChecks} open).</Em>}
       <ButtonGroup>
@@ -488,7 +493,7 @@ const ApprovalSection = ({ item, evaluation, reviewer, sentBack, override, viewe
           {clearance.status === 'EXPIRED' ? 'Approve again' : 'Approve'}
         </LoadingButton>
         {clearance.status !== 'NONE' && (
-          <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => act('revoke', {}, 'Approval revoked.')}>
+          <Button appearance="subtle" isDisabled={blockedAsAssignee || notReviewer || Boolean(busy)} onClick={() => act('revoke', {}, 'Approval revoked.')}>
             Revoke approval
           </Button>
         )}

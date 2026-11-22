@@ -31,7 +31,7 @@ const MESSAGES = {
   CONCURRENT_APPROVAL: 'Someone else approved at the same moment. Reload the panel.',
   NO_APPROVAL: 'There is no current approval to revoke.',
   OVERRIDE_DISABLED: 'Overrides of a block are turned off. A Jira admin can allow them on the Lessonlock admin page.',
-  NOT_APPROVER: 'On this site only people with a chosen Jira permission on this work item may approve it or send it back (a Lessonlock admin setting).',
+  NOT_APPROVER: 'On this site only people with a chosen Jira permission on this work item may approve it, send it back or revoke its approval (a Lessonlock admin setting).',
   NOT_PROJECT_ADMIN: 'Only a person who administers this project (Administer Projects) can override a block.',
   OVERRIDE_STANDING: 'This block is already overridden for one transition.',
   NOT_BLOCKED: 'There is no block to override: the work item passes, or Lessonlock cannot read its checks.',

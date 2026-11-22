@@ -152,11 +152,23 @@ test('the expiry comment does not promise a block where the workflow has no gate
 
 // --- Approval and revocation -------------------------------------------------
 
-test('README and the admin page agree on who may revoke an approval', {
-  todo: 'DEFECT: README says Revoke approval is something "anyone who may approve can press"; the resolver revoke needs Edit issues (resolvers/index.js evaluated → requireEdit), as the admin page says, so with a Jira permission chosen under Who may approve a reviewer without Edit is refused and an editor who may not approve can revoke',
-}, () => {
-  assert.match(flat(ADMIN), /revoking an approval and proposing or deciding lessons still need Edit issues/);
-  assert.doesNotMatch(flat(README), /Revoke approval\*\* in the panel, which anyone who may approve can press/);
+test('README, the admin page, the panel and the resolver agree on who may revoke an approval', () => {
+  // Was a defect: README said anyone who may approve can press Revoke approval, while the resolver and the admin page
+  // required Edit issues. Owner, 2026-11-22: whoever may approve may revoke, the assignee rule included.
+  assert.match(flat(README), /Revoke approval\*\* in the panel, which anyone who may approve can press/);
+  assert.match(flat(README), /Who may approve, send a work item back from review and revoke its approval is an admin setting/);
+  assert.match(flat(README), /The assignee does not approve their own work item, or revoke its approval, either way, unless self-approval is allowed/);
+  assert.match(flat(ADMIN), /The same rule decides who may revoke an approval\. The assignee still does not approve their own work item or revoke its approval, unless self-approval is allowed above/);
+  assert.doesNotMatch(flat(ADMIN), /revoking an approval[^.]*still need Edit issues/);
+  // The resolver applies that rule: the approver rule, then the assignee rule, then the approval is ended.
+  const resolvers = read('../../src/resolvers/index.js');
+  const revoke = resolvers.slice(resolvers.indexOf("define('revoke'"), resolvers.indexOf('export const handler'));
+  assert.match(revoke, /await reviewed\(context\)/);
+  assert.doesNotMatch(revoke, /await evaluated\(context\)|requireEdit/);
+  assert.match(revoke, /revokeDecision\(\{ reviewer: accountId, assignee: item\.assignee/);
+  // The panel offers the button on the same terms as Approve.
+  assert.match(PANEL, /onClick=\{\(\) => act\('revoke'/);
+  assert.match(PANEL, /isDisabled=\{blockedAsAssignee \|\| notReviewer \|\| Boolean\(busy\)\} onClick=\{\(\) => act\('revoke'/);
 });
 
 test('the agent skill does not send a single-user tester to "a person other than the assignee"', () => {

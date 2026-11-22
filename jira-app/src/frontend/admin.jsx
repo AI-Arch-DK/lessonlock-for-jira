@@ -757,9 +757,10 @@ const Approvers = ({ admin, act, busy }) => {
       <Text>
         By default anyone who may edit a work item may approve it or send it back from review. Choose a Jira permission
         instead and only people who hold it on the work item may, whether or not they may edit it: a release manager who may
-        resolve or close issues, for example. Jira&apos;s permission scheme of each project decides who holds it. The
-        assignee still does not approve their own work item, unless self-approval is allowed above. Attesting checks,
-        revoking an approval and proposing or deciding lessons still need Edit issues.
+        resolve or close issues, for example. Jira&apos;s permission scheme of each project decides who holds it. The same
+        rule decides who may revoke an approval. The assignee still does not approve their own work item or revoke its
+        approval, unless self-approval is allowed above. Attesting checks and proposing or deciding lessons still need
+        Edit issues.
       </Text>
       {approver.invalid && (
         <SectionMessage appearance="warning">

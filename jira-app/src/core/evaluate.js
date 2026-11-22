@@ -277,6 +277,15 @@ export const approvalDecision = ({ evaluation, reviewer, assignee, allowSelfAppr
   return { ok: true, code: null, selfApproved };
 };
 
+// Whether a person may revoke the approval of a work item (owner, 2026-11-22):
+// whoever may approve it, so the assignee does not revoke the approval of
+// their own work item unless an admin allows self-approval, as they do not
+// approve it. Revoking needs no applicable lesson and no open check.
+export const revokeDecision = ({ reviewer, assignee, allowSelfApproval }) => {
+  if (Boolean(assignee) && reviewer === assignee && !allowSelfApproval) return { ok: false, code: 'SELF_APPROVAL_NOT_ALLOWED' };
+  return { ok: true, code: null };
+};
+
 // Whether a person may confirm a proposed lesson (decision D1, 2026-11-08):
 // like an assignee and their own work item, the person who proposed a lesson
 // does not confirm it — whoever pressed Propose, Write a lesson or Propose

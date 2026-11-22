@@ -4,7 +4,7 @@ import { intersects } from '../core/components.js';
 import { pageView } from '../core/confluence.js';
 import { approverWords, notApproverMessage, readApproverPermission, reviewPermission } from '../core/approver.js';
 import { linkableElsewhere, readLessonScope, scopeProposals } from '../core/scope.js';
-import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, stampHash } from '../core/evaluate.js';
+import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, revokeDecision, stampHash } from '../core/evaluate.js';
 import { isIncident, readIncidentMarkers } from '../core/incident.js';
 import { parseReason, reviewDedupeText, reviewProposal, sendBackComment, sendBackDecision, standingSendBack } from '../core/review.js';
 import { overrideComment, overrideDecision, parseOverrideReason } from '../core/override.js';
@@ -570,8 +570,9 @@ const reviewRule = async (issueId) => {
   return { permission, allowed: await userHasPermission(issueId, reviewPermission(permission)) };
 };
 
-// Approve and Send back check that rule in place of Edit issues: with a
-// permission chosen, a release manager who may resolve but not edit reviews.
+// Approve, Send back and Revoke approval check that rule in place of Edit
+// issues: with a permission chosen, a release manager who may resolve but not
+// edit reviews, and an editor who may not approve does not revoke.
 const reviewed = async (context) => {
   const issue = issueOf(context);
   const result = await evaluateItem(issue.id ?? issue.key, { as: 'user' });
@@ -765,10 +766,17 @@ define('revokeOverride', async ({ context, accountId }) => {
   return {};
 });
 
-// The entry names the approval it ended, as the expiry entry does: its stamp
-// hash and the knowledge versions it was given at.
+const REVOKE_AS_ASSIGNEE = 'You are the assignee. Another person who may approve revokes the approval, unless an admin allows self-approval.';
+
+// Whoever may approve may revoke (owner, 2026-11-22): the rule of Who may
+// approve and the assignee rule, as for Approve. The entry names the approval
+// it ended, as the expiry entry does: its stamp hash and the knowledge
+// versions it was given at.
 define('revoke', async ({ context, accountId }) => {
-  const { item, clearance } = await evaluated(context);
+  const { item, clearance } = await reviewed(context);
+  const settings = await getSettings();
+  const decision = revokeDecision({ reviewer: accountId, assignee: item.assignee, allowSelfApproval: settings.allowSelfApproval === true });
+  if (!decision.ok) throw new UserError(decision.code, REVOKE_AS_ASSIGNEE);
   if (!(await endClearance({ issueId: item.id, reason: 'REVOKED', accountId }))) throw new UserError('NO_APPROVAL');
   await audit({
     actor: accountId,

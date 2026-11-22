@@ -423,14 +423,14 @@ test('a work item Jira hides from the person is NOT_VISIBLE for every panel reso
   assert.deepEqual(world.audits, []);
 });
 
-test('a person who may see but not edit the work item cannot attest, withdraw, revoke, propose, write or link; approving needs the rule', async () => {
+test('a person who may see but not edit the work item cannot attest, withdraw, propose, write or link; approving, sending back and revoking need the rule', async () => {
   fresh();
   world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
   world.clearance = clearanceOf(REV);
-  for (const name of ['attest', 'withdraw', 'revoke', 'revokeOverride', 'overrideBlock', 'proposeLessons', 'addLesson', 'linkLesson', 'requestAppAccess']) {
+  for (const name of ['attest', 'withdraw', 'revokeOverride', 'overrideBlock', 'proposeLessons', 'addLesson', 'linkLesson', 'requestAppAccess']) {
     refused(await call(name, { as: VIEWER, payload: { checkId: 'C1', evidence: EVIDENCE, reason: 'A reason long enough', statement: 'A lesson', lessonId: 'LH', quote: 'twelve chars or more', to: 'both' } }), 'NOT_ALLOWED', name);
   }
-  for (const name of ['approve', 'sendBack']) {
+  for (const name of ['approve', 'sendBack', 'revoke']) {
     refused(await call(name, { as: VIEWER, payload: { reason: 'A reason long enough' } }), 'NOT_APPROVER', name);
   }
   // A lesson is decided under the permission on its incident.
@@ -518,13 +518,52 @@ test('an approver rule that cannot be read falls back to Administer projects: an
   assert.equal(approved.ok, true, JSON.stringify(approved));
 });
 
-test('Revoke approval can be pressed by anyone who may approve, as the README promises', { todo: 'DEFECT: README "What the gate checks" says anyone who may approve can revoke; the revoke resolver requires Edit issues, so under a chosen approver permission the release manager who approved cannot revoke, and an editor who may not approve can' }, async () => {
+test('Revoke approval can be pressed by anyone who may approve, as the README promises, and by nobody else', async () => {
   fresh();
   world.approverStored = 'RESOLVE_ISSUES';
   world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
   world.clearance = clearanceOf(RELEASE_MANAGER);
+  // An editor without the chosen permission may not approve, so may not revoke.
+  const editor = await call('revoke', { as: REV });
+  refused(editor, 'NOT_APPROVER');
+  assert.match(editor.message, /only people with the Jira permission Resolve issues on the work item may approve PAY-48, send it back or revoke its approval/);
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+  // The release manager who may resolve but not edit revokes.
   const result = await call('revoke', { as: RELEASE_MANAGER });
   assert.equal(result.ok, true, JSON.stringify(result));
+  assert.deepEqual(world.called('endClearance'), [{ issueId: PAY48.id, reason: 'REVOKED', accountId: RELEASE_MANAGER }]);
+  const entry = world.audits.at(-1);
+  assert.equal(entry.action, 'CLEARANCE_REVOKED');
+  assert.equal(entry.actor, RELEASE_MANAGER);
+  assert.deepEqual(entry.detail.versions, { 'payments-db': 2 });
+  assert.match(entry.detail.stamp, /^[0-9a-f]{12}$/);
+  // With the default rule, any editor revokes; a person who may not edit does not.
+  fresh();
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  world.clearance = clearanceOf(REV);
+  refused(await call('revoke', { as: RELEASE_MANAGER }), 'NOT_APPROVER');
+  assert.equal((await call('revoke', { as: REV })).ok, true);
+});
+
+test('the assignee does not revoke the approval of their own work item unless self-approval is allowed, as they do not approve it', async () => {
+  fresh();
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  world.clearance = clearanceOf(REV);
+  const refusal = await call('revoke');
+  refused(refusal, 'SELF_APPROVAL_NOT_ALLOWED');
+  assert.match(refusal.message, /You are the assignee\. Another person who may approve revokes the approval/);
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+  world.settings.allowSelfApproval = 'true';
+  refused(await call('revoke'), 'SELF_APPROVAL_NOT_ALLOWED', 'a switch stored as anything but true is off');
+  world.settings.allowSelfApproval = true;
+  const revoked = await call('revoke');
+  assert.equal(revoked.ok, true, JSON.stringify(revoked));
+  assert.equal(world.audits.at(-1).action, 'CLEARANCE_REVOKED');
+  // Nothing left to revoke.
+  world.clearance = null;
+  refused(await call('revoke'), 'NO_APPROVAL');
 });
 
 // --- The assignee rule and the self-approval switch (decision O) ------------

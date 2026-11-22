@@ -49,13 +49,13 @@ test('the reviewer needs the chosen permission in place of Edit issues', () => {
 test('the rule in words: the panel, the refusal and the audit log', () => {
   assert.equal(approverWords(null), 'anyone who may edit the work item');
   assert.equal(approverWords('ADMINISTER_PROJECTS'), 'people with the Jira permission Administer projects on the work item');
-  assert.match(notApproverMessage('RESOLVE_ISSUES', 'PAY-11'), /^On this site only people with the Jira permission Resolve issues on the work item may approve PAY-11 or send it back/);
+  assert.match(notApproverMessage('RESOLVE_ISSUES', 'PAY-11'), /^On this site only people with the Jira permission Resolve issues on the work item may approve PAY-11, send it back or revoke its approval/);
   const line = (value) => describeAudit({ action: 'SETTING_CHANGED', detail: { setting: 'approverPermission', value } }).detail;
   assert.equal(line('CLOSE_ISSUES'), 'Who may approve and send back: people with the Jira permission Close issues on the work item');
   assert.equal(line(null), 'Who may approve and send back: anyone who may edit the work item');
 });
 
-test('Approve and Send back check the rule; the other writes still need Edit issues', () => {
+test('Approve, Send back and Revoke approval check the rule; the other writes still need Edit issues', () => {
   const source = readFileSync(new URL('../../src/resolvers/index.js', import.meta.url), 'utf8');
   const body = (name) => {
     const start = source.indexOf(`define('${name}'`);
@@ -63,11 +63,11 @@ test('Approve and Send back check the rule; the other writes still need Edit iss
     const next = source.indexOf('\ndefine(', start + 1);
     return source.slice(start, next < 0 ? undefined : next);
   };
-  for (const name of ['approve', 'sendBack']) {
+  for (const name of ['approve', 'sendBack', 'revoke']) {
     assert.match(body(name), /await reviewed\(context\)/, name);
     assert.doesNotMatch(body(name), /await evaluated\(context\)/, name);
   }
-  for (const name of ['attest', 'withdraw', 'revoke', 'overrideBlock']) assert.match(body(name), /await evaluated\(context\)/, name);
+  for (const name of ['attest', 'withdraw', 'overrideBlock']) assert.match(body(name), /await evaluated\(context\)/, name);
   // The permission asked of Jira comes from the stored setting, never the payload.
   assert.match(source, /userHasPermission\(issueId, reviewPermission\(permission\)\)/);
   assert.doesNotMatch(source, /userHasPermission\([^)]*payload/);

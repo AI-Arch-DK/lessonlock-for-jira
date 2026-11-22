@@ -147,7 +147,7 @@ A reviewer approves once every applicable check passes. Who may approve is an ad
 work item (the default), or only people holding one chosen Jira permission on it — *Resolve issues*, *Close issues*,
 *Transition issues* or *Administer projects*, checked as that person through `mypermissions`; a stored choice that
 cannot be read falls back to *Administer projects*, the narrower option. The assignee does not approve their own work
-item unless self-approval is allowed.
+item unless self-approval is allowed. The same rule decides who may revoke an approval.
 
 The stamp is hashed: SHA-256 of its canonical JSON (keys sorted at every level, arrays in stored order, no
 whitespace), first 12 hex digits. It is not a stored field of the approval: it is computed when needed, and it
