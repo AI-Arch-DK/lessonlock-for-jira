@@ -149,21 +149,34 @@ test('entries that are not usable are skipped without throwing', () => {
   assert.equal(summarizeAiCost(null, { prices: PRICES, now: NOW }).calls, 0);
 });
 
-test('a refused MCP request is counted as a request, with the tokens of the text Lessonlock sent back, and priced', () => {
-  // README: "in, what Lessonlock sent". For a refusal that is the refusal text.
-  const refused = { at: '2026-11-19T10:00:00.000Z', detail: { key: 'PAY-1', client: 'mcp', decision: 'DENIED', reason: 'CAP', bytes: 400 } };
-  const cost = summarizeAiCost([refused, { ...refused, detail: { ...refused.detail, reason: 'DISABLED', model: 'small' } }], { prices: PRICES, now: NOW });
-  assert.equal(cost.calls, 2);
-  assert.equal(cost.tokensIn, 200);
-  assert.equal(cost.callsAtMax, 1, 'the refusal without a model is priced at the ceiling like any other');
-  assert.equal(cost.cost, round6(200 * 1 / 1e6));
+test('a refused MCP request is counted apart as refused, adds no tokens and is never priced', () => {
+  // A refusal hands back only its text, no project data: no tokens in the estimate, no cost.
+  const refused = { at: '2026-11-19T10:00:00.000Z', detail: { key: 'PAY-9', client: 'mcp', decision: 'DENIED', reason: 'CAP', bytes: 400 } };
+  const cost = summarizeAiCost([refused, { ...refused, detail: { ...refused.detail, reason: 'DISABLED', model: 'small' } }, mcp('small', 4000)], { prices: PRICES, now: NOW });
+  assert.equal(cost.refused, 2);
+  assert.equal(cost.calls, 1);
+  assert.equal(cost.tokensIn, 1000, 'only the request that was answered adds tokens');
+  assert.equal(cost.callsAtMax, 0, 'the refusal without a model is not priced at the ceiling');
+  assert.equal(cost.cost, round6(1000 * 1 / 1e6));
+  assert.ok(cost.latest.every((call) => call.key !== 'PAY-9'));
+  assert.ok(cost.byModel.every((row) => row.calls === 1));
+  // A month of refusals only: nothing to price, and the budget is not touched.
+  const onlyRefused = summarizeAiCost([refused, refused], { prices: PRICES, now: NOW, budget: 0.000001 });
+  assert.deepEqual([onlyRefused.refused, onlyRefused.calls, onlyRefused.tokensIn, onlyRefused.cost], [2, 0, 0, 0]);
+  assert.equal(onlyRefused.budget.level, 'ok');
+  // A minimized answer (code and counts) did send something, and is priced.
+  const minimized = summarizeAiCost([{ ...refused, detail: { ...refused.detail, decision: 'MINIMIZED' } }], { prices: PRICES, now: NOW });
+  assert.deepEqual([minimized.refused, minimized.calls, minimized.tokensIn], [0, 1, 100]);
 });
 
-test('the README says whether refused requests count in the requests, tokens and cost of the AI usage tab', { todo: 'DEFECT: summarizeAiCost counts every MCP audit entry, DENIED ones included (a request refused by the daily limit still adds its refusal text to tokens in and is priced, at the ceiling when no model is declared); the README paragraph on the estimate never says refused requests are included' }, () => {
+test('the README and the AI usage tab say that refused requests are counted apart and add no tokens and no cost', () => {
   const start = README.indexOf('The same tab estimates the **tokens and cost');
   assert.ok(start >= 0, 'the README paragraph moved; update this test');
-  const paragraph = README.slice(start, README.indexOf('\n\n', start));
-  assert.match(paragraph, /refused|denied|refusal/i);
+  const paragraph = README.slice(start, README.indexOf('\n\n', start)).replace(/\s+/g, ' ');
+  assert.match(paragraph, /is counted apart as refused and adds no tokens and no cost/);
+  const admin = read('frontend/admin.jsx').replace(/\s+/g, ' ');
+  assert.match(admin, /A request Lessonlock refused \(the daily limit, a switch or the project&apos;s AI access said no\) adds no tokens and no cost/);
+  assert.match(admin, /\{cost\.refused \? ` Refused: \$\{cost\.refused\} more/);
 });
 
 test('the Rovo agent is counted but never priced and adds no tokens; an unknown client is ignored', () => {
@@ -456,7 +469,9 @@ test('the cost tab and the usage tab agree on the number of MCP requests when al
   const usage = summarizeAiUsage(entries, { now: NOW });
   const cost = summarizeAiCost(entries, { prices: PRICES, now: NOW });
   const mcpRows = usage.byClient.filter((row) => row.key.startsWith('mcp')).reduce((total, row) => total + row.total, 0);
-  assert.equal(cost.calls, mcpRows);
+  // Refused requests are counted apart on the cost tab, never dropped.
+  assert.equal(cost.calls + cost.refused, mcpRows);
+  assert.equal(cost.refused, usage.byClient.filter((row) => row.key.startsWith('mcp')).reduce((total, row) => total + row.denied, 0));
   assert.equal(cost.rovoCalls, usage.byClient.find((row) => row.key === 'rovo').total);
 });
 

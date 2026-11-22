@@ -9,11 +9,18 @@
 //            an unknown model is estimated from above and the total never
 //            drifts down unnoticed; an empty table → no cost (unpriced).
 // Only requests from MCP clients are priced; the Rovo agent's requests are
-// paid in Rovo credits, which Atlassian charges to the organisation.
+// paid in Rovo credits, which Atlassian charges to the organisation. An MCP
+// request Lessonlock refused (decision DENIED: the daily limit, a switch, the
+// privacy level or the project's AI access said no) is counted apart as
+// refused and adds no tokens and no cost: Lessonlock handed back only the
+// refusal, no project data, so the estimate stays a lower bound of what
+// Lessonlock sent and the refusal of a request over the daily limit does not
+// make the month dearer.
 // Priced at the table as it is now: a price change re-prices the month, and
 // every change is a SETTING_CHANGED entry in the audit log. Pure: no Forge
 // imports.
 import { describeDeclared, parseModel } from './declared.js';
+import { DECISIONS } from './disclosure.js';
 
 export const CHARS_PER_TOKEN = 4;
 export const MAX_PRICED_MODELS = 50;
@@ -148,10 +155,12 @@ export const summarizeAiCost = (entries, { prices = {}, budget = 0, now = new Da
   const reachedBack = (entries ?? []).some((entry) => typeof entry?.at === 'string' && entry.at.slice(0, 7) < month);
   const calls = [];
   let rovo = 0;
+  let refused = 0;
   for (const entry of entries ?? []) {
     if (typeof entry?.at !== 'string' || entry.at.slice(0, 7) !== month) continue;
     const client = entry.detail?.client;
     if (client === 'rovo') rovo += 1;
+    else if (client === 'mcp' && entry.detail.decision === DECISIONS.DENIED) refused += 1;
     else if (client === 'mcp') calls.push(callOf(entry, table, ceiling));
   }
   const priced = Object.keys(table).length > 0;
@@ -178,6 +187,8 @@ export const summarizeAiCost = (entries, { prices = {}, budget = 0, now = new Da
     priced,
     ceiling,
     calls: calls.length,
+    // MCP requests Lessonlock refused: counted, never estimated or priced.
+    refused,
     tokensIn: sum(calls, 'tokensIn'),
     tokensOut: sum(calls, 'tokensOut'),
     cost: round(cost),

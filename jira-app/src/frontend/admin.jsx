@@ -1321,7 +1321,8 @@ const BASIS_WORDS = { admin_price: 'price in the table', max_price: 'highest pri
 
 // The cost estimate of the current month (core/aicost.js): tokens from
 // characters, a lower bound; cost from the admin's price table, with the part
-// that rests on the highest price shown apart.
+// that rests on the highest price shown apart; refused requests counted apart
+// and never priced.
 const AiCost = ({ cost }) => {
   if (!cost) return null;
   const budget = cost.budget;
@@ -1333,11 +1334,13 @@ const AiCost = ({ cost }) => {
         {cost.tokensOut.toLocaleString()} tokens out
         {cost.priced ? `, about ${money(cost.cost)}` : ''}.
         {cost.priced && cost.callsAtMax ? ` Of that, ${money(cost.costAtMax)} for ${cost.callsAtMax} requests is priced at the highest price in the table (model not declared or not listed).` : ''}
+        {cost.refused ? ` Refused: ${cost.refused} more ${cost.refused === 1 ? 'request' : 'requests'}, counted apart and not priced.` : ''}
       </Text>
       <Em>
         Estimate, lower bound: the client&apos;s own prompts, tool definitions and reasoning are not seen. Tokens are counted
         as {cost.charsPerToken} characters each — in: what Lessonlock sent; out: the lessons and root cause a client handed
-        back. {cost.priced ? 'Cost uses the prices on the Settings tab as they are now.' : 'Add model prices on the Settings tab to see a cost.'}
+        back. A request Lessonlock refused (the daily limit, a switch or the project&apos;s AI access said no) adds no tokens
+        and no cost: it got the refusal, no project data. {cost.priced ? 'Cost uses the prices on the Settings tab as they are now.' : 'Add model prices on the Settings tab to see a cost.'}
       </Em>
       {cost.truncated ? (
         <SectionMessage appearance="warning">

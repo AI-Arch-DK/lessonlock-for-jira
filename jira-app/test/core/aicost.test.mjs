@@ -64,28 +64,28 @@ const ENTRIES = [
   entry('2026-10-31T23:59:59.000Z', { key: 'PAY-5', client: 'mcp', decision: 'SENT', bytes: 9_999_999, model: 'small' }),
 ];
 
-test('the month: MCP requests estimated and priced, Rovo only counted, last month left out', () => {
+test('the month: MCP requests estimated and priced, refused ones only counted, Rovo only counted, last month left out', () => {
   const prices = { a: { model: 'small', input: 1, output: 2 }, b: { model: 'big', input: 10, output: 20 } };
   const cost = summarizeAiCost(ENTRIES, { prices, now: NOW });
   assert.equal(cost.month, '2026-11');
-  assert.equal(cost.calls, 3);
+  assert.equal(cost.calls, 2);
+  assert.equal(cost.refused, 1);
   assert.equal(cost.rovoCalls, 1);
-  // 4000/4 + 800/4 + 120/4 tokens in; 400/4 out (the draft).
-  assert.equal(cost.tokensIn, 1000 + 200 + 30);
+  // 4000/4 + 800/4 tokens in; 400/4 out (the draft). The refusal adds nothing.
+  assert.equal(cost.tokensIn, 1000 + 200);
   assert.equal(cost.tokensOut, 100);
-  // small: 1000 × $1/1M; the two without a model at the ceiling ($10 in, $20 out).
-  const atMax = (200 * 10 + 100 * 20 + 30 * 10) / 1_000_000;
+  // small: 1000 × $1/1M; the draft without a model at the ceiling ($10 in, $20 out).
+  const atMax = (200 * 10 + 100 * 20) / 1_000_000;
   assert.equal(cost.cost, Math.round((1000 * 1 / 1_000_000 + atMax) * 1e6) / 1e6);
   assert.equal(cost.costAtMax, Math.round(atMax * 1e6) / 1e6);
-  assert.equal(cost.callsAtMax, 2);
+  assert.equal(cost.callsAtMax, 1);
   assert.deepEqual(cost.byModel.map((row) => [row.label, row.calls, row.costBasis]), [
-    ['model not declared', 2, 'max_price'],
+    ['model not declared', 1, 'max_price'],
     ['small', 1, 'admin_price'],
   ]);
   assert.deepEqual(cost.latest.map((call) => [call.key, call.tokenBasis, call.costBasis]), [
     ['PAY-5', 'chars_estimate', 'admin_price'],
     ['PAY-4', 'chars_estimate', 'max_price'],
-    ['PAY-5', 'chars_estimate', 'max_price'],
   ]);
 });
 
@@ -94,7 +94,7 @@ test('without prices: tokens yes, dollars no', () => {
   assert.equal(cost.priced, false);
   assert.equal(cost.cost, null);
   assert.equal(cost.costAtMax, null);
-  assert.equal(cost.tokensIn, 1230);
+  assert.equal(cost.tokensIn, 1200);
   assert.ok(cost.byModel.every((row) => row.cost === null && row.costBasis === 'unpriced'));
   assert.equal(cost.budget, null);
   assert.equal(summarizeAiCost([], { now: NOW }).calls, 0);
