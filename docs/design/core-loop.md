@@ -167,7 +167,7 @@ page. Six tabs (the Bitbucket tab is described in `docs/design/bitbucket-compani
   500 lessons (the oldest), read with one row more to tell a cut, which the page states. Each export is an `EXPORT`
   audit entry with the kind, the period and the row count, written after the read so it never lists itself.
 - **AI usage** (added 2026-11-07, A5; `core/aiusage.js`, resolver `getAiUsage`): the `AI_ACCESS` entries of the last
-  30 UTC days, counted on the server by day, client, project (from the work item key), purpose (status, incident text,
+  30 UTC days (a rolling window, worded as such: on 2026-11-22 a site installed that day read "since 2026-10-24", the window start, as if the app had counted since then), counted on the server by day, client, project (from the work item key), purpose (status, incident text,
   drafted lessons) and decision (`SENT`, `MINIMIZED`, `DENIED`), with the characters sent and today apart; denials by
   reason (the privacy level when the entry names none); requests widened by the admin's trust switches (decision N)
   counted apart, by kind. Read only, at most 2000 entries (newest first, with a note
@@ -282,7 +282,13 @@ migration, about an hour).
   since v002); the distinct **incidents behind the lessons** (`lessons.source_issue_id` plus `lesson_sources`, since
   v013 for the further ones), worded so, because an incident without a lesson is never seen; approvals whose stamp
   names the component, classified against today's versions as current, expired (a component moved on) or ended
-  (superseded or revoked; `clearances`, since v006), named *as they stand now* on the page; **expiry notices sent**,
+  (superseded by a newer approval, whether or not it had expired by then, or revoked; `clearances`, since v006), named
+  *as they stand now* on the page. "Expired" is knowledge only: an approval the gate blocks with `EVIDENCE_CHANGED` or
+  `SCOPE_CHANGED` is judged live on the work item, nothing is written to `clearances` for it, so the map counts it as
+  current until a new approval ends it as superseded (the page says so; a rehearsal on 2026-11-22 read the superseded
+  count after such a re-approval as a misfiled expiry). `approvalState` also files an end reason of
+  `KNOWLEDGE_CHANGED`, `SCOPE_CHANGED` or `EVIDENCE_CHANGED` under expired, should a writer ever add one.
+  **expiry notices sent**,
   the times an approval on the component expired because a lesson was confirmed (`expiry_notices`, since v010), named
   as events, since an approval given again after it expired still counts there while it no longer counts as expired
   now (a judge's site showed *0 expired* next to *1* under the old names, both right and read as a contradiction,

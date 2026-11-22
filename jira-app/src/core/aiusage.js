@@ -17,6 +17,13 @@ const dayOf = (date) => date.toISOString().slice(0, 10);
 export const usageSince = (now = new Date(), days = USAGE_DAYS) =>
   `${dayOf(new Date(now.getTime() - (days - 1) * DAY_MS))} 00:00:00`;
 
+// What the tab says about its window. The window is rolling (today and the days
+// before it) and has nothing to do with when the app was installed: on a site
+// installed yesterday the first day is still 29 days back, and the days before
+// the installation are empty.
+export const usageWindowText = ({ days, since, today }) =>
+  `in the last ${days} days (UTC days ${since} to ${today}; an installation younger than that has nothing before its own first day)`;
+
 // "PAY-5" → "PAY"; a request without a work item key counts as unknown.
 export const projectKeyOf = (issueKey) => {
   const match = typeof issueKey === 'string' ? /^([A-Z][A-Z0-9_]*)-\d+$/.exec(issueKey) : null;

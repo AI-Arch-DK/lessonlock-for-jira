@@ -123,3 +123,40 @@ test('lesson map: no account ID can reach the page', () => {
     assert.equal(store.includes(column), false, `store selects ${column}`);
   }
 });
+
+// A rehearsal saw an approval that had expired with EVIDENCE_CHANGED counted as
+// "superseded or revoked". Today that happens only when the person approved
+// again: the new approval ends the old one as SUPERSEDED, and the map cannot
+// know it had already expired. Expiry by a re-attested check or a changed scope
+// is judged live by the gate and is never written to `clearances`. Every end
+// reason the code can write is listed here with its bucket; a reason that
+// means "expired because something changed" belongs to expired, the others
+// (a newer approval, a revoke) to ended.
+test('lesson map: every clearance end reason the code writes has a bucket', () => {
+  const written = new Set();
+  for (const file of ['../../src/store/items.js', '../../src/resolvers/index.js']) {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    for (const match of source.matchAll(/endClearance\(\{[^}]*reason:\s*'([A-Z_]+)'/g)) written.add(match[1]);
+  }
+  assert.deepEqual([...written].sort(), ['REVOKED', 'SUPERSEDED']);
+  const bucketOf = (endedReason) => approvalState({ active: false, endedReason, stamp: { components: { a: 1 } } }, { a: 1 });
+  const buckets = {
+    SUPERSEDED: 'ended',
+    REVOKED: 'ended',
+    // Not written to clearances today (the gate judges these live); if a writer
+    // is ever added they are expiries, not endings.
+    KNOWLEDGE_CHANGED: 'expired',
+    SCOPE_CHANGED: 'expired',
+    EVIDENCE_CHANGED: 'expired',
+  };
+  for (const [reason, bucket] of Object.entries(buckets)) assert.equal(bucketOf(reason), bucket, reason);
+  assert.equal(bucketOf(null), 'ended', 'an ended approval with no reason');
+  assert.equal(bucketOf('SOMETHING_ELSE'), 'ended', 'an unknown reason is not guessed to be an expiry');
+});
+
+test('lesson map: an approval re-attested after approval is current here until approved again, ended after', () => {
+  const stamp = { components: { 'payments-db': 3 }, lessons: ['L1'] };
+  const open = { approvedAt: at(-2), active: true, stamp };
+  assert.equal(approvalState(open, { 'payments-db': 3 }), 'current', 'evidence and scope are read live by the gate, not by the map');
+  assert.equal(approvalState({ ...open, active: false, endedReason: 'SUPERSEDED' }, { 'payments-db': 3 }), 'ended');
+});

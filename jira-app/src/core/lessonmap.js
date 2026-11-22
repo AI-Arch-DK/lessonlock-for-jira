@@ -10,6 +10,7 @@
 // no Forge imports; store/lessonmap.js reads the rows, the admin resolver
 // calls lessonMap, admin.jsx shows it.
 import { standingOverride } from './override.js';
+import { CODES } from './codes.js';
 
 // A confirmed lesson is never edited: it is replaced (decision J) or retired.
 // So "old" cannot mean "not updated". A lesson is stale when, for this many
@@ -52,6 +53,11 @@ export const sinceOf = (migrations = []) => {
   return Object.fromEntries(Object.entries(SINCE_MIGRATIONS).map(([key, name]) => [key, applied.has(name) ? iso(time(applied.get(name))) : null]));
 };
 
+// End reasons that mean "something changed": expiries, not endings. The code
+// writes only SUPERSEDED and REVOKED to `clearances` (the gate judges these
+// three live), so this is a guard for a writer added later.
+const EXPIRY_REASONS = new Set([CODES.KNOWLEDGE_CHANGED, CODES.SCOPE_CHANGED, CODES.EVIDENCE_CHANGED]);
+
 // An approval classified against the knowledge versions of today: current
 // (every component still at the version the stamp names), expired (a
 // component moved on: the team learned something), or ended (superseded by a
@@ -59,7 +65,7 @@ export const sinceOf = (migrations = []) => {
 // components at all (the stored JSON could not be read) is unreadable: it is
 // neither current nor expired, since nobody can tell which, and the page says so.
 export const approvalState = (clearance, versions) => {
-  if (!clearance.active) return 'ended';
+  if (!clearance.active) return EXPIRY_REASONS.has(clearance.endedReason) ? 'expired' : 'ended';
   const components = clearance.stamp?.components;
   if (!components || typeof components !== 'object' || Array.isArray(components)) return 'unreadable';
   const stamped = components;

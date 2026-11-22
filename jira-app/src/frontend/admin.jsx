@@ -33,7 +33,7 @@ import { invoke } from '@forge/bridge';
 import { isIncident, parseIncidentMarkers } from '../core/incident.js';
 import { invocationWords } from '../core/bypass.js';
 import { staleDefinition } from '../core/lessonmap.js';
-import { USAGE_ROW_LIMIT } from '../core/aiusage.js';
+import { USAGE_ROW_LIMIT, usageWindowText } from '../core/aiusage.js';
 
 // The admin page: a getting-started checklist with sample data, the settings
 // (self-approval, AI controls, privacy level per project), the audit log and the AI usage. Every button
@@ -1452,7 +1452,7 @@ const AiUsage = ({ token }) => {
     <Stack space="space.300">
       <Inline spread="space-between" alignBlock="center">
         <Text>
-          Requests from the Lessonlock agent in Rovo and from external AI clients (MCP) since {usage.since}, counted from
+          Requests from the Lessonlock agent in Rovo and from external AI clients (MCP) {usageWindowText(usage)}, counted from
           the audit log. Days are UTC.
         </Text>
         <Button onClick={load}>Refresh</Button>
@@ -1578,9 +1578,16 @@ const LessonMap = ({ token }) => {
         <Strong>Approvals, as they stand now:</Strong>{' '}
         {approvals.total === 0
           ? 'none yet'
-          : `${approvals.current} current, ${approvals.expired} expired because the team learned something, ${approvals.ended} superseded or revoked${map.unreadableApprovals ? `, ${map.unreadableApprovals} whose stamp could not be read` : ''}`}{' '}
+          : `${approvals.current} current, ${approvals.expired} expired because the team learned something, ${approvals.ended} superseded (a newer approval replaced it, whether or not it had expired by then) or revoked${map.unreadableApprovals ? `, ${map.unreadableApprovals} whose stamp could not be read` : ''}`}{' '}
         (<Since at={since.approvals} />
         {approvals.truncated ? `; the newest ${approvals.read} of ${approvals.total} read, older ones are not in these counts` : ''}).
+      </Text>
+      <Text>
+        <Em>
+          Expired means a lesson was confirmed for a component after the approval. An approval the gate blocks because a
+          check was attested again or the scope changed is judged on the work item, not counted here: it stays current
+          until someone approves again, and then counts as superseded.
+        </Em>
       </Text>
       <SectionMessage appearance="information" title="Not counted: how often the gate refused a transition">
         <Text>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { projectKeyOf, summarizeAiUsage, USAGE_DAYS, usageSince } from '../../src/core/aiusage.js';
+import { projectKeyOf, summarizeAiUsage, USAGE_DAYS, usageSince, usageWindowText } from '../../src/core/aiusage.js';
 
 const NOW = new Date('2026-11-07T18:30:00Z');
 
@@ -77,4 +77,19 @@ test('ai usage: nothing to count, odd entries do not break it', () => {
   assert.deepEqual(odd.byClient.map((row) => row.key), ['unknown']);
   assert.deepEqual(odd.byProject.map((row) => row.key), ['unknown']);
   assert.equal(summarizeAiUsage(undefined, { now: NOW }).total.total, 0);
+});
+
+// A rehearsal on a site installed on 2026-11-22 read "since 2026-10-24" on this
+// tab. The date is not the installation's: it is the first day of the rolling
+// 30-day window (today and the 29 days before). The text must say so, and must
+// not read as "the app has been counting since then".
+test('ai usage: the window text names a rolling window, not a start of counting', () => {
+  const usage = summarizeAiUsage([], { now: new Date('2026-11-22T09:00:00Z') });
+  assert.equal(usage.since, '2026-10-24');
+  const text = usageWindowText(usage);
+  assert.match(text, /last 30 days/);
+  assert.match(text, /2026-10-24/);
+  assert.match(text, /2026-11-22/);
+  assert.doesNotMatch(text, /\bsince\b/);
+  assert.match(text, /installation younger than that has nothing before its own first day/);
 });
