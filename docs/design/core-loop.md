@@ -27,6 +27,13 @@ tables.
    what makes a stamp meaningful. Only its provenance may grow: further incidents that confirm it are added, each with
    a quote from its description, which changes neither its checks nor the knowledge version (below).
 3. Confirmation needs at least one component and at least one check.
+   *Added 2026-11-22:* a proposal carries a revision (`lessons.revision`, v030), and an edit names the revision it was
+   made on. The edit claims the proposal with one conditional UPDATE that moves the revision on by one; an edit made on
+   an older revision writes nothing and is refused (`EDITED_MEANWHILE`: someone edited it meanwhile), and an edit
+   without a revision is refused too. Only the edit that claimed the proposal rewrites its components and checks, each
+   statement guarded by the claimed revision, so two people saving at once never leave a mix of both edits. A failure
+   between the claim and the last part leaves the new wording with the old parts, none or some of the new ones; the
+   editor is told it failed, and the next edit rewrites all of it.
 4. Checks that apply to a work item = checks of `CONFIRMED` lessons that share a component with the item, except
    lessons learned from that very item (the incident is not a change to be checked against its own lessons).
    No applicable checks → the gate passes (`NO_LESSONS`): unrelated work is never blocked.
@@ -857,7 +864,7 @@ that a failure halfway leaves the gate closed, never open.
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `lessons` | `id`, `state`, `title`, `statement`, `rationale`, `source_*`, `extractor`, `dedupe_key` UNIQUE, `proposed_*`, `confirmed_*`, `rejected_*`, `retired_*`, `supersedes_lesson_id`, `source_grounded`, `source_declared` | `confirmed_at` stays set after retirement, so the knowledge version never decreases. `supersedes_lesson_id` (v014): the confirmed lesson a replacement replaces. `source_grounded` (v015): for a lesson an AI client drafted, 1 if found in the incident's text, 0 if not, 2 if it could not be checked; NULL otherwise. Never read by the gate. `source_declared` (v016): for a lesson an MCP client drafted, the declared `{model, route}` as JSON. Never read by the gate. |
+| `lessons` | `id`, `state`, `title`, `statement`, `rationale`, `source_*`, `extractor`, `dedupe_key` UNIQUE, `proposed_*`, `confirmed_*`, `rejected_*`, `retired_*`, `supersedes_lesson_id`, `source_grounded`, `source_declared`, `revision` | `confirmed_at` stays set after retirement, so the knowledge version never decreases. `supersedes_lesson_id` (v014): the confirmed lesson a replacement replaces. `source_grounded` (v015): for a lesson an AI client drafted, 1 if found in the incident's text, 0 if not, 2 if it could not be checked; NULL otherwise. Never read by the gate. `source_declared` (v016): for a lesson an MCP client drafted, the declared `{model, route}` as JSON. Never read by the gate. `revision` (v030, 2026-11-22): starts at 0 and moves on by one with every saved edit of a proposal; an edit made on another revision is refused (rule 3). Never read by the gate. |
 | `lesson_sources` | PK (`lesson_id`, `source_issue_id`), `source_issue_key`, `source_project_id`, `source_excerpt`, `added_by`, `added_at` | Further incidents that confirm a confirmed lesson, with the quote found in the description (v013). Read by the gate only when lessons apply only in their incident's project (S2), for the projects where a lesson applies. |
 | `lesson_components` | PK (`lesson_id`, `component`) | Changed only while the lesson is `PROPOSED` (conditional `INSERT … SELECT`). |
 | `checks` | `id`, `lesson_id`, `kind`, `title`, `rule_json` | Same condition as above. |
