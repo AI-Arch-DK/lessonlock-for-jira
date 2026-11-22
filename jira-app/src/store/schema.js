@@ -332,6 +332,13 @@ const V029_GATE_BYPASSES = `CREATE TABLE IF NOT EXISTS gate_bypasses (
   PRIMARY KEY (project_key, from_status, to_status)
 )`;
 
+// The revision of a lesson (2026-11-22): an edit of a proposal claims the
+// revision it was made on with one conditional UPDATE that moves it on by
+// one, and only that edit rewrites components and checks (store/lessons.js
+// updateProposal), so two people saving at once cannot leave a mix of both
+// edits. Existing lessons start at 0. Read by the panel, never on the gate path.
+const V030_LESSON_REVISION = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS revision INT NOT NULL DEFAULT 0';
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -364,6 +371,7 @@ export const MIGRATION_NAMES = Object.freeze([
   'v027_project_activity',
   'v028_trigger_usage',
   'v029_gate_bypasses',
+  'v030_lesson_revision',
 ]);
 
 export const migrations = migrationRunner
@@ -395,7 +403,8 @@ export const migrations = migrationRunner
   .enqueue('v026_gate_sightings', V026_GATE_SIGHTINGS)
   .enqueue('v027_project_activity', V027_PROJECT_ACTIVITY)
   .enqueue('v028_trigger_usage', V028_TRIGGER_USAGE)
-  .enqueue('v029_gate_bypasses', V029_GATE_BYPASSES);
+  .enqueue('v029_gate_bypasses', V029_GATE_BYPASSES)
+  .enqueue('v030_lesson_revision', V030_LESSON_REVISION);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

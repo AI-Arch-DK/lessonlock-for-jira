@@ -19,6 +19,7 @@ const MESSAGES = {
   NO_COMPONENTS: 'Add at least one component before confirming the lesson.',
   NO_CHECKS: 'Add at least one check before confirming the lesson.',
   STATE_CHANGED: 'Someone changed this lesson in the meantime. Reload the panel.',
+  EDITED_MEANWHILE: 'Someone edited this proposal while you were editing it, so your changes were not saved. Close this form and open it again to see their version.',
   CHECK_NOT_APPLICABLE: 'This check does not apply to this work item any more. Reload the panel.',
   ALREADY_ATTESTED: 'This check is already attested.',
   NOT_ATTESTED: 'This check is not attested.',

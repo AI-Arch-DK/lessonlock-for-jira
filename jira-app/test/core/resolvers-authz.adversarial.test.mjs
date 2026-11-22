@@ -186,6 +186,10 @@ const makeWorld = () => {
     },
     permissionResponse: null,
     itemResponse: null,
+    // The revision of each proposal (v030), and what the store answers an edit.
+    revisions: new Map(),
+    updateResult: true,
+    schemaCurrent: true,
     bulkfetchStatus: 200,
     audits: [],
     writes: [],
@@ -271,6 +275,7 @@ const makeWorld = () => {
     groundingOf: async () => new Map(),
     declaredOf: async () => new Map(),
     pagesOf: async () => new Map(),
+    revisionsOf: async (ids) => record('revisionsOf', ids) && new Map(ids.map((id) => [id, world.revisions.get(id) ?? 0])),
     linkedProjects: async () => new Map(),
     allLessons: async () => [],
     allKnowledgeVersions: async () => ({}),
@@ -285,7 +290,7 @@ const makeWorld = () => {
       return true;
     },
     createProposal: async (args) => record('createProposal', args) && { created: true, id: 'L-new' },
-    updateProposal: async (id, edit) => record('updateProposal', { id, edit }) && true,
+    updateProposal: async (id, edit, revision) => record('updateProposal', { id, edit, revision }) && world.updateResult,
     addLessonSource: async (args) => record('addLessonSource', args) && { added: true, duplicate: false },
     // items
     activeAttestations: async (issueId) => world.attestations.filter((row) => row.issueId === issueId),
@@ -317,7 +322,7 @@ const makeWorld = () => {
     auditSince: async () => [],
     aiAccessSince: async () => [],
     // schema and the rest of the admin page
-    ensureSchema: async () => true,
+    ensureSchema: async () => world.schemaCurrent,
     queueExpiryNotices: async () => false,
     listMigrations: async () => [],
     invocationsOf: async () => ({ today: 0, month: 0 }),
@@ -1056,7 +1061,7 @@ test('a lesson written by hand is a bounded string; a confirmed lesson cannot be
   assert.deepEqual(proposal.source, { issueId: OPS12.id, issueKey: OPS12.key, projectId: OPS12.projectId, field: 'manual' });
   refused(await call('updateLesson', { item: OPS12, payload: { lessonId: 'L1' } }), 'NOT_EDITABLE');
   refused(await call('replaceLesson', { item: OPS12, payload: { lessonId: 'LP' } }), 'NOT_REPLACEABLE');
-  const edit = { lessonId: 'LP', title: 'Title', statement: 'Statement', components: ['payments-db'], checks: [{ kind: 'ATTESTATION', title: 'Check' }] };
+  const edit = { lessonId: 'LP', title: 'Title', statement: 'Statement', components: ['payments-db'], checks: [{ kind: 'ATTESTATION', title: 'Check' }], revision: 0 };
   refused(await call('updateLesson', { item: OPS12, payload: { ...edit, checks: Array.from({ length: LIMITS.checks + 1 }, () => edit.checks[0]) } }), 'INVALID_INPUT', 'eleven checks');
   refused(await call('updateLesson', { item: OPS12, payload: { ...edit, components: Array.from({ length: LIMITS.components + 1 }, (_, index) => `component-${index}`) } }), 'INVALID_INPUT', 'eleven components');
   refused(await call('updateLesson', { item: OPS12, payload: { ...edit, title: 'x'.repeat(LIMITS.title + 1) } }), 'INVALID_INPUT', 'a long title');
@@ -1065,6 +1070,46 @@ test('a lesson written by hand is a bounded string; a confirmed lesson cannot be
   assert.deepEqual(world.called('updateProposal'), []);
   const updated = await call('updateLesson', { item: OPS12, payload: edit });
   assert.equal(updated.ok, true, JSON.stringify(updated));
+});
+
+test('an edit of a proposal names the revision it was made on: missing or malformed is refused before anything is written, a stale one is EDITED_MEANWHILE, and the panel shows each proposal its revision', async () => {
+  fresh();
+  world.lessons.push(LP());
+  world.revisions.set('LP', 4);
+  const edit = { lessonId: 'LP', title: 'Title', statement: 'Statement', components: ['payments-db'], checks: [{ kind: 'ATTESTATION', title: 'Check' }] };
+  // Fail closed: no revision is not "skip the check".
+  for (const revision of [undefined, null, -1, 1.5, '4', '', [4], { value: 4 }, true, Number.NaN, Infinity, 2 ** 53]) {
+    const payload = revision === undefined ? edit : { ...edit, revision };
+    refused(await call('updateLesson', { item: OPS12, payload }), 'INVALID_INPUT', JSON.stringify(revision) ?? 'undefined');
+  }
+  assert.deepEqual(world.called('updateProposal'), []);
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+  // The revision reaches the store as sent, and the store decides.
+  world.updateResult = 'STALE';
+  const stale = await call('updateLesson', { item: OPS12, payload: { ...edit, revision: 3 } });
+  refused(stale, 'EDITED_MEANWHILE');
+  assert.match(stale.message, /Someone edited this proposal while you were editing it/);
+  assert.deepEqual(world.called('updateProposal').map(({ revision }) => revision), [3]);
+  assert.deepEqual(world.audits, [], 'a refused edit is not audited as an edit');
+  world.updateResult = false;
+  refused(await call('updateLesson', { item: OPS12, payload: { ...edit, revision: 4 } }), 'NOT_EDITABLE');
+  world.updateResult = true;
+  const saved = await call('updateLesson', { item: OPS12, payload: { ...edit, revision: 4 } });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.deepEqual(world.audits.map(({ action, lessonId }) => [action, lessonId]), [['LESSON_EDITED', 'LP']]);
+  // While v030 is pending the edit waits for it instead of failing on the column.
+  world.schemaCurrent = false;
+  refused(await call('updateLesson', { item: OPS12, payload: { ...edit, revision: 4 } }), 'SCHEMA_PENDING');
+  assert.equal(world.called('updateProposal').length, 3);
+  // The panel gives each proposal its revision; a confirmed lesson none.
+  world.schemaCurrent = true;
+  const panel = await call('getPanel', { item: OPS12 });
+  assert.equal(panel.ok, true, JSON.stringify(panel));
+  const byId = Object.fromEntries(panel.sourced.map((lesson) => [lesson.id, lesson.revision]));
+  assert.equal(byId.LP, 4);
+  assert.equal(byId.L1, null);
+  assert.deepEqual(world.called('revisionsOf').at(-1), panel.sourced.filter((lesson) => lesson.state === 'PROPOSED').map((lesson) => lesson.id));
 });
 
 test('linking needs a confirmed lesson learned elsewhere that shares a component, and a quote of at least 12 characters that stands in the description', async () => {

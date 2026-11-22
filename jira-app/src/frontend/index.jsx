@@ -662,6 +662,11 @@ const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
   const [components, setComponents] = useState(lesson.components.join(', '));
   const [attestationTitle, setAttestationTitle] = useState(attestation?.title ?? '');
   const [label, setLabel] = useState(labelRule?.rule.label ?? '');
+  // The revision of the proposal as this form opened it: the save sends it,
+  // so an edit someone saved meanwhile is refused rather than overwritten.
+  // Kept apart from the panel's reload after a refused save, so a second
+  // click cannot overwrite their edit either.
+  const [revision] = useState(lesson.revision);
 
   const save = async () => {
     const asLink = (value, targetTypeId) => {
@@ -687,7 +692,7 @@ const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
       ? await act('replaceLesson', fields, (outcome) =>
         'Replacement proposed. The current lesson keeps applying until someone confirms the replacement; confirming it retires the current one.' +
         personalNote(outcome))
-      : await act('updateLesson', fields, (outcome) => `Lesson saved.${personalNote(outcome)}`);
+      : await act('updateLesson', { ...fields, revision }, (outcome) => `Lesson saved.${personalNote(outcome)}`);
     if (result?.ok) onClose();
   };
 

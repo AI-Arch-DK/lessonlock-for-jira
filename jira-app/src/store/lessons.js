@@ -9,6 +9,9 @@ import { affected, isDuplicateEntry, isoTime, parseJson, placeholders, run } fro
 // rest is ordered so that a failure leaves the gate closed:
 // - components and checks change only while the lesson is PROPOSED, enforced
 //   inside each statement (INSERT … SELECT … WHERE state = 'PROPOSED');
+// - an edit claims the proposal by its revision (v030) in one UPDATE, and
+//   only the edit that claimed it writes components and checks, so two edits
+//   saved at once never leave a mix of both (updateProposal);
 // - confirming is a single UPDATE that also requires at least one component
 //   and one check, so a half-edited lesson cannot be confirmed empty.
 
@@ -69,26 +72,42 @@ const withParts = async (lessons) => {
 export const dedupeKeyOf = (sourceIssueId, excerpt) =>
   createHash('sha256').update(`${sourceIssueId}\n${String(excerpt).trim().toLowerCase()}`).digest('hex');
 
+// The statements of addParts: without the revision for a new proposal (its
+// callers may run before v030 is applied), with it for an edit.
+const PART_INSERTS = {
+  new: {
+    component: `INSERT INTO lesson_components (lesson_id, component)
+       SELECT id, ? FROM lessons WHERE id = ? AND state = 'PROPOSED'`,
+    check: `INSERT INTO checks (id, lesson_id, sort_order, kind, title, rule_json)
+       SELECT ?, id, ?, ?, ?, ? FROM lessons WHERE id = ? AND state = 'PROPOSED'`,
+  },
+  edit: {
+    component: `INSERT INTO lesson_components (lesson_id, component)
+       SELECT id, ? FROM lessons WHERE id = ? AND state = 'PROPOSED' AND revision = ?`,
+    check: `INSERT INTO checks (id, lesson_id, sort_order, kind, title, rule_json)
+       SELECT ?, id, ?, ?, ?, ? FROM lessons WHERE id = ? AND state = 'PROPOSED' AND revision = ?`,
+  },
+};
+
 // Adds components and checks to a lesson that is still PROPOSED. Each row is
 // one conditional statement; nothing is written once the lesson has left
 // PROPOSED. Returns whether every row was written: a confirmation can land
 // between two of these statements, and its caller must not then report the
-// whole edit as saved.
-const addParts = async (lessonId, components, checks) => {
+// whole edit as saved. With `revision` (v030, an edit) a row is also written
+// only while the lesson still has the revision the edit claimed, so an edit
+// that a later one overtook stops writing (updateProposal).
+const addParts = async (lessonId, components, checks, revision = null) => {
+  const inserts = revision === null ? PART_INSERTS.new : PART_INSERTS.edit;
+  const guarded = revision === null ? [] : [revision];
   let refused = 0;
   for (const component of components) {
-    const result = await run(
-      `INSERT INTO lesson_components (lesson_id, component)
-       SELECT id, ? FROM lessons WHERE id = ? AND state = 'PROPOSED'`,
-      component, lessonId,
-    );
+    const result = await run(inserts.component, component, lessonId, ...guarded);
     if (affected(result) !== 1) refused += 1;
   }
   for (const [index, check] of checks.entries()) {
     const result = await run(
-      `INSERT INTO checks (id, lesson_id, sort_order, kind, title, rule_json)
-       SELECT ?, id, ?, ?, ?, ? FROM lessons WHERE id = ? AND state = 'PROPOSED'`,
-      randomUUID(), index, check.kind, check.title, check.rule ? JSON.stringify(check.rule) : null, lessonId,
+      inserts.check,
+      randomUUID(), index, check.kind, check.title, check.rule ? JSON.stringify(check.rule) : null, lessonId, ...guarded,
     );
     if (affected(result) !== 1) refused += 1;
   }
@@ -137,29 +156,62 @@ export const createProposal = async ({ proposal, source, rationale, extractor, c
   return { created: true, id };
 };
 
-// Replaces title, statement, components and checks of a PROPOSED lesson.
-// Returns false when the lesson is not (or no longer) PROPOSED, also when it
-// was confirmed while the edit was being written and some of its components
-// or checks were refused: the edit is then not saved as a whole, and the
-// editor must not be told it was. Without transactions the rows written
-// before the confirmation stay.
-export const updateProposal = async (id, { title, statement, components, checks }) => {
+// What updateProposal answers when the proposal was edited by someone else
+// after the editor loaded it (v030).
+export const STALE = 'STALE';
+
+// Whether a proposal that refused an edit is still proposed and no longer
+// has the revision the edit held (the one it was made on before the claim,
+// the one it claimed after): then the edit lost to another one (STALE),
+// otherwise it is not editable any more (false).
+const refusal = async (id, held) => {
+  const rows = await run(`SELECT state, revision FROM lessons WHERE id = ?`, id);
+  const row = rows[0];
+  return row && row.state === 'PROPOSED' && Number(row.revision) !== held ? STALE : false;
+};
+
+// Replaces title, statement, components and checks of a PROPOSED lesson, as
+// of the revision the editor loaded (v030). Returns true when the edit is
+// saved as a whole; STALE when someone saved another edit of the proposal
+// since that revision (nothing is written then); false when the lesson is
+// not (or no longer) PROPOSED, also when it was confirmed while the edit was
+// being written and some of its components or checks were refused: the edit
+// is then not saved as a whole, and the editor must not be told it was.
+//
+// Without transactions, the edit first claims the proposal with one
+// conditional UPDATE that moves its revision on by one; only the edit that
+// claimed it rewrites components and checks, and every one of those
+// statements requires the claimed revision. Two edits of one revision: one
+// claims it, the other is STALE and writes nothing. An edit claimed later
+// (by someone who loaded the claimed revision) stops the earlier one from
+// writing further rows and deletes what it wrote, so the parts are never a
+// mix of two edits. A failure after the claim leaves the new title and
+// statement with the old parts, none, or some of the new ones: the editor is
+// told it failed, anyone else is STALE until they reload and see it, and the
+// next edit rewrites all of it.
+export const updateProposal = async (id, { title, statement, components, checks }, expectedRevision) => {
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw new Error('updateProposal needs the revision the editor loaded');
+  const claimed = expectedRevision + 1;
   const updated = await run(
-    `UPDATE lessons SET title = ?, statement = ? WHERE id = ? AND state = 'PROPOSED'`,
-    title, statement, id,
+    `UPDATE lessons SET title = ?, statement = ?, revision = revision + 1 WHERE id = ? AND state = 'PROPOSED' AND revision = ?`,
+    title, statement, id, expectedRevision,
   );
-  if (affected(updated) !== 1) return false;
+  if (affected(updated) !== 1) return refusal(id, expectedRevision);
   await run(
     `DELETE FROM lesson_components WHERE lesson_id = ?
-       AND lesson_id IN (SELECT id FROM lessons WHERE id = ? AND state = 'PROPOSED')`,
-    id, id,
+       AND lesson_id IN (SELECT id FROM lessons WHERE id = ? AND state = 'PROPOSED' AND revision = ?)`,
+    id, id, claimed,
   );
   await run(
     `DELETE FROM checks WHERE lesson_id = ?
-       AND lesson_id IN (SELECT id FROM lessons WHERE id = ? AND state = 'PROPOSED')`,
-    id, id,
+       AND lesson_id IN (SELECT id FROM lessons WHERE id = ? AND state = 'PROPOSED' AND revision = ?)`,
+    id, id, claimed,
   );
-  return addParts(id, components, checks);
+  // An edit without components and checks writes no row that could be
+  // refused, so whether it was overtaken is read back.
+  if (!components.length && !checks.length) return (await refusal(id, claimed)) === STALE ? STALE : true;
+  if (await addParts(id, components, checks, claimed)) return true;
+  return refusal(id, claimed);
 };
 
 // State changes. Each is one UPDATE guarded by the expected current state, so
@@ -453,6 +505,17 @@ export const pagesOf = async (lessonIds) => {
     if (page) pages.set(row.id, page);
   }
   return pages;
+};
+
+// The revision of each proposal (v030), which an edit sends back so that an
+// edit made meanwhile is not overwritten (updateProposal). Map(lessonId →
+// revision); panel only, never on the gate path.
+export const revisionsOf = async (lessonIds) => {
+  const revisions = new Map();
+  if (!lessonIds.length) return revisions;
+  const rows = await run(`SELECT id, revision FROM lessons WHERE id IN (${placeholders(lessonIds.length)})`, ...lessonIds);
+  for (const row of rows) revisions.set(row.id, Number(row.revision));
+  return revisions;
 };
 
 // Whether a replacement of the lesson is waiting for a decision.

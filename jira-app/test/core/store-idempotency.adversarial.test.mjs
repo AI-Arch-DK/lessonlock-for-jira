@@ -271,13 +271,20 @@ test('a daily limit of zero refuses every AI request, and a new day starts from 
 
 // Lessons, components and checks, with the guards the statements carry.
 const lessonModel = ({ lessons = {}, components = [], checks = [], sources = [], after = () => {} } = {}) => {
-  const db = { lessons: new Map(Object.entries(lessons)), components: new Set(components), checks: [...checks], sources: new Set(sources) };
+  const db = {
+    lessons: new Map(Object.entries(lessons).map(([id, row]) => [id, { revision: 0, ...row }])),
+    components: new Set(components),
+    checks: [...checks],
+    sources: new Set(sources),
+  };
   const proposedGuard = (q) => /state = 'PROPOSED'/.test(whereOf(q));
+  // A revision guard (v030) is the statement's last parameter.
+  const revisionHolds = (q, lesson, params) => !/AND revision = \?/.test(q) || lesson?.revision === params.at(-1);
   db.handler = ({ q, params }) => {
     let out;
     if (q.startsWith('INSERT INTO lessons')) {
       const columns = q.slice(q.indexOf('(') + 1, q.indexOf(')')).split(',').map((column) => column.trim());
-      const row = { state: 'PROPOSED' };
+      const row = { state: 'PROPOSED', revision: 0 };
       let next = 0;
       for (const column of columns) {
         if (column === 'state') continue;
@@ -290,7 +297,7 @@ const lessonModel = ({ lessons = {}, components = [], checks = [], sources = [],
     } else if (q.startsWith('INSERT INTO lesson_components')) {
       const [component, id] = params;
       const lesson = db.lessons.get(id);
-      if (!lesson || (proposedGuard(q) && lesson.state !== 'PROPOSED')) out = changed(0);
+      if (!lesson || (proposedGuard(q) && lesson.state !== 'PROPOSED') || !revisionHolds(q, lesson, params)) out = changed(0);
       else if (db.components.has(`${id}|${component}`)) throw duplicate();
       else {
         db.components.add(`${id}|${component}`);
@@ -299,7 +306,7 @@ const lessonModel = ({ lessons = {}, components = [], checks = [], sources = [],
     } else if (q.startsWith('INSERT INTO checks')) {
       const [checkId, , , title, , id] = params;
       const lesson = db.lessons.get(id);
-      if (!lesson || (proposedGuard(q) && lesson.state !== 'PROPOSED')) out = changed(0);
+      if (!lesson || (proposedGuard(q) && lesson.state !== 'PROPOSED') || !revisionHolds(q, lesson, params)) out = changed(0);
       else {
         db.checks.push({ id: checkId, lessonId: id, title });
         out = changed(1);
@@ -307,15 +314,21 @@ const lessonModel = ({ lessons = {}, components = [], checks = [], sources = [],
     } else if (q.startsWith('UPDATE lessons SET title')) {
       const [title, statement, id] = params;
       const lesson = db.lessons.get(id);
-      if (!lesson || (proposedGuard(q) && lesson.state !== 'PROPOSED')) out = changed(0);
+      if (!lesson || (proposedGuard(q) && lesson.state !== 'PROPOSED') || !revisionHolds(q, lesson, params)) out = changed(0);
       else {
         Object.assign(lesson, { title, statement });
+        if (/revision = revision \+ 1/.test(q)) lesson.revision += 1;
         out = changed(1);
       }
+    } else if (q.startsWith('SELECT state, revision FROM lessons WHERE id = ?')) {
+      const lesson = db.lessons.get(params[0]);
+      out = select(lesson ? [{ state: lesson.state, revision: lesson.revision }] : []);
+    } else if (q.startsWith('SELECT id, revision FROM lessons WHERE id IN')) {
+      out = select(params.filter((id) => db.lessons.has(id)).map((id) => ({ id, revision: db.lessons.get(id).revision })));
     } else if (q.startsWith('DELETE FROM lesson_components')) {
       const id = params[0];
       const lesson = db.lessons.get(id);
-      if (/state = 'PROPOSED'/.test(q) && lesson?.state !== 'PROPOSED') out = changed(0);
+      if ((/state = 'PROPOSED'/.test(q) && lesson?.state !== 'PROPOSED') || !revisionHolds(q, lesson, params)) out = changed(0);
       else {
         for (const key of [...db.components]) if (key.startsWith(`${id}|`)) db.components.delete(key);
         out = changed(1);
@@ -323,7 +336,7 @@ const lessonModel = ({ lessons = {}, components = [], checks = [], sources = [],
     } else if (q.startsWith('DELETE FROM checks')) {
       const id = params[0];
       const lesson = db.lessons.get(id);
-      if (/state = 'PROPOSED'/.test(q) && lesson?.state !== 'PROPOSED') out = changed(0);
+      if ((/state = 'PROPOSED'/.test(q) && lesson?.state !== 'PROPOSED') || !revisionHolds(q, lesson, params)) out = changed(0);
       else {
         db.checks = db.checks.filter((check) => check.lessonId !== id);
         out = changed(1);
@@ -415,7 +428,7 @@ test('the same proposal stored twice at once from one incident is created once, 
 test('editing a proposal never writes components or checks once the lesson has left PROPOSED', async () => {
   const db = lessonModel({ lessons: { l1: { state: 'CONFIRMED' } }, components: ['l1|db'], checks: [{ id: 'c', lessonId: 'l1', title: 'old' }] });
   use(db.handler);
-  assert.equal(await store.lessons.updateProposal('l1', { title: 'new', statement: 'new', components: ['other'], checks: [{ kind: 'ATTESTATION', title: 'new' }] }), false);
+  assert.equal(await store.lessons.updateProposal('l1', { title: 'new', statement: 'new', components: ['other'], checks: [{ kind: 'ATTESTATION', title: 'new' }] }, 0), false);
   assert.deepEqual(componentsOf(db, 'l1'), ['db']);
   assert.deepEqual(checkTitlesOf(db, 'l1'), ['old']);
 });
@@ -442,36 +455,114 @@ test('an edit saved while another person confirms the proposal either keeps ever
     statement: 'Both timeouts are set.',
     components: ['payments-db'],
     checks: [{ kind: 'ATTESTATION', title: 'lock_timeout set' }, { kind: 'ATTESTATION', title: 'statement_timeout set' }],
-  });
+  }, 0);
   const stored = checkTitlesOf(db, 'l1');
   assert.ok(!saved || stored.length === 2, `the edit reported saved=${saved} but the confirmed lesson has the checks ${JSON.stringify(stored)}`);
-  // Without a revision column the rows written before the confirmation stay;
-  // what is pinned is that the edit is not reported as saved.
+  // Without transactions the rows written before the confirmation stay (the
+  // revision of v030 orders edits, not an edit and a confirmation); what is
+  // pinned is that the edit is not reported as saved.
   assert.equal(saved, false);
 });
 
 test('an edit whose every component and check was written is reported as saved', async () => {
   const db = lessonModel({ lessons: { l1: { state: 'PROPOSED' } }, components: ['l1|old'], checks: [{ id: 'c0', lessonId: 'l1', title: 'old' }] });
   use(db.handler);
-  assert.equal(await store.lessons.updateProposal('l1', { title: 'A', statement: 'A', components: ['cache', 'db'], checks: [{ kind: 'ATTESTATION', title: 'one' }, { kind: 'ATTESTATION', title: 'two' }] }), true);
+  assert.equal(await store.lessons.updateProposal('l1', { title: 'A', statement: 'A', components: ['cache', 'db'], checks: [{ kind: 'ATTESTATION', title: 'one' }, { kind: 'ATTESTATION', title: 'two' }] }, 0), true);
   assert.deepEqual(componentsOf(db, 'l1'), ['cache', 'db']);
   assert.deepEqual(checkTitlesOf(db, 'l1'), ['one', 'two']);
 });
 
-test('two edits of one proposal saved at once leave the lesson as one of the two edits, not a mix of both', { todo: 'DEFECT: updateProposal is DELETE-then-INSERT in separate statements; two concurrent edits interleave and the lesson gets the components and checks of both' }, async () => {
-  const db = lessonModel({ lessons: { l1: { state: 'PROPOSED' } }, components: ['l1|old'], checks: [{ id: 'c0', lessonId: 'l1', title: 'old' }] });
+const EDIT_A = { title: 'A', statement: 'A', components: ['cache', 'api'], checks: [{ kind: 'ATTESTATION', title: 'check A1' }, { kind: 'ATTESTATION', title: 'check A2' }] };
+const EDIT_B = { title: 'B', statement: 'B', components: ['payments-db'], checks: [{ kind: 'ATTESTATION', title: 'check B' }] };
+const AS_A = { title: 'A', components: ['api', 'cache'], checks: ['check A1', 'check A2'] };
+const AS_B = { title: 'B', components: ['payments-db'], checks: ['check B'] };
+const lessonAsStored = (db, id) => ({ title: db.lessons.get(id).title, components: componentsOf(db, id), checks: checkTitlesOf(db, id) });
+
+test('two edits of one proposal saved at once leave the lesson as one of the two edits, not a mix of both: one is saved, the other is STALE', async () => {
+  const db = lessonModel({ lessons: { l1: { state: 'PROPOSED', title: 'old' } }, components: ['l1|old'], checks: [{ id: 'c0', lessonId: 'l1', title: 'old' }] });
   use(db.handler);
-  await Promise.all([
-    store.lessons.updateProposal('l1', { title: 'A', statement: 'A', components: ['cache'], checks: [{ kind: 'ATTESTATION', title: 'check A' }] }),
-    store.lessons.updateProposal('l1', { title: 'B', statement: 'B', components: ['payments-db'], checks: [{ kind: 'ATTESTATION', title: 'check B' }] }),
+  const results = await Promise.all([store.lessons.updateProposal('l1', EDIT_A, 0), store.lessons.updateProposal('l1', EDIT_B, 0)]);
+  assert.deepEqual([...results].sort(), [store.lessons.STALE, true].sort(), JSON.stringify(results));
+  assert.deepEqual(lessonAsStored(db, 'l1'), results[0] === true ? AS_A : AS_B);
+  assert.equal(db.lessons.get('l1').revision, 1);
+});
+
+test('an edit made on the revision another edit is still writing overtakes it: the earlier one stops writing and is STALE, the lesson is the later edit only', async () => {
+  // A claims revision 0 → 1; B, made on revision 1, claims 1 → 2 while A is
+  // still writing its parts. A's remaining deletes and inserts carry
+  // revision 1 and are refused; B's delete removes what A had written.
+  const db = lessonModel({ lessons: { l1: { state: 'PROPOSED', title: 'old' } }, components: ['l1|old'], checks: [{ id: 'c0', lessonId: 'l1', title: 'old' }] });
+  use(db.handler);
+  const [a, b] = await Promise.all([store.lessons.updateProposal('l1', EDIT_A, 0), store.lessons.updateProposal('l1', EDIT_B, 1)]);
+  assert.equal(b, true);
+  assert.equal(a, store.lessons.STALE);
+  assert.deepEqual(lessonAsStored(db, 'l1'), AS_B);
+  assert.equal(db.lessons.get('l1').revision, 2);
+});
+
+test('of many edits of one revision saved at once exactly one is saved, and the lesson carries that edit alone', async () => {
+  const db = lessonModel({ lessons: { l1: { state: 'PROPOSED', title: 'old' } } });
+  use(db.handler);
+  const edits = Array.from({ length: 5 }, (_, index) => ({ title: `T${index}`, statement: 'S', components: [`c${index}`], checks: [{ kind: 'ATTESTATION', title: `k${index}` }] }));
+  const results = await Promise.all(edits.map((edit) => store.lessons.updateProposal('l1', edit, 0)));
+  assert.equal(results.filter((result) => result === true).length, 1);
+  assert.equal(results.filter((result) => result === store.lessons.STALE).length, 4);
+  const winner = results.indexOf(true);
+  assert.deepEqual(lessonAsStored(db, 'l1'), { title: `T${winner}`, components: [`c${winner}`], checks: [`k${winner}`] });
+});
+
+test('an edit made on an older revision is STALE and writes nothing: not the title, not a component, not a check', async () => {
+  const db = lessonModel({ lessons: { l1: { state: 'PROPOSED', title: 'theirs', revision: 3 } }, components: ['l1|db'], checks: [{ id: 'c0', lessonId: 'l1', title: 'their check' }] });
+  const calls = use(db.handler);
+  assert.equal(await store.lessons.updateProposal('l1', EDIT_A, 2), store.lessons.STALE);
+  assert.deepEqual(lessonAsStored(db, 'l1'), { title: 'theirs', components: ['db'], checks: ['their check'] });
+  assert.equal(db.lessons.get('l1').revision, 3);
+  assert.deepEqual(calls.map(({ q }) => q.split(' ')[0]), ['UPDATE', 'SELECT'], 'after the refused claim only the state is read');
+  // A newer revision than stored is no more a match than an older one.
+  assert.equal(await store.lessons.updateProposal('l1', EDIT_A, 4), store.lessons.STALE);
+  // An edit without components and checks that was overtaken is STALE too.
+  const overtaken = lessonModel({ lessons: { l2: { state: 'PROPOSED', title: 'old' } } });
+  use(overtaken.handler);
+  const [empty, full] = await Promise.all([
+    store.lessons.updateProposal('l2', { title: 'E', statement: 'E', components: [], checks: [] }, 0),
+    store.lessons.updateProposal('l2', EDIT_B, 1),
   ]);
-  const result = { components: componentsOf(db, 'l1'), checks: checkTitlesOf(db, 'l1') };
-  const asA = { components: ['cache'], checks: ['check A'] };
-  const asB = { components: ['payments-db'], checks: ['check B'] };
-  assert.ok(
-    JSON.stringify(result) === JSON.stringify(asA) || JSON.stringify(result) === JSON.stringify(asB),
-    `the lesson ended as ${JSON.stringify(result)}`,
-  );
+  assert.deepEqual([empty, full], [store.lessons.STALE, true]);
+  assert.deepEqual(lessonAsStored(overtaken, 'l2'), AS_B);
+});
+
+test('every statement of an edit carries the revision it claimed, and the store refuses an edit without a whole revision before it writes anything', async () => {
+  const db = lessonModel({ lessons: { l1: { state: 'PROPOSED', revision: 7 } } });
+  const calls = use(db.handler);
+  assert.equal(await store.lessons.updateProposal('l1', EDIT_A, 7), true);
+  const [claim, ...rest] = calls;
+  assert.match(claim.q, /^UPDATE lessons SET title = \?, statement = \?, revision = revision \+ 1 WHERE id = \? AND state = 'PROPOSED' AND revision = \?$/);
+  assert.equal(claim.params.at(-1), 7);
+  for (const call of rest) {
+    assert.match(call.q, /state = 'PROPOSED' AND revision = \?/, call.q);
+    assert.equal(call.params.at(-1), 8, call.q);
+  }
+  use(db.handler);
+  for (const revision of [undefined, null, -1, 1.5, '7', Number.NaN, Infinity, 2 ** 53]) {
+    await assert.rejects(store.lessons.updateProposal('l1', EDIT_B, revision), /revision/, String(revision));
+  }
+  assert.equal(state.calls.length, 0);
+  assert.deepEqual(lessonAsStored(db, 'l1'), AS_A);
+});
+
+test('a new proposal is created without naming the revision, so drafting keeps working while v030 is still pending, and starts at revision 0', async () => {
+  const db = lessonModel();
+  const calls = use(db.handler);
+  const { id } = await store.lessons.createProposal({
+    proposal: { title: 'T', statement: 'S', excerpt: 'S', checks: [{ kind: 'ATTESTATION', title: 'k' }] },
+    source: { issueId: '100', issueKey: 'OPS-12' },
+    extractor: 'rules',
+    components: ['db'],
+    accountId: 'a',
+  });
+  assert.ok(calls.every(({ q }) => !/revision/.test(q)), 'no statement of createProposal names the revision');
+  assert.deepEqual(await store.lessons.revisionsOf([id, 'missing']), new Map([[id, 0]]));
+  assert.deepEqual(await store.lessons.revisionsOf([]), new Map());
 });
 
 const clearanceModel = (rows = []) => {
@@ -657,7 +748,7 @@ const enqueued = store.schema.migrations.getEnqueued();
 const NAMES = store.schema.MIGRATION_NAMES;
 
 test('migrations are numbered from v001 without a gap or a repeat, and the runner queues exactly the names the code checks for, in order', () => {
-  assert.ok(NAMES.length >= 29);
+  assert.ok(NAMES.length >= 30);
   NAMES.forEach((name, index) => assert.match(name, new RegExp(`^v${String(index + 1).padStart(3, '0')}_[a-z0-9_]+$`)));
   assert.equal(new Set(NAMES).size, NAMES.length);
   assert.deepEqual(enqueued.map((migration) => migration.name), [...NAMES]);
@@ -882,6 +973,7 @@ const REVIEWED_INTERPOLATIONS = {
     'placeholders(components.length)', 'placeholders(components.length)', 'placeholders(components.length)', 'LESSON_COLUMNS', 'count',
     'placeholders(lessonIds.length)', 'placeholders(lessonIds.length)', 'LESSON_COLUMNS', 'placeholders(lessonIds.length)',
     'placeholders(lessonIds.length)', 'placeholders(lessonIds.length)', 'placeholders(lessonIds.length)', 'placeholders(lessonIds.length)',
+    'placeholders(lessonIds.length)',
   ],
   'notices.js': ["components.map(() => 'INSTR(stamp_json, ?) > 0').join(' OR ')", 'MAX_CANDIDATES + 1', 'STALE_CLAIM_MINUTES'],
   'overrides.js': ['OVERRIDE_HOURS'],
@@ -927,7 +1019,7 @@ test('lesson text, component names and keys with quotes reach the database as pa
     components: [hostile[1], hostile[2]],
     accountId: hostile[2],
   });
-  await store.lessons.updateProposal(hostile[3], { title: hostile[0], statement: hostile[1], components: [hostile[2]], checks: [] });
+  await store.lessons.updateProposal(hostile[3], { title: hostile[0], statement: hostile[1], components: [hostile[2]], checks: [] }, 0);
   await store.lessons.confirmedLessonsFor(hostile);
   await store.lessons.knowledgeVersions(hostile);
   await store.lessons.proposedLessonsFor(hostile, hostile[0]);

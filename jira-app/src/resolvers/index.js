@@ -9,7 +9,7 @@ import { isIncident, readIncidentMarkers } from '../core/incident.js';
 import { parseReason, reviewDedupeText, reviewProposal, sendBackComment, sendBackDecision, standingSendBack } from '../core/review.js';
 import { overrideComment, overrideDecision, parseOverrideReason } from '../core/override.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
-import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseStatement, scanFields, scanText, screenProposals } from '../core/input.js';
+import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseRevision, parseStatement, scanFields, scanText, screenProposals } from '../core/input.js';
 import { fieldOptions, resolveFieldRules } from '../core/fieldrule.js';
 import { linkOptions, linkOptionValue, resolveLinkRules, targetTypeOptions } from '../core/linkrule.js';
 import { findQuote, pendingByComponent, provenanceView, redactSource } from '../core/provenance.js';
@@ -37,6 +37,7 @@ import {
   proposedLessonsFor,
   replacedLessonId,
   replacementLinks,
+  revisionsOf,
   transitionLesson,
   updateProposal,
 } from '../store/lessons';
@@ -173,7 +174,7 @@ define('getPanel', async ({ context, accountId }) => {
     : [];
   // Who may approve and send back (decision S3), asked only when lessons apply.
   const review = result.evaluation.lessons.length ? await reviewRule(result.item.id) : null;
-  const [{ provenance, visible }, grounding, declared, pages] = await Promise.all([
+  const [{ provenance, visible }, grounding, declared, pages, revisions] = await Promise.all([
     provenanceOf([...result.lessons, ...sourced, ...linked], { itemId: result.item.id, proposed, others: elsewhere }),
     // Whether the lessons an AI client drafted on this incident were found in
     // its text (A7): the person sees it before confirming.
@@ -182,6 +183,8 @@ define('getPanel', async ({ context, accountId }) => {
     declaredOf(sourced.map((lesson) => lesson.id)),
     // The Confluence pages lessons were quoted from (decision R).
     pagesOf([...sourced, ...linked].map((lesson) => lesson.id)),
+    // The revision of each proposal, which an edit sends back (v030).
+    revisionsOf(sourced.filter((lesson) => lesson.state === 'PROPOSED').map((lesson) => lesson.id)),
   ]);
   // The standing override, and whether this person may override the block
   // (asked of Jira only when overrides are on and there is a block).
@@ -229,6 +232,7 @@ define('getPanel', async ({ context, accountId }) => {
       ...withPage(withMine(lessonView(lesson), accountId), pages, context?.siteUrl),
       grounding: grounding.get(lesson.id) ?? null,
       declared: declared.get(lesson.id) ?? null,
+      revision: revisions.get(lesson.id) ?? null,
     })),
     linked: linked.map((lesson) => withPage(lessonView(redactSource(lesson, visible)), pages, context?.siteUrl)),
     pending: pendingByComponent(proposed, result.item.components, visible),
@@ -392,9 +396,14 @@ const withFieldRules = async (edit) => {
   return { ...edit, checks };
 };
 
+// An edit names the revision of the proposal it was made on (v030): one
+// saved by someone else since is not overwritten (EDITED_MEANWHILE), and an
+// edit without a revision is refused.
 define('updateLesson', async ({ payload, context, accountId }) => {
   const lesson = await lessonForEdit(payload.lessonId, context);
   if (lesson.state !== 'PROPOSED') throw new UserError('NOT_EDITABLE');
+  const revision = parseRevision(payload.revision);
+  if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
   const edit = await withFieldRules(parseLessonEdit(payload));
   const personal = await refuseSecrets({
     fields: { title: edit.title, statement: edit.statement, checks: edit.checks.map((check) => check.title) },
@@ -403,7 +412,10 @@ define('updateLesson', async ({ payload, context, accountId }) => {
     lessonId: lesson.id,
     accountId,
   });
-  if (!(await updateProposal(lesson.id, edit))) throw new UserError('NOT_EDITABLE');
+  // true saved, 'STALE' (store/lessons.js STALE) overtaken, false not editable.
+  const saved = await updateProposal(lesson.id, edit, revision);
+  if (saved === 'STALE') throw new UserError('EDITED_MEANWHILE');
+  if (saved !== true) throw new UserError('NOT_EDITABLE');
   await audit({ actor: accountId, action: 'LESSON_EDITED', issueId: lesson.source?.issueId, lessonId: lesson.id, detail: personalDetail(personal) });
   return { id: lesson.id, personal: personalWords(personal) };
 });

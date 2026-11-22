@@ -121,6 +121,16 @@ export const parseLessonEdit = (payload) => {
   };
 };
 
+// The revision of a proposal an edit was made on (v030), as the panel showed
+// it: a non-negative whole number. Missing or anything else is refused, never
+// read as "no check": an edit that cannot say what it changes is not saved.
+export const parseRevision = (value) => {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new InputError('INVALID_INPUT', 'This edit does not say which version of the proposal it changes. Reload the panel and edit the proposal again.');
+  }
+  return value;
+};
+
 // A text input of an AI action. Some MCP clients wrap a string argument in an
 // object — a local model through ollmcp sent { "issueKey": { "value": "PAY-5" } }
 // (seen 2026-11-07) — so a { value } object counts as its string. Anything
