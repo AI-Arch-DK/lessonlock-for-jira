@@ -5,7 +5,8 @@ moment the team learns something new.**
 
 A Forge app for Jira Cloud, built for Atlassian Codegeist 2026 (category *Apps for Software Teams*, bonus category
 *Best Agents*). It runs entirely on Atlassian: Forge functions, Forge SQL and UI Kit. It needs no external service and
-no AI provider; Rovo, MCP clients and the Bitbucket companion app are optional extras.
+no external AI provider; Rovo, MCP clients, drafting with Atlassian-hosted Claude (off by default) and the Bitbucket
+companion app are optional extras.
 
 ## What it does
 
@@ -299,9 +300,11 @@ carries the mark it was given then.
 
 ## From ChatGPT, Claude or another MCP client (optional)
 
-**Lessonlock calls no AI provider; bring your own model.** There is no endpoint to configure and no token to paste,
-because the app asks no model anything — it proposes lessons with rules, and AI reaches it only as a client you
-already have. Three ways in, all optional and all with a person confirming whatever is drafted:
+**Lessonlock calls no external AI provider; bring your own model.** There is no endpoint to configure and no token to
+paste, because the app asks no model outside Atlassian anything — it proposes lessons with rules, and AI reaches it as
+a client you already have. The one exception is optional and off by default: an administrator may let Lessonlock draft
+with Claude hosted by Atlassian (see *Optional: draft with Atlassian-hosted Claude* below). Three ways in, all
+optional and all with a person confirming whatever is drafted:
 
 - an **MCP client** — Codex, Claude, ChatGPT or any other that speaks MCP — at Atlassian's Forge MCP endpoint for
   this app, signing in with your own Atlassian account;
@@ -417,6 +420,41 @@ gateway revoked, older than 5 minutes, signature does not match, used before, �
 last signed a request. Anyone holding the private key file can sign: keep it like a password, and **Revoke** the
 gateway if it leaks; its signatures stop counting at once. A new key pair (`keygen --force`) needs a new gateway on the
 admin page, and the old one revoked.
+
+## Optional: draft with Atlassian-hosted Claude
+
+Off by default. With it on, the panel of an incident in an **OPEN** or **FILTERED** project gets a second button next
+to **Propose lessons from description**: **Draft with Forge LLM**. Lessonlock then asks Claude Haiku 4.5, hosted by
+Atlassian and reached through the Forge LLM API, to draft lessons from the incident, and stores them as proposals for a
+person to confirm, exactly like a draft of the Rovo agent.
+
+- **Switch it on:** admin page → **Settings** → **Draft lessons with Atlassian-hosted Claude (Forge LLM)** → the
+  toggle. **Forge LLM calls per day for this site** limits the calls (20 by default, `0` for none); each call also
+  counts against **AI requests per day** in *AI controls*, and the main switch **AI assistants may use Lessonlock**
+  off stops it too.
+- **What it costs, and whom:** each call is billed to the developer of this app, per token (Atlassian lists $1 per
+  1M input and $5 per 1M output tokens for Haiku 4.5, with no free quota), not to your organisation and not in Rovo
+  credits. A call reads a few thousand tokens and answers in at most 1024. The **AI usage** tab shows the month's
+  calls with the tokens the model reported and an estimated cost (*Forge LLM calls: N, tokens in/out, estimated
+  cost*); a price for `claude-haiku-4-5-20251001` in the **AI cost estimate** table replaces the list price there.
+- **What reaches the model:** the incident's summary, its description and its comments as the person who pressed the
+  button can see them, cut to the same lengths as for the Rovo agent, with every secret replaced by *[secret
+  removed]*, and its component names. Nothing else: no lessons of other incidents, no account IDs, no names from Jira
+  profiles. **SEALED** projects never send it, and the button says why; a project's AI access adjustments do not
+  widen this.
+- **What comes back:** the press answers at once, and the job runs on a queue: the proposals appear in the panel
+  within a minute (reload the work item). They go through the same scan as everything else (a lesson with a secret is
+  not stored, personal data is flagged), each is marked **Found in the postmortem** or **Not in the postmortem**, and
+  they have no proposer, so anyone who may edit the incident confirms, edits or rejects them. An answer that is not
+  in the expected form, or a failed call, stores nothing; **Propose lessons from description** (rules only) always
+  works.
+- **Audit:** every call is a *Forge LLM call* entry with the model, the tokens in and out, the time it took and the
+  outcome, never the text; every refusal is a *Forge LLM call refused* entry with the reason (switched off, SEALED,
+  daily limit). Both are in the CSV export, without account IDs.
+- **Runs on Atlassian:** the model runs on Atlassian's platform, so the app still makes no call outside Atlassian and
+  keeps its *Runs on Atlassian* eligibility. Adding the feature is a major version of the app: an administrator
+  approves the upgrade once, and Atlassian's documentation says administrators are told during installation that the
+  app uses Forge LLMs.
 
 ## From a Confluence postmortem (optional)
 
@@ -751,8 +789,10 @@ the workspace, repository and pull request it named.
 
 Every request from an AI client about a work item the asker can see is an audit log entry with the client, the level,
 what was sent and its size — for a draft, how many lessons were stored, how many were already there and how many were
-found in the postmortem. The app itself calls no AI model and makes no call outside Atlassian: lessons are proposed by
-rules from the postmortem text, or drafted by the Lessonlock agent in Rovo or by an MCP client at a person's request.
+found in the postmortem. The app itself makes no call outside Atlassian, and calls no AI model unless an administrator
+switches on drafting with Atlassian-hosted Claude (off by default; OPEN and FILTERED projects only, see *Optional:
+draft with Atlassian-hosted Claude*): lessons are proposed by rules from the postmortem text, or drafted by the
+Lessonlock agent in Rovo, by an MCP client or by that hosted model at a person's request.
 What an MCP client receives leaves Atlassian with that client, which is why by default it gets the same as the Rovo
 agent at `OPEN` and less at `FILTERED` and `SEALED`; only the AI access settings change that.
 
@@ -823,7 +863,9 @@ work item key, without account IDs; and for a lesson proposed from a Confluence 
 and the page's ID, type and space key. It copies no names or e-mail addresses out of Jira profiles, keeps account IDs
 out of its logs, and reports stored IDs to Atlassian's personal data API in a daily job that reports each ID at
 least once every seven days and erases the IDs of closed accounts. It makes no calls outside
-Atlassian. The Bitbucket companion keeps its pairing and options in Forge storage on the Bitbucket side. Details:
+Atlassian. With drafting by Atlassian-hosted Claude switched on, the incident text a person sends for drafting passes
+through a Forge queue to the job that asks the model, on Atlassian's platform, and is not kept afterwards; only the
+proposals that come back are stored. The Bitbucket companion keeps its pairing and options in Forge storage on the Bitbucket side. Details:
 [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
 
 ## Repository
@@ -890,10 +932,11 @@ License: [Apache License 2.0](LICENSE).
   field after the work item has moved on is not prevented.
 - Lessons are proposed by rules from postmortem headings, by a person from a sentence selected on a Confluence page, or
   drafted by the Rovo agent on a site with Rovo or by an MCP client where the AI access settings allow it (by default
-  OPEN projects); a whole Confluence page is not imported. Lessonlock calls no AI provider of its own, and that is a
+  OPEN projects); a whole Confluence page is not imported. Lessonlock calls no external AI provider, and that is a
   decision rather than an omission (2026-11-22): a team brings its own model instead, through an MCP client or the
-  signed local gateway, and nothing the app asks for leaves Atlassian. An in-app provider would mean outbound
-  requests — a major version every administrator has to approve — so the design for it stays on the shelf.
+  signed local gateway, and nothing the app asks for leaves Atlassian. The only model the app can call itself is Claude
+  hosted by Atlassian through Forge LLM, optional and off by default, billed to the developer of the app; an external
+  provider or the customer's own model server would mean outbound requests, so that design stays on the shelf.
 - The Bitbucket companion finds work items by their keys in the pull request's text, as Bitbucket does; on Free and
   Standard workspaces its merge check can only warn, and the gate comes from branch restrictions plus *Merge with
   Lessonlock*. It checks at most 20 work items and reads at most 50 commits per pull request, and beyond that reports

@@ -1,6 +1,6 @@
 # Lessonlock for Jira — Privacy Policy
 
-Last updated: 2026-11-16 (where the gate ran and the detector of transitions that bypass it; before: what the audit log holds, who may read an incident's text, the companion's permissions)
+Last updated: 2026-11-22 (optional drafting with Atlassian-hosted Claude through Forge LLM, off by default; before: where the gate ran and the detector of transitions that bypass it, what the audit log holds, who may read an incident's text, the companion's permissions)
 
 This policy covers **Lessonlock for Jira** ("the app"), an app for Jira Cloud built on Atlassian Forge, and its
 companion app **Lessonlock for Bitbucket** ("the companion") for Bitbucket Cloud. Both run entirely on Atlassian's cloud.
@@ -64,13 +64,16 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   entry too: which client, the privacy level, what was sent and its size, the model the client declared, and the
   account ID of the person when the platform names one. A request that names no work item or one the person cannot
   see, and one that ends in an error, leaves no entry (at most an operational log line, see "Logs"); it still counts
-  against the daily limit.
+  against the daily limit. A call of Atlassian-hosted Claude for drafting (below) is an entry too: the model, the
+  privacy level, the number of tokens in and out, how long it took, how it ended and how many lessons it stored, with
+  the account ID of the person who asked; a refused call is an entry with the reason. Neither holds the incident text
+  or the model's answer.
 - **Settings** chosen by an admin — whether one person may confirm their own proposals and approve their own work
   items, the privacy level of each Jira project (by
   project ID) and the level of projects without one, the AI controls (the main switch, the AI access table of what each
   kind of AI client may get at each level and its adjustments per project, by project ID and key, the daily limit),
   and the model prices and monthly budget for the AI cost
-  estimate — with the account
+  estimate, and whether drafting with Atlassian-hosted Claude is on with its daily limit of calls — with the account
   ID of the person who last changed each one and the time.
 - **Local AI gateways**, if an admin registers any: the name the admin gave each, where it runs (the user's machine or
   inside the organisation), its public key (the gateway signs requests with a private key that never leaves it; the
@@ -105,7 +108,8 @@ lesson, and the evidence people type, with the copies of titles and evidence tha
 - The work item on which the Lessonlock panel is open: summary, type, project, components, labels and assignee, to
   decide which lessons apply; its description only when a person presses **Propose lessons from description** or
   **Link an existing lesson…** (to find the quoted sentence in it), or asks the Lessonlock agent in Rovo or an
-  external AI client for its text to draft lessons from, and in those cases also its comments (without their authors;
+  external AI client for its text to draft lessons from, or presses **Draft with Forge LLM**, and in those cases also
+  its comments (without their authors;
   secrets are replaced before the text goes to the AI client; the sentence an AI-drafted lesson was found in is stored
   with that lesson, see above) (see "AI assistants and privacy levels"); and any field that a check of a confirmed
   lesson names.
@@ -183,9 +187,9 @@ stores is in scope for data residency.
 No one outside Atlassian's platform, except an external AI client that a person on your site connects and asks, and
 only as far as the project's privacy level allows.
 
-- The app has no permission to reach any service outside Atlassian. It does not call AI models, analytics or any other
-  third-party service. If a future version adds optional AI analysis, it will be off by default, and this policy will
-  say beforehand what would be sent where.
+- The app has no permission to reach any service outside Atlassian. It does not call analytics or any other
+  third-party service, and the only AI model it can call itself is Claude hosted by Atlassian through the Forge LLM
+  API, when an administrator switches that on (off by default; see "Drafting with Atlassian-hosted Claude" below).
 - We do not sell or share the data.
 - We do not read, copy or export the records stored on your site. The Forge developer console shows us the structure
   and size of each site's database, not its contents.
@@ -271,7 +275,27 @@ signature says why, and every change of the table, of a project or of the gatewa
 also switch any kind of client off, for every project or for one, the Rovo agent included, and revoke a gateway at once.
 A model name is not personal data; account IDs are never kept with it.
 
-The app itself calls no AI model in this version.
+## Drafting with Atlassian-hosted Claude (optional, off by default)
+
+A Jira administrator may switch on **Draft lessons with Atlassian-hosted Claude (Forge LLM)** on the admin page. While
+it is off, which it is on every new installation, the app sends nothing to any AI model.
+
+While it is on, a person who may edit an incident in a project at OPEN or FILTERED may press **Draft with Forge LLM**
+in its Lessonlock panel. The app then sends, once per press, to a Claude model that Atlassian hosts on its own platform
+and offers to Forge apps through the Forge LLM API: the incident's key, summary, component names, description and
+comments as that person can see them, without the comments' authors, cut to the same lengths as for the Rovo agent,
+and with every secret the app recognises replaced by "[secret removed]"; and fixed instructions on how to write a
+lesson. It sends no account IDs, no names from Jira profiles and nothing of other work items or lessons. For a project
+at SEALED nothing is sent, whatever else the administrator set. Between the press and the call the text waits in a
+Forge queue of the app on Atlassian's platform; it is not stored in the app's database. The model's answer is read
+for lessons, which go through the same scan for secrets and personal data as anything a person types and are stored
+as proposed lessons of the incident with no recorded proposer; the rest of the answer is discarded. Each call and each
+refusal is an audit log entry with counts, never the text.
+
+Forge LLM is an Atlassian service: the request does not leave Atlassian's platform, and Atlassian applies the same
+moderation to it as to its own AI features. The call is billed to us, the developer of the app, by the tokens it
+uses, not to your organisation. An administrator limits the calls per day on the admin page, and switching the main
+AI switch off stops them too.
 
 ## Why the data is used
 

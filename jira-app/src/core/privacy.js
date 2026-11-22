@@ -1,7 +1,9 @@
 // Privacy levels (SCOPE item 9). An admin sets one per Jira project. The app
-// itself asks no AI provider anything — owner's decision of 2026-11-22,
-// docs/design/ai-provider-decision.md — so a level decides what an AI *client*
-// that asks Lessonlock may be told. The level table of decision P
+// itself asks no external AI provider anything — owner's decision of
+// 2026-11-22, docs/design/ai-provider-decision.md — so a level decides what an
+// AI *client* that asks Lessonlock may be told; the one model the app may call,
+// Atlassian-hosted Claude through Forge LLM (off by default, core/forgellm.js),
+// gets an incident's text at OPEN and FILTERED only, never at SEALED. The level table of decision P
 // (core/access.js) holds the detail per kind of client; by its defaults:
 //   OPEN     — the full status and the incident text, to every kind of client;
 //   FILTERED — the same to the Rovo agent, which stays on Atlassian; the

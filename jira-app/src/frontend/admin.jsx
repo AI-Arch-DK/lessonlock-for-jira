@@ -1035,10 +1035,11 @@ const Settings = ({ admin, act, busy }) => {
         <SectionMessage appearance="information">
           <Text>
             Every AI request about a work item the person can see is in the audit log with what was sent. Lessonlock
-            itself calls no AI provider in this version: it proposes lessons with rules; on a person&apos;s request an AI
-            client can draft them where its AI access includes the incident text (by default the Rovo agent on OPEN and
-            FILTERED projects, an external AI client on OPEN ones). Each drafted lesson is marked as found in the
-            postmortem, not found or not checked, and a person confirms every kind.
+            calls no external AI provider: it proposes lessons with rules; on a person&apos;s request an AI client can
+            draft them where its AI access includes the incident text (by default the Rovo agent on OPEN and FILTERED
+            projects, an external AI client on OPEN ones), and, only while Draft lessons with Atlassian-hosted Claude is
+            switched on above, Atlassian&apos;s hosted Claude on OPEN and FILTERED projects. Each drafted lesson is
+            marked as found in the postmortem, not found or not checked, and a person confirms every kind.
           </Text>
         </SectionMessage>
         <DynamicTable
