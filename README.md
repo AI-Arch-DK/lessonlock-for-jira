@@ -277,6 +277,16 @@ carries the mark it was given then.
 
 ## From ChatGPT, Claude or another MCP client (optional)
 
+**Lessonlock calls no AI provider; bring your own model.** There is no endpoint to configure and no token to paste,
+because the app asks no model anything — it proposes lessons with rules, and AI reaches it only as a client you
+already have. Three ways in, all optional and all with a person confirming whatever is drafted:
+
+- an **MCP client** — Codex, Claude, ChatGPT or any other that speaks MCP — at Atlassian's Forge MCP endpoint for
+  this app, signing in with your own Atlassian account;
+- **a model on your own machine**, through the signed gateway in this repository, which is also how a request is
+  answered as local rather than as any other external client;
+- **the Lessonlock agent** on a site that has Rovo, which runs on Atlassian's own model.
+
 Three tools are available to MCP clients: `get-lessonlock-status`, the same evaluation the gate enforces, and, for
 projects where the AI access settings give your kind of client the incident text (by default those at **OPEN**; see
 *Privacy levels*),
@@ -856,8 +866,10 @@ License: [Apache License 2.0](LICENSE).
   field after the work item has moved on is not prevented.
 - Lessons are proposed by rules from postmortem headings, by a person from a sentence selected on a Confluence page, or
   drafted by the Rovo agent on a site with Rovo or by an MCP client where the AI access settings allow it (by default
-  OPEN projects); a whole Confluence page is not imported, and an in-app AI provider for proposals (your own model
-  server) is designed but not shipped.
+  OPEN projects); a whole Confluence page is not imported. Lessonlock calls no AI provider of its own, and that is a
+  decision rather than an omission (2026-11-22): a team brings its own model instead, through an MCP client or the
+  signed local gateway, and nothing the app asks for leaves Atlassian. An in-app provider would mean outbound
+  requests — a major version every administrator has to approve — so the design for it stays on the shelf.
 - The Bitbucket companion finds work items by their keys in the pull request's text, as Bitbucket does; on Free and
   Standard workspaces its merge check can only warn, and the gate comes from branch restrictions plus *Merge with
   Lessonlock*. It checks at most 20 work items and reads at most 50 commits per pull request, and beyond that reports

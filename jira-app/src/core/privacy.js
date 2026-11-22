@@ -1,8 +1,17 @@
-// Privacy levels (SCOPE item 9). An admin sets one per Jira project; it
-// decides what may leave Lessonlock for an AI service:
-//   OPEN     — any AI provider the admin enabled;
-//   FILTERED — only a provider that stays on Atlassian's platform;
-//   SEALED   — no AI provider: rules only.
+// Privacy levels (SCOPE item 9). An admin sets one per Jira project. The app
+// itself asks no AI provider anything — owner's decision of 2026-11-22,
+// docs/design/ai-provider-decision.md — so a level decides what an AI *client*
+// that asks Lessonlock may be told. The level table of decision P
+// (core/access.js) holds the detail per kind of client; by its defaults:
+//   OPEN     — the full status and the incident text, to every kind of client;
+//   FILTERED — the same to the Rovo agent, which stays on Atlassian; the
+//              reason code and counts, without names, to clients outside it;
+//   SEALED   — the reason code and counts to the Rovo agent, nothing to
+//              clients outside it, and never the incident text; an admin may
+//              widen a project only as far as the SEALED limits allow.
+// A level is the ceiling, not the whole answer: the AI controls, the daily cap
+// and a project's adjustments all apply, and the rules, the panel and the gate
+// work the same at every level.
 // Projects without a setting are at the admin's default level (decision M,
 // A3), which is FILTERED until an admin changes it.
 
