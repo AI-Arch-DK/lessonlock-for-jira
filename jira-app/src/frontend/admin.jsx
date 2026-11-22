@@ -542,12 +542,12 @@ const Gateways = ({ admin, act, busy }) => {
       {added && (
         <SectionMessage appearance="success" title={`Add the ID of "${added.name}" to the gateway's gateway.json`}>
           <Stack space="space.100">
-            {/* The box holds the ID only, so it is not the whole file: the gateway refuses a gateway.json without its
-                key file and route (README, gateway step 3). */}
+            {/* The box is the whole gateway.json (README, gateway step 3). It names the key file by a placeholder:
+                Lessonlock never sees the private key. */}
             <Text>
-              This is not the whole file: gateway.json also names the key file keygen wrote, the route (host-local for a
-              gateway on the user&apos;s machine, org-internal for one inside your organisation) and the model, as step 3
-              of the gateway in the README shows.
+              This is the whole file. Save it as gateway.json next to the private key file that keygen wrote, and change
+              privateKeyFile if that file has another name (the key itself never goes in this file). Replace the model
+              with the name of the model the gateway serves; the route was set from where you said it runs.
             </Text>
             <CodeBlock language="json" text={added.config} />
             <ButtonGroup>

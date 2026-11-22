@@ -264,6 +264,15 @@ export const parseGatewayName = (input) => {
   return { ok: true, name };
 };
 
-// The piece of configuration the admin gives the gateway: its ID. The private
-// key never leaves the gateway.
-export const gatewayConfig = ({ gatewayId }) => JSON.stringify({ gatewayId }, null, 2);
+// The gateway's whole gateway.json (tools/lessonlock-gateway, src/config.js), for the box the admin page shows
+// after Add gateway. The key file is named by a placeholder: the private key never leaves the gateway, and
+// nothing of it, not even a path, is known here. "model" is a placeholder the owner replaces.
+export const GATEWAY_ROUTES = Object.freeze({ local: 'host-local', internal: 'org-internal' });
+export const GATEWAY_KEY_FILE = 'gateway-key.pem';
+export const GATEWAY_MODEL_PLACEHOLDER = 'replace-with-your-model-name';
+export const gatewayConfig = ({ gatewayId, kind = GATEWAY_KINDS.local }) => JSON.stringify({
+  gatewayId,
+  privateKeyFile: GATEWAY_KEY_FILE,
+  route: GATEWAY_ROUTES[kind] ?? GATEWAY_ROUTES.local,
+  model: GATEWAY_MODEL_PLACEHOLDER,
+}, null, 2);

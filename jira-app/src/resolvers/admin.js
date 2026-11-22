@@ -476,7 +476,7 @@ define('addGateway', async ({ payload, accountId }) => {
   await addGateway({ gatewayId, name: name.name, kind: payload.kind, publicKey: key.publicKey });
   await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: 'aiGateway', gatewayId, name: name.name, kind: payload.kind, publicKey: key.publicKey, added: true } });
   logEvent('gateway-added', { kind: payload.kind });
-  return { gateway: { gatewayId, name: name.name, kind: payload.kind, publicKey: key.publicKey }, config: gatewayConfig({ gatewayId }) };
+  return { gateway: { gatewayId, name: name.name, kind: payload.kind, publicKey: key.publicKey }, config: gatewayConfig({ gatewayId, kind: payload.kind }) };
 });
 
 define('revokeGateway', async ({ payload, accountId }) => {

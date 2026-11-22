@@ -185,10 +185,13 @@ test('the Confluence dialog and the panel tell a person where the missing compon
 
 // --- Local AI gateway ---------------------------------------------------------
 
-test('the configuration the admin page shows after Add gateway is one the gateway accepts', {
-  todo: 'DEFECT (open): the box shows a whole JSON object with gatewayId alone, which the gateway refuses as gateway.json; the page now says it is not the whole file, but a four-field configuration trips the lexical guard of gateway.test.mjs ("Lessonlock keeps no secret": /privateKey/ in core/gateway.js and frontend/admin.jsx), so the code fix waits for a decision on that guard',
-}, () => {
-  assert.doesNotThrow(() => parseConfig(JSON.parse(gatewayConfig({ gatewayId: 'gw_abc123' }))));
+test('the configuration the admin page shows after Add gateway is one the gateway accepts', () => {
+  // Was a defect: the box held gatewayId alone, which the gateway refuses as gateway.json.
+  for (const kind of ['local', 'internal']) {
+    assert.doesNotThrow(() => parseConfig(JSON.parse(gatewayConfig({ gatewayId: 'gw_abc123', kind }))));
+  }
+  assert.doesNotMatch(flat(ADMIN), /This is not the whole file/);
+  assert.match(flat(ADMIN), /This is the whole file\. Save it as gateway\.json next to the private key file that keygen wrote/);
 });
 
 test('README gateway step 3: the four-field gateway.json is accepted', () => {

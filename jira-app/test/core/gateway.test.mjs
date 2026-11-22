@@ -2,11 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { parseConfig, ROUTES } from '../../../tools/lessonlock-gateway/src/config.js';
 import { decideAccess, DEFAULT_LEVELS, changeLevels } from '../../src/core/access.js';
 import { describeAudit } from '../../src/core/audit.js';
 import {
   attestationDetail,
   checkAttestation,
+  GATEWAY_KEY_FILE,
   gatewayConfig,
   gatewayKindOf,
   MAX_SKEW_SECONDS,
@@ -208,9 +210,30 @@ test('Q: Lessonlock keeps no secret of a gateway: only its public key', () => {
   const read = (path) => readFileSync(new URL(`../../src/${path}`, import.meta.url), 'utf8');
   for (const path of ['store/schema.js', 'store/gateways.js', 'resolvers/admin.js', 'core/gateway.js', 'frontend/admin.jsx']) {
     const text = read(path);
-    assert.ok(!/secret_key|privateKey|private_key|createHmac|\bsign\(/.test(text), `${path} handles a secret`);
+    // The field name privateKeyFile is allowed (the box names the key file); a private key value in PEM form (base64
+    // key material is checked in the box itself, below), and any other use of "private key" is not.
+    assert.ok(!/secret_key|privateKey(?!File\b)|private_key|createHmac|\bsign\(/.test(text), `${path} handles a secret`);
+    assert.ok(!/-----BEGIN/.test(text), `${path} holds a PEM key`);
   }
   assert.match(read('store/schema.js'), /public_key CHAR\(43\) NOT NULL/);
+});
+
+test('Q: the box shown after Add gateway is a whole gateway.json: every field the gateway requires, no key', () => {
+  // The fields the gateway tool's parseConfig requires; "model" is optional there and shown as a placeholder.
+  for (const [kind, route] of [['local', 'host-local'], ['internal', 'org-internal']]) {
+    const text = gatewayConfig({ gatewayId: newGatewayId(), kind });
+    const shown = JSON.parse(text);
+    for (const field of ['gatewayId', 'privateKeyFile', 'route', 'model']) assert.ok(Object.hasOwn(shown, field), `${field} is shown`);
+    assert.deepEqual(Object.keys(shown).sort(), ['gatewayId', 'model', 'privateKeyFile', 'route']);
+    assert.equal(shown.route, route);
+    assert.ok(ROUTES.includes(shown.route));
+    assert.equal(shown.privateKeyFile, GATEWAY_KEY_FILE);
+    assert.deepEqual(parseConfig(shown), shown, 'the gateway accepts the box as it stands');
+    // The key file is named by a neutral file name: no path, no key value.
+    assert.match(shown.privateKeyFile, /^[A-Za-z0-9._-]+$/);
+    assert.ok(!/-----BEGIN|[A-Za-z0-9_+/-]{43,}/.test(text), 'no key material');
+  }
+  assert.equal(JSON.parse(gatewayConfig({ gatewayId: 'abc', kind: 'unknown' })).route, 'host-local', 'an unknown kind never widens beyond the narrowest route');
 });
 
 test('Q: the public key the admin pastes', () => {
@@ -247,7 +270,7 @@ test('Q: the public key the admin pastes', () => {
 test('Q: new gateways and their names', () => {
   assert.match(newGatewayId(), /^[0-9a-f]{32}$/);
   assert.notEqual(newGatewayId(), newGatewayId());
-  assert.deepEqual(JSON.parse(gatewayConfig({ gatewayId: 'abc' })), { gatewayId: 'abc' });
+  assert.deepEqual(JSON.parse(gatewayConfig({ gatewayId: 'abc' })), { gatewayId: 'abc', privateKeyFile: 'gateway-key.pem', route: 'host-local', model: 'replace-with-your-model-name' });
   assert.deepEqual(parseGatewayName('  Build\u200b   server '), { ok: true, name: 'Build server' });
   assert.equal(parseGatewayName('x'.repeat(200)).name.length, 80);
   for (const bad of ['', '   ', null, 42]) assert.equal(parseGatewayName(bad).ok, false, String(bad));
