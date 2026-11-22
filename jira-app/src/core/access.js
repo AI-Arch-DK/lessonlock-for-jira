@@ -93,8 +93,10 @@ export const DEFAULT_LEVELS = Object.freeze({
 // no text; a model declared on the user's machine both.
 const SEALED_MAX = Object.freeze({ rovo: VARIANTS.CODE, external: VARIANTS.CODE, internal: VARIANTS.NAMES, local: VARIANTS.ALL });
 
+// A level that is not one of the three names is held to the SEALED limits
+// (fail closed), so a malformed level can never skip them.
 const withinLimit = (row, level, value) =>
-  level !== 'SEALED' || FLAGS.every((flag) => !value[flag] || Boolean(SEALED_MAX[row]?.[flag]));
+  (isPrivacyLevel(level) && level !== 'SEALED') || FLAGS.every((flag) => !value[flag] || Boolean(SEALED_MAX[row]?.[flag]));
 
 // The combinations an admin may choose for a client at a level, lowest first.
 export const allowedVariants = (row, level) =>
@@ -270,13 +272,17 @@ const reasonOf = (parts, flag) => {
 
 const statusOf = (flags) => (!flags.allowed ? DECISIONS.DENIED : flags.names ? DECISIONS.SENT : DECISIONS.MINIMIZED);
 
-// The same project once; every project that cannot be read counts on its own.
+// The same project at the same level once; every project that cannot be read
+// counts on its own. A project listed at two levels keeps both entries, so
+// each level must allow a flag (the flags of the parts are combined with AND):
+// the stricter level and the narrower grant win, never the first entry.
 const distinctProjects = (projects) => {
   const seen = new Set();
   return (projects ?? []).filter((project) => {
-    if (!project?.projectId) return true;
-    if (seen.has(project.projectId)) return false;
-    seen.add(project.projectId);
+    if (!project?.projectId || !isPrivacyLevel(project.level)) return true;
+    const key = `${project.projectId}\u0000${project.level}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
 };

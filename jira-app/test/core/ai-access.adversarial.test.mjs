@@ -17,6 +17,7 @@ import {
   DEFAULT_LEVELS,
   defaultLevels,
   FLAGS,
+  isValidFlags,
   isValidLevels,
   parseProjectAccess,
   readProjectAccess,
@@ -253,9 +254,24 @@ test('an adjustment that widens one project never widens an answer that also dra
   assert.deepEqual([unknown.decision, unknown.drafting, unknown.denial], ['DENIED', false, 'SOURCE_UNKNOWN']);
 });
 
-test('the same project listed twice at different levels gets what its stricter level allows', { todo: 'DEFECT (latent): decideAccess keeps the first entry per project ID and drops a later, stricter level' }, () => {
+test('the same project listed twice at different levels gets what its stricter level allows', () => {
   const access = decideFor('external', { projects: [{ projectId: '10', level: 'OPEN' }, { projectId: '10', level: 'SEALED' }] });
   assert.equal(access.decision, 'DENIED');
+  // Order does not matter, and the same level listed twice counts once.
+  assert.equal(decideFor('external', { projects: [{ projectId: '10', level: 'SEALED' }, { projectId: '10', level: 'OPEN' }] }).decision, 'DENIED');
+  assert.equal(decideFor('external', { projects: [{ projectId: '10', level: 'OPEN' }, { projectId: '10', level: 'OPEN' }] }).projects.length, 1);
+  // An adjustment that widens the project at OPEN gives nothing that its SEALED entry does not allow.
+  const projectAccess = readProjectAccess({
+    10: changeProjectAccess(null, { levels: DEFAULT_LEVELS, row: 'internal', level: 'OPEN', variant: 'ALL' }).value,
+  });
+  const mixed = decideFor('internal', { projectAccess, projects: [{ projectId: '10', level: 'OPEN' }, { projectId: '10', level: 'SEALED' }] });
+  assert.equal(mixed.decision, 'DENIED');
+  // A narrower grant at the stricter level wins over the wider one at the other.
+  const narrow = readProjectAccess({
+    10: changeProjectAccess(null, { levels: DEFAULT_LEVELS, row: 'external', level: 'FILTERED', variant: 'OFF' }).value,
+  });
+  const narrowed = decideFor('external', { projectAccess: narrow, projects: [{ projectId: '10', level: 'OPEN' }, { projectId: '10', level: 'FILTERED' }] });
+  assert.deepEqual([narrowed.decision, narrowed.denial], ['DENIED', 'PROJECT_OFF']);
 });
 
 test('a project without a level of its own follows the site default, and an unknown default counts as SEALED, never wider', () => {
@@ -277,14 +293,21 @@ test('a project without a level of its own follows the site default, and an unkn
   for (const row of ACCESS_ROWS) assert.equal(decideFor(row, { projects: [{ projectId: null, level: null }] }).decision, 'DENIED', row);
 });
 
-test('a one-element array is not a privacy level and counts as SEALED', { todo: 'DEFECT: isPrivacyLevel uses Object.hasOwn, which coerces ["OPEN"] to "OPEN", so an array reads as that level instead of SEALED' }, () => {
+test('a one-element array is not a privacy level and counts as SEALED', () => {
   assert.equal(isPrivacyLevel(['OPEN']), false);
   assert.equal(levelOf({ 10: ['OPEN'] }, '10'), 'SEALED');
   assert.equal(fallbackLevel(['OPEN']), 'SEALED');
 });
 
-test('stored adjustments whose level is an array are not valid, so the SEALED ceiling cannot be skipped', { todo: 'DEFECT: parseProjectAccess accepts level ["SEALED"] (isPrivacyLevel coerces it) and the ceiling check compares level !== "SEALED", so external Code + names + text passes as valid' }, () => {
+test('stored adjustments whose level is an array are not valid, so the SEALED ceiling cannot be skipped', () => {
   assert.equal(parseProjectAccess({ level: ['SEALED'], clients: { external: { ...VARIANTS.ALL } } }), null);
+  // The ceiling itself holds a level that is not one of the three names to the SEALED limits.
+  for (const level of [['SEALED'], ['OPEN'], 'open', '', null, undefined, {}, 'constructor']) {
+    assert.equal(isValidFlags('external', level, VARIANTS.ALL), false, `level ${JSON.stringify(level)}`);
+    assert.equal(isValidFlags('external', level, VARIANTS.CODE), true, `level ${JSON.stringify(level)}`);
+    assert.equal(isValidFlags('local', level, VARIANTS.ALL), true, `level ${JSON.stringify(level)}`);
+  }
+  assert.equal(isValidFlags('external', 'OPEN', VARIANTS.ALL), true);
 });
 
 test('adjustments made at a level are not in force after the project moves to another, and the reset lists the project', () => {
