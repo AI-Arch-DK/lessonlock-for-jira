@@ -120,10 +120,11 @@ You need a Jira Cloud site where you are a **Jira administrator** and a **compan
 not needed.
 
 1. **Install.** Open the [installation link][install] (the same link is in the Devpost submission) → **Get app** →
-   pick your site → **Install**. The app asks to read and write work items (comments and sample work items) and to
-   report stored account IDs to Atlassian's personal data API. Installation takes about a minute; after "Installation
-   successful" wait one more minute while the app sets up its database (until then the admin page says *Lessonlock
-   could not load*).
+   pick your site → **Install**. The permission screen lists *View Jira issue data*, *Create and manage issues* —
+   that is the comments and the sample work items — and *Personal data reporting API*. Installation takes about a
+   minute; after "Installation successful" wait one more minute while the app sets up its database. Opened in that
+   minute, the admin page says *Lessonlock could not load*; opened **before** the install finishes, the short
+   address of step 2 is a plain Jira 404, which means the app is not there yet rather than broken.
 2. **Open the Lessonlock admin page.** App management lives in Atlassian Administration, not in Jira itself: Jira
    **Settings** (⚙) → **Marketplace apps** (on older sites **Apps** → **Manage apps**) → the banner *App management
    has moved* → **Take me there** → **Connected apps** → the row *Lessonlock for Jira* → **⋯** → **Get Started**
@@ -131,11 +132,17 @@ not needed.
    `https://<your-site>.atlassian.net/jira/settings/apps/get-started/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6/5025cf97-9360-4619-ab60-69f08ff25165`.
    The page is a checklist: press **Refresh the checklist** after each step below (it also refreshes when you return
    to its **Get started** tab). Keep it open.
-3. **A project with a component.** If the project has none: **Project settings** → **Components** → create one, for
-   example `payments-db`. (No company-managed project yet? In the sidebar, **Spaces** → **+** (*Create space*) →
-   *Software development* → *Kanban* → **Use template** → *How your space is managed:* **Company-managed**, then
-   finish the steps.)
-4. **Add the gate to the workflow.** Jira does not let an app do this. **Project settings** → **Workflows** → edit the
+3. **A project with a component.** Open the project and, from the **⋯** menu next to its name, choose **Space
+   settings** (older sites call it *Project settings*) → **Components** → create one, for example `payments-db`.
+   **No Components section there?** Then the project is team-managed, which has no components and which Lessonlock
+   therefore cannot scope lessons by — the project picker on the admin page marks such a project *(KAN) —
+   team-managed*, and the bottom of the **⋯** menu reads *Software space · Team-managed*. The project a new site
+   creates for you by its first-run wizard is one of these, so make a company-managed one: in the sidebar,
+   **Spaces** → **+** (*Create space*) → *Software development* → *Kanban* → **Use template** → *How your space is
+   managed:* **Company-managed** → name it, for example `Payments`, and answer the two screens that follow (*I'll do
+   this later* is enough).
+4. **Add the gate to the workflow.** Jira does not let an app do this. **Space settings** (*Project settings* on
+   older sites) → **Workflows** → edit the
    workflow → **Text** view → the transition to **Done** → **Rules** → **Validate details** → **+** →
    **Lessonlock gate** → **Select** → **Add** → **Update workflow**, the same path as on the admin page's checklist.
    The default *Software Simplified Workflow* works as it is. Jira does not let an app read which workflows carry the
@@ -145,30 +152,37 @@ not needed.
    that lessons apply to says so too while the gate has not run in its project.
 5. **Testing alone?** Admin page → **Settings** → *Allow one person to confirm their own proposals and approve their
    own work items (single-user sites)*. Normally the person who proposed a lesson cannot confirm it, and the assignee
-   cannot approve their own change; alone, you need both in steps 7 to 9. Every self-confirmation and self-approval is
-   marked in the audit log.
+   cannot approve their own change. Alone, you need the first half for steps 7 and 9, where you confirm what you
+   proposed. The second half you may not need at all: the sample change arrives **unassigned**, and anyone may
+   approve a work item nobody is assigned to — it matters once you assign one to yourself. Every self-confirmation
+   and self-approval is marked in the audit log.
 6. **Load sample data.** Admin page → **Get started** → choose the project and the component → **Load sample data**.
    Lessonlock creates an incident with a postmortem and a change, both with your component, labelled
    `lessonlock-sample`. No lessons are written: that is your part. (The sample incident counts as one because of its
    labels `incident` and `postmortem`; nothing needs setting. A team that names incidents otherwise lists its work item
    types and labels under **Settings** → *What counts as an incident*.)
 7. **Propose and confirm lessons.** Open the sample incident. Jira shows an app's panel only where someone put it,
-   so put it there: under the title, press the apps icon → **Lessonlock**. Then open the panel's own menu (the ⋯ on
-   its header) → **Show for all work items**: as a Jira administrator, which you are on your own site, that one click
-   gives the panel to every work item of this project, the ones that already exist included — otherwise you would be
-   adding it work item by work item. Press **Propose lessons from description**: two proposed lessons appear, each
+   so put it there: under the title there are three unlabelled icons — the middle one, whose tooltip reads *View app
+   actions* — press it → **Lessonlock**. The panel appears at the **bottom** of the work item, below the fields and
+   above *Activity*, not under the title where you pressed. Then open the panel's own menu (the ⋯ on its header) →
+   **Show for all work items**: as a Jira administrator, which you are on your own site, that one click gives the
+   panel to every work item of this project, the ones that already exist included — otherwise you would be adding it
+   work item by work item. Nothing on screen confirms the click; the sign that it worked is that the same menu now
+   offers **Hide from all work items**. Press **Propose lessons from description**: two proposed lessons appear, each
    with the root cause as its rationale and the description as its source. **Edit** one if you like, then **Confirm**
    both. The panel reports the knowledge version: `payments-db v2`.
 8. **See the gate block, then clear it.** Open the sample change: its Lessonlock panel is there from step 7 and
    shows three open checks. Try to move it to **Done**: Jira refuses with
    *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. First add the label `rollback-plan` to the work
-   item (that check reads the work item live; which of the three it is depends on the order you confirmed the
+   item — click the empty part of the **Labels** field, since clicking a label already there opens a search for it
+   instead (that check reads the work item live; which of the three it is depends on the order you confirmed the
    lessons in). Then, in the panel, **Attest…** the two attestation checks with a short note
    of evidence: the panel reads the work item again after each of its own
    actions, so the label check turns **Done** too (if the panel still shows it open, reload the work item). Press
    **Approve**: the panel shows **CLEARED**, and the approval line carries the knowledge version and a stamp hash,
-   for example `at payments-db v2 · stamp 3f9a1c2b4d5e`, the lozenge **Current**, and — when you approved your own
-   work item under step 5 — a note that it was self-approved. Leave the work item open for the next step.
+   for example `at payments-db v2 · stamp 3f9a1c2b4d5e`, and the lozenge **Current**. (The sample change is
+   unassigned, so this is not a self-approval and nothing says it is; the note appears when the work item is
+   assigned to the person approving it.) Leave the work item open for the next step.
 9. **Watch the approval expire.** Back on the incident, **Write a lesson**, type for example *Check replica lag on
    payments-db before running a backfill.*, press **Propose**, then **Confirm** it: `payments-db v3`. Within seconds
    Lessonlock comments on the change; its panel now shows the approval as **Expired** and the new lesson as **New since
@@ -191,11 +205,17 @@ not needed.
 - `EVIDENCE_CHANGED`: on an approved change, **Withdraw** an attestation and **Attest…** it again; the approval no
   longer covers the evidence, so a new approval is needed.
 - `SCOPE_CHANGED`: add to an approved change another component whose confirmed lessons are not in the approval
-  already; a component whose lessons the stamp covers changes nothing.
+  already; a component whose lessons the stamp covers changes nothing. The panel reads the work item when it opens
+  and after its own buttons, not when a Jira field changes under it, so it keeps saying **CLEARED** until you reload
+  the work item — the gate, which evaluates live, blocks the transition either way.
 - On a second work item that counts as an incident (by its type or label) and shares the component,
   **Link an existing lesson…** adds that incident's own quote: paste a sentence of **its** description, at least 12
-  characters and word for word, or Lessonlock refuses it. The lesson then reads *Confirmed by 2 incidents*, and it
-  now applies to that second incident too — its checks appear there, which is what linking means.
+  characters and word for word, or Lessonlock refuses it. What it adds is the provenance — the lesson reads
+  *Confirmed by 2 incidents* and shows that incident's sentence — and the panel says as much: *Its checks and every
+  approval stay as they are*. While lessons apply across the site (the default) the lesson's checks were already on
+  that work item through the shared component, so nothing on screen changes but the provenance. Linking does move a
+  lesson where it did not apply before in one case only: when an admin set *Lessons apply* to the incident's own
+  project, where the panel instead says *It applies in this project from now on …*.
 - **Replace…** sits on the card of the incident a lesson was learned from, not on a linked one, where lessons are
   read-only. It proposes a new wording, and the old lesson keeps applying until you confirm the new one.
 - Admin page → **Settings** → **AI controls** → turn off *AI assistants may use Lessonlock*: the Rovo agent and MCP
@@ -206,9 +226,11 @@ not needed.
   site, an empty table is shown as empty, and the page says what is not counted: how often the gate refused a
   transition, which Lessonlock logs but does not count.
 
-No Lessonlock panel on a work item? Usually it has not been put there yet: the apps icon under the title →
+No Lessonlock panel on a work item? Usually it has not been put there yet: the apps icon under the title — the
+middle of the three unlabelled icons, tooltip *View app actions* — →
 **Lessonlock** adds it to that one work item, and the panel's ⋯ menu → **Show for all work items** gives it to the
-whole project at once (Jira administrators only; **Hide from all work items** takes it back). Switching it on in one
+whole project at once (Jira administrators only; **Hide from all work items** takes it back, and is also how you
+tell that the first click worked). The panel renders at the bottom of the work item, under its fields. Switching it on in one
 project does not switch it on in another. If the panel is not offered there at all, an organization admin can block
 apps in chosen projects with a data security policy (Atlassian Administration → **Security** → **Data security
 policy** → app access). In the projects it covers,
