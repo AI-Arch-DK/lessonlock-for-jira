@@ -18,6 +18,9 @@ import { FINDING_LABELS } from './input.js';
 // (MCP calls). Any other entry with an empty actor belongs to an account that
 // was closed and erased by the personal data job.
 const APP_ACTIONS = new Set(['CLEARANCE_EXPIRED', 'OVERRIDE_USED']);
+// A Forge LLM call names the person who pressed the button; the lessons the
+// model drafted have no proposer (decision O) and are stored by the app.
+const APP_EXTRACTORS = new Set(['forge-llm']);
 const UNNAMED_ACTIONS = new Set(['AI_ACCESS']);
 // Requests of the Bitbucket companion app come over a web trigger, which
 // carries no user at all.
@@ -167,6 +170,8 @@ const LABELS = Object.freeze({
   SETTING_CHANGED: 'Setting changed',
   SAMPLE_DATA_LOADED: 'Sample data loaded',
   AI_ACCESS: 'AI client request',
+  PROVIDER_CALL: 'Forge LLM call',
+  PROVIDER_REFUSED: 'Forge LLM call refused',
   COMPANION_REQUEST: 'Bitbucket companion request',
   EXPORT: 'Data exported',
 });
@@ -176,6 +181,7 @@ const EXTRACTORS = Object.freeze({
   manual: 'written by hand',
   rovo: 'drafted by the Rovo agent',
   mcp: 'drafted through an MCP client',
+  'forge-llm': 'drafted by Atlassian-hosted Claude (Forge LLM)',
   confluence: 'quoted from a Confluence page',
   review: 'from a review',
 });
@@ -204,6 +210,51 @@ const AI_SETTING_WORDS = Object.freeze({
   aiAccess: 'first AI access table',
   aiAccessLevels: 'AI access table',
 });
+// Why a Forge LLM call was refused, and how it ended (core/forgellm.js).
+const PROVIDER_REFUSALS = Object.freeze({
+  'DISABLED:site': 'AI switched off on the site by an admin',
+  'DISABLED:provider': 'Forge LLM drafting switched off by an admin',
+  'CAP:provider': 'daily limit of Forge LLM calls reached',
+  'CAP:ai': 'daily AI limit reached',
+  SEALED: 'the project is SEALED: its text never goes to a model',
+  SETTING_INVALID: 'an AI setting is not valid, so the call is refused until an admin sets it again',
+});
+const PROVIDER_OUTCOMES = Object.freeze({
+  OK: 'answered',
+  EMPTY: 'answered with no lessons: nothing stored',
+  MALFORMED: 'answer not in the expected form: nothing stored',
+  ERROR: 'the call failed: nothing stored',
+  STORE_FAILED: 'storing the lessons failed part way',
+});
+const FORGE_LLM_SETTING_WORDS = Object.freeze({ forgeLlmEnabled: 'Forge LLM switch', forgeLlmDailyCap: 'daily limit of Forge LLM calls' });
+
+const providerRefusal = (value) =>
+  [
+    value.model ? `model ${value.model}` : '',
+    value.level ?? '',
+    PROVIDER_REFUSALS[value.scope ? `${value.reason}:${value.scope}` : value.reason] ?? PROVIDER_REFUSALS[value.reason] ?? value.reason ?? '',
+    Array.isArray(value.settings) && value.settings.length
+      ? `invalid: ${value.settings.map((key) => FORGE_LLM_SETTING_WORDS[key] ?? AI_SETTING_WORDS[key] ?? key).join(', ')}`
+      : '',
+    value.stage === 'run' ? 'refused when the queued job ran: nothing was sent' : '',
+  ].filter(Boolean).join('; ');
+
+const providerCall = (value) =>
+  [
+    value.model ? `model ${value.model}` : '',
+    value.level ?? '',
+    PROVIDER_OUTCOMES[value.outcome] ?? value.outcome ?? '',
+    Number.isInteger(value.tokensIn) ? `${value.tokensIn} tokens in, ${value.tokensOut ?? 0} out` : '',
+    Number.isInteger(value.ms) ? `${value.ms} ms` : '',
+    Number.isInteger(value.status) ? `status ${value.status}` : '',
+    Number.isInteger(value.created) ? `${value.created} proposed, ${value.duplicates ?? 0} already there` : '',
+    value.blocked ? `${value.blocked} not stored: secret found` : '',
+    Number.isInteger(value.found)
+      ? `${value.found} found in the postmortem, ${value.notFound ?? 0} written by the model${value.unchecked ? `, ${value.unchecked} not checked` : ''}`
+      : '',
+    value.injection ? 'the incident text holds lines that give an AI orders' : '',
+  ].filter(Boolean).join('; ');
+
 const AI_SWITCHES = Object.freeze({
   aiEnabled: 'AI assistants',
   aiRovoEnabled: 'The Lessonlock agent in Rovo',
@@ -218,6 +269,7 @@ const BLOCKED_PATHS = Object.freeze({
   link: 'quote of a further incident',
   rovo: 'drafted by the Rovo agent',
   mcp: 'drafted through an MCP client',
+  'forge-llm': 'drafted by Atlassian-hosted Claude (Forge LLM)',
   confluence: 'quoted from a Confluence page',
   review: 'reason for sending a work item back',
   override: 'reason for overriding a block',
@@ -365,6 +417,8 @@ const detailOf = (action, detail) => {
       if (value.setting === 'trustHostLocal') return `Drafts by a model on the user's machine ${value.value ? 'allowed' : 'no longer allowed'} in project ${value.projectKey ?? value.projectId}`;
       if (Object.hasOwn(AI_SWITCHES, value.setting ?? '')) return `${AI_SWITCHES[value.setting]} ${value.value ? 'allowed' : 'switched off'}`;
       if (value.setting === 'aiDailyCap') return value.value ? `Daily AI limit set to ${value.value} requests` : 'Daily AI limit removed';
+      if (value.setting === 'forgeLlmEnabled') return `Drafting with Atlassian-hosted Claude (Forge LLM) ${value.value ? 'switched on: billed to the app developer' : 'switched off'}`;
+      if (value.setting === 'forgeLlmDailyCap') return value.value ? `Daily limit of Forge LLM calls set to ${value.value}` : 'Daily limit of Forge LLM calls removed';
       if (value.setting === 'aiPrice') return `Price of ${value.model} set to $${value.input} input, $${value.output} output per 1M tokens`;
       if (value.setting === 'aiPriceRemoved') return `Price of ${value.model} removed`;
       if (value.setting === 'aiMonthlyBudget') return value.value ? `Monthly AI budget set to $${value.value}` : 'Monthly AI budget removed';
@@ -391,6 +445,10 @@ const detailOf = (action, detail) => {
             : `reason code ${value.code} sent`,
         value.companion ? `key "${value.companion}"` : '',
       ].filter(Boolean).join('; ');
+    case 'PROVIDER_CALL':
+      return providerCall(value);
+    case 'PROVIDER_REFUSED':
+      return providerRefusal(value);
     case 'AI_ACCESS':
       return [
         clientWords(value),
@@ -423,6 +481,10 @@ const detailOf = (action, detail) => {
 // A lesson stored or refused through an MCP client has no actor either: the
 // platform names no user for MCP calls, so the row says so instead of
 // "a former user".
+const appByDetail = (entry) =>
+  (entry.action === 'LESSON_PROPOSED' && APP_EXTRACTORS.has(entry.detail?.extractor)) ||
+  (entry.action === 'LESSON_BLOCKED' && APP_EXTRACTORS.has(entry.detail?.path));
+
 const unnamedByDetail = (entry) =>
   (entry.action === 'LESSON_PROPOSED' && entry.detail?.extractor === 'mcp') ||
   (entry.action === 'LESSON_BLOCKED' && entry.detail?.path === 'mcp');
@@ -441,7 +503,7 @@ export const describeAudit = (entry) => ({
   detail: detailOf(entry.action, entry.detail),
   by: entry.actor
     ? 'user'
-    : APP_ACTIONS.has(entry.action) ? 'app'
+    : (APP_ACTIONS.has(entry.action) || appByDetail(entry)) ? 'app'
       : COMPANION_ACTIONS.has(entry.action) ? 'companion'
         : (UNNAMED_ACTIONS.has(entry.action) || unnamedByDetail(entry)) ? 'unnamed' : 'former-user',
 });

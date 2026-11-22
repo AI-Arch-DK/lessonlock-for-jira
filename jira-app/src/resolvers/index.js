@@ -14,6 +14,7 @@ import { fieldOptions, resolveFieldRules } from '../core/fieldrule.js';
 import { linkOptions, linkOptionValue, resolveLinkRules, targetTypeOptions } from '../core/linkrule.js';
 import { findQuote, pendingByComponent, provenanceView, redactSource } from '../core/provenance.js';
 import { queueExpiryNotices } from '../expiry';
+import { ForgeLlmRefusal, forgeLlmPanelStatus, requestForgeLlmDraft } from '../forgellm';
 import { accessRequestComment, askProject, parseRecipients } from '../core/appaccess.js';
 import { addUserComment, appCanRead, listFields, listIssueTypes, listLinkTypes, projectAdminIds, readItem, userCanEdit, userHasPermission, userIsProjectAdmin, visibleIssueIds } from '../jira';
 import { lastSightingIn, recordActivity } from '../store/sightings';
@@ -133,6 +134,8 @@ const provenanceOf = async (lessons, { itemId, proposed = [], others = [] }) => 
   return { provenance, visible };
 };
 
+const FORGE_LLM_HIDDEN = Object.freeze({ shown: false, available: false, text: null });
+
 define('getPanel', async ({ context, accountId }) => {
   const issue = issueOf(context);
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
@@ -159,6 +162,15 @@ define('getPanel', async ({ context, accountId }) => {
     // has the gate.
     lastSightingIn(result.item.projectKey),
   ]);
+  // The "Draft with Forge LLM" button (core/forgellm.js), on incidents only:
+  // hidden while the admin has it off, which costs no further read; a failure
+  // to read its state hides it.
+  const forgeLlm = incident && settings.forgeLlmEnabled === true
+    ? await forgeLlmPanelStatus(result.item).catch((error) => {
+      logError('forge-llm-status-error', error);
+      return FORGE_LLM_HIDDEN;
+    })
+    : FORGE_LLM_HIDDEN;
   const viewerCanEdit = appReads === false ? await userCanEdit(result.item.id) : null;
   // Under the project scope (decision S2), only proposals from this project
   // could ever apply here, so only they are hinted at.
@@ -239,6 +251,7 @@ define('getPanel', async ({ context, accountId }) => {
     // Lessons from another project this incident may confirm (S2).
     elsewhere: linkableElsewhere(elsewhere, { applying, visible }).map((lesson) => ({ id: lesson.id, title: lesson.title })),
     provenance,
+    forgeLlm,
     // The panel needs only this setting; the rest is for the admin page (S2).
     settings: {
       allowSelfApproval: settings.allowSelfApproval === true,
@@ -329,6 +342,25 @@ define('proposeLessons', async ({ context, accountId }) => {
     sections: extraction.sections,
     componentsMissing: item.components.length === 0,
   };
+});
+
+// Drafting with Atlassian-hosted Claude (core/forgellm.js, src/forgellm.js):
+// the gate (switches, privacy level, daily caps) and the job's queueing. The
+// answer comes at once; the proposals appear in the panel when the job is
+// done. Needs permission to edit the incident, like the rule-based button.
+define('draftWithForgeLlm', async ({ context, accountId }) => {
+  const issue = issueOf(context);
+  const item = await readItem(issue.id ?? issue.key, { as: 'user', extraFields: ['description'] });
+  if (!item) throw new UserError('NOT_VISIBLE');
+  await requireEdit(item.id);
+  // The job stores whether each lesson was found in the incident (v015).
+  if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
+  try {
+    return await requestForgeLlmDraft({ item, accountId });
+  } catch (error) {
+    if (error instanceof ForgeLlmRefusal) throw new UserError(error.code, error.message);
+    throw error;
+  }
 });
 
 // A lesson typed by hand on this work item.

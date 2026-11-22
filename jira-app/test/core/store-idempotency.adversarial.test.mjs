@@ -961,7 +961,8 @@ test('the accounts in use are read from every listed column in one statement', a
 // is not inside SQL text at all (an error message, a parameter value, a hash
 // input). A new interpolation fails here until someone has looked at it.
 const REVIEWED_INTERPOLATIONS = {
-  'audit.js': ['count', 'count', 'count'],
+  // providerAuditSince's limit is clamped like the others (Forge LLM calls).
+  'audit.js': ['count', 'count', 'count', 'count'],
   'companionKeys.js': ['COLUMNS', 'COLUMNS', 'NONCE_TTL_MINUTES'],
   'detector.js': ['month'],
   'gateways.js': ['NONCE_TTL_MINUTES'],
@@ -981,7 +982,8 @@ const REVIEWED_INTERPOLATIONS = {
     'column', 'at', 'table', 'column', "parts.join(' UNION ALL ')", "accountIds.map(() => '(?, NOW())').join(', ')",
     'placeholders(accountIds.length)', 'table', 'column', 'column',
   ],
-  'settings.js': ['key', "keys.map(() => '?').join(', ')", 'PRIVACY_PREFIX', 'projectId', 'PROJECT_ACCESS_PREFIX', 'projectId', 'PROJECT_ACCESS_PREFIX', 'projectId'],
+  // The second keys.map is forgeLlmSettingsStored: placeholders for fixed keys.
+  'settings.js': ['key', "keys.map(() => '?').join(', ')", "keys.map(() => '?').join(', ')", 'PRIVACY_PREFIX', 'projectId', 'PROJECT_ACCESS_PREFIX', 'projectId', 'PROJECT_ACCESS_PREFIX', 'projectId'],
   'sightings.js': ['column', 'column', 'column'],
 };
 

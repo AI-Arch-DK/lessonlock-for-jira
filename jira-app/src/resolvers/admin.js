@@ -4,6 +4,7 @@ import { ACCESS_LEVELS, ACCESS_ROWS, adjustmentsAt, adjustmentsToReset, allowedV
 import { aiSettingsState, EDITABLE_AI_SETTINGS, MAX_DAILY_CAP, parseCap, utcDay } from '../core/aicontrols.js';
 import { MAX_PRICE, MAX_PRICED_MODELS, monthStart, parsePrice, priceKey, pricesOf, summarizeAiCost } from '../core/aicost.js';
 import { parseModel } from '../core/declared.js';
+import { FORGE_LLM_SETTINGS, forgeLlmState, LIST_PRICE, MAX_COMPLETION_TOKENS, MODEL, summarizeProviderCalls } from '../core/forgellm.js';
 import { summarizeAiUsage, USAGE_DAYS, USAGE_ROW_LIMIT, usageSince } from '../core/aiusage.js';
 import { APPROVER_OPTIONS, approverWords, parseApproverPermission, readApproverPermission } from '../core/approver.js';
 import { describeAudit } from '../core/audit.js';
@@ -24,12 +25,12 @@ import { lastAttestationRows, lessonRows, noticeRows, overrideRows, recentCleara
 import { listMigrations } from '../store/schema';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
-import { aiUsedOn } from '../store/aicap';
-import { aiAccessSince, audit, auditSince, recentAudit } from '../store/audit';
+import { aiUsedOn, providerCallsOn } from '../store/aicap';
+import { aiAccessSince, audit, auditSince, providerAuditSince, recentAudit } from '../store/audit';
 import { addGateway, listGateways, revokeGateway } from '../store/gateways';
 import { allKnowledgeVersions, allLessons, declaredOf, groundingOf, lessonSources, pagesOf, replacementLinks } from '../store/lessons';
 import { addCompanionKey, listCompanionKeys, revokeCompanionKey } from '../store/companionKeys';
-import { aiSettingsStored, approverPermissionStored, defaultPrivacyLevel, getSettings, incidentMarkersStored, privacyLevels, projectAccessStored, setAiAccessLevels, setApproverPermission, setIncidentMarkers, setPrivacyLevel, setProjectAccess, setSetting } from '../store/settings';
+import { aiSettingsStored, approverPermissionStored, defaultPrivacyLevel, forgeLlmSettingsStored, getSettings, incidentMarkersStored, privacyLevels, projectAccessStored, setAiAccessLevels, setApproverPermission, setIncidentMarkers, setPrivacyLevel, setProjectAccess, setSetting } from '../store/settings';
 import { counts } from '../store/stats';
 import { defineOn, UserError } from './common';
 
@@ -80,7 +81,7 @@ const aiStateNow = async () => {
 define('getAdmin', async () => {
   await requireAdmin();
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
-  const [settings, levels, { projects, more }, stats, samples, aiToday, ai, gateways, incidentStored, issueTypes, approverStored] = await Promise.all([
+  const [settings, levels, { projects, more }, stats, samples, aiToday, ai, gateways, incidentStored, issueTypes, approverStored, providerStored, providerToday] = await Promise.all([
     getSettings(),
     privacyLevels(),
     listProjects(),
@@ -92,8 +93,14 @@ define('getAdmin', async () => {
     incidentMarkersStored(),
     issueTypeNames().catch(() => []),
     approverPermissionStored(),
+    forgeLlmSettingsStored(),
+    providerCallsOn(utcDay()),
   ]);
   const incident = readIncidentMarkers(incidentStored);
+  // Drafting with Atlassian-hosted Claude (core/forgellm.js): the switch and
+  // the cap in force, and a stored value that is not valid (it refuses every
+  // call until set again, and the switch counts as off).
+  const provider = forgeLlmState(providerStored);
   // Where the gate has been seen (S7): sightings and activity per project,
   // status IDs named through Jira; with the transitions the detector saw go
   // through without the gate, and what the detector costs (S8).
@@ -123,6 +130,15 @@ define('getAdmin', async () => {
     aiAccessAllowed: Object.fromEntries(ACCESS_ROWS.map((row) => [row, Object.fromEntries(ACCESS_LEVELS.map((level) => [level, allowedVariants(row, level)]))])),
     aiToday,
     maxDailyCap: MAX_DAILY_CAP,
+    forgeLlm: {
+      enabled: provider.settings.forgeLlmEnabled,
+      dailyCap: provider.settings.forgeLlmDailyCap,
+      problems: provider.invalid,
+      today: providerToday,
+      model: MODEL,
+      maxOutputTokens: MAX_COMPLETION_TOKENS,
+      listPrice: LIST_PRICE,
+    },
     // The local AI gateways (decision Q) with their public keys.
     gateways,
     defaultPrivacyLevel: fallback,
@@ -251,6 +267,25 @@ define('setAiControl', async ({ payload, accountId }) => {
   // The client switches of A2 are rows of the AI access table now (P).
   const kind = typeof payload.setting === 'string' && Object.hasOwn(EDITABLE_AI_SETTINGS, payload.setting) ? EDITABLE_AI_SETTINGS[payload.setting] : null;
   if (!kind) throw new UserError('INVALID_INPUT', 'Unknown AI control.');
+  let value;
+  if (kind === 'boolean') {
+    if (typeof payload.value !== 'boolean') throw new UserError('INVALID_INPUT', 'A switch is on or off.');
+    value = payload.value;
+  } else {
+    value = parseCap(payload.value);
+    if (value === null) throw new UserError('INVALID_INPUT', `The daily limit is a whole number from 0 (no limit) to ${MAX_DAILY_CAP}.`);
+  }
+  await setSetting(payload.setting, value, accountId);
+  await audit({ actor: accountId, action: 'SETTING_CHANGED', detail: { setting: payload.setting, value } });
+  return { setting: payload.setting, value };
+});
+
+// Drafting with Atlassian-hosted Claude (core/forgellm.js): its switch and its
+// daily cap of calls, apart from the AI controls above.
+define('setForgeLlm', async ({ payload, accountId }) => {
+  await requireAdmin();
+  const kind = typeof payload.setting === 'string' && Object.hasOwn(FORGE_LLM_SETTINGS, payload.setting) ? FORGE_LLM_SETTINGS[payload.setting] : null;
+  if (!kind) throw new UserError('INVALID_INPUT', 'Unknown Forge LLM setting.');
   let value;
   if (kind === 'boolean') {
     if (typeof payload.value !== 'boolean') throw new UserError('INVALID_INPUT', 'A switch is on or off.');
@@ -572,11 +607,17 @@ define('getAiUsage', async () => {
   // estimate of the current month (core/aicost.js).
   const window = usageSince(now);
   const month = monthStart(now);
-  const [entries, settings] = await Promise.all([aiAccessSince(month < window ? month : window, USAGE_ROW_LIMIT), getSettings()]);
+  const [entries, settings, providerEntries] = await Promise.all([
+    aiAccessSince(month < window ? month : window, USAGE_ROW_LIMIT),
+    getSettings(),
+    // Forge LLM calls of the month, with the tokens the model reported.
+    providerAuditSince(month, USAGE_ROW_LIMIT),
+  ]);
   const truncated = entries.length >= USAGE_ROW_LIMIT;
   return {
     ...summarizeAiUsage(entries, { now, days: USAGE_DAYS, truncated }),
     cost: summarizeAiCost(entries, { prices: settings.aiPrices, budget: settings.aiMonthlyBudget, now, truncated }),
+    provider: summarizeProviderCalls(providerEntries, { prices: settings.aiPrices, now, truncated: providerEntries.length >= USAGE_ROW_LIMIT }),
   };
 });
 

@@ -656,6 +656,65 @@ const AiControls = ({ admin, act, busy }) => {
   );
 };
 
+// Drafting with Atlassian-hosted Claude through the Forge LLM API
+// (core/forgellm.js): off by default, billed to the app developer, its own
+// daily cap of calls. The settings are checked again on the server.
+const FORGE_LLM_SETTING_NAMES = { forgeLlmEnabled: 'Draft lessons with Atlassian-hosted Claude', forgeLlmDailyCap: 'Forge LLM calls per day' };
+
+const ForgeLlm = ({ admin, act, busy }) => {
+  const forgeLlm = admin.forgeLlm ?? {};
+  const [cap, setCap] = useState(String(forgeLlm.dailyCap ?? 20));
+  const enabled = forgeLlm.enabled === true;
+  return (
+    <Stack space="space.100">
+      <Heading as="h3">Draft lessons with Atlassian-hosted Claude (Forge LLM)</Heading>
+      <Text>
+        Off by default. On, the panel of an incident in an OPEN or FILTERED project gets a button, Draft with Forge LLM: Lessonlock
+        sends the incident&apos;s summary, description and comments (secrets replaced) to Claude ({forgeLlm.model}) hosted by
+        Atlassian through the Forge LLM API, and stores what it drafts as proposals that a person confirms. The text stays on
+        Atlassian&apos;s platform; SEALED projects never send it. Each call is billed to the developer of this app, not to your
+        organisation, so every call counts against the daily limit below and the daily AI limit above, and each call and
+        each refusal is in the audit log with the tokens it used.
+      </Text>
+      {forgeLlm.problems?.length > 0 && (
+        <SectionMessage appearance="error" title="Forge LLM calls are refused: a stored setting is not valid">
+          <Text>
+            {forgeLlm.problems.map((key) => FORGE_LLM_SETTING_NAMES[key] ?? key).join(', ')}: the stored value could not be read
+            or is not valid, so every call is refused. Set it again below.
+          </Text>
+        </SectionMessage>
+      )}
+      <Inline space="space.100" alignBlock="center">
+        <Toggle
+          id="forge-llm-enabled"
+          isChecked={enabled}
+          isDisabled={Boolean(busy)}
+          onChange={() => act('setForgeLlm', { setting: 'forgeLlmEnabled', value: !enabled }, enabled ? 'Drafting with Forge LLM is switched off.' : 'Drafting with Forge LLM is switched on. Each call is billed to the app developer.')}
+        />
+        <Label labelFor="forge-llm-enabled">Draft lessons with Atlassian-hosted Claude (Forge LLM)</Label>
+      </Inline>
+      <Label labelFor="forge-llm-cap">Forge LLM calls per day for this site (0 = no limit; the day starts at 00:00 UTC)</Label>
+      <Inline space="space.100" alignBlock="center">
+        <Textfield id="forge-llm-cap" value={cap} onChange={(event) => setCap(event.target.value)} />
+        <LoadingButton
+          isLoading={busy === 'setForgeLlm'}
+          isDisabled={Boolean(busy)}
+          onClick={() => act('setForgeLlm', { setting: 'forgeLlmDailyCap', value: cap }, (result) =>
+            (result.value ? `At most ${result.value} Forge LLM calls per day from now on.` : 'No daily limit for Forge LLM calls.'))}
+        >
+          Save limit
+        </LoadingButton>
+      </Inline>
+      <Text>
+        Forge LLM calls today: {forgeLlm.today ?? 0}
+        {forgeLlm.dailyCap > 0 ? ` of ${forgeLlm.dailyCap}` : ''}. Each answer is at most {forgeLlm.maxOutputTokens} tokens;
+        Atlassian lists ${forgeLlm.listPrice?.input} per 1M input and ${forgeLlm.listPrice?.output} per 1M output tokens for this
+        model. A price for {forgeLlm.model} in the table below replaces that in the estimate on the AI usage tab.
+      </Text>
+    </Stack>
+  );
+};
+
 // Prices for the cost estimate on the AI usage tab: USD per 1M tokens per
 // model, as the AI clients declare the model. None at first; Lessonlock ships
 // no prices of its own.
@@ -948,6 +1007,7 @@ const Settings = ({ admin, act, busy }) => {
       </Stack>
       <IncidentMarkers admin={admin} act={act} busy={busy} />
       <AiControls admin={admin} act={act} busy={busy} />
+      <ForgeLlm admin={admin} act={act} busy={busy} />
       <AiAccess admin={admin} act={act} busy={busy} />
       <Gateways admin={admin} act={act} busy={busy} />
       <AiPrices admin={admin} act={act} busy={busy} />
@@ -1423,6 +1483,54 @@ const AiCost = ({ cost }) => {
   );
 };
 
+// Forge LLM calls of the current month (core/forgellm.js): the tokens the
+// model reported, priced at the list price or the admin's price for the model.
+const PROVIDER_OUTCOME_WORDS = {
+  OK: 'Answered',
+  EMPTY: 'No lessons in the answer',
+  MALFORMED: 'Answer not in the expected form',
+  ERROR: 'Call failed',
+  STORE_FAILED: 'Storing failed part way',
+};
+const PROVIDER_BASIS_WORDS = { admin_price: 'price in the table', list_price: "Atlassian's list price" };
+
+const ProviderCost = ({ provider }) => {
+  if (!provider) return null;
+  return (
+    <Stack space="space.100">
+      <Heading as="h4">Forge LLM calls, {provider.month} (UTC)</Heading>
+      <Text>
+        Forge LLM calls: {provider.calls} ({provider.callsToday} today), {provider.tokensIn.toLocaleString()} tokens in and{' '}
+        {provider.tokensOut.toLocaleString()} tokens out, estimated cost {money(provider.cost)} (billed to the app developer,
+        at {PROVIDER_BASIS_WORDS[provider.price?.basis] ?? provider.price?.basis}: ${provider.price?.input} in, ${provider.price?.output} out
+        per 1M tokens). {provider.created} lessons proposed from them.
+        {provider.refused ? ` Refused: ${provider.refused}, not sent and not priced.` : ''}
+      </Text>
+      <Em>
+        Tokens as the model reported them for each call ({provider.model}); a call that failed reports none. The bill itself is
+        in the developer&apos;s Forge usage, not here.
+      </Em>
+      {provider.truncated ? (
+        <SectionMessage appearance="warning">
+          <Text>Only the latest calls of the month were read, so these numbers are a lower bound.</Text>
+        </SectionMessage>
+      ) : null}
+      {provider.outcomes.length ? (
+        <DynamicTable
+          head={{ cells: [{ key: 'outcome', content: 'Outcome' }, { key: 'total', content: 'Calls' }] }}
+          rows={provider.outcomes.map((row) => ({
+            key: row.outcome,
+            cells: [
+              { key: 'outcome', content: PROVIDER_OUTCOME_WORDS[row.outcome] ?? row.outcome },
+              { key: 'total', content: String(row.total) },
+            ],
+          }))}
+        />
+      ) : null}
+    </Stack>
+  );
+};
+
 const CountTable = ({ title, first, rows, label, empty }) => (
   <Stack space="space.100">
     <Heading as="h4">{title}</Heading>
@@ -1473,6 +1581,7 @@ const AiUsage = ({ token }) => {
         </SectionMessage>
       ) : null}
       <AiCost cost={usage.cost} />
+      <ProviderCost provider={usage.provider} />
       <CountTable title="By day" first="Day (UTC)" rows={usage.byDay} label={(key) => key} empty={none} />
       <CountTable title="By client" first="Client" rows={usage.byClient} label={(key) => CLIENT_WORDS[key] ?? key} empty={none} />
       <CountTable title="By project" first="Project" rows={usage.byProject} label={(key) => (key === 'unknown' ? 'Unknown' : key)} empty={none} />

@@ -23,6 +23,18 @@ export const DRAFT_TOOLS = Object.freeze({
 });
 export const toolsFor = (caller) => DRAFT_TOOLS[caller] ?? DRAFT_TOOLS.rovo;
 export const MAX_POSTMORTEM = 6000;
+
+// What a drafted lesson looks like, as the Rovo agent is told it in the
+// manifest's agent prompt, sentence for sentence (draft.test.mjs holds the two
+// together). The Forge LLM drafting job (core/forgellm.js) gives the model the
+// same sentences, so a draft has the same shape whoever wrote it.
+export const DRAFTING_RULES = Object.freeze([
+  'in the comments, take only what the team agreed to do differently.',
+  'Write at most five lessons from them: one sentence each, in the imperative, concrete enough to be checked before a ' +
+    'release, naming the component when it matters (for example "Every migration on payments-db sets lock_timeout.").',
+  'Do not copy the action items word for word if they are vague.',
+  'If the postmortem and the comments are empty, say so and draft nothing.',
+]);
 // Comments of the incident (P5): at most this many characters, newest kept.
 export const MAX_COMMENTS_TEXT = 4000;
 

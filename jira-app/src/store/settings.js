@@ -1,4 +1,5 @@
 import { AI_DEFAULTS, AI_SETTINGS, UNREADABLE } from '../core/aicontrols.js';
+import { FORGE_LLM_DEFAULTS, FORGE_LLM_SETTINGS } from '../core/forgellm.js';
 import { DEFAULT_PRIVACY_LEVEL, fallbackLevel } from '../core/privacy.js';
 import { parseJson, run } from './sql';
 
@@ -19,6 +20,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   detectBypasses: false,
   // AI controls (core/aicontrols.js): every AI client allowed, no daily limit.
   ...AI_DEFAULTS,
+  // Drafting with Atlassian-hosted Claude (core/forgellm.js): off, at most 20
+  // calls a day once switched on.
+  ...FORGE_LLM_DEFAULTS,
   // Privacy level of projects without their own (core/privacy.js).
   defaultPrivacyLevel: DEFAULT_PRIVACY_LEVEL,
   // Cost estimate (core/aicost.js): model → USD per 1M tokens, none at first;
@@ -50,6 +54,15 @@ export const getSettings = async () => {
 // getSettings, a bad row is reported instead of falling back to the default.
 export const aiSettingsStored = async () => {
   const keys = Object.keys(AI_SETTINGS);
+  const rows = await run(`SELECT setting_key, value_json FROM settings WHERE setting_key IN (${keys.map(() => '?').join(', ')})`, ...keys);
+  return Object.fromEntries(rows.map((row) => [row.setting_key, parseJson(row.value_json, UNREADABLE)]));
+};
+
+// The Forge LLM rows that exist, read as aiSettingsStored reads the AI
+// controls: a row whose JSON cannot be read is UNREADABLE, so it fails closed
+// (core/forgellm.js forgeLlmState).
+export const forgeLlmSettingsStored = async () => {
+  const keys = Object.keys(FORGE_LLM_SETTINGS);
   const rows = await run(`SELECT setting_key, value_json FROM settings WHERE setting_key IN (${keys.map(() => '?').join(', ')})`, ...keys);
   return Object.fromEntries(rows.map((row) => [row.setting_key, parseJson(row.value_json, UNREADABLE)]));
 };

@@ -85,3 +85,17 @@ export const aiAccessSince = async (since, limit) => {
   );
   return rows.map((row) => ({ at: isoTime(row.logged_at), detail: parseJson(row.detail_json, null) }));
 };
+
+// The Forge LLM calls and refusals since a moment, newest first, for the AI
+// usage tab (core/forgellm.js summarizeProviderCalls). Only the time, the
+// action and the detail are read, never the actor.
+export const providerAuditSince = async (since, limit) => {
+  const count = Math.min(Math.max(Math.trunc(Number(limit)) || 1, 1), 5000);
+  const rows = await run(
+    `SELECT id, logged_at, action, detail_json FROM audit_log
+     WHERE action IN ('PROVIDER_CALL', 'PROVIDER_REFUSED') AND logged_at >= ?
+     ORDER BY logged_at DESC, id DESC LIMIT ${count}`,
+    since,
+  );
+  return rows.map((row) => ({ at: isoTime(row.logged_at), action: row.action, detail: parseJson(row.detail_json, null) }));
+};

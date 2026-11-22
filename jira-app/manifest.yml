@@ -238,6 +238,13 @@ modules:
   sql:
     - key: main
       engine: mysql
+  # Drafting lessons with Atlassian-hosted Claude through the Forge LLM API
+  # (core/forgellm.js), off by default; billed to the app developer. Adding
+  # this module is a major version (docs/design/forge-llm.md).
+  llm:
+    - key: lessonlock-llm
+      model:
+        - claude
   trigger:
     - key: lessonlock-lifecycle
       function: enqueue-migration
@@ -326,6 +333,9 @@ modules:
     - key: lessonlock-expiry-consumer
       queue: lessonlock-expiry
       function: run-expiry-notices
+    - key: lessonlock-forge-llm-consumer
+      queue: lessonlock-forge-llm
+      function: run-forge-llm-draft
   function:
     - key: resolver
       handler: index.handler
@@ -355,6 +365,9 @@ modules:
     - key: run-expiry-notices
       handler: index.runExpiryNotices
       timeoutSeconds: 900
+    - key: run-forge-llm-draft
+      handler: index.runForgeLlmDraft
+      timeoutSeconds: 300
     - key: report-personal-data
       handler: index.reportPersonalData
       timeoutSeconds: 900

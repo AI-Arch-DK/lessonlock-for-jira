@@ -58,8 +58,17 @@ const SOURCE_WORDS = Object.freeze({
   manual: '(written by hand)',
   rovo: '(drafted by the Lessonlock agent in Rovo, Atlassian-hosted model)',
   mcp: '(drafted through an MCP client)',
+  'forge-llm': '(drafted by Atlassian-hosted Claude through Forge LLM)',
   confluence: '(quoted from a Confluence page)',
   review: '(from a review)',
+});
+
+// Who proposed a lesson that names no proposer: an MCP call names no user,
+// and a Forge LLM draft is stored by the app, so anyone who may edit the
+// incident confirms it (decision O).
+const NO_PROPOSER_WORDS = Object.freeze({
+  mcp: 'an AI client outside Atlassian (MCP calls name no user)',
+  'forge-llm': 'Lessonlock, on a person\'s request (anyone who may edit the incident confirms it)',
 });
 
 // What an MCP client declared about its model (N1), shown as text and as
@@ -554,7 +563,7 @@ const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = 
         </Text>
         {lesson.proposedBy
           ? <User accountId={lesson.proposedBy} />
-          : <Text>{lesson.source?.field === 'mcp' ? 'an AI client outside Atlassian (MCP calls name no user)' : 'a former user'}</Text>}
+          : <Text>{NO_PROPOSER_WORDS[lesson.source?.field] ?? 'a former user'}</Text>}
       </Inline>
       {lesson.page?.url && <Link href={lesson.page.url} openNewTab>Open the page in Confluence</Link>}
       {lesson.grounding === 'found' && lesson.source?.excerpt && (
@@ -803,7 +812,7 @@ const LinkLessonForm = ({ candidates, busy, act, onClose }) => {
   );
 };
 
-const LessonsSection = ({ item, sourced, linked, candidates, provenance, allowSelfApproval, busy, act }) => {
+const LessonsSection = ({ item, sourced, linked, candidates, provenance, allowSelfApproval, forgeLlm, busy, act }) => {
   const [editing, setEditing] = useState(null);
   const [replacing, setReplacing] = useState(null);
   const [writing, setWriting] = useState(false);
@@ -859,9 +868,21 @@ const LessonsSection = ({ item, sourced, linked, candidates, provenance, allowSe
         >
           Propose lessons from description
         </LoadingButton>
+        {item.looksLikeIncident && forgeLlm?.shown && (
+          <LoadingButton
+            isDisabled={Boolean(busy) || !forgeLlm.available}
+            isLoading={busy === 'draftWithForgeLlm'}
+            onClick={() => act('draftWithForgeLlm', {}, (result) => result.text)}
+          >
+            Draft with Forge LLM
+          </LoadingButton>
+        )}
         <Button isDisabled={Boolean(busy)} onClick={() => setWriting(!writing)}>Write a lesson</Button>
         {canLink && <Button isDisabled={Boolean(busy)} onClick={() => setLinking(!linking)}>Link an existing lesson…</Button>}
       </ButtonGroup>
+      {item.looksLikeIncident && forgeLlm?.shown && !forgeLlm.available && forgeLlm.text && (
+        <Text><Em>{forgeLlm.text}</Em></Text>
+      )}
       {linking && canLink && (
         <LinkLessonForm candidates={candidates} busy={busy} act={act} onClose={() => setLinking(false)} />
       )}
@@ -1018,6 +1039,7 @@ const App = () => {
         candidates={candidates}
         provenance={provenance}
         allowSelfApproval={panel.settings?.allowSelfApproval === true}
+        forgeLlm={panel.forgeLlm}
         busy={busy}
         act={act}
       />
