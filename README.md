@@ -222,9 +222,10 @@ transition carries no user, and when Jira refuses that read the gate blocks the 
 ask an organization admin whether a **data security policy** blocks apps in this project (Atlassian Administration →
 **Security** → **Data security policy**) — and then asks you to check that the project's permission scheme gives the
 project role `atlassian-addons-project-access` *Browse projects* and that the work item's security level includes
-that role. The Lessonlock panel warns on such a work item before anyone tries the transition, and a person who may
-edit it can send the request for access to the project administrators, the Jira administrators or both from there:
-it is posted as that person's comment, naming what to change. Default schemes on a new site need nothing, and the
+that role. The Lessonlock panel warns on such a work item before anyone tries the transition, in the same words and
+with the same first cause, and a person who may edit it can send the request for access to the project
+administrators, the Jira administrators or both from there: it is posted as that person's comment, naming what to
+change. Default schemes on a new site need nothing, and the
 two Jira-side causes are the ones we could not reproduce: in our own testing the app still read the work item both
 with a permission scheme that gave its project role no *Browse projects* and with an issue security level that left
 that role out.
