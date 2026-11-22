@@ -88,7 +88,9 @@ Where that sentence can come from:
   no sections, no document.
 - **Propose lessons from description** reads the description, and it does need one line that marks where the
   lessons are: a heading, or simply a paragraph beginning *Lessons:*, *Lessons learned:*, *What we will do
-  differently:*, *Action items:*, *Follow-ups:* or *Prevention:* (a *Root cause:* line becomes the rationale). One
+  differently:*, *Action items:*, *Follow-ups:* or *Prevention:* (a *Root cause:* line becomes the rationale). A
+  heading in another language is read when it carries the English name in parentheses, for example *Первопричина
+  (Root cause)*, or on the other side of one slash (*Уроки / Lessons learned*). One
   line, not a document. Without it the button warns *No lesson sections found in the description* and stores
   nothing; with a heading but nothing written under it, it says that instead, so you know which of the two to fix.
   If your team writes plain prose, use **Write a lesson** or an AI client, which need no headings at all.

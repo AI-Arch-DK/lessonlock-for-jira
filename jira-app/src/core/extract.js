@@ -41,11 +41,40 @@ const sectionKey = (text) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const sectionKind = (text) => {
-  const key = sectionKey(text);
+const kindOfKey = (key) => {
   if (LESSON_SECTIONS.has(key)) return 'lesson';
   if (RATIONALE_SECTIONS.has(key)) return 'rationale';
   return null;
+};
+
+// The other-language part of a bilingual heading may be any short text.
+const MAX_OTHER_LANGUAGE = 80;
+
+// A heading in another language that carries the English name beside it:
+// "Первопричина (Root cause)" or "Уроки / Lessons learned". Only an exact known
+// name qualifies, as the last parenthesis or as one side of a single slash;
+// "Not the root cause (really)" and "root cause" inside a sentence do not.
+const bilingualKind = (key) => {
+  if (key.endsWith(')')) {
+    const open = key.lastIndexOf('(');
+    if (open > 0 && key.slice(0, open).trim() && open <= MAX_OTHER_LANGUAGE) {
+      return kindOfKey(sectionKey(key.slice(open + 1, -1)));
+    }
+    return null;
+  }
+  const parts = key.split('/').map((part) => part.trim());
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const [left, right] = parts;
+  if (right.length <= MAX_OTHER_LANGUAGE && kindOfKey(left)) return kindOfKey(left);
+  if (left.length <= MAX_OTHER_LANGUAGE && kindOfKey(right)) return kindOfKey(right);
+  return null;
+};
+
+// bilingual: only for a heading block. A paragraph (a plain sentence) must be
+// the exact name, so "Prevention / detection" in running text opens nothing.
+const sectionKind = (text, bilingual = false) => {
+  const key = sectionKey(text);
+  return kindOfKey(key) ?? (bilingual ? bilingualKind(key) : null);
 };
 
 // A paragraph such as "Root cause: the migration locked the orders table"
@@ -120,7 +149,7 @@ export const extractLessons = (blocks) => {
 
   for (const block of Array.isArray(blocks) ? blocks : []) {
     if (block.type === 'heading') {
-      const kind = sectionKind(block.text);
+      const kind = sectionKind(block.text, true);
       if (kind) open(kind, block.text);
       else current = null; // any other heading ends the section
       continue;

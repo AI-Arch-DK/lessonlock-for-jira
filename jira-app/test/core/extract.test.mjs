@@ -95,3 +95,56 @@ test('a label rule suggested from a statement fits the 255 characters of a check
   assert.deepEqual(long.map((check) => check.kind), ['ATTESTATION']);
   assert.ok(long[0].title.length <= 255);
 });
+
+const sectionKinds = (...blocks) => extractLessons(adfToBlocks(doc(...blocks))).sections.map((section) => section.kind);
+
+test('a heading in another language with the English name in parentheses or beside a slash is read', () => {
+  const result = extractLessons(adfToBlocks(doc(
+    heading('Краткое резюме инцидента'),
+    paragraph('Short summary.'),
+    heading('Первопричина (Root Cause)'),
+    paragraph('Блокировка таблицы.'),
+    heading('Извлечённые уроки (Lessons learned)'),
+    bullets('Every migration sets lock_timeout'),
+    heading('Maßnahmen (Action items):'),
+    bullets('Warm the cache'),
+    heading('Уроки / Lessons learned'),
+    bullets('Review rollbacks'),
+    heading('Prevention / Профилактика'),
+    bullets('Add an alert'),
+  )));
+  assert.deepEqual(result.sections.map((section) => section.kind), ['rationale', 'lesson', 'lesson', 'lesson', 'lesson']);
+  assert.equal(result.rationale, 'Блокировка таблицы.');
+  assert.deepEqual(result.proposals.map((proposal) => proposal.statement), [
+    'Every migration sets lock_timeout',
+    'Warm the cache',
+    'Review rollbacks',
+    'Add an alert',
+  ]);
+});
+
+test('other headings stay unread: only an exact known name beside another language qualifies', () => {
+  for (const text of [
+    'Not the root cause (really)',
+    'Root cause analysis (RCA)',
+    'The root cause of the outage was a migration',
+    'What the root cause / was it?',
+    'Первопричина (Root cause) и ещё',
+    'Причина (Root cause (maybe))',
+    'Первопричина ()',
+    '(Root cause)',
+    'a / root cause / b',
+    'Root cause /',
+    'Lessons (learned lessons)',
+    'Уроки / Lessons learned / Ещё',
+  ]) {
+    assert.deepEqual(sectionKinds(heading(text), bullets('Warm the cache')), [], text);
+  }
+  assert.deepEqual(sectionKinds(heading('Root cause (really)')), []);
+});
+
+test('a bilingual form opens a section from a heading only, not from a paragraph', () => {
+  assert.deepEqual(sectionKinds(paragraph('Первопричина (Root cause)'), bullets('x')), []);
+  assert.deepEqual(sectionKinds(paragraph('Prevention / detection'), bullets('x')), []);
+  assert.deepEqual(sectionKinds(paragraph('Root cause: a cold cache')), ['rationale']);
+});

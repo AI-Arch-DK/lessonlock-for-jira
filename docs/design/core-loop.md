@@ -858,6 +858,8 @@ sentence. Each proposal gets one `ATTESTATION` check with the lesson's statement
 ``label `rollback-plan` ``), it also gets a `FIELD_RULE` check for that label. The incident's components become the
 proposed scope. The reviewer edits all of this before confirming.
 
+2026-11-22: a heading (not a paragraph) in another language is read when it carries an exact known section name as its last parenthesis (`Первопричина (Root cause)`) or on one side of a single slash (`Уроки / Lessons learned`); the other part is any text up to 80 characters, and a known name inside a longer sentence or beside extra words still matches nothing. The inline form (`Root cause: …`) is unchanged.
+
 Provenance stored with every lesson: source work item, field (`description` for the rules, `manual` for a lesson
 written by hand in the panel, `rovo` or `mcp` for an AI client's draft), the excerpt (the sentence the rules read; the
 statement itself for `manual`; for an AI draft the sentence of the description or a comment it was found in, or none),
