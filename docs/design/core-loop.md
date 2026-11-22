@@ -150,8 +150,10 @@ page. Six tabs (the Bitbucket tab is described in `docs/design/bitbucket-compani
   the most restrictive level wins where projects meet). Projects without a row follow the setting
   `defaultPrivacyLevel` (decision M, A3, added 2026-11-07; resolver `setDefaultPrivacyLevel`, audited as
   `SETTING_CHANGED`), `FILTERED` while none is stored; an unknown stored value reads as `SEALED`, like a project's. The page says that
-  Lessonlock itself calls no AI provider in this version; the level decides what the Rovo agent and MCP clients
-  receive (below).
+  Lessonlock itself calls no external AI provider; the level decides what the Rovo agent and MCP clients
+  receive (below). 2026-11-22: the one model the app may call, Atlassian-hosted Claude through Forge LLM (off by
+  default, OPEN and FILTERED only), has a switch and a daily cap of its own on the same tab; see
+  `docs/design/forge-llm.md`.
 - **Audit log**: the latest 50 entries, keys looked up as the admin. An entry without an actor is Lessonlock's own
   (expiries) or belongs to a closed account erased by the personal data job.
   **Export** (added 2026-11-07, decision M, A6; `core/export.js`, resolver `exportData`): the audit log of the last
