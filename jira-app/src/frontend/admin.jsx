@@ -1506,7 +1506,7 @@ const ProviderCost = ({ provider }) => {
         Forge LLM calls: {provider.calls} ({provider.callsToday} today), {provider.tokensIn.toLocaleString()} tokens in and{' '}
         {provider.tokensOut.toLocaleString()} tokens out, estimated cost {money(provider.cost)} (billed to the app developer,
         at {PROVIDER_BASIS_WORDS[provider.price?.basis] ?? provider.price?.basis}: ${provider.price?.input} in, ${provider.price?.output} out
-        per 1M tokens). {provider.created} lessons proposed from them.
+        per 1M tokens). {provider.created} {provider.created === 1 ? 'lesson' : 'lessons'} proposed from them.
         {provider.refused ? ` Refused: ${provider.refused}, not sent and not priced.` : ''}
       </Text>
       <Em>
