@@ -211,6 +211,7 @@ from the `llm` module alone. Expected and accepted. Not run against production.
 README (*Optional: draft with Atlassian-hosted Claude*; "no external AI provider" in the opening, the MCP section,
 *Privacy levels* and *Limitations*; *What the app stores*), PRIVACY.md (a section of its own, the audit entries, the
 settings, *Who receives the data*), the admin page (the switch's note and the privacy note), the header of
-`core/privacy.js`, and a dated line in `docs/design/ai-provider-decision.md`. `docs/SCOPE.md` notes that "no built-in
+`core/privacy.js`, a dated line in `docs/design/ai-provider-decision.md`, and the admin page's line in
+`docs/design/core-loop.md`. `docs/SCOPE.md` notes that "no built-in
 AI provider ships" are left as they were: they describe decision H's option 1, which this reserve does not undo while
 it is off.
