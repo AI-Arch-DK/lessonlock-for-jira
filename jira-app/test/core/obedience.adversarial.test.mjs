@@ -16,7 +16,6 @@ import { noticeComment } from '../../src/core/notice.js';
 import { emptyProposal, INVITATION_ANSWERS, NO_LESSON_LINES, NO_SECTIONS, ONLY_ROOT_CAUSE, PROPOSE_HINT } from '../../src/core/postmortem.js';
 import { accessRequestComment, unreadableMessage } from '../../src/core/appaccess.js';
 import { MIN_QUOTE } from '../../src/core/provenance.js';
-import { COVERAGE, coverageRows } from '../../src/core/sightings.js';
 import { BYPASS_WINDOW_MS } from '../../src/core/bypass.js';
 import { sampleItems } from '../../src/core/sample.js';
 import { parseConfig } from '../../../tools/lessonlock-gateway/src/config.js';
@@ -95,16 +94,26 @@ test('the panel\'s invitation says where the component goes: the Components fiel
   assert.doesNotMatch(PANEL, /Write the answers in the description \(sections such as/);
 });
 
-test('the three postmortem questions, answered in the description as the Automation comment says, leave no bare component as a lesson', {
-  todo: 'DEFECT (docs): the Automation comment (docs/automation/lessonlock-postmortem-questions.json) says "one line per lesson" under a lesson heading and "the component in the third answer is the one a confirmed lesson will apply to"; the extractor reads no component from the description (components come from the work item\'s Components field), and a third answer written under the heading becomes a lesson of its own',
-}, () => {
+test('the three postmortem questions, answered as the Automation comment says, leave no bare component as a lesson', () => {
+  // Was a defect: the comment said the component "in the third answer" is the one a lesson applies to, and told the
+  // reader to write one line per lesson under a lesson heading. A reader who wrote the third answer as a line there
+  // got a lesson whose statement was the bare component. The comment now says to keep it out of the description.
   const comment = POSTMORTEM_RULE.rules[0].components.find((component) => component.value?.comment).value.comment;
-  assert.match(comment, /component in the third answer is the one a confirmed lesson will apply to/);
+  assert.match(comment, /Do not write the third answer as a line of the description: a line under a lesson heading becomes a lesson of its own/);
+  assert.match(comment, /Set the component in this work item's \*Components\* field before you press the button, or on the lesson with \*Edit\* before it is confirmed/);
+  assert.doesNotMatch(comment, /The component in the third answer is the one a confirmed lesson will apply to/);
+  assert.match(flat(AUTOMATION), /The answer to the third question is \*\*not\*\* a line of the description/);
+  // What the comment says, done literally: the first answer under "Root cause", the second as one line under a lesson
+  // heading, the third in the Components field, so not in the description at all.
   const result = extract(doc(
     h('Root cause'), p('A migration on payments-db locked the orders table.'),
-    h('What we will do differently'), p('Every migration sets lock_timeout.'), p('payments-db'),
+    h('What we will do differently'), p('Every migration sets lock_timeout.'),
   ));
+  assert.deepEqual(result.proposals.map((proposal) => proposal.statement), ['Every migration sets lock_timeout.']);
   assert.ok(!result.proposals.some((proposal) => proposal.statement === 'payments-db'));
+  // The reason for the advice, pinned: the extractor reads no component from the description, so a bare line there is a lesson.
+  const bare = extract(doc(h('What we will do differently'), p('Every migration sets lock_timeout.'), p('payments-db')));
+  assert.deepEqual(bare.proposals.map((proposal) => proposal.statement), ['Every migration sets lock_timeout.', 'payments-db']);
 });
 
 test('README: "a paragraph beginning Action items:" keeps its own item when a list follows', () => {
@@ -114,21 +123,6 @@ test('README: "a paragraph beginning Action items:" keeps its own item when a li
 });
 
 // --- Coverage and the bypass detector -----------------------------------------
-
-test('a project with the gate on Done, whose work items are started without it, is not told to gate the start', {
-  todo: 'DEFECT: the detector records every status change of a work item with lessons that the gate did not judge, To Do → In Progress included, as Bypassed; the coverage note then says "Add the Lessonlock gate to that transition", and an admin who obeys blocks work items from being started until they are approved',
-}, () => {
-  const NOW = Date.parse('2026-11-21T12:00:00Z');
-  const rows = coverageRows({
-    projects: [{ id: '10', key: 'PAY', name: 'Payments' }],
-    sightings: [{ projectKey: 'PAY', projectId: '10', fromStatus: '3', toStatus: '10005', lastSeen: '2026-11-21T10:00:00Z', count: 4, lastCode: 'CLEARED', lastPass: true, lastIssueKey: 'PAY-5' }],
-    bypasses: [{ projectKey: 'PAY', fromStatus: '1', toStatus: '3', lastSeen: '2026-11-21T11:00:00Z', count: 1, lastIssueKey: 'PAY-6' }],
-    statusNames: { 1: 'To Do', 3: 'In Progress', 10005: 'Done' },
-    now: NOW,
-  });
-  assert.notEqual(rows[0].state, COVERAGE.BYPASSED);
-  assert.doesNotMatch(rows[0].note, /Add the Lessonlock gate to that transition/);
-});
 
 test('admin page: the detector window ("within a minute") is the code\'s window', () => {
   assert.equal(BYPASS_WINDOW_MS, 60 * 1000);

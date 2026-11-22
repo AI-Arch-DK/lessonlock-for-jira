@@ -187,6 +187,11 @@ comment is read **only** when an AI assistant drafts the lessons (`jira-app/src/
 into a comment and then handed to the rules returns *no lesson sections found* — an unhelpful answer to someone who
 did exactly as they were told. The rule's comment says all of this; if you reword it, keep that part.
 
+The answer to the third question is **not** a line of the description: the extractor reads no component from it, and
+a line under a lesson heading becomes a lesson of its own. The comment therefore tells the reader to set the component
+in the incident's *Components* field before pressing *Propose lessons from description*, or on the lesson with *Edit*
+before it is confirmed, which is also what the panel says.
+
 The question is still asked **in a comment** because that is what Automation can do to a work item without touching
 its description, and because the answers have to end up on the incident either way: in another work item's
 description they are invisible to Lessonlock, and the team would have to copy them over. A sub-task would be worse
