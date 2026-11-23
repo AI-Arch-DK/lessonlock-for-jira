@@ -309,6 +309,14 @@ shows **Not checked against the postmortem** instead: a check that did not run i
 mark is given once, when the draft is stored, and is not recomputed later — a lesson confirmed before this version
 carries the mark it was given then.
 
+- **For Jira administrators:** ask the Lessonlock agent *"What is still missing in my Lessonlock setup?"*. It calls
+  `get-lessonlock-setup-status`, a read-only view of what the admin page shows: the *Get started* checklist, *Where
+  the gate has been seen* per project (with the page's own words for what Lessonlock cannot know), the settings, the
+  privacy levels, how many gateways are registered and whether the Bitbucket companion is paired, and counts of
+  lessons and approvals; no account IDs, no work item or lesson text. It answers Jira administrators only (anyone else
+  gets `NOT_ADMIN` and nothing more), it counts against the AI controls like every AI request, and every change is
+  still made on the admin page.
+
 ## From ChatGPT, Claude or another MCP client (optional)
 
 **Lessonlock calls no external AI provider; bring your own model.** There is no endpoint to configure and no token to
@@ -323,11 +331,12 @@ optional and all with a person confirming whatever is drafted:
   answered as local rather than as any other external client;
 - **the Lessonlock agent** on a site that has Rovo, which runs on Atlassian's own model.
 
-Three tools are available to MCP clients: `get-lessonlock-status`, the same evaluation the gate enforces, and, for
+Four tools are available to MCP clients: `get-lessonlock-status`, the same evaluation the gate enforces, and, for
 projects where the AI access settings give your kind of client the incident text (by default those at **OPEN**; see
 *Privacy levels*),
 `read-incident-postmortem` and `propose-lessons`: the incident's postmortem and comments as text, and the
-lessons your assistant drafts from them, stored as proposals for a person to confirm.
+lessons your assistant drafts from them, stored as proposals for a person to confirm; and, for Jira administrators,
+`get-lessonlock-setup-status` (below).
 
 - First, the project's privacy level: the two drafting tools answer only for **OPEN** projects, and a project starts at
   the default level, `FILTERED` unless the admin changed it. Admin page → **Settings** → **Privacy level per project**
@@ -337,10 +346,14 @@ lessons your assistant drafts from them, stored as proposals for a person to con
   Jira* → **Tools** → *Expose tools to MCP-compatible apps* → **Enable tools**.
 - In the client: add `https://mcp.atlassian.com/forge/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6` as a remote MCP server and
   sign in with your Atlassian account. The consent screen asks for **Read, Write and Search**: that scope set is fixed
-  by Atlassian's MCP server for every Forge app; two of the Lessonlock tools only read, and `propose-lessons` writes
+  by Atlassian's MCP server for every Forge app; three of the Lessonlock tools only read, and `propose-lessons` writes
   proposals, never checks. The tools answer only about work items you can see in Jira; `propose-lessons` also needs
   your permission to edit the incident.
-- Each tool also takes three optional inputs that the client fills in: `model`, the model doing the work as the
+- **For Jira administrators:** `get-lessonlock-setup-status` takes no input and only reads: the same setup view the
+  Lessonlock agent gives (*With Rovo* above), for a Jira administrator only (anyone else gets `NOT_ADMIN`). It is
+  allowed only while both the Lessonlock agent and external AI clients are switched on, because Lessonlock cannot tell
+  which of the two is asking; changes are made on the admin page.
+- Each of the three work item tools also takes three optional inputs that the client fills in: `model`, the model doing the work as the
   client names it (for example `qwen2.5:7b-instruct`); `route`, where that model runs: `vendor-api`, `openrouter`,
   `huggingface`, `org-internal` or `host-local`. The route decides, not the model family: an open model reached through
   OpenRouter or Hugging Face leaves your organisation like any vendor's API. A missing or unknown route counts as

@@ -32,6 +32,7 @@ import ForgeReconciler, {
 import { invoke } from '@forge/bridge';
 import { isIncident, parseIncidentMarkers } from '../core/incident.js';
 import { invocationWords } from '../core/bypass.js';
+import { COVERAGE_EXPLAINED } from '../core/sightings.js';
 import { staleDefinition } from '../core/lessonmap.js';
 import { USAGE_ROW_LIMIT, usageWindowText } from '../core/aiusage.js';
 
@@ -167,16 +168,7 @@ const DetectorLine = ({ detector }) =>
 const GateCoverage = ({ coverage, detector }) => (
   <Stack space="space.100">
     <Heading as="h3">Where the gate has been seen</Heading>
-    <Text>
-      Jira does not let an app read which workflows carry the Lessonlock gate, so Lessonlock records every run of its gate
-      instead: the project, the transition and the outcome. A project where people approve or attest but the gate has never
-      run is a warning: its workflow has no gate, or lost it. A project with nothing observed is not covered; it is not
-      measured yet. With the detector on (Settings → Transitions that bypass the gate), a status change of a work item
-      that lessons apply to into a done-category status, the transition that closes it, with no run of the gate on that
-      transition is a failure: Bypassed. Both tables start empty
-      on the version that added them, so a project the gate ran in before that upgrade appears here only after its
-      next gated transition.
-    </Text>
+    <Text>{COVERAGE_EXPLAINED}</Text>
     {coverage.length === 0 ? (
       <Em>No project to show yet.</Em>
     ) : (
@@ -1355,7 +1347,7 @@ const WIDENED_WORDS = {
   'n2-internal': 'Declared internal or local model, answered as the Rovo agent (before the AI access table)',
 };
 const CLIENT_WORDS = { rovo: 'Rovo agent', mcp: 'External AI client (MCP)', 'mcp-signed': 'AI client through a local gateway (MCP)', unknown: 'Unknown' };
-const PURPOSE_WORDS = { status: 'Status of a work item', postmortem: 'Incident text for drafting', draft: 'Lessons drafted by an AI client' };
+const PURPOSE_WORDS = { status: 'Status of a work item', postmortem: 'Incident text for drafting', draft: 'Lessons drafted by an AI client', setup: 'Setup status for an administrator' };
 const DENIAL_WORDS = {
   PRIVACY_LEVEL: 'Privacy level of the project',
   NOT_ALLOWED: 'No permission to edit the work item',

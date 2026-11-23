@@ -4,6 +4,7 @@ export { gate } from './gate';
 export { detectBypass } from './detector';
 export { enqueueMigration, runMigration } from './lifecycle';
 export { draftLessons, draftLessonsForMcp, getChecks, getPostmortem, getPostmortemForMcp, getStatusForMcp } from './rovo';
+export { getSetupStatus } from './setup';
 export { runExpiryNotices } from './expiry';
 export { runForgeLlmDraft } from './forgellmjob';
 export { reportPersonalData } from './personal';

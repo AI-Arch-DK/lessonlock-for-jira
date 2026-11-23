@@ -185,14 +185,16 @@ const EXTRACTORS = Object.freeze({
   confluence: 'quoted from a Confluence page',
   review: 'from a review',
 });
-const PURPOSES = Object.freeze({ postmortem: 'incident text for drafting lessons', draft: 'lessons drafted by an AI client' });
+const PURPOSES = Object.freeze({ postmortem: 'incident text for drafting lessons', draft: 'lessons drafted by an AI client', setup: 'setup status for an administrator' });
 // For the drafting purposes the decision words differ from the status ones.
 const DRAFT_WORDS = Object.freeze({
   postmortem: { SENT: 'text sent', DENIED: 'refused' },
   draft: { SENT: 'proposals stored', DENIED: 'refused' },
+  setup: { SENT: 'setup status sent', DENIED: 'refused' },
 });
 const REASONS = Object.freeze({
   NOT_ALLOWED: 'no permission to edit the work item',
+  NOT_ADMIN: 'not a Jira administrator',
   DISABLED: 'AI assistants switched off by an admin',
   CAP: 'daily AI limit reached',
   SETTING_INVALID: 'an AI setting is not valid, so every AI request is refused until an admin sets it again',

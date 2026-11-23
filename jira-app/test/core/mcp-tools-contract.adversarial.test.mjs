@@ -28,6 +28,9 @@ import { evaluate } from '../../src/core/evaluate.js';
 import { MAX_PROPOSALS } from '../../src/core/extract.js';
 import { verifyWith } from '../../src/core/gateway.js';
 import { textInput } from '../../src/core/input.js';
+import { aiSettingsState, refusalText } from '../../src/core/aicontrols.js';
+import { forgeLlmState } from '../../src/core/forgellm.js';
+import { COVERAGE_STATES, NOT_ADMIN_ANSWER, refusalAnswer, SCHEMA_PENDING_ANSWER, SETUP_CODES, SETUP_TOOL, setupStatus, UNAVAILABLE_ANSWER } from '../../src/core/setupstatus.js';
 import { createProxy, HIDDEN_INPUTS } from '../../../tools/lessonlock-gateway/src/proxy.js';
 import { ROUTES as GATEWAY_ROUTES } from '../../../tools/lessonlock-gateway/src/config.js';
 import { LESSONLOCK_TOOLS, lessonlockTool } from '../../../tools/lessonlock-gateway/src/sign.js';
@@ -50,6 +53,17 @@ const skillModule = manifest.modules['rovo:skill'][0];
 const mcpTools = manifest.modules['rovo:mcp'][0].tools;
 const functionByKey = new Map(manifest.modules.function.map((fn) => [fn.key, fn]));
 
+// The setup status for an administrator's AI assistant:
+// one action, handled by src/setup.js, listed both by the agent and by the MCP
+// module, with no inputs, so a gateway signs nothing for it (core/setupstatus.js).
+const SETUP = 'get-lessonlock-setup-status';
+const setupSource = read(APP, 'src', 'setup.js');
+const setupCore = read(APP, 'src', 'core', 'setupstatus.js');
+// The six actions of src/rovo.js, each reached by one client.
+const rovoActions = actions.filter((action) => action.key !== SETUP);
+const agentOnly = agent.actions.filter((key) => key !== SETUP);
+const signedTools = mcpTools.filter((key) => key !== SETUP);
+
 const inputsOf = (key) => Object.keys(actionByKey.get(key).inputs ?? {});
 const requiredOf = (key) => Object.entries(actionByKey.get(key).inputs ?? {}).filter(([, input]) => input.required === true).map(([name]) => name).sort();
 const sorted = (iterable) => [...iterable].sort();
@@ -67,12 +81,15 @@ const mcpToolOfSource = /const MCP_TOOL = Object\.freeze\(\{ status: '([^']+)', 
 
 // --- 1. The wiring of actions and handlers ---------------------------------
 
-test('every action names a function of the manifest, and that function an export of src/index.js that rovo.js defines', () => {
-  assert.equal(actions.length, 6);
+test('every action names a function of the manifest, and that function an export of src/index.js that rovo.js defines (the setup status: setup.js)', () => {
+  assert.equal(actions.length, 7);
+  assert.equal(exportOf(SETUP), 'getSetupStatus');
+  assert.match(indexSource, /export \{ getSetupStatus \} from '\.\/setup';/);
+  assert.match(setupSource, /export const getSetupStatus = async \(payload\) =>/);
   const indexExports = new Set([...indexSource.matchAll(/export \{([^}]*)\} from '\.\/rovo';/g)].flatMap(([, names]) => names.split(',').map((name) => name.trim()).filter(Boolean)));
   const rovoExports = new Set(wrappers.map(({ name }) => name));
   assert.equal(wrappers.length, 6, 'rovo.js defines six wrapper exports');
-  for (const action of actions) {
+  for (const action of rovoActions) {
     const fn = functionByKey.get(action.function);
     assert.ok(fn, `${action.key}: function ${action.function} is in the manifest`);
     const name = exportOf(action.key);
@@ -83,27 +100,29 @@ test('every action names a function of the manifest, and that function an export
 });
 
 test('no handler is dead: every export of rovo.js, and every re-export of it in index.js, is the function of exactly one manifest action', () => {
-  const used = actions.map((action) => exportOf(action.key));
+  const used = rovoActions.map((action) => exportOf(action.key));
   assert.deepEqual(sorted(used), sorted(wrappers.map(({ name }) => name)), 'the exports of rovo.js and the actions correspond one to one');
+  assert.ok(!used.includes(exportOf(SETUP)), 'the setup status has a handler of its own');
   assert.equal(new Set(used).size, used.length, 'no two actions share a handler');
   const indexExports = [...indexSource.matchAll(/export \{([^}]*)\} from '\.\/rovo';/g)].flatMap(([, names]) => names.split(',').map((name) => name.trim()).filter(Boolean));
   assert.deepEqual(sorted(indexExports), sorted(used), 'index.js re-exports no other handler of rovo.js');
-  // A function key with no action: the six functions behind actions are the only ones named rovo-* or mcp-*.
+  // A function key with no action: the seven functions behind actions are the only ones named rovo-* or mcp-*.
   const aiFunctions = manifest.modules.function.filter(({ key }) => /^(rovo|mcp)-/.test(key)).map(({ key }) => key);
   assert.deepEqual(sorted(aiFunctions), sorted(actions.map((action) => action.function)), 'every AI function has an action');
   assert.equal(new Set(actions.map((action) => action.key)).size, actions.length, 'action keys are unique');
 });
 
-test('each action belongs to exactly one client: the agent lists three, the MCP module three, none twice, none left out', () => {
-  assert.deepEqual(sorted(agent.actions), ['draft-lessons', 'get-incident-postmortem', 'get-lessonlock-checks']);
-  assert.deepEqual(sorted(mcpTools), ['get-lessonlock-status', 'propose-lessons', 'read-incident-postmortem']);
-  assert.deepEqual(agent.actions.filter((key) => mcpTools.includes(key)), [], 'no action is both an agent action and an MCP tool');
-  assert.deepEqual(sorted([...agent.actions, ...mcpTools]), sorted(actions.map((action) => action.key)), 'every action is reachable by one client');
+test('each action belongs to exactly one client, but the setup status, which both list: the agent lists three more, the MCP module three more, none left out', () => {
+  assert.deepEqual(sorted(agentOnly), ['draft-lessons', 'get-incident-postmortem', 'get-lessonlock-checks']);
+  assert.deepEqual(sorted(signedTools), ['get-lessonlock-status', 'propose-lessons', 'read-incident-postmortem']);
+  assert.ok(agent.actions.includes(SETUP) && mcpTools.includes(SETUP), 'the setup status is an agent action and an MCP tool');
+  assert.deepEqual(agent.actions.filter((key) => mcpTools.includes(key)), [SETUP], 'no other action is both an agent action and an MCP tool');
+  assert.deepEqual(sorted(new Set([...agent.actions, ...mcpTools])), sorted(actions.map((action) => action.key)), 'every action is reachable by a client');
   for (const key of [...agent.actions, ...mcpTools]) assert.ok(actionByKey.has(key), `${key} is an action`);
 });
 
 test('the wrapper of an action passes the caller of the client that lists the action, and the purpose follows the tool', () => {
-  for (const action of actions) {
+  for (const action of rovoActions) {
     const wrapper = wrappers.find(({ name }) => name === exportOf(action.key));
     const listedBy = agent.actions.includes(action.key) ? 'rovo' : 'mcp';
     assert.equal(wrapper.caller, listedBy, `${action.key}: handler ${wrapper.name} answers as ${wrapper.caller}`);
@@ -116,7 +135,7 @@ test('the wrapper of an action passes the caller of the client that lists the ac
   }
 });
 
-test('the verbs: the two actions that store lessons are CREATE (Rovo asks for a confirmation), the four that read are GET', () => {
+test('the verbs: the two actions that store lessons are CREATE (Rovo asks for a confirmation), the five that read are GET', () => {
   const verbs = Object.fromEntries(actions.map((action) => [action.key, action.actionVerb]));
   assert.deepEqual(verbs, {
     'get-lessonlock-checks': 'GET',
@@ -125,9 +144,10 @@ test('the verbs: the two actions that store lessons are CREATE (Rovo asks for a 
     'draft-lessons': 'CREATE',
     'read-incident-postmortem': 'GET',
     'propose-lessons': 'CREATE',
+    [SETUP]: 'GET',
   });
   assert.match(readme, /`draft-lessons`, a \*create\* action, so Rovo asks you to confirm it/);
-  assert.match(readme, /two of the Lessonlock tools only read, and `propose-lessons` writes\s+proposals, never checks/);
+  assert.match(readme, /three of the Lessonlock tools only read, and `propose-lessons` writes\s+proposals, never checks/);
 });
 
 test('the tool names drafting answers send the client to are the manifest keys of that client', () => {
@@ -201,11 +221,12 @@ test('every handler takes its text inputs through textInput, so the { value } wr
   assert.equal(parseRationale(textInput({ value: ' Because. ' })), 'Because.');
 });
 
-test('the Rovo actions declare no model, route or attestation, and their handlers ignore them; the MCP tools declare all three, optional', () => {
+test('the Rovo actions declare no model, route or attestation, and their handlers ignore them; the MCP tools declare all three, optional (the setup status declares none)', () => {
   for (const key of agent.actions) {
     for (const name of HIDDEN_INPUTS) assert.ok(!inputsOf(key).includes(name), `${key} does not declare ${name}`);
   }
-  for (const key of mcpTools) {
+  assert.deepEqual(inputsOf(SETUP), [], 'the setup status takes no input at all');
+  for (const key of signedTools) {
     for (const name of HIDDEN_INPUTS) {
       assert.ok(inputsOf(key).includes(name), `${key} declares ${name}`);
       assert.equal(actionByKey.get(key).inputs[name].required, false, `${key}: ${name} is optional`);
@@ -223,7 +244,8 @@ test('required flags: what a handler treats as mandatory is required, and what i
   assert.match(rovoSource, /if \(!issueKey\) return NO_KEY;/);
   assert.match(rovoSource, /if \(!issueKey\) return \{ refusal: NO_KEY \};/);
   assert.match(rovoSource, /No lessons were given\. Pass them in the "lessons" input/);
-  for (const action of actions) {
+  assert.deepEqual(requiredOf(SETUP), [], 'the setup status requires nothing');
+  for (const action of rovoActions) {
     const wanted = ['issueKey', ...(['draft-lessons', 'propose-lessons'].includes(action.key) ? ['lessons'] : [])].sort();
     assert.deepEqual(requiredOf(action.key), wanted, `${action.key}: required inputs`);
     for (const [name, input] of Object.entries(action.inputs)) {
@@ -250,7 +272,7 @@ test('a write takes the key from its input only; a read may fall back to the wor
 });
 
 test('the route names in the descriptions are the routes Lessonlock accepts', () => {
-  for (const key of mcpTools) {
+  for (const key of signedTools) {
     const text = actionByKey.get(key).inputs.route.description;
     for (const route of ROUTES) assert.ok(text.includes(route), `${key}: the route description names ${route}`);
     const named = text.match(/\b(?:vendor-api|openrouter|huggingface|org-internal|host-local|[a-z]+-[a-z]+)\b/g) ?? [];
@@ -271,13 +293,15 @@ const gatewayConfig = { privateKey: pair.privateKey, gatewayId: 'gw-contract', r
 const registered = { gatewayId: 'gw-contract', name: 'Contract', kind: 'local', publicKey: pair.publicKey.export({ format: 'jwk' }).x, revokedAt: null };
 const schemaOf = (key) => ({
   type: 'object',
-  properties: Object.fromEntries(Object.entries(actionByKey.get(key).inputs).map(([name, input]) => [name, { type: input.type, description: input.description }])),
+  properties: Object.fromEntries(Object.entries(actionByKey.get(key).inputs ?? {}).map(([name, input]) => [name, { type: input.type, description: input.description }])),
   required: requiredOf(key),
 });
 const SUFFIXES = ['', '_development', '_staging'];
 
-test('the proxy lists exactly the MCP tools of the manifest, keys without an underscore so the suffix can be told', () => {
-  assert.deepEqual(sorted(LESSONLOCK_TOOLS), sorted(mcpTools));
+test('the proxy lists exactly the MCP tools of the manifest that take a signature, keys without an underscore so the suffix can be told', () => {
+  assert.deepEqual(sorted(LESSONLOCK_TOOLS), sorted(signedTools));
+  // The setup status takes no input, so there is nothing to hide or sign: the proxy passes it on untouched.
+  for (const suffix of SUFFIXES) assert.equal(lessonlockTool(`${SETUP}${suffix}`), null, `${SETUP}${suffix} is not signed`);
   for (const key of mcpTools) assert.match(key, /^[a-z][a-z0-9-]*$/, `${key} has no underscore: "<key>_<environment>" splits unambiguously`);
   for (const key of agent.actions) assert.equal(lessonlockTool(key), null, `${key} is the Rovo agent's, not an MCP tool, and the proxy leaves it alone`);
   assert.ok(mcpToolOfSource && LESSONLOCK_TOOLS.includes(mcpToolOfSource[1]), 'the status tool rovo.js verifies is one the proxy signs for');
@@ -291,9 +315,9 @@ test('the proxy hides exactly the three inputs every MCP tool declares as option
   for (const suffix of SUFFIXES) {
     const proxy = createProxy(gatewayConfig);
     proxy.fromClient(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
-    const tools = [...mcpTools, ...agent.actions].map((key) => ({ name: `${key}${suffix}`, description: actionByKey.get(key).description, inputSchema: schemaOf(key) }));
+    const tools = [...new Set([...mcpTools, ...agent.actions])].map((key) => ({ name: `${key}${suffix}`, description: actionByKey.get(key).description, inputSchema: schemaOf(key) }));
     const out = JSON.parse(proxy.fromUpstream(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools } })));
-    for (const key of mcpTools) {
+    for (const key of signedTools) {
       const listed = out.result.tools.find((tool) => tool.name === `${key}${suffix}`);
       const expected = inputsOf(key).filter((name) => !HIDDEN_INPUTS.includes(name));
       assert.deepEqual(sorted(Object.keys(listed.inputSchema.properties)), sorted(expected), `${key}${suffix}: what the model sees`);
@@ -309,7 +333,7 @@ test('the proxy hides exactly the three inputs every MCP tool declares as option
 
 test('a call through the proxy carries exactly the declared inputs, and Jira accepts its signature under the manifest key, whatever the suffix', async () => {
   const seen = new Set();
-  for (const key of mcpTools) {
+  for (const key of signedTools) {
     for (const suffix of SUFFIXES) {
       const proxy = createProxy(gatewayConfig, { now: Date.now() });
       const everything = {
@@ -340,7 +364,7 @@ test('a call through the proxy carries exactly the declared inputs, and Jira acc
       });
       assert.equal(verdict.status, 'valid', `${key}${suffix}: ${JSON.stringify(verdict)}`);
       // The signature is for this tool: the same arguments under another tool's key do not verify.
-      const other = mcpTools.find((candidate) => candidate !== key);
+      const other = signedTools.find((candidate) => candidate !== key);
       const again = JSON.parse(createProxy(gatewayConfig).fromClient(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: `${key}${suffix}`, arguments: given } }))).params.arguments;
       const wrong = await verifyWith({ payload: again, tool: other, findGateway: async () => registered, recordNonce: async () => true });
       assert.equal(wrong.status, 'invalid');
@@ -351,7 +375,7 @@ test('a call through the proxy carries exactly the declared inputs, and Jira acc
 test('a model is told nothing about the three hidden inputs anywhere in a description the proxy leaves visible', () => {
   for (const key of mcpTools) {
     const action = actionByKey.get(key);
-    const visible = [action.description, ...Object.entries(action.inputs).filter(([name]) => !HIDDEN_INPUTS.includes(name)).map(([, input]) => input.description)];
+    const visible = [action.description, ...Object.entries(action.inputs ?? {}).filter(([name]) => !HIDDEN_INPUTS.includes(name)).map(([, input]) => input.description)];
     for (const text of visible) assert.doesNotMatch(text, /\b(attestation|gateway signature)\b/i, `${key}: a visible description names the hidden input`);
   }
 });
@@ -363,7 +387,7 @@ test('every action description fits 255 characters, counted in characters and in
     assert.ok([...action.description].length <= 255, `${action.key} description: ${[...action.description].length} characters`);
     assert.ok(Buffer.byteLength(action.description) <= 255, `${action.key} description: ${Buffer.byteLength(action.description)} bytes`);
     assert.ok(action.name.length > 0 && action.name.length <= 60, `${action.key} name`);
-    for (const [name, input] of Object.entries(action.inputs)) {
+    for (const [name, input] of Object.entries(action.inputs ?? {})) {
       assert.ok(Buffer.byteLength(input.description) <= 255, `${action.key}.${name} description: ${Buffer.byteLength(input.description)} bytes`);
     }
   }
@@ -385,7 +409,7 @@ test('what a description promises about access matches the defaults of the AI ac
 test('the prompt names every action of the agent, and only those, by their keys', () => {
   const named = new Set(agent.prompt.match(/\b(?:get|draft)-[a-z]+(?:-[a-z]+)*\b/g) ?? []);
   for (const key of agent.actions) assert.ok(named.has(key), `the prompt names ${key}`);
-  for (const key of mcpTools) assert.ok(!agent.prompt.includes(key), `the prompt does not send the agent to the MCP tool ${key}`);
+  for (const key of signedTools) assert.ok(!agent.prompt.includes(key), `the prompt does not send the agent to the MCP tool ${key}`);
   const known = new Set([...agent.actions]);
   for (const name of named) assert.ok(known.has(name), `${name} in the prompt is an action of the agent`);
   // The inputs the prompt tells the agent to fill.
@@ -491,10 +515,11 @@ test('the skill makes the same promise as the prompt: it reads and explains, and
 
 test('the README names the tools and the inputs the manifest declares', () => {
   const section = readme.slice(readme.indexOf('## From ChatGPT, Claude or another MCP client'), readme.indexOf('### Draft lessons with your own model'));
-  assert.match(section, /Three tools are available to MCP clients/);
+  assert.match(section, /Four tools are available to MCP clients/);
   for (const key of mcpTools) assert.ok(section.includes(`\`${key}\``), `the README names ${key}`);
-  for (const key of agent.actions) assert.ok(!section.includes(`\`${key}\``), `the MCP section does not name the agent's ${key}`);
-  assert.match(section, /Each tool also takes three optional inputs/);
+  for (const key of agentOnly) assert.ok(!section.includes(`\`${key}\``), `the MCP section does not name the agent's ${key}`);
+  assert.match(section, /Each of the three work item tools also takes three optional inputs/);
+  assert.match(section, /`get-lessonlock-setup-status` takes no input and only reads/);
   for (const name of HIDDEN_INPUTS) assert.ok(section.includes(`\`${name}\``), `the README names the input ${name}`);
   assert.match(readme, /For the three Lessonlock tools it hides the inputs\s+`attestation`, `route` and `model` from the model/);
   assert.match(readme, new RegExp(`https://mcp\\.atlassian\\.com/forge/${manifest.app.id.split('/').pop()}`));
@@ -549,7 +574,7 @@ test('SKILL.md tells its readers only to call tools the skill depends on', () =>
   assert.deepEqual(sorted(named), sorted(skillModule.dependencies.tools));
   // The skill is attached to the agent, so a tool it depends on is an action of the agent; the MCP tools are not.
   for (const tool of skillModule.dependencies.tools) assert.ok(agent.actions.includes(tool), `${tool} is an action of the agent`);
-  for (const tool of mcpTools) assert.ok(!named.has(tool) && !agent.actions.includes(tool), `${tool} is not the agent's`);
+  for (const tool of signedTools) assert.ok(!named.has(tool) && !agent.actions.includes(tool), `${tool} is not the agent's`);
 });
 
 test('the skill\'s claims about an answer are the shape summarize() gives', () => {
@@ -579,6 +604,121 @@ test('every reason code the skill explains is one the tools can return: the skil
   const failedRead = 'Lessonlock could not read the checks right now';
   assert.ok(rovoSource.includes(`return '${failedRead}.`), 'rovo.js answers a failed read with these words and no code');
   assert.match(skillSource, new RegExp(`An answer in words with no reason code \\(\\*${failedRead}\\*\\)`));
+});
+
+// --- 6b. The setup status for administrators ------------
+
+test('the setup status: one GET action with no inputs, listed by the agent and by the MCP module, under the name the admin skill will use', () => {
+  const action = actionByKey.get(SETUP);
+  assert.equal(SETUP_TOOL, SETUP, 'core/setupstatus.js names the manifest key');
+  assert.equal(action.actionVerb, 'GET');
+  assert.equal(action.inputs, undefined);
+  assert.equal(action.function, 'rovo-get-setup-status');
+  assert.equal(functionByKey.get('rovo-get-setup-status').handler, 'index.getSetupStatus');
+  assert.ok([...action.description].length <= 255);
+  assert.match(action.description, /^Read-only, for Jira administrators\./);
+  assert.match(action.description, /Changes are made on the admin page\.$/);
+  assert.ok(agent.actions.includes(SETUP) && mcpTools.includes(SETUP));
+  // The agent is told when to call it, that it is read-only and where changes are made.
+  assert.match(agent.prompt, /call\s+get-lessonlock-setup-status and answer from it \(it is read-only and answers Jira administrators only\)/);
+  assert.match(agent.prompt, /send the\s+administrator to the Lessonlock admin page for any change/);
+  assert.match(agent.prompt, /never call a project covered where it says the\s+gate was not observed/);
+});
+
+test('the setup handler reads no input, only the context, and decides by the AI controls first, then by the Jira administrator check', () => {
+  const inputsRead = new Set([...setupSource.matchAll(/payload\??\.(\w+)/g)].map(([, name]) => name));
+  assert.deepEqual(sorted(inputsRead), ['context']);
+  const gate = setupSource.indexOf('decideSetupRequest(');
+  const admin = setupSource.indexOf('userIsJiraAdmin()');
+  const firstRead = setupSource.indexOf('getSettings()');
+  assert.ok(gate > 0 && admin > gate && firstRead > admin, 'AI controls, then the administrator check, then the rows');
+  assert.match(setupSource, /if \(!\(await userIsJiraAdmin\(\)\)\) \{\s*const text = answerText\(NOT_ADMIN_ANSWER\);/);
+  // The check is the admin page's own, asked of Jira as the user.
+  assert.match(read(APP, 'src', 'jira.js'), /export const userIsJiraAdmin = async \(\) => \{\s*const query = new URLSearchParams\(\{ permissions: 'ADMINISTER' \}\);\s*const response = await asUser\(\)\.requestJira\(route`\/rest\/api\/3\/mypermissions\?\$\{query\}`/);
+});
+
+test('the setup handler reads with the admin page\'s store functions and writes only its audit entry and the daily counter', () => {
+  const imports = [...setupSource.matchAll(/import \{([^}]*)\} from '(\.\/store\/[A-Za-z]+|\.\/jira|\.\/lifecycle)';/g)]
+    .map(([, names, from]) => [from, names.split(',').map((name) => name.trim()).filter(Boolean).sort()]);
+  assert.deepEqual(Object.fromEntries(imports), {
+    './jira': ['listProjects', 'searchKeys', 'statusNames', 'userIsJiraAdmin'],
+    './lifecycle': ['ensureSchema'],
+    './store/aicap': ['aiUsedOn', 'reserveAiRequest'],
+    './store/audit': ['audit'],
+    './store/companionKeys': ['listCompanionKeys'],
+    './store/detector': ['listBypasses'],
+    './store/gateways': ['listGateways'],
+    './store/lessonmap': ['lessonRows', 'recentClearanceRows'],
+    './store/lessons': ['allKnowledgeVersions'],
+    './store/settings': ['aiSettingsStored', 'approverPermissionStored', 'forgeLlmSettingsStored', 'getSettings', 'privacyLevels', 'projectAccessStored'],
+    './store/sightings': ['listActivity', 'listSightings'],
+    './store/stats': ['counts'],
+  });
+  // Every store function it reads is one the admin page reads too.
+  const adminSource = read(APP, 'src', 'resolvers', 'admin.js');
+  for (const [from, names] of imports) {
+    if (from === './lifecycle') continue;
+    for (const name of names.filter((candidate) => !['audit', 'reserveAiRequest'].includes(candidate))) {
+      assert.match(adminSource, new RegExp(`\\b${name}\\b`), `${name} (${from}) is read by the admin page too`);
+    }
+  }
+  const actionsAudited = new Set([...setupSource.matchAll(/action: '([A-Z_]+)'/g)].map(([, name]) => name));
+  assert.deepEqual([...actionsAudited], ['AI_ACCESS']);
+});
+
+const sampleStatus = () => setupStatus({
+  settings: { allowSelfApproval: false, defaultPrivacyLevel: 'FILTERED' },
+  ai: aiSettingsState({}),
+  provider: forgeLlmState({}),
+  approver: { permission: null, invalid: false },
+  levels: {},
+  projects: [{ id: '10001', key: 'PAY', name: 'Payments' }],
+  stats: { proposed: 0, confirmed: 1, approvals: 0, notices: 0 },
+  samples: 1,
+  coverage: [{ key: 'PAY', name: 'Payments', state: 'NONE', note: 'Nothing observed yet.', transitions: [], bypasses: [], activity: null }],
+  gateways: [{ gatewayId: 'g'.repeat(32), name: 'A gateway', kind: 'local', publicKey: 'k'.repeat(43), revokedAt: null }],
+  companionKeys: [{ keyId: 'c1', label: 'A companion', publicKey: 'p'.repeat(43), revokedAt: null }],
+  map: { totals: { components: 1, confirmed: 1, proposed: 0, retired: 0 }, approvals: { read: 0, total: 0, current: 0, expired: 0, ended: 0, truncated: false } },
+  aiToday: 1,
+});
+
+test('the shape of the setup answer: the fields it is meant to have, and no key, ID or text of a gateway, companion, lesson or person', () => {
+  const answer = sampleStatus();
+  assert.deepEqual(Object.keys(answer), ['code', 'readOnly', 'asOf', 'installed', 'notObserved', 'gateCoverage', 'moreProjects', 'settings', 'projects', 'gateways', 'companion', 'lessons', 'approvals']);
+  assert.equal(answer.code, SETUP_CODES.OK);
+  assert.deepEqual(Object.keys(answer.installed), ['checklist', 'lessonsConfirmed', 'componentsSeen', 'gateSeen']);
+  assert.deepEqual(answer.installed.checklist.map((item) => item.step), ['component', 'gate', 'selfConfirmation', 'sampleData', 'lessonConfirmed', 'approved', 'expiryNotified']);
+  for (const item of answer.installed.checklist) assert.ok([true, false, null].includes(item.done), `${item.step}: done is true, false or null (not observed)`);
+  assert.deepEqual(Object.keys(answer.gateCoverage[0]), ['key', 'name', 'state', 'note', 'transitions', 'bypasses', 'activity']);
+  assert.deepEqual(sorted(Object.values(COVERAGE_STATES)), ['BYPASSED', 'GATE_NOT_SEEN', 'GATE_SEEN', 'NOT_OBSERVED']);
+  assert.deepEqual(Object.keys(answer.settings), [
+    'selfConfirmation', 'whoMayApprove', 'lessonsApply', 'gateForSubtasks', 'overridesByProjectAdmins', 'defaultPrivacyLevel',
+    'aiEnabled', 'rovoEnabled', 'mcpEnabled', 'aiDailyCap', 'aiRequestsToday', 'aiSettingsInvalid', 'bypassDetector',
+    'forgeLlmEnabled', 'forgeLlmDailyCap', 'forgeLlmSettingsInvalid',
+  ]);
+  assert.deepEqual(Object.keys(answer.projects[0]), ['key', 'name', 'privacyLevel', 'followsDefault', 'aiAccessAdjusted']);
+  assert.deepEqual(answer.gateways, { active: 1, revoked: 0, kinds: { local: 1, internal: 0 } });
+  assert.deepEqual(answer.companion, { paired: true, activeKeys: 1 });
+  assert.deepEqual(Object.keys(answer.lessons), ['confirmed', 'proposed', 'retired']);
+  assert.deepEqual(Object.keys(answer.approvals), ['current', 'expired', 'ended', 'read', 'total', 'truncated', 'note']);
+  const text = JSON.stringify(answer);
+  for (const leak of ['g'.repeat(32), 'k'.repeat(43), 'p'.repeat(43), 'A gateway', 'A companion', 'c1']) assert.ok(!text.includes(leak), `the answer does not carry ${leak}`);
+  assert.doesNotMatch(text, /accountId|stampHash|publicKey|fingerprint/);
+  // What Lessonlock cannot know is said in the admin page's own words.
+  assert.match(answer.notObserved, /^Jira does not let an app read which workflows carry the Lessonlock gate/);
+  assert.match(read(APP, 'src', 'frontend', 'admin.jsx'), /<Text>\{COVERAGE_EXPLAINED\}<\/Text>/);
+});
+
+test('the refusal codes of the setup status: NOT_ADMIN alone carries nothing, the AI controls carry their text', () => {
+  assert.deepEqual(sorted(Object.values(SETUP_CODES)), ['CAP', 'DISABLED', 'NOT_ADMIN', 'OK', 'SCHEMA_PENDING', 'SETTING_INVALID', 'UNAVAILABLE']);
+  assert.deepEqual(NOT_ADMIN_ANSWER, { code: 'NOT_ADMIN' });
+  assert.equal(JSON.stringify(NOT_ADMIN_ANSWER), '{"code":"NOT_ADMIN"}');
+  assert.deepEqual(refusalAnswer({ allowed: false, reason: 'CAP', cap: 7 }), { code: 'CAP', message: refusalText({ reason: 'CAP', cap: 7 }) });
+  assert.deepEqual(Object.keys(refusalAnswer({ allowed: false, reason: 'DISABLED', scope: 'all' })), ['code', 'message']);
+  for (const answer of [SCHEMA_PENDING_ANSWER, UNAVAILABLE_ANSWER]) assert.deepEqual(Object.keys(answer), ['code', 'message']);
+  // The README names the tool and its refusal for anyone who is not an administrator.
+  assert.match(readme, /`get-lessonlock-setup-status`, a read-only view of what the admin page shows/);
+  assert.match(readme, /gets `NOT_ADMIN` and nothing more/);
 });
 
 // --- 7. Mismatches found (todo) ----------------------------------------------

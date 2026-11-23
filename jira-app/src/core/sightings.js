@@ -59,6 +59,21 @@ export const COVERAGE = Object.freeze({
   NONE: 'NONE',        // nothing observed yet: not measured, not "covered"
 });
 
+// What the admin page says about the limits of what it shows, above the
+// table, and what a project with nothing observed is. One text each, shown on
+// the page and given to an administrator's AI assistant (core/setupstatus.js),
+// so the two never disagree about what Lessonlock can know.
+export const COVERAGE_EXPLAINED =
+  'Jira does not let an app read which workflows carry the Lessonlock gate, so Lessonlock records every run of its gate ' +
+  'instead: the project, the transition and the outcome. A project where people approve or attest but the gate has never ' +
+  'run is a warning: its workflow has no gate, or lost it. A project with nothing observed is not covered; it is not ' +
+  'measured yet. With the detector on (Settings → Transitions that bypass the gate), a status change of a work item ' +
+  'that lessons apply to into a done-category status, the transition that closes it, with no run of the gate on that ' +
+  'transition is a failure: Bypassed. Both tables start empty on the version that added them, so a project the gate ran ' +
+  'in before that upgrade appears here only after its next gated transition.';
+
+export const NOT_OBSERVED_NOTE = 'Nothing observed yet: no gated transition and no approval or attestation in this project.';
+
 const parseTime = (value) => {
   const time = Date.parse(value ?? '');
   return Number.isNaN(time) ? null : time;
@@ -140,7 +155,7 @@ export const coverageRows = ({ projects = [], sightings = [], activity = [], byp
       const used = Boolean(row.activity && (row.activity.approvals > 0 || row.activity.attestations > 0));
       const open = row.bypasses.filter((bypass) => bypass.open);
       let state = COVERAGE.NONE;
-      let note = 'Nothing observed yet: no gated transition and no approval or attestation in this project.';
+      let note = NOT_OBSERVED_NOTE;
       if (open.length) {
         state = COVERAGE.BYPASSED;
         const changes = open.reduce((sum, bypass) => sum + bypass.count, 0);

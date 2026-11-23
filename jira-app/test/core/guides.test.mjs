@@ -103,7 +103,10 @@ test('the setup skill is a skill: front matter with a name and a description, an
   assert.match(setupSkill, /^---\nname: lessonlock-setup\ndescription: .{40,}\n/);
   assert.doesNotMatch(setupSkill, /^allowed-tools:/m, 'this skill has no tools, by design');
   const manifest = read('../../manifest.yml');
-  const entry = manifest.slice(manifest.indexOf('- key: lessonlock-setup-skill'), manifest.indexOf('rovo:mcp'));
+  // The module's own lines: up to the next module of the list (the admin skill, which has a tool) or rovo:mcp.
+  const start = manifest.indexOf('- key: lessonlock-setup-skill');
+  const next = manifest.indexOf('- key:', start + 1);
+  const entry = manifest.slice(start, Math.min(next === -1 ? Infinity : next, manifest.indexOf('rovo:mcp')));
   assert.match(entry, /dir: skills\/lessonlock-setup/);
   assert.doesNotMatch(entry, /dependencies/, 'no tool dependencies for a skill that presses nothing');
 });

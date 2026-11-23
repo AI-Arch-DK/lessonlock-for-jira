@@ -80,6 +80,11 @@ modules:
         settings, say so and point to "Propose lessons from description" in the panel, which uses rules only. If it
         refuses because the user may not edit the incident, say so: that button needs the same permission, so someone
         who may edit the incident proposes the lessons, in the panel or through you.
+
+        When a Jira administrator asks how Lessonlock is set up or what is still missing, call
+        get-lessonlock-setup-status and answer from it (it is read-only and answers Jira administrators only): send the
+        administrator to the Lessonlock admin page for any change, and never call a project covered where it says the
+        gate was not observed.
       conversationStarters:
         - Why is this work item blocked?
         - Which Lessonlock checks are still open here?
@@ -90,6 +95,7 @@ modules:
         - get-lessonlock-checks
         - get-incident-postmortem
         - draft-lessons
+        - get-lessonlock-setup-status
       skills:
         - lessonlock-gate-skill
         - lessonlock-setup-skill
@@ -108,11 +114,15 @@ modules:
       source:
         dir: skills/lessonlock-setup
     # How the app is administered: where each setting is and what it changes
-    # (docs/guides/operate-admin.md). No tools: every setting is changed by a
+    # (docs/guides/operate-admin.md). Its one tool reads the setup and changes
+    # nothing (get-lessonlock-setup-status): every setting is changed by a
     # person on the admin page.
     - key: lessonlock-admin-skill
       source:
         dir: skills/lessonlock-admin
+      dependencies:
+        tools:
+          - get-lessonlock-setup-status
   rovo:mcp:
     - key: lessonlock-mcp
       name: Lessonlock
@@ -120,6 +130,7 @@ modules:
         - get-lessonlock-status
         - read-incident-postmortem
         - propose-lessons
+        - get-lessonlock-setup-status
   action:
     - key: get-lessonlock-checks
       name: Get Lessonlock checks
@@ -252,6 +263,11 @@ modules:
           type: string
           required: false
           description: Added by a Lessonlock gateway your Jira admin registered, never written by you. Without a valid one the request counts as an external AI client, whatever route it declares.
+    - key: get-lessonlock-setup-status
+      name: Get Lessonlock setup status
+      function: rovo-get-setup-status
+      actionVerb: GET
+      description: Read-only, for Jira administrators. What Lessonlock is set up with and what is still missing - checklist, where the gate has been seen, settings, privacy levels, gateways, companion, counts of lessons and approvals. Changes are made on the admin page.
   sql:
     - key: main
       engine: mysql
@@ -379,6 +395,8 @@ modules:
       handler: index.getPostmortemForMcp
     - key: mcp-draft-lessons
       handler: index.draftLessonsForMcp
+    - key: rovo-get-setup-status
+      handler: index.getSetupStatus
     - key: run-expiry-notices
       handler: index.runExpiryNotices
       timeoutSeconds: 900

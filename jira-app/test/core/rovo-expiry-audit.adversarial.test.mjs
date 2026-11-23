@@ -479,7 +479,7 @@ test('every Rovo action and MCP tool of the manifest names a function the app ex
   const manifest = read('../manifest.yml');
   const index = read('index.js');
   const actions = [...manifest.matchAll(/^\s+function: ((?:rovo|mcp)-[a-z-]+)$/gm)].map((match) => match[1]);
-  assert.equal(actions.length, 6);
+  assert.equal(actions.length, 7, "six actions of src/rovo.js and the setup status of src/setup.js");
   for (const action of actions) {
     const handler = manifest.match(new RegExp(`key: ${action}\\n\\s+handler: index\\.(\\w+)`))?.[1];
     assert.ok(handler && new RegExp(`\\b${handler}\\b`).test(index), `${action} → ${handler}`);
