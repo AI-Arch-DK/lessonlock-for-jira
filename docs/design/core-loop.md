@@ -321,6 +321,7 @@ only (decision M, 2026-11-07), or more where the admin trusts a declared interna
 | `draft-lessons` | the `rovo:agent` only | `rovo` | the titles stored as `PROPOSED` lessons, and how many were already there |
 | `read-incident-postmortem` | the `rovo:mcp` tools only | `mcp` | the incident's description and comments as text, for drafting; OPEN projects only, unless widened (decision N) |
 | `propose-lessons` | the `rovo:mcp` tools only | `mcp` | the titles stored as `PROPOSED` lessons with extractor `mcp`; OPEN projects only, unless widened (decision N) |
+| `get-lessonlock-setup-status` | the `rovo:agent` **and** the `rovo:mcp` tools | not known: both rows must be on (below) | the setup as the admin page shows it, for a Jira administrator only (*Setup status for administrators*, below) |
 
 The level of an answer is the most restrictive of the work item's project and the source projects of the lessons that
 apply (`lessons.source_project_id`, v012; lessons stored earlier get it from their source work item, read as the app,
@@ -395,6 +396,59 @@ client gets is decided by a level table and by adjustments per project, set by a
 
 Drafting refusals name the level, never a route to declare or the project's adjustments; the status texts say the
 details are withheld, or nothing is shared, "by the AI access settings for the work item's data (privacy level L)".
+
+
+An administrator's AI assistant can read how Lessonlock is set up instead of guessing: the action
+`get-lessonlock-setup-status` (function `rovo-get-setup-status`, handler `src/setup.js`, the answer built by the pure
+`core/setupstatus.js`) is `GET`, takes **no input** and writes nothing but its audit entry and a slot of the daily limit.
+It is listed as an action of the Lessonlock agent and as an MCP tool, and it is the one tool the admin skill
+(`lessonlock-admin-skill`, `skills/lessonlock-admin/SKILL.md`) depends on, so the general Rovo chat reaches it
+through that skill. The agent's prompt tells it to use the tool for
+setup questions, to send the administrator to the admin page for any change, and never to call a project covered where
+the answer says the gate was not observed.
+
+- **Order, fail closed.** (1) The AI controls, before anything is read: an invalid stored AI setting →
+  `SETTING_INVALID`; the site switch, then the client → `DISABLED`; then a slot of the daily limit → `CAP`. One action
+  serves both clients and Lessonlock cannot tell them apart (spike 05: only an undocumented missing `context.agentId`),
+  so the request needs **both** the `rovo` row and the `external` row on (`decideSetupRequest`); it is never answered as
+  a gateway, since it has no `attestation` input and the gateway proxy leaves it alone. (2) The caller must be a Jira
+  administrator: `userIsJiraAdmin`, the admin page's own check (`GET /rest/api/3/mypermissions?permissions=ADMINISTER`
+  as the user); anyone else gets exactly `{"code":"NOT_ADMIN"}`, a permission check Jira does not answer counts as no.
+  (3) A database still being set up → `SCHEMA_PENDING`; any failure while reading → `UNAVAILABLE` with the admin page's
+  path, never a partial status.
+- **Audit.** Every request is an `AI_ACCESS` entry with `purpose: 'setup'`, `decision` `SENT` or `DENIED`, the `reason`
+  of a refusal (`DISABLED` with the `row`, `CAP`, `SETTING_INVALID` with the settings, `NOT_ADMIN`) and the size of the
+  answer; `client` is `rovo` when the request carries an agent ID, else `mcp` — a label, it decides nothing. The actor
+  column as for every AI request; no account ID in the detail. The audit log reads *setup status for an administrator;
+  setup status sent* or *refused; not a Jira administrator*; the *AI usage* tab counts it under the purpose *Setup
+  status for an administrator*.
+- **The answer** (`code: 'OK'`), every number from the store function the admin page reads (`getAdmin`,
+  `getLessonMap`): `readOnly` (where changes are made), `asOf`; `installed.checklist`, the seven steps of *Get started*
+  with `done` true or false where the page shows a Done mark, and **null** where Lessonlock cannot observe the step (a
+  project's component until a lesson names one, the gate in a workflow until it has run), with `lessonsConfirmed`,
+  `componentsSeen` (components lessons or approvals name, from the lesson map) and `gateSeen`; `notObserved`, the
+  page's own paragraph on what Lessonlock cannot know (`COVERAGE_EXPLAINED` in `core/sightings.js`, which the page now
+  renders too); `gateCoverage`, per project the key, the name, the state `GATE_SEEN` / `GATE_NOT_SEEN` /
+  `NOT_OBSERVED` / `BYPASSED`, the page's note, the transitions the gate ran on (status names, runs, last seen, last
+  code; no work item key), the bypassed transitions and the activity; `moreProjects`; `settings` (`selfConfirmation`,
+  `whoMayApprove`, `lessonsApply`, `gateForSubtasks`, `overridesByProjectAdmins`, `defaultPrivacyLevel`, `aiEnabled`,
+  `rovoEnabled`, `mcpEnabled` — a row Off at every level and in every project — `aiDailyCap`, `aiRequestsToday`,
+  `aiSettingsInvalid`, `bypassDetector`, `forgeLlmEnabled`, `forgeLlmDailyCap`, `forgeLlmSettingsInvalid`); `projects`
+  (key, name, privacy level, whether it follows the default, whether its AI access is adjusted); `gateways` (active,
+  revoked, active by kind; no key, ID or name); `companion` (paired, active keys; no fingerprint, workspace or
+  repository); `lessons` (confirmed, proposed, retired); `approvals` as they stand now (current, expired, ended, how
+  many were read of how many, truncated). No account ID, no work item or lesson text, no stamp hash.
+- **Tests.** `test/core/setup-status.test.mjs` drives the real handler with Forge faked (administrator, not an
+  administrator, a permission check that fails, the site switch, each row off, the cap, an invalid setting, the schema,
+  a failing store, the whole answer, nothing private in the answer, the audit or the logs);
+  `mcp-tools-contract.adversarial.test.mjs` section 6b pins the manifest entry, the prompt, the stores read, the shape
+  and the refusal codes.
+- **`forge lint`, 2026-11-23** (`forge lint -e development --verbose`, Forge CLI 15.0.0, on this change with the admin
+  skill's dependency):
+  `MAJOR_VERSION_RULE`: "This deployment triggers a minor version upgrade in the default environment." (changes listed:
+  `extensions` removed `core:compatibility`, the known false alarm; `requiresLicense`); `SYSTEM_USER_CHANGE_RULE`: "No
+  system user changes detected"; `MANIFEST_INVALID_RULE`: "Manifest is valid"; "No issues found." A minor version, no
+  new scope. Not deployed; not yet seen on a site.
 
 ### Local AI gateways (decision Q)
 
@@ -913,6 +967,6 @@ the submission.
 - `jira-app/src/core/` — pure functions, no Forge imports, unit-tested with `node --test` (`npm test`):
   `components.js`, `adf.js`, `extract.js`, `draft.js`, `evaluate.js`, `input.js`, `notice.js`, `privacy.js`,
   `disclosure.js`, `audit.js`, `sample.js`, `provenance.js`, `export.js`, `access.js`, `sightings.js`, `bypass.js`,
-  `postmortem.js`, `lessonmap.js` (`input.js` also holds the secret
+  `postmortem.js`, `lessonmap.js`, `setupstatus.js` (`input.js` also holds the secret
   and personal data scan).
 - Store, resolvers, validator and Rovo actions call `core/` and only add I/O.
