@@ -34,6 +34,14 @@ to MCP-compatible apps → Enable tools`):
 - `read-incident-postmortem` — read an incident's description and comments as text, where the AI access settings
   grant your kind of client the incident text (by default projects at `OPEN`).
 - `propose-lessons` — store lessons you drafted as **proposals**. They are not checks and block nothing.
+- `get-lessonlock-setup-status` — read back what the site is set up with and what is still missing: the checklist,
+  where the gate has been seen, the settings and their values, the privacy levels, the registered gateways, the
+  companion, and counts of lessons and approvals. Read-only; it changes nothing, and the answer says so. **Only for
+  a Jira administrator:** Lessonlock asks Jira whether the person you are working for is one, and anyone else gets
+  the code `NOT_ADMIN` and nothing else. Two things to know before you reach for it: the app cannot tell the Rovo
+  agent from an MCP client, so the request needs **both** the Rovo row and the external row of the AI access table
+  switched on; and it takes one slot of the daily AI limit like any other request. It carries no account IDs, no
+  work item text and no lesson text — project keys and names, status names and counts.
 
 Everything you receive obeys the project's privacy level and the administrator's AI access settings, and every
 request about a work item the person can see is in the audit log.
@@ -49,7 +57,7 @@ request about a work item the person can see is in the audit log.
 | Approving, sending back, revoking, overriding | A judgement about a change, recorded against their account. |
 | Every admin setting | Privacy level, AI access, who may approve, limits, switches. |
 
-You have no tool for any of these, and that is deliberate: six actions exist in the app and not one of them writes an
+You have no tool for any of these, and that is deliberate: seven actions exist in the app and not one of them writes an
 approval, an attestation or a confirmation. If you are asked to "just approve it", say that you cannot and that the
 button is in the Lessonlock panel on the work item.
 

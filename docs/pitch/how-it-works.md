@@ -218,7 +218,7 @@ only when the platform says Haiku is unavailable — for drafts that arrive as p
 replaced before the text leaves the app, each call against both daily limits and in the audit log with its tokens,
 and the bill to this app's developer. It is the `llm` module that makes the version carrying it a major one.
 
-Six actions exist, and none of them confirms, attests, approves or edits a lesson:
+Seven actions exist, and none of them confirms, attests, approves or edits a lesson:
 
 | Action | Reached by | Returns |
 |---|---|---|
@@ -228,6 +228,7 @@ Six actions exist, and none of them confirms, attests, approves or edits a lesso
 | `draft-lessons` | the Rovo agent | the lessons it wrote, stored as proposals |
 | `read-incident-postmortem` | MCP clients | the incident's text, for drafting |
 | `propose-lessons` | MCP clients | the lessons the client wrote, stored as proposals |
+| `get-lessonlock-setup-status` | the Rovo agent, a skill and MCP clients | what the site is set up with and what is missing, to a **Jira administrator** only — read-only, no account IDs and no work item or lesson text; anyone else gets `NOT_ADMIN`. The app cannot tell the agent from an MCP client, so it needs both rows of the AI access table on, and it takes a slot of the daily limit |
 
 - The incident text an AI client receives has every secret **the scan recognises** replaced before it leaves the
   app (a password with no word marking it as one is not found, by design), carries no comment

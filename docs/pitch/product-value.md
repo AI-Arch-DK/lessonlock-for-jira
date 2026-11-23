@@ -127,7 +127,7 @@ What we did not find elsewhere is the **cause** and the **reach**:
    Rovo agent, an MCP client (including a model on the user's own machine) or a sentence selected on a Confluence
    page can all propose a lesson — the Confluence path by code and unit tests; its live run was made with a separate
    throwaway app, not with Lessonlock itself. None of them can confirm, attest or approve anything: the app exposes
-   six actions
+   seven actions
    and not one of them writes an approval or a check. Each AI-drafted lesson is matched back against the incident's
    own text and marked **Found in the postmortem** with the quote, **Not in the postmortem**, or **Not checked
    against the postmortem** when the text could not be read — a check that did not run is never reported as "not
@@ -301,6 +301,7 @@ Bonus target: **Best Agents** — the Lessonlock agent in Rovo explains any bloc
 enforces, so it has no separate opinion to be wrong about — though its wording is a language model's, and in one
 recorded turn it answered a question about a source incident from its instructions without asking the app at all. It
 can also draft lessons from an incident, with every secret the scan recognises removed before the text leaves the
-app, grounding checked afterwards, and a person confirming. The same three tools are available to any
+app, grounding checked afterwards, and a person confirming. The same tools — four of them, one only for a Jira
+administrator reading the setup back — are available to any
 MCP client, including a model on the user's own machine, under the administrator's AI access settings; a `rovo:skill`
 teaches an agent how to prepare a change for the gate.

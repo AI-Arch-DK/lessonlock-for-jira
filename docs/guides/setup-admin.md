@@ -105,6 +105,13 @@ tab — that pair is the sign it took effect. Defaults are in brackets.
 - **Local AI gateways** — register a gateway by its **public** key to have its signed requests answered as a model
   inside your organisation or on a user's machine. A model or route a client merely *declares* changes nothing.
 
+Once these are set, your own AI assistant can **read the result back** rather than ask you: the action
+`get-lessonlock-setup-status` returns what the site is set up with and what is still missing, and Lessonlock answers
+it only to a Jira administrator (anyone else gets `NOT_ADMIN`). It changes nothing — every setting on this page is
+changed by a person — and it needs both the Rovo row and the external row of the **AI access** table switched on,
+because the app cannot tell the Rovo agent from an MCP client; it also takes one slot of the daily AI limit. The
+guide for such an assistant is [guide-for-ai-assistants.md](../guide-for-ai-assistants.md).
+
 **The sign for all of these:** the notice on the page, and the matching entry in the audit log. If a stored setting
 cannot be read, the page says so in red and every AI request is refused until you set it again — the app does not
 guess a default.

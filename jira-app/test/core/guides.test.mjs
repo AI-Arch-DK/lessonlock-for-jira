@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { CODES } from '../../src/core/codes.js';
+import { SETUP_CODES } from '../../src/core/setupstatus.js';
 
 // The guides tell a person — or an AI assistant working for one — which button
 // to press and which setting to switch. A name that no longer exists in the
@@ -62,11 +63,16 @@ const NOT_CODES = new Set([
   'OPEN', 'FILTERED', 'SEALED', 'UTC', 'MCP', 'SKILL', 'README', 'PRIVACY', 'TERMS', 'JQL', 'SCOPE',
 ]);
 
-test('every code-looking word in the guides is a reason code of the gate', () => {
+// Two sets of codes are real: the gate's reason codes, and the answers of
+// get-lessonlock-setup-status (NOT_ADMIN and the refusals it shares with the
+// AI controls). A word in capitals that is in neither is an invention.
+const EVERY_CODE = new Set([...Object.keys(CODES), ...Object.keys(SETUP_CODES)]);
+
+test('every code-looking word in the guides is a code the product answers with', () => {
   for (const [where, text] of [['the guide', guide], ['the setup skill', setupSkill], ['llms.txt', llms]]) {
     for (const word of new Set(text.match(/\b[A-Z][A-Z_]{3,}\b/g) ?? [])) {
       if (NOT_CODES.has(word)) continue;
-      assert.ok(Object.hasOwn(CODES, word), `${where} writes "${word}", which is not a reason code`);
+      assert.ok(EVERY_CODE.has(word), `${where} writes "${word}", which is not a code the product answers with`);
     }
   }
 });

@@ -597,7 +597,8 @@ proposals, and rule 1 applies as to any other.
   `draft-lessons` says so, and the agent prompt repeats it to the user. `draft-lessons` has `actionVerb: CREATE`,
   which Rovo asks the user to confirm before the action runs: a "Please review" card with the action name, the key,
   the lessons and the rationale, and the buttons *Confirm selected* / *Cancel* (seen live 2026-11-06). The MCP module
-  exposes three tools: `get-lessonlock-status`, and `read-incident-postmortem` and `propose-lessons` for drafting at
+  exposes four tools: `get-lessonlock-setup-status` (a Jira administrator only), `get-lessonlock-status`, and
+  `read-incident-postmortem` and `propose-lessons` for drafting at
   `OPEN` (decision M, B1), or where the admin's trust switches widen it (decision N).
 - **Found in the postmortem or not** (added 2026-11-07, A7, decision M; `core/grounding.js`, v015). The live run of
   the MCP drafting spike showed why: of five lessons a local model wrote, two came word for word from "What we will do
