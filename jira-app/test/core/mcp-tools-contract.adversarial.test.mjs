@@ -152,7 +152,8 @@ test('the Rovo agent in the front end is the agent of the manifest', () => {
   assert.ok(match);
   assert.equal(match[1], agent.key);
   assert.equal(match[2], agent.name);
-  assert.deepEqual(agent.skills, [skillModule.key]);
+  // The gate skill first; the admin skill (no tools) rides along since 2026-11-22.
+  assert.deepEqual(agent.skills, manifest.modules['rovo:skill'].map((skill) => skill.key));
 });
 
 // --- 2. The inputs ----------------------------------------------------------

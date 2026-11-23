@@ -92,6 +92,7 @@ modules:
         - draft-lessons
       skills:
         - lessonlock-gate-skill
+        - lessonlock-admin-skill
   rovo:skill:
     - key: lessonlock-gate-skill
       source:
@@ -105,6 +106,12 @@ modules:
     - key: lessonlock-setup-skill
       source:
         dir: skills/lessonlock-setup
+    # How the app is administered: where each setting is and what it changes
+    # (docs/guides/operate-admin.md). No tools: every setting is changed by a
+    # person on the admin page.
+    - key: lessonlock-admin-skill
+      source:
+        dir: skills/lessonlock-admin
   rovo:mcp:
     - key: lessonlock-mcp
       name: Lessonlock
