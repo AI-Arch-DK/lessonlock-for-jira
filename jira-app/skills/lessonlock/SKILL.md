@@ -79,7 +79,9 @@ the work item: say so and send the user to the Lessonlock panel on it; do not gu
    - ATTESTATION: say what has to be attested in the panel (**Attest…**, by any person who may edit the work item, not
      only its assignee) and that the evidence is a link or a short note they type. You cannot attest for them.
    - FIELD_RULE: name the label, field or link the work item needs (the check's title says which). The check passes
-     live once it is set.
+     live once it is set. A check whose `reason` is FIELD_UNAVAILABLE cannot pass on this work item: the field is not
+     on it (not on its screens, or not in its project and type), so do not send the user to fill it in; an admin adds
+     the field, or the lesson is replaced.
 4. When you mention an approval, quote its stamp hash so people can match it with the panel, the comment on the work
    item and the audit log.
 5. After the user reports a change, call the tool again. Do not infer the new state.
