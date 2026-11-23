@@ -60,10 +60,11 @@ back from a rule configured by hand, and a unit test holds them there.
 body* stood at **Custom data** and held the payload word for word. The round trip is closed, and the file you have is
 the shape that survives it.
 
-One difference is worth naming rather than glossing over: the file imported that day still carried the placeholder
-`example.com`, which was changed to `example.invalid` afterwards for the reason given under that template. A URL is a
-string in a field Jira already accepted, so nothing about the shape changed with it — but the exact bytes below have
-not themselves been through an import, and we would rather say that than let "verified" cover more than it earned.
+The file imported that day still carried the placeholder `example.com`, which was changed to `example.invalid`
+afterwards for the reason given under that template, so for a while the bytes below were not themselves the ones that
+had been imported. **They are now**: this file was imported on a development site on 2026-11-23, and the rule that
+came out of it carries *Web request body* **Custom data** with the payload, the `example.invalid` address the
+importer accepted without complaint, and the disabled state every import gives a rule.
 
 ## `lessonlock-approval-expired.json`: when an approval expires
 
