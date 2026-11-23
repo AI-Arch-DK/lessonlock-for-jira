@@ -104,8 +104,9 @@ const EXPORT_FORMATS = literalsOf(adminResolvers, /\bformat: '([a-z]+)'/g);
 const BUDGET_LEVELS = sorted([[Number.NaN, 1], [2, 1], [0.9, 1], [0.1, 1]].map(([cost, budget]) => budgetStatus(cost, budget).level));
 // A link option with no direction ends in the word the panel compares with.
 const LINK_ANY_DIRECTION = linkOptionValue({ linkTypeId: '10000', direction: null }).split(':')[1];
-// The AI usage table files a request with no project under this key.
-const USAGE_UNKNOWN_KEY = literalsOf(aiusageSource, /\?\? '([a-z]+)'/g);
+// The AI usage table files a request with no project under one of these keys:
+// the site for the setup status, unknown for any other.
+const USAGE_UNKNOWN_KEY = sorted([...aiusageSource.matchAll(/\?\? \(detail\.purpose === 'setup' \? '([a-z]+)' : '([a-z]+)'\)/g)].flatMap(([, site, unknown]) => [site, unknown]));
 
 // The companion's verdict states, by running verdictFor through every branch.
 const VERDICT_STATES = sorted([
@@ -155,7 +156,7 @@ const SOURCES = [
   { ends: ['format'], set: EXPORT_FORMATS, from: "resolvers/admin.js format: '…'" },
   { ends: ['source', 'field'], set: SOURCE_FIELDS, from: "resolvers field: '…' and core/draft.js extractors" },
   { ends: ['direction'], set: [LINK_ANY_DIRECTION], from: 'core/linkrule.js linkOptionValue()' },
-  { ends: ['key'], set: USAGE_UNKNOWN_KEY, from: "core/aiusage.js ?? 'unknown'" },
+  { ends: ['key'], set: USAGE_UNKNOWN_KEY, from: "core/aiusage.js ?? (purpose === 'setup' ? 'site' : 'unknown')" },
 ];
 
 // Fields whose values exist only in the UI, with the reason. `null` allows any literal for the field.
@@ -195,7 +196,7 @@ test('the sets the literals are checked against are read from the code, not writ
   for (const code of Object.values(CODES)) assert.ok(code in WORDS, `WORDS has words for ${code}`);
   assert.ok('UNKNOWN_PROJECT' in WORDS && !('UNKNOWN_PROJECT' in CODES));
   assert.deepEqual(PAIRING_STATES, ['KEY_READY', 'NOT_PAIRED', 'PAIRED', 'TEST_FAILED']);
-  assert.deepEqual(USAGE_UNKNOWN_KEY, ['unknown']);
+  assert.deepEqual(USAGE_UNKNOWN_KEY, ['site', 'unknown']);
 });
 
 test('every state a frontend compares with a string literal is one the code behind that field produces, or a UI value allowed here by name', () => {

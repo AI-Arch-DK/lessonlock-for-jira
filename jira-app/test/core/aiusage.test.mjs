@@ -93,3 +93,17 @@ test('ai usage: the window text names a rolling window, not a start of counting'
   assert.doesNotMatch(text, /\bsince\b/);
   assert.match(text, /installation younger than that has nothing before its own first day/);
 });
+
+test('ai usage: the setup status counts under the site, a status request without a project stays unknown', () => {
+  const usage = summarizeAiUsage([
+    entry('2026-11-07T10:00:00.000Z', { client: 'mcp', purpose: 'setup', decision: 'SENT', bytes: 200 }),
+    entry('2026-11-07T10:01:00.000Z', { client: 'mcp', purpose: 'setup', decision: 'SENT', bytes: 200 }),
+    entry('2026-11-07T10:02:00.000Z', { client: 'mcp', decision: 'MINIMIZED', bytes: 50 }),
+    entry('2026-11-07T10:03:00.000Z', { client: 'mcp', purpose: 'draft', decision: 'DENIED', reason: 'NOT_ALLOWED' }),
+    entry('2026-11-07T10:04:00.000Z', { key: 'PAY-5', client: 'mcp', decision: 'SENT', bytes: 10 }),
+  ], { now: NOW });
+  const row = (key) => usage.byProject.find((r) => r.key === key);
+  assert.equal(row('site').total, 2);
+  assert.equal(row('unknown').total, 2);
+  assert.equal(row('PAY').total, 1);
+});

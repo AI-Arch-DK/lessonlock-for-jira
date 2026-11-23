@@ -1584,7 +1584,7 @@ const AiUsage = ({ token }) => {
       <ProviderCost provider={usage.provider} />
       <CountTable title="By day" first="Day (UTC)" rows={usage.byDay} label={(key) => key} empty={none} />
       <CountTable title="By client" first="Client" rows={usage.byClient} label={(key) => CLIENT_WORDS[key] ?? key} empty={none} />
-      <CountTable title="By project" first="Project" rows={usage.byProject} label={(key) => (key === 'unknown' ? 'Unknown' : key)} empty={none} />
+      <CountTable title="By project" first="Project" rows={usage.byProject} label={(key) => (key === 'unknown' ? 'Unknown' : key === 'site' ? 'Site (no project)' : key)} empty={none} />
       <CountTable title="By purpose" first="Purpose" rows={usage.byPurpose} label={(key) => PURPOSE_WORDS[key] ?? key} empty={none} />
       <Stack space="space.100">
         <Heading as="h4">Denied, by reason</Heading>

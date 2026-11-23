@@ -83,7 +83,9 @@ export const summarizeAiUsage = (entries, { now = new Date(), days = USAGE_DAYS,
     // counted apart from external clients.
     const client = typeof detail.client === 'string' ? detail.client : 'unknown';
     bump(perClient, client === 'mcp' && detail.attestation === 'valid' ? 'mcp-signed' : client, decision, bytes);
-    bump(perProject, projectKeyOf(detail.key) ?? 'unknown', decision, bytes);
+    // The setup status concerns the whole site and names no work item: it has
+    // no project by design ('site'); any other request without one is 'unknown'.
+    bump(perProject, projectKeyOf(detail.key) ?? (detail.purpose === 'setup' ? 'site' : 'unknown'), decision, bytes);
     bump(perPurpose, typeof detail.purpose === 'string' ? detail.purpose : 'status', decision, bytes);
     if (decision === 'DENIED') {
       const reason = denialOf(detail);

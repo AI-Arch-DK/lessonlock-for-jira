@@ -363,7 +363,7 @@ an installation younger than that has nothing before its own first day. **Refres
   the answer*, *Answer not in the expected form*, *Call failed*, *Storing failed part way*). The bill itself is in the
   developer's Forge usage, not here.
 - **By day**, **By client** (*Rovo agent*, *External AI client (MCP)*, *AI client through a local gateway (MCP)*),
-  **By project**, **By purpose** (*Status of a work item*, *Incident text for drafting*, *Lessons drafted by an AI
+  **By project** (the setup status concerns the whole site, so it is counted under *Site (no project)*), **By purpose** (*Status of a work item*, *Incident text for drafting*, *Lessons drafted by an AI
   client*, *Setup status for an administrator*), each with the same five counts.
 - **Denied, by reason**: *Privacy level of the project*, *No permission to edit the work item*, *AI assistants switched
   off by an admin*, *Daily AI limit reached*, *An AI setting was not valid*, *Client switched off for the project*,
