@@ -72,13 +72,25 @@ test('every code-looking word in the guides is a reason code of the gate', () =>
 });
 
 test('the guides keep the boundary: no tool for confirming, attesting or approving', () => {
-  // The app exposes six actions; none of them writes a check or an approval.
+  // The boundary is what the guides promise, so the check is on the property
+  // and not on a list: an action may read, or it may store a proposal, and a
+  // new reading action should not make this test need editing. What it must
+  // never do is decide anything, so no action key may speak of confirming,
+  // approving, attesting, retiring, rejecting, revoking or overriding.
   const manifest = read('../../manifest.yml');
-  const actions = [...manifest.matchAll(/^ {4}- key: ((?:get|read|propose|draft)-[a-z-]+)$/gm)].map((match) => match[1]);
-  assert.deepEqual(actions.sort(), [
-    'draft-lessons', 'get-incident-postmortem', 'get-lessonlock-checks', 'get-lessonlock-status',
-    'propose-lessons', 'read-incident-postmortem',
-  ]);
+  // The `action:` section only: other modules have keys of their own (the
+  // Confluence menu entry is called lessonlock-propose-from-page).
+  const section = manifest.slice(manifest.indexOf('\n  action:'), manifest.indexOf('\n  sql:'));
+  const actions = [...section.matchAll(/^ {4}- key: ([a-z][a-z0-9-]*)$/gm)].map((match) => match[1]);
+  assert.ok(actions.length >= 6, `expected the app's actions, found ${actions.join(', ') || 'none'}`);
+  for (const key of actions) {
+    assert.match(key, /^(get|read|propose|draft)-/, `the action ${key} does not read or propose: what does it do?`);
+    assert.doesNotMatch(
+      key,
+      /confirm|approve|attest|retire|reject|revoke|override|decide/,
+      `the action ${key} crosses the boundary the guides promise`,
+    );
+  }
   for (const name of ['get-lessonlock-status', 'read-incident-postmortem', 'propose-lessons']) {
     assert.ok(guide.includes(name), `the guide no longer names the tool ${name}`);
   }

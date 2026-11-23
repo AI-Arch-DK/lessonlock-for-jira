@@ -122,6 +122,13 @@ You need a Jira Cloud site where you are a **Jira administrator** and a **compan
 (Lessonlock scopes lessons by Jira component, and Jira components exist only in company-managed projects). Rovo is
 not needed.
 
+These are the same steps as the guides for an administrator, told in one run on sample data:
+[install](docs/guides/install.md), then [set up](docs/guides/setup-admin.md). The guides add what a walkthrough has
+no room for — the sign that each step worked, including the signs that look like failures and are not — and
+[running it afterwards](docs/guides/operate-admin.md) is the reference for the administrator from then on. An AI
+assistant helping somebody through this has [its own guide](docs/guide-for-ai-assistants.md), with the boundary of
+what it may do itself.
+
 1. **Install.** Open the [installation link][install] (the same link is in the Devpost submission) → **Get app** →
    pick your site → **Install**. The permission screen lists *View Jira issue data*, *Create and manage issues* —
    that is the comments and the sample work items — and *Personal data reporting API*. Installation takes about a

@@ -6,7 +6,9 @@ their screen at each step, and what to say when it does not. It is written to be
 *stop and ask*, stop.
 
 The walkthrough for a person is `README.md` (*Try it in ten minutes*); it is the same sequence as below, told for
-someone pressing the buttons. How the app decides what an AI client may be told is in the agent skill,
+someone pressing the buttons. The administrator you are helping has two guides of their own —
+[install](guides/install.md) and [set up](guides/setup-admin.md) — and their team has
+[one for working on a work item](guides/operate-user.md). How the app decides what an AI client may be told is in the agent skill,
 [*How Lessonlock decides*][skill] — read it before you answer any question about privacy, and do not restate it from
 memory.
 

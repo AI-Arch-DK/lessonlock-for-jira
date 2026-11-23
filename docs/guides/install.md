@@ -1,0 +1,107 @@
+# Install Lessonlock for Jira
+
+For the person who will install the app: a Jira administrator on the site. Fifteen minutes, most of it waiting.
+Setting it up afterwards is [setup-admin.md](setup-admin.md), running it from then on is
+[operate-admin.md](operate-admin.md), what the team does with it is [operate-user.md](operate-user.md), and the
+ten-minute tour of the whole loop is the README's *Try it in ten minutes*.
+
+Every step below ends with **the sign it worked**. Two of those signs look like failures and are not, which is the
+main reason this page exists.
+
+## Before you start
+
+- **You are a Jira administrator** on the site. An app cannot be installed, and its workflow rule cannot be added,
+  with less.
+- **You have, or will create, a company-managed project.** Lessonlock scopes lessons by Jira component, and
+  components exist only in company-managed projects. A project whose settings have no *Components* section is
+  team-managed — the project a new site creates by its first-run wizard is one of those.
+- **Nothing else is required.** No Rovo, no AI provider, no account anywhere else, no payment. Rovo, MCP clients,
+  Confluence, drafting with Atlassian-hosted Claude and the Bitbucket companion are all optional, and all off or
+  absent until someone turns them on.
+- **What the app will store** is in [PRIVACY.md](../../PRIVACY.md): lessons, checks, attestations, approvals,
+  settings and an audit log, with the Atlassian account IDs of the people who acted, in Forge SQL under your site's
+  data residency. It stores no names or e-mail addresses from Jira profiles, and it calls nothing outside Atlassian.
+
+## 1. Open the installation link
+
+The link is `[install]` in the README (the same one is in the Devpost submission). It opens Atlassian's own
+installation page for the app: **Get app** → pick your site → **Install**.
+
+**What the permission screen asks**, so that it is not a surprise:
+
+| On the screen | What it is for |
+|---|---|
+| *View Jira issue data* | reading work items: their description, components, labels, fields and status |
+| *Create and manage issues* | the comment Lessonlock posts when an approval expires, and the sample work items it can create for you |
+| *Personal data reporting API* | reporting the account IDs it stores to Atlassian, as an app that stores them must |
+
+That is all three scopes the app asks for. It asks for no outbound network permission, which is why nothing it reads
+can leave Atlassian.
+
+**The sign it worked:** the page says *Installation successful* and the app appears under **Connected apps** in
+Atlassian Administration.
+
+## 2. Know which version you are accepting
+
+Forge tells you, in the installation dialog, whether a version needs your consent again later:
+
+- A **minor** version installs and upgrades silently. Most of Lessonlock's versions are minor.
+- A **major** version — a new scope, or a new module of certain kinds — has to be accepted by **every**
+  administrator of every site that has the app, which is why the app has asked for no new scope since 2026-11-06.
+  One module in the app is major by the platform's rules: the optional *Draft lessons with Atlassian-hosted Claude
+  (Forge LLM)*, which arrives off and does nothing until an administrator switches it on.
+
+Nothing is required of you here; it is worth knowing so that a later "accept the update" is not a surprise.
+
+## 3. Wait one minute
+
+The app creates its own database on the installation. It takes about a minute, and during that minute the admin page
+cannot load.
+
+**Two signs that look like failures and are not:**
+
+- Opened **before** the installation finishes, the admin page's short address answers a **plain Jira 404**. That
+  means *the app is not there yet*, not *the app is broken*.
+- Opened in the minute **after**, the page says **Lessonlock could not load**. That is the database being created.
+
+Wait, then reload. If *Lessonlock could not load* survives several minutes, open the Lessonlock panel on any work
+item once: the panel and the admin page are what queue the app's migrations, and either one will start them.
+
+## 4. Find the admin page
+
+App management lives in Atlassian Administration, not in Jira's own menus — Jira's *Manage apps* page is a banner
+now.
+
+**Jira Settings** (⚙) → **Marketplace apps** (older sites: **Apps** → **Manage apps**) → the banner
+*App management has moved* → **Take me there** → **Connected apps** → the row *Lessonlock for Jira* → **⋯** →
+**Get Started** (the same page is also offered as **Configure**).
+
+The short address, worth a bookmark:
+
+```
+https://<your-site>.atlassian.net/jira/settings/apps/get-started/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6/5025cf97-9360-4619-ab60-69f08ff25165
+```
+
+**The sign it worked:** a page headed *Lessonlock for Jira* with six tabs — *Get started*, *Settings*, *Bitbucket*,
+*Audit log*, *AI usage*, *Lesson map* — and a checklist with a **Refresh the checklist** button. Keep it open; the
+setup guide works through that checklist.
+
+## If something is wrong
+
+| What you see | What it means | What to do |
+|---|---|---|
+| A plain Jira 404 at the short address | the app is not installed, or the install has not finished | finish the install, then reload |
+| *Lessonlock could not load* | the database is still being created | wait a minute and reload; then open the panel on any work item once |
+| The app is not under **Connected apps** | the installation did not complete, or it went to another site | open the installation link again and check which site it offers |
+| *This app is blocked* on a project, or no Lessonlock panel offered there at all | an organization data security policy can block apps per project | Atlassian Administration → **Security** → **Data security policy** → app access; use a project the policy does not cover |
+| You cannot reach Atlassian Administration | you are a project administrator, not a Jira administrator | ask a Jira administrator; they are the only ones who can install an app and add its workflow rule |
+
+## Uninstalling, if you are only trying it
+
+Remove the **Lessonlock gate** from any workflow **before** you uninstall the app. A rule left behind by an app
+that is gone shows as *Unavailable rule* and makes every transition through it fail, which looks like Jira breaking
+rather than a leftover. If that happens anyway, an administrator deletes the rule in the workflow editor —
+reinstalling the app by the same link also revives it by itself, about a minute after the install.
+
+Uninstalling deletes Lessonlock's data: its lessons, approvals, settings and audit log. The sample work items stay,
+because they are ordinary Jira work items.
