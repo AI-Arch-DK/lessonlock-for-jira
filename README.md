@@ -617,7 +617,8 @@ There is no switch and no mode to turn on: this is simply what Lessonlock does b
 
 The walkthrough above uses a fresh project. A Jira that is already set up for a team behaves the same, with these
 things to know (the reasoning and the sources are in
-[docs/design/fit-into-existing-setups.md](docs/design/fit-into-existing-setups.md)):
+[docs/design/fit-into-existing-setups.md](docs/design/fit-into-existing-setups.md); running the app day to day, tab by
+tab of the admin page, is in [docs/guides/operate-admin.md](docs/guides/operate-admin.md)):
 
 - **The gate lives in the workflow, not in the project.** Add *Lessonlock gate* to the transition that ships a change
   in **every** workflow whose work items should be checked: a work item type mapped to another workflow is not gated,
