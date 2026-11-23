@@ -78,7 +78,8 @@ rest of the design rests on.
 Software and service teams who already track incidents and changes in Jira Cloud, in **company-managed** projects
 (Lessonlock scopes lessons by Jira component, and components exist only in company-managed projects). It works in
 Jira Service Management company-managed projects too, on an agent transition. It needs no Rovo, no AI provider and no
-service outside Atlassian; Rovo, MCP clients, Confluence and the Bitbucket companion are optional.
+service outside Atlassian; Rovo, MCP clients, drafting with Atlassian-hosted Claude, Confluence and the Bitbucket
+companion are all optional and all off or absent until someone turns them on.
 
 The people it changes work for:
 
@@ -149,14 +150,17 @@ What we did not find elsewhere is the **cause** and the **reach**:
    each call with an Ed25519 key; the admin registers only the gateway's **public** key, so the app stores no secret.
    A valid signature proves the request passed through a gateway the admin registered — not where the hardware
    stands, and we say exactly that.
-8. **The app itself calls no AI and nothing outside Atlassian.** Its manifest asks for three scopes — reading Jira
-   work items, writing them (comments and the sample data) and reporting stored account IDs to Atlassian's personal
-   data API — and declares no external permission of any kind, not one address, which is also what keeps the Jira app
-   eligible for Atlassian's *Runs on Atlassian* programme, as the CLI reported when it was first deployed to
-   production. (The optional Bitbucket companion is a separate app, and it does declare one address: the Jira app's
-   web trigger. It makes no claim to Runs on Atlassian.) There is no model to
-   point at a provider and no egress to configure: lessons are extracted by rules, or drafted by an assistant the
-   customer already has, under their own account and their own cost. The
+8. **Nothing the app asks for leaves Atlassian, and the customer decides who may ask.** Its manifest asks for three
+   scopes — reading Jira work items, writing them (comments and the sample data) and reporting stored account IDs to
+   Atlassian's personal data API — and declares no external permission of any kind, not one address. (The optional
+   Bitbucket companion is a separate app, and it does declare one address: the Jira app's web trigger.) There is no
+   outbound endpoint to point at a provider and no egress to configure: lessons are extracted by rules, or drafted by
+   an assistant the customer already has, under their own account and their own cost. One model the app does call
+   itself, on Atlassian's own platform and off by default: **Draft with Forge LLM** asks Atlassian-hosted Claude for
+   drafts in an OPEN or FILTERED project, never at SEALED, with every secret replaced before the text leaves the app,
+   each call counted against both daily limits and audited with its tokens, and the bill going to this app's
+   developer rather than to the customer. Switching it on is the customer's choice; nothing else about the app
+   changes with it. The
    cost of AI is therefore the customer's own, and the admin page shows it: a daily cap on AI requests that actually
    refuses (measured: at a cap of eight, the ninth request refused), an estimate of tokens and dollars for MCP
    clients against prices the admin keeps, marked as a lower bound because the client's own prompts are not visible,

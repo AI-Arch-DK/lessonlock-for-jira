@@ -210,9 +210,13 @@ override covers the Jira transition only.
 
 ## Where AI sits, and where it does not
 
-The app itself calls no AI model and nothing outside Atlassian: its manifest declares three Jira scopes
-(`read:jira-work`, `write:jira-work`, `report:personal-data`) and no external permissions. AI enters only as a client
-the customer already has.
+Nothing the app asks for leaves Atlassian: its manifest declares three Jira scopes (`read:jira-work`,
+`write:jira-work`, `report:personal-data`) and no external permissions. AI mostly enters as a client the customer
+already has. The one model the app calls itself runs on Atlassian's own platform: **Draft with Forge LLM**
+(off by default, OPEN and FILTERED projects only, never SEALED) asks Atlassian-hosted Claude Haiku 4.5 — Sonnet 4.6
+only when the platform says Haiku is unavailable — for drafts that arrive as proposals like any other, with secrets
+replaced before the text leaves the app, each call against both daily limits and in the audit log with its tokens,
+and the bill to this app's developer. It is the `llm` module that makes the version carrying it a major one.
 
 Six actions exist, and none of them confirms, attests, approves or edits a lesson:
 
@@ -388,6 +392,7 @@ its own, because a resolver can be called without the page.
   postmortem and a change, labelled `lessonlock-sample`; no lessons are written — that is the judge's part), and
   *Where the gate has been seen*.
 - **Settings** — self-confirmation and self-approval; who may approve; where lessons apply; the gate on sub-tasks;
+  drafting with Atlassian-hosted Claude and its daily limit;
   what counts as an incident; overrides by project admins; the bypass detector; privacy level per project with its
   AI access adjustments; the AI access table; local AI gateways; the AI controls; the price table and monthly budget.
 - **Bitbucket** — the web trigger address, the companions' public keys and fingerprints, their last requests, and
@@ -441,9 +446,11 @@ its own, because a resolver can be called without the page.
   lesson rather than removed. It keeps account IDs out of its logs, reports stored IDs to Atlassian's
   personal data API daily (each account at least once every 7 days) and erases the IDs of closed accounts while
   keeping the records.
-- **Scopes were frozen on 2026-11-06** at `read:jira-work`, `write:jira-work` and `report:personal-data`; every
-  feature since has been a minor version, checked with `forge lint -e production --verbose` before deploying, because
-  a new scope would require every administrator's consent.
+- **Scopes were frozen on 2026-11-06** at `read:jira-work`, `write:jira-work` and `report:personal-data`, and no
+  feature since has added one, because a new scope would require every administrator's consent. Every deploy is
+  checked with `forge lint -e production --verbose` first, which says whether it is minor or major: every feature was
+  minor until the `llm` module of *Draft with Forge LLM*, which is major by the platform's rules and was shipped
+  knowing that.
 - **Pure logic is separated**: `src/core/` has no Forge imports and is unit-tested with `node --test` — on
   2026-11-22, 1,269 tests on the Jira app of which 1,239 pass and 30 stand as `todo`, questions the tests ask and a
   person has yet to answer; 89 on the Bitbucket companion and 38 on the gateway, all passing — with store,
