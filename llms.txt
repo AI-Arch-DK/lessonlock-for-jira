@@ -1,0 +1,39 @@
+# Lessonlock for Jira
+
+> A Forge app for Jira Cloud that turns a team's confirmed lessons from past incidents into required checks on the
+> next change, blocks the release transition until those checks pass and a reviewer approves, and expires the
+> approval the moment the team confirms a new lesson for one of the work item's components.
+
+Read the guide for AI assistants first if you are helping someone install or set the app up: it says what an
+assistant may do through the app's MCP tools and what only a person can do. Nothing in the app lets an AI client
+confirm a lesson, attest a check or approve a work item.
+
+## Docs
+
+- [README](README.md): what the app does, a ten-minute walkthrough for a judge or a new administrator, the reason
+  codes, privacy levels, the optional Rovo, MCP, Confluence, Forge LLM and Bitbucket paths, and the limitations.
+- [Guide for AI assistants](docs/guide-for-ai-assistants.md): the hour around the installation — the boundary between
+  the assistant and the person, the setup order with the sign that each step worked, and diagnosis by symptom.
+- [Agent skill: prepare a change for the gate](jira-app/skills/lessonlock/SKILL.md): the reason codes, what to tell
+  a person for each, and *How Lessonlock decides* — the privacy facts to hold to.
+- [Agent skill: set up Lessonlock after installing it](jira-app/skills/lessonlock-setup/SKILL.md): the same setup
+  order as a skill.
+
+## Design and limits
+
+- [Core loop](docs/design/core-loop.md): the data model, the gate's rules, and every live run with its date,
+  including what each one did not cover.
+- [Product value](docs/pitch/product-value.md) and [How it works](docs/pitch/how-it-works.md): what the app is worth
+  to a team, and the mechanics end to end, with what has been exercised live and what has not.
+- [Fitting into an existing Jira](docs/design/fit-into-existing-setups.md): what was measured on real projects and
+  what did not reproduce.
+- [Scope](docs/SCOPE.md): what the judged build contains, what was deferred and why.
+- [Privacy](PRIVACY.md) and [Terms](TERMS.md).
+
+## Optional
+
+- [Bitbucket companion](docs/design/bitbucket-companion.md): a separate app; only a reason code crosses between the
+  two.
+- [Jira Automation templates](docs/automation/README.md): no code, four rules to import.
+- [Local AI gateway](tools/lessonlock-gateway/): signs an MCP client's calls with an Ed25519 key, so a model on the
+  user's machine is answered as local rather than as any external client.

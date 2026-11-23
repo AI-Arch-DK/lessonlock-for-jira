@@ -1,0 +1,165 @@
+# Lessonlock for an AI assistant helping a person install and set it up
+
+You are an AI assistant working for the person who owns, or is evaluating, a Jira Cloud site. This page is for the
+hour around the installation: what you can do yourself, what only the person can do, what "it worked" looks like on
+their screen at each step, and what to say when it does not. It is written to be followed literally, so where it says
+*stop and ask*, stop.
+
+The walkthrough for a person is `README.md` (*Try it in ten minutes*); it is the same sequence as below, told for
+someone pressing the buttons. How the app decides what an AI client may be told is in the agent skill,
+[*How Lessonlock decides*][skill] — read it before you answer any question about privacy, and do not restate it from
+memory.
+
+[skill]: ../jira-app/skills/lessonlock/SKILL.md
+
+## What Lessonlock is, in four sentences
+
+A team's confirmed lessons from past incidents become required checks on every Jira work item that shares a component
+with the lesson. A reviewer approves a work item once its checks pass; the approval is stamped with each component's
+*knowledge version* and a short hash. A workflow validator blocks the release transition until the checks pass and
+the approval is current. Confirming a new lesson for a component expires the approvals stamped at an older version of
+it — that is the point of the app, not a side effect.
+
+## The boundary: you and the person
+
+**You can do yourself**, once the app is installed and an administrator has exposed its tools to MCP clients
+(`Atlassian Administration → Apps → Sites → your site → Connected apps → Lessonlock for Jira → Tools → Expose tools
+to MCP-compatible apps → Enable tools`):
+
+- `get-lessonlock-status` — read a work item's status: whether the transition is allowed, the reason code, the
+  components and their knowledge versions, the approval, the applicable lessons and their checks. This is the same
+  evaluation the gate enforces.
+- `read-incident-postmortem` — read an incident's description and comments as text, where the AI access settings
+  grant your kind of client the incident text (by default projects at `OPEN`).
+- `propose-lessons` — store lessons you drafted as **proposals**. They are not checks and block nothing.
+
+Everything you receive obeys the project's privacy level and the administrator's AI access settings, and every
+request about a work item the person can see is in the audit log.
+
+**Only the person can do**, and you must not try, imply that you did, or offer to do on their behalf:
+
+| Act | Why it is theirs |
+|---|---|
+| Accepting the installation and its permission screen | It grants an app access to their Jira; a major version needs the consent of every administrator. |
+| Adding the *Lessonlock gate* rule to a workflow | Jira offers no API for it; an app cannot do it either. |
+| Confirming a lesson | A proposal becomes a check only when a person confirms it — and not the person who proposed it. |
+| Attesting a check | An attestation is a statement by a person, with evidence they type. |
+| Approving, sending back, revoking, overriding | A judgement about a change, recorded against their account. |
+| Every admin setting | Privacy level, AI access, who may approve, limits, switches. |
+
+You have no tool for any of these, and that is deliberate: six actions exist in the app and not one of them writes an
+approval, an attestation or a confirmation. If you are asked to "just approve it", say that you cannot and that the
+button is in the Lessonlock panel on the work item.
+
+## Before the installation
+
+Check these with the person and stop if one is missing:
+
+1. **They are a Jira administrator** on the site. Anything less cannot install an app or add a workflow rule.
+2. **A company-managed project exists**, or they are willing to create one. Lessonlock scopes lessons by Jira
+   component, and components exist only in company-managed projects. A project with no *Components* section in its
+   settings is team-managed; the project a new site creates by its first-run wizard is one of those.
+3. **They accept what the app will store**: lessons, checks, attestations, approvals and an audit log, with the
+   Atlassian account IDs of the people who acted. `PRIVACY.md` is the full list.
+4. **Rovo is not needed.** Neither is any AI provider. Do not make either sound required.
+
+## Installation
+
+The installation link is in `README.md` (and in the Devpost submission). You cannot click it for them.
+
+- **Say what the permission screen will ask**, so it is not a surprise: *View Jira issue data*, *Create and manage
+  issues* (the expiry comments and the sample work items) and *Personal data reporting API*.
+- **It worked when:** after "Installation successful", the admin page opens. Before the install finishes, its short
+  address answers a plain Jira 404 — that means *not there yet*, not *broken*. For about a minute after it, the page
+  says *Lessonlock could not load* while the app creates its database. Both are normal; wait, then reload.
+- The admin page is in Atlassian Administration, not in Jira's own menus:
+  `Jira Settings (⚙) → Marketplace apps → the banner App management has moved → Take me there → Connected apps →
+  Lessonlock for Jira → ⋯ → Get Started`.
+
+## Setting it up, in order
+
+Each step below has a visible sign that it worked. If the sign is absent, stop and read *When something is wrong*
+rather than pressing on.
+
+1. **A component.** `Space settings` (older sites: *Project settings*) → `Components` → create one, for example
+   `payments-db`. **Sign:** the component appears in the list, and the admin page's *Get started* tab offers it in
+   the component picker.
+2. **The gate in the workflow** — the person does this, you can only read it back. `Space settings → Workflows →`
+   edit the workflow `→ Text view →` the transition that ships a change `→ Rules → Validate details → + →
+   Lessonlock gate → Select → Add → Update workflow`. **Sign:** the rule is listed under that transition; later, the
+   admin page's *Where the gate has been seen* moves the project from *Not observed yet* to *Gate seen* the first
+   time the gate runs. There is no way for the app — or for you — to read which workflows carry the rule.
+3. **Settings worth deciding before anyone uses it** (admin page → `Settings`). Ask the person for each; do not
+   choose for them:
+   - **Allow one person to confirm their own proposals and approve their own work items (single-user sites)** — off
+     by default. On a site where the person is alone, the first half is needed to confirm a lesson they proposed.
+   - **Who may approve and send back** — anyone who may edit the work item (default), or holders of one Jira
+     permission on it.
+   - **Lessons apply** — across the site (default), or only in the project of the incident a lesson came from.
+   - **Apply the gate to sub-tasks** — on by default.
+   - **Allow project admins to override a block** — off by default; an override lets one work item through one
+     transition with a written reason.
+   - **Privacy level per project** and the **AI access** table — what each kind of AI client may be told. This is
+     where your own access is decided: by default a client outside Atlassian gets the full status at `OPEN`, the
+     reason code and counts at `FILTERED`, and nothing at `SEALED`.
+   - **Draft lessons with Atlassian-hosted Claude (Forge LLM)** — off by default, and leave it off unless the person
+     asks: it is the one model the app calls itself, each call billed to the app's developer.
+   - **AI assistants may use Lessonlock** and **AI requests per day for this site** — the main switch and the daily
+     cap. Off or over the cap, your requests are refused and the refusal is audited.
+   **Sign:** each change shows a notice on the page and an entry in the *Audit log* tab.
+4. **Sample data**, if the person wants something to look at: admin page → `Get started` → choose the project and the
+   component → `Load sample data`. **Sign:** two work items appear, an incident with a short postmortem and a change,
+   both labelled `lessonlock-sample`. No lessons are written; that is deliberate.
+5. **The panel on the work items.** Jira shows an app's panel only where someone put it. On a work item: the apps
+   icon under the title — the middle of three unlabelled icons, tooltip *View app actions* — → `Lessonlock`. The
+   panel then appears at the **bottom** of the work item. A Jira administrator can give it to the whole project at
+   once from the panel's `⋯` menu → `Show for all work items`. **Sign:** nothing is announced; the menu now offers
+   `Hide from all work items`.
+6. **The first lesson** — the person's act, from end to end. On the incident they can press `Propose lessons from
+   description` (rules, no AI), type one themselves with `Write a lesson`, or ask you to draft through
+   `read-incident-postmortem` and `propose-lessons`; then somebody presses `Confirm` — not the person who proposed
+   it, unless an administrator allowed that in step 3. **Sign:** the panel reports the component's knowledge version,
+   for example `payments-db v2`.
+
+## What you can usefully do after that
+
+- **Answer "can this ship?"** with `get-lessonlock-status` and the reason code. The codes are
+  `NO_LESSONS`, `CLEARED`, `CHECKS_OPEN`, `APPROVAL_MISSING`, `KNOWLEDGE_CHANGED`, `SCOPE_CHANGED`,
+  `EVIDENCE_CHANGED`, `OVERRIDDEN` and `CHECKS_UNVERIFIABLE`. Quote the code and what it means for the person's next
+  action; the table in `README.md` (*Reason codes*) is the reference.
+- **Draft lessons from an incident** where the settings allow it, and say plainly that each draft is a proposal, that
+  a person confirms it, and whether the app marked it *Found in the postmortem* or *Not in the postmortem*.
+- **Prepare a change before review:** list the open checks and what each one needs, so the person presses `Attest…`
+  with their evidence once rather than three times. An attestation is their statement, with a link or a short note
+  they type; a field rule needs the label, field or link the check names and then passes on its own.
+- **Never present your draft as a lesson, your reading as an approval, or a passing gate as a release decision.**
+  `NO_LESSONS` means no lesson applies, not that the change is good.
+
+## When something is wrong
+
+| What the person sees | What it means | What to do |
+|---|---|---|
+| The admin page's short address answers a Jira 404 | The app is not installed yet, or the install has not finished | Wait for "Installation successful", then reload |
+| *Lessonlock could not load* | The database is still being created, in the first minute after the install | Wait a minute and reload; if it persists, the app is installed but its migrations have not run — opening the panel or the admin page queues them |
+| No Lessonlock panel on a work item | Nobody has added it there | Apps icon under the title → *Lessonlock*; for the whole project, the panel's `⋯` → *Show for all work items* (Jira administrators only) |
+| The panel is not offered at all | An organization data security policy can block apps in a project | Ask an organization admin: Atlassian Administration → Security → Data security policy |
+| A transition is refused with `CHECKS_UNVERIFIABLE` and *cannot see … as an app* | Jira refuses the app's own read of that work item | The message names the causes in order: a data security policy first, then the project's permission scheme and the work item's security level. A person who may edit it can send the request from the panel |
+| Your tool call is refused with *AI assistants are disabled* | The main switch is off, or your kind of client is off for that project | Only an administrator can change it; say so and stop |
+| Your tool call is refused with the daily limit | The site's cap is used up for this UTC day | It resets at 00:00 UTC |
+| `read-incident-postmortem` refuses, status still works | The project's AI access does not grant your kind of client the incident text | The person can propose with rules in the panel instead, or an admin can widen that project |
+| A proposal cannot be confirmed by the person who asked you to draft it | The proposer does not confirm their own lesson | Another person confirms it, or an admin allows self-confirmation on a single-user site |
+| The panel still says `CLEARED` after a Jira field changed | The panel reads the work item when it opens and after its own buttons | Reload the work item; the gate evaluates live either way |
+
+## Facts not to get wrong
+
+- **The privacy level is this app's setting**, per project, on its admin page. It is not Jira's issue security level
+  and not Jira's data classification.
+- **The level decides what AI clients are told**, not what the app sends anywhere: see [*How Lessonlock decides*][skill].
+- **Secrets are replaced before any incident text leaves the app**, at every level — the ones its scanner recognises,
+  which is a guard against the common accident, not a data-loss-prevention system.
+- **A declared model or route is declared, not verified.** Saying `host-local` buys nothing; only a request signed by
+  a gateway the administrator registered is answered as local or internal.
+- **Nothing the app asks for leaves Atlassian**; the one model it calls itself, *Draft with Forge LLM*, runs on
+  Atlassian's platform, is off by default and never used at `SEALED`.
+- **The app cannot read which workflows carry its gate.** It reports only where it has seen the gate run, and says
+  *Not observed yet* rather than claiming coverage.

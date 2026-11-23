@@ -99,6 +99,12 @@ modules:
       dependencies:
         tools:
           - get-lessonlock-checks
+    # Setting the app up is a person's work from end to end, so this skill
+    # needs no tool: it is the order of the steps, the sign that each one
+    # worked, and who may press what (docs/guide-for-ai-assistants.md).
+    - key: lessonlock-setup-skill
+      source:
+        dir: skills/lessonlock-setup
   rovo:mcp:
     - key: lessonlock-mcp
       name: Lessonlock
