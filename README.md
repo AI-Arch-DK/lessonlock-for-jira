@@ -696,6 +696,9 @@ and `OVERRIDDEN` is not a step but what a standing override turns one of the fiv
 Retiring a lesson removes its checks but does not expire approvals: an approval given under the stricter rule is
 still sound.
 
+What a team member does about each code, button by button, is in the user's guide,
+[`docs/guides/operate-user.md`](docs/guides/operate-user.md).
+
 ## What the gate checks, and what it does not
 
 A ticked box proves that someone ticked it. Lessonlock does not pretend otherwise; it records who, when and on what
