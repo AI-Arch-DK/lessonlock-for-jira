@@ -92,6 +92,7 @@ modules:
         - draft-lessons
       skills:
         - lessonlock-gate-skill
+        - lessonlock-setup-skill
         - lessonlock-admin-skill
   rovo:skill:
     - key: lessonlock-gate-skill
