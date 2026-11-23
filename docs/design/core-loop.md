@@ -171,8 +171,11 @@ page. Six tabs (the Bitbucket tab is described in `docs/design/bitbucket-compani
 - **AI usage** (added 2026-11-07, A5; `core/aiusage.js`, resolver `getAiUsage`): the `AI_ACCESS` entries of the last
   30 UTC days (a rolling window, worded as such: on 2026-11-22 a site installed that day read "since 2026-10-24", the window start, as if the app had counted since then), counted on the server by day, client, project (from the work item key), purpose (status, incident text,
   drafted lessons) and decision (`SENT`, `MINIMIZED`, `DENIED`), with the characters sent and today apart; denials by
-  reason (the privacy level when the entry names none); requests widened by the admin's trust switches (decision N)
-  counted apart, by kind. Read only, at most 2000 entries (newest first, with a note
+  reason (the privacy level when the entry names none); and requests that got more than their baseline counted
+  apart, by kind — a gateway's row beyond an external client, or a project's adjustments beyond the level's defaults
+  (decision P; `admin.jsx` WIDENED_WORDS). Two kinds are history and labelled as such, since nothing writes them any
+  more: drafting at SEALED by a declared `host-local` model, and a declared internal or local model answered as the
+  Rovo agent — both from before the AI access table. Read only, at most 2000 entries (newest first, with a note
   when more exist), never the actor. Nothing new is recorded.
 - **Estimated tokens and cost** (added 2026-11-08, N3; `core/aicost.js`, the same resolver): the `AI_ACCESS` entries of
   MCP clients in the current UTC month (the resolver reads back to the 1st when that is older than 30 days). Per
@@ -599,7 +602,10 @@ proposals, and rule 1 applies as to any other.
   the lessons and the rationale, and the buttons *Confirm selected* / *Cancel* (seen live 2026-11-06). The MCP module
   exposes four tools: `get-lessonlock-setup-status` (a Jira administrator only), `get-lessonlock-status`, and
   `read-incident-postmortem` and `propose-lessons` for drafting at
-  `OPEN` (decision M, B1), or where the admin's trust switches widen it (decision N).
+  `OPEN` (decision M, B1), or wherever the AI access table and a project's adjustments grant that client the incident
+  text (decision P) — which, for the rows of a model inside the organisation or on the user's machine, takes a
+  request signed by a registered gateway (decision Q). A route a client declares widens nothing, and the per-project
+  trust switches of N2 are no longer read.
 - **Found in the postmortem or not** (added 2026-11-07, A7, decision M; `core/grounding.js`, v015). The live run of
   the MCP drafting spike showed why: of five lessons a local model wrote, two came word for word from "What we will do
   differently" and three it made up, and the panel could not tell them apart. When a draft is stored, the incident's
@@ -940,7 +946,7 @@ that a failure halfway leaves the gate closed, never open.
 | `audit_log` | `id`, `logged_at`, `actor`, `action`, `issue_id`, `lesson_id`, `detail_json` | Append-only: no entry is deleted or changed, except `actor` set to NULL when the personal data job erases a closed account. `detail_json` holds text (attestation evidence, lesson and check titles, component names, declared model names, companion workspace and repository). |
 | `expiry_notices` | `clearance_id` PK, `issue_id`, `lesson_id`, `state`, `comment_id`, `claimed_at`, `sent_at` | One notice per approval; no account IDs. |
 | `personal_data_reports` | `account_id` PK, `reported_at`, `refreshed_at` | The personal data job's own record (`docs/personal-data.md`). |
-| `settings` | `setting_key`, `value_json`, `updated_by`, `updated_at` | `allowSelfApproval`; `allowProjectAdminOverride`; AI controls `aiEnabled`, `aiRovoEnabled`, `aiMcpEnabled`, `aiDailyCap`; `defaultPrivacyLevel` and `privacy.project.<id>`; trust switches `trust.internal.project.<id>` and `trust.hostlocal.project.<id>` (decision N); `aiPrices`, `aiMonthlyBudget` (N3); `companion.secret`, `companion.pairing`; `lessonScope` (S2), `approverPermission` (S3), `gateSubtasks` (S4), `detectBypasses` (S8). |
+| `settings` | `setting_key`, `value_json`, `updated_by`, `updated_at` | `allowSelfApproval`; `allowProjectAdminOverride`; AI controls `aiEnabled`, `aiRovoEnabled`, `aiMcpEnabled`, `aiDailyCap`; `defaultPrivacyLevel` and `privacy.project.<id>`; the trust switches `trust.internal.project.<id>` and `trust.hostlocal.project.<id>` of N2, **no longer read or written** since decision P and left where they are (`store/settings.js`); `aiPrices`, `aiMonthlyBudget` (N3); `companion.secret`, `companion.pairing`; `lessonScope` (S2), `approverPermission` (S3), `gateSubtasks` (S4), `detectBypasses` (S8). |
 | `ai_daily_usage` | `usage_day` PK (UTC `YYYY-MM-DD`), `used` | The daily AI limit as a counter, raised by one conditional `UPDATE` per request (K3, v017); counts only. |
 | `gate_sightings` | PK (`project_key`, `from_status`, `to_status`), `project_id`, `first_seen`, `last_seen`, `seen_count`, `last_code`, `last_pass`, `last_issue_key` | Where the gate ran (S7, v026): one row per project and transition, raised in one `INSERT … ON DUPLICATE KEY UPDATE`; the project comes from the work item's key when the app could not read it. No account ID. Never read by the gate. |
 | `project_activity` | `project_key` PK, `project_id`, `approvals`, `attestations`, `last_at` | Approvals and attestations per project (S7, v027), so the admin page can warn where Lessonlock is used but the gate never ran. No account ID. |
