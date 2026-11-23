@@ -917,6 +917,7 @@ jira-app/               the Forge app (manifest, source, tests)
   src/personal.js       personal data reporting
   skills/lessonlock/    the Rovo agent's skill (SKILL.md): preparing a change for the gate
   test/                 unit tests (node --test)
+docs/support.md          the support page: contact, where to look, what to include in a report
 docs/SCOPE.md           what the judged build contains and what was cut
 docs/pitch/product-value.md  what the app is worth to a team, and the limits that are part of it
 docs/pitch/how-it-works.md   the mechanics end to end, with what has been exercised live and what has not
@@ -928,6 +929,8 @@ docs/automation/        optional Jira Automation rules: an expiry, a send-back, 
 bitbucket-app/          Lessonlock for Bitbucket: merge check, pull request card, "Merge with Lessonlock", pairing page
 tools/lessonlock-gateway/  the local MCP gateway that signs a self-hosted model's calls (Ed25519; Node 24, no dependencies)
 ```
+
+rewrites their links to resolve on the site. The links on the app's installation page point to it.
 
 Development: Node 24 and the Forge CLI; `cd jira-app && npm ci && npm test && npm run lint && forge lint`, the same in
 `bitbucket-app`; `cd tools/lessonlock-gateway && npm test` for the gateway. See [jira-app/README.md](jira-app/README.md) and [bitbucket-app/README.md](bitbucket-app/README.md).

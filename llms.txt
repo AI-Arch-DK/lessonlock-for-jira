@@ -14,6 +14,7 @@ confirm a lesson, attest a check or approve a work item.
   codes, privacy levels, the optional Rovo, MCP, Confluence, Forge LLM and Bitbucket paths, and the limitations.
 - [Guide for AI assistants](docs/guide-for-ai-assistants.md): the hour around the installation — the boundary between
   the assistant and the person, the setup order with the sign that each step worked, and diagnosis by symptom.
+- [Support](docs/support.md): where to write, and what to include in a report.
 - [Install, for an administrator](docs/guides/install.md): the permission screen word for word, what a major version
   means, the one minute of waiting and the two signs that look like failures and are not.
 - [Set up, for an administrator](docs/guides/setup-admin.md): the component, the gate in the workflow, every setting
