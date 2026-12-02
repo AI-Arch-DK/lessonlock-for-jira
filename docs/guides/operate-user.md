@@ -188,7 +188,9 @@ review*, *drafted through an MCP client*, …) and by whom. Nothing on it is a c
 - **Edit** opens *Edit proposed lesson*: **Title**, **Lesson**, **Components** (comma-separated Jira component names),
   **Check to attest**, **Required label**, **Required field** (a field of this site that must not be empty), **Required
   link** (a link type, and optionally the type of the work item at its other end). **Save**. If someone else saved an
-  edit meanwhile, yours is refused and you reopen the form to see theirs.
+  edit meanwhile, yours is refused and you reopen the form to see theirs. A proposal's check to attest starts as the
+  lesson's own words; while it still is, it follows the **Lesson** as you rewrite it (*Follows the Lesson text until
+  you edit this field.*), and once you edit the check it stays as you wrote it.
 - **Confirm** turns the proposal into checks on every work item that shares a component with it. It needs at least
   one component and at least one check. The person who proposed a lesson does not confirm it; their card says *You
   proposed this lesson, so another person confirms it. You can still edit or reject it.* (a single-user site turns
@@ -202,7 +204,9 @@ Whoever may edit the incident may decide about its lessons.
 ### Replace or retire a confirmed lesson
 
 A confirmed lesson never changes. On its card, on the incident it was learned from, **Replace…** opens *Replace a
-confirmed lesson*: write the better wording and press **Propose replacement**. The current lesson keeps applying until
+confirmed lesson*: write the better wording and press **Propose replacement**. The check to attest follows the new
+wording as in the edit form; a check someone wrote carries over as it is, and the form asks you to change it if the
+new wording changes what has to be confirmed. The current lesson keeps applying until
 someone confirms the replacement; its card says so (*Replaces "…" once confirmed; until then that lesson keeps
 applying.*). Confirming the replacement retires the old lesson in the same step, raises the knowledge version, and
 the new card shows *Previously: …* with the retired wording. **Retire** removes a lesson's checks from every work item;

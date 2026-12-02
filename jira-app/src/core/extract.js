@@ -124,10 +124,16 @@ export const MAX_CHECK_TITLE = 255;
 export const labelCheckTitle = (label) => `Label "${label}" is present`;
 export const MAX_RULE_LABEL = MAX_CHECK_TITLE - labelCheckTitle('').length;
 
+// The attestation suggested for a statement: the statement itself, cut to fit
+// a check's title. Every path that proposes a lesson titles its attestation so,
+// and the panel's lesson form recognises a check made this way by it
+// (core/lessonform.js).
+export const suggestedAttestation = (statement) => truncate(statement, MAX_CHECK_TITLE);
+
 // Checks suggested for a statement: always an attestation, plus a label rule
 // when the statement names a label short enough to title the check after.
 export const suggestChecks = (statement) => {
-  const checks = [{ kind: 'ATTESTATION', title: truncate(statement, MAX_CHECK_TITLE), rule: null }];
+  const checks = [{ kind: 'ATTESTATION', title: suggestedAttestation(statement), rule: null }];
   const label = labelIn(statement);
   if (label && label.length <= MAX_RULE_LABEL) {
     checks.push({ kind: 'FIELD_RULE', title: labelCheckTitle(label), rule: { type: 'label', label } });

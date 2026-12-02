@@ -6,6 +6,7 @@ import ForgeReconciler, {
   Code,
   Em,
   Heading,
+  HelperMessage,
   Inline,
   Label,
   Link,
@@ -30,6 +31,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
 import { UNREADABLE_TITLE, unreadableWarning } from '../core/appaccess.js';
+import { attestationHint, followLesson, openAttestation, typeAttestation } from '../core/lessonform.js';
 import { emptyProposal, INVITATION_ANSWERS, INVITATION_LEAD, invitesPostmortem, NO_COMPONENT_NOTE, POSTMORTEM_QUESTIONS, PROPOSE_HINT } from '../core/postmortem.js';
 import { NOT_SEEN_TITLE, notSeenHint } from '../core/sightings.js';
 
@@ -632,6 +634,8 @@ const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = 
 // Other checks (further field and link rules) are kept.
 // With `replacing`, it starts from a confirmed lesson and proposes the new
 // wording as its replacement; the confirmed lesson itself never changes.
+// The check to attest follows the Lesson text while it is the one suggested
+// from it and nobody typed in it (core/lessonform.js).
 const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
   const attestation = lesson.checks.find((check) => check.kind === 'ATTESTATION');
   const labelRule = lesson.checks.find((check) => check.kind === 'FIELD_RULE' && check.rule?.type === 'label');
@@ -670,7 +674,9 @@ const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
   const [title, setTitle] = useState(lesson.title);
   const [statement, setStatement] = useState(lesson.statement);
   const [components, setComponents] = useState(lesson.components.join(', '));
-  const [attestationTitle, setAttestationTitle] = useState(attestation?.title ?? '');
+  const [attestationField, setAttestationField] = useState(() => openAttestation(lesson));
+  const attestationTitle = attestationField.value;
+  const hint = attestationHint(attestationField, { replacing });
   const [label, setLabel] = useState(labelRule?.rule.label ?? '');
   // The revision of the proposal as this form opened it: the save sends it,
   // so an edit someone saved meanwhile is refused rather than overwritten.
@@ -723,11 +729,27 @@ const EditLessonModal = ({ lesson, replacing = false, busy, act, onClose }) => {
           <Label labelFor="lesson-title">Title</Label>
           <Textfield id="lesson-title" value={title} onChange={(event) => setTitle(event.target.value)} />
           <Label labelFor="lesson-statement">Lesson</Label>
-          <TextArea id="lesson-statement" value={statement} onChange={(event) => setStatement(event.target.value)} />
+          <TextArea
+            id="lesson-statement"
+            value={statement}
+            onChange={(event) => {
+              const { value } = event.target;
+              setStatement(value);
+              setAttestationField((current) => followLesson(current, value));
+            }}
+          />
           <Label labelFor="lesson-components">Components (comma-separated Jira component names)</Label>
           <Textfield id="lesson-components" value={components} onChange={(event) => setComponents(event.target.value)} />
           <Label labelFor="lesson-attestation">Check to attest (leave empty for none)</Label>
-          <Textfield id="lesson-attestation" value={attestationTitle} onChange={(event) => setAttestationTitle(event.target.value)} />
+          <Textfield
+            id="lesson-attestation"
+            value={attestationTitle}
+            onChange={(event) => {
+              const { value } = event.target;
+              setAttestationField((current) => typeAttestation(current, value));
+            }}
+          />
+          {hint && <HelperMessage>{hint}</HelperMessage>}
           <Label labelFor="lesson-label">Required label (leave empty for none)</Label>
           <Textfield id="lesson-label" value={label} onChange={(event) => setLabel(event.target.value)} />
           <Label labelFor="lesson-field">Required field: must not be empty (leave empty for none)</Label>
