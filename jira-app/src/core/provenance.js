@@ -84,8 +84,11 @@ export const provenanceView = ({ lesson, sources = [], predecessor = null, succe
     hidden: list.filter((source) => source.hidden).length,
     sources: list,
     // A replacement shows the lesson it replaces: still applying while the
-    // replacement is only proposed, retired once it is confirmed.
-    previously: predecessor
+    // replacement is only proposed, retired once it is confirmed. A rejected
+    // replacement replaced nothing, so it names no lesson: its card would
+    // otherwise say "Replaces … once confirmed" of a proposal no one will
+    // confirm (seen 2026-12-02 on the development site).
+    previously: predecessor && lesson?.state !== 'REJECTED'
       ? {
         id: predecessor.id,
         title: predecessor.title,

@@ -89,6 +89,29 @@ test('provenance: what a replacement replaces, and what replaced a lesson', () =
   assert.deepEqual(replaced.replacement, { id: 'L2', title: 'Every migration sets lock_timeout=5s.', state: 'PROPOSED' });
 });
 
+test('provenance: a rejected replacement names no lesson it replaces, so its card says neither "Replaces … once confirmed" nor "Previously"', () => {
+  const predecessor = { id: 'L0', title: 'Set a timeout', statement: 'Set a timeout on migrations.', state: 'CONFIRMED', retiredAt: null };
+  const retired = { ...predecessor, state: 'RETIRED', retiredAt: '2026-11-07T11:00:00.000Z' };
+  const view = (state, before = predecessor) => provenanceView({ lesson: { ...lesson, state }, predecessor: before });
+  // Seen on the development site, 2026-12-02: a rejected replacement still read "Replaces … once confirmed".
+  assert.equal(view('PROPOSED').previously.state, 'CONFIRMED', 'proposed: it replaces that lesson once confirmed');
+  assert.equal(view('REJECTED').previously, null);
+  assert.equal(view('REJECTED', retired).previously, null, 'the old lesson retired another way: the rejected one still replaced nothing');
+  for (const state of ['CONFIRMED', 'RETIRED']) {
+    assert.equal(view(state, retired).previously.state, 'RETIRED', `${state}: it did replace that lesson`);
+  }
+  // The rest of a rejected replacement's provenance stays: the incident and its quote.
+  assert.equal(view('REJECTED').incidents, 1);
+  assert.equal(view('REJECTED').sources[0].quote, lesson.source.excerpt);
+
+  // The panel's two lines about the replaced lesson both hang on `previously`.
+  const panel = readFileSync(new URL('../../src/frontend/index.jsx', import.meta.url), 'utf8');
+  const start = panel.indexOf('const ProvenanceLines');
+  const lines = panel.slice(start, panel.indexOf('</Stack>', start));
+  assert.match(lines, /\{previously && previously\.state === 'CONFIRMED' && \(\s*<Text>Replaces “/);
+  assert.match(lines, /\{previously && previously\.state !== 'CONFIRMED' && \(\s*<Text>Previously: “/);
+});
+
 test('audit lines: further incidents and replacements', () => {
   assert.deepEqual(describeAudit({ action: 'LESSON_SOURCE_ADDED', actor: 'a', detail: { lesson: 'Set lock_timeout.', incidents: 2 } }), {
     label: 'Lesson confirmed by another incident',
