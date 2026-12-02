@@ -7,6 +7,10 @@ to the market's ask for local or own models, without egress from the app and wit
 Status: **code and tests done on the branch; live run pending** (needs a development deploy and the owner's local
 model).
 
+*Update 2026-12-02: the live run took place the same day, on development 5.15.0 (Results, below), and the branch is
+in `main`. The grounding added after it (decision M, A7) was checked live with a local model on 2026-11-08
+(`docs/design/core-loop.md`, "Verified on the development site: drafts found in the postmortem or not").*
+
 ## What changed
 
 - `rovo:mcp` exposes two more tools: `read-incident-postmortem` (GET) and `propose-lessons` (CREATE), the MCP

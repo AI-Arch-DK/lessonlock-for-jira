@@ -11,6 +11,11 @@ What was checked live is listed at the end ("Checked on the development site"), 
 platform facts, dated. A draft of a README section for judges and a list of the decisions this review needs from the
 owner close the document. Nothing here is decided yet: proposals are proposals.
 
+3, 5, 6 and 8 of the closing list became S1, S2, S3, S4, S5 and S6; observed gate coverage (S7) and the detector of
+transitions that bypass the gate (S8) were added; items 4 (a switch for the expiry comment) and 7 (Atlassian Guard
+classification → privacy level) were rejected. The review below is left as written; what was checked live
+afterwards is in the dated sections headed "Checked on the development site".*
+
 2026-11-07"), team-managed projects (`docs/spikes/07-team-managed.md`), fields set on the transition screen and the
 fields Jira does not pass (`docs/design/core-loop.md`, README "Limitations"), data security policies that block apps
 (README), the Automation template (`docs/automation/README.md`).
@@ -448,7 +453,11 @@ lesson map and the panel's hint").
 - Repository: `docs/spikes/02-rovo.md` (hidden work items), `docs/spikes/03-judge-install.md`,
   2026-11-07 (validator after uninstall → reinstall …)".
 
-## Draft README section (not in the README yet; the owner decides)
+## Draft README section (as proposed on 2026-11-09)
+
+*Update 2026-12-02: the section is in the README as "Fitting Lessonlock into an existing Jira" since 2026-11-09
+(decision S6, commit `02e6e4d`), and it has changed there since; the README holds the current text, the draft below
+is the proposal as it was written.*
 
 > ## Fitting Lessonlock into an existing Jira
 >

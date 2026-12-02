@@ -60,10 +60,9 @@ declaration and the privacy policy true, and it does not depend on how the quest
 
 | # | Item | Why | When |
 |---|---|---|---|
-| 1 | `PRIVACY.md` at a public URL, set as the privacy policy in Distribution. | Developer Terms §9.5; Sharing requires the field. | Text now; the URL when the public repository exists. |
 | 2 | A real support contact in Distribution. | Sharing requires the field. | Done 2026-11-06: an email address; the installation link did not change. |
-| 4 | Personal data reporting (design below), then update the "Account closure" section of `PRIVACY.md`. | Declared Yes; the guide says every app that stores personal data must report. | Code and policy done 2026-11-06 (`src/personal.js`, migration v011); live test in development pending. |
-| 5 | Keep account IDs, names and emails out of logs. | Logging guidelines. | Already true; a rule for new code. |
+| 4 | Personal data reporting (design below), then update the "Account closure" section of `PRIVACY.md`. | Declared Yes; the guide says every app that stores personal data must report. | Code and policy done 2026-11-06 (`src/personal.js`, migration v011); live test in development pending. Update 2026-12-02: the live test ran the same day on the development site, versions 5.0.0–5.2.0: Atlassian's closed test account was erased everywhere and the active one recorded as reported (`docs/design/core-loop.md`, "Verified on the development site (2026-11-06, versions 5.0.0–5.2.0)"). |
+| 5 | Keep account IDs, names and emails out of logs. | Logging guidelines. | Already true; a rule for new code. Update 2026-12-02: still true, and unit tests now hold it for account IDs on a review, a request for access, a refusal and the personal data job. |
 
 Design for item 4 (implemented 2026-11-06):
 
