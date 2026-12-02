@@ -1,7 +1,8 @@
 # Lessonlock for Jira — how it works
 
 Draft 2, 2026-11-16 (draft 1 the same day, corrected after an evidence audit of every claim against the code and the
-live records). Mechanics only. Sources: `docs/design/core-loop.md`, `docs/design/fit-into-existing-setups.md`,
+live records). Update 2026-12-02: kept in step with the code and the live records since, most recently on this date.
+Mechanics only. Sources: `docs/design/core-loop.md`, `docs/design/fit-into-existing-setups.md`,
 `docs/design/bitbucket-companion.md`, the spikes, `README.md`, the manifest and the unit tests. English, for judges
 and for the Devpost fields ("how the project meets the technology requirement", the testing instructions, the About
 text).
@@ -58,10 +59,12 @@ Further paths can propose a lesson, and all of them land in the same `PROPOSED` 
   which proposes new wording for a confirmed lesson;
 - a sentence **selected on a Confluence page** (optional app connection): the selection becomes the lesson's quote
   and the page its source. No AI is involved on this path, and the page body is never read — only the selection, the
-  content ID, type and space key, which the module gives the server directly. (Note on the record: the live spike for
-  this path ran on a separate throwaway Forge app; the module inside Lessonlock itself is covered by code and unit
-  tests and has not yet had its own live run. Also, while Confluence is connected, Atlassian's external MCP endpoint
-  may refuse the app's tools until they are switched off and on again — an Atlassian-side issue the README documents.)
+  content ID, type and space key, which the module gives the server directly. (Note on the record: the spike for this
+  path ran on a separate throwaway Forge app; the module inside Lessonlock itself ran live on the development site on
+  2026-11-21 — a selection proposed on an incident and audited, a selection too short and one of invisible characters
+  refused — and has not been run on the production build. Also, while Confluence is connected, Atlassian's external
+  MCP endpoint may refuse the app's tools until they are switched off and on again — an Atlassian-side issue the
+  README documents.)
 
 Before anything is stored, the text is scanned by rules of our own — 23 for secrets and 5 for personal data: a
 key, token, private key block, JWT,
@@ -453,10 +456,10 @@ its own, because a resolver can be called without the page.
   minor until the `llm` module of *Draft with Forge LLM*, which is major by the platform's rules and was shipped
   knowing that.
 - **Pure logic is separated**: `src/core/` has no Forge imports and is unit-tested with `node --test` — on
-  2026-11-22, 1,269 tests on the Jira app of which 1,239 pass and 30 stand as `todo`, questions the tests ask and a
-  person has yet to answer; 89 on the Bitbucket companion and 38 on the gateway, all passing — with store,
-  resolvers, validator and actions adding only I/O. The suites grew by a round of adversarial tests written against
-  the app's own assumptions rather than its happy paths.
+  2026-12-02, 1,376 tests on the Jira app of which 1,356 pass and 20 stand as `todo`, each a known defect the test
+  describes and a person has yet to decide on; 89 on the Bitbucket companion and 38 on the gateway, all passing — with
+  store, resolvers, validator and actions adding only I/O. The suites grew by a round of adversarial tests written
+  against the app's own assumptions rather than its happy paths.
 
 ## What has been exercised live
 
@@ -469,6 +472,7 @@ A sample, in the order of the loop:
 | Expiry comment | 2026-11-06, development site | Comment by the app three seconds after the confirmation; a done work item skipped; a second lesson did not comment again |
 | Stamp hash in every surface | 2026-11-07 | The same 12 hex digits in the panel, the gate message, the expiry comment, the audit log and an MCP answer. Found in the same run: at `SEALED` the Rovo agent withheld the hash although the minimised answer carried it; fixed the same day, after which the agent quoted it. The audit log quotes it on the approval line (the expiry line gained it in a fix on 2026-11-08) |
 | Replace and provenance | 2026-11-07, development site | Replacement confirmed → old lesson retired, *Previously: …*; a quote typed in other case and spacing stored as the description has it; a quote not in the description refused |
+| A lesson from a Confluence page | 2026-11-21, development site (development 5.56.0) | Twelve characters selected on a page, `lock_timeout`, proposed on an incident, shown in its panel as a proposal and audited as quoted from a Confluence page with the quote's length, not its text; eleven characters refused by the dialog before an incident was asked for; twelve zero-width spaces, which that build's dialog let through, refused by the server, nothing stored. The dialog has since been changed to refuse them itself, which has not been seen live. Not run on the production build |
 | Secret scan | 2026-11-07, development site | Three AWS-style key IDs refused; two gaps found by typing variants — a license key and an AWS ID one character too long. The AWS pattern was fixed and the fix seen live the same day; the license-key pattern is covered by unit tests only |
 | AI controls | 2026-11-07, development site | Main switch and a per-client switch refusing with their own messages; at a cap of 7, the 8th request refused. That build had one switch per client; the AI access table that replaced it a day later is covered by unit tests, not by a live run |
 | AI grounding | 2026-11-08, development site, local model over MCP | A controlled run: the model was given two lessons restating the postmortem and three invented ones and passed them unchanged; the app marked exactly two **found** with their quotes and three **not in the postmortem** |
@@ -490,5 +494,4 @@ configurations built, the app still read it both times); the final steps of link
 the project scope; the override race, its 24-hour lapse, and the companion's words for `OVERRIDDEN`; a gateway
 signature replayed, expired or revoked, and a gateway registered as *Inside your organisation*; an AI answer drawing
 on two projects, and the AI access table in its current form; the daily cap under real concurrency (the parallel test
-uses a stub); the Rovo agent drafting from an incident's comments; the license-key pattern of the secret scan; and the
-Confluence module inside Lessonlock itself (its live spike ran on a separate throwaway app).
+uses a stub); the Rovo agent drafting from an incident's comments; and the license-key pattern of the secret scan.

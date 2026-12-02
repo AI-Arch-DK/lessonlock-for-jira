@@ -1,7 +1,8 @@
 # Lessonlock for Jira — product value
 
 Draft 2, 2026-11-16 (draft 1 the same day, corrected after an evidence audit of every claim against the code and the
-live records). Sources: `docs/design/core-loop.md` (the rules and the dated *Verified …* runs),
+live records). Update 2026-12-02: kept in step with the code and the live records since, most recently on this date.
+Sources: `docs/design/core-loop.md` (the rules and the dated *Verified …* runs),
 `docs/design/fit-into-existing-setups.md` (including what did **not** reproduce), `README.md`, the manifest and the
 unit tests. English, for judges and for the Devpost fields.
 
@@ -125,8 +126,8 @@ What we did not find elsewhere is the **cause** and the **reach**:
    *Confirmed by 2 incidents*.
 5. **AI proposes; a person confirms — and the app says which drafts it could find in the postmortem.** Rules, the
    Rovo agent, an MCP client (including a model on the user's own machine) or a sentence selected on a Confluence
-   page can all propose a lesson — the Confluence path by code and unit tests; its live run was made with a separate
-   throwaway app, not with Lessonlock itself. None of them can confirm, attest or approve anything: the app exposes
+   page can all propose a lesson — the Confluence path seen live inside Lessonlock on the development site on
+   2026-11-21, not yet on the production build. None of them can confirm, attest or approve anything: the app exposes
    seven actions
    and not one of them writes an approval or a check. Each AI-drafted lesson is matched back against the incident's
    own text and marked **Found in the postmortem** with the quote, **Not in the postmortem**, or **Not checked
@@ -160,8 +161,8 @@ What we did not find elsewhere is the **cause** and the **reach**:
    drafts in an OPEN or FILTERED project, never at SEALED, with every secret replaced before the text leaves the app,
    each call counted against both daily limits and audited with its tokens, and the bill going to this app's
    developer rather than to the customer. Switching it on is the customer's choice; nothing else about the app
-   changes with it. The
-   cost of AI is therefore the customer's own, and the admin page shows it: a daily cap on AI requests that actually
+   changes with it. Apart from that one model, whose bill this app's developer pays, the
+   cost of AI is the customer's own, and the admin page shows it: a daily cap on AI requests that actually
    refuses (measured: at a cap of eight, the ninth request refused), an estimate of tokens and dollars for MCP
    clients against prices the admin keeps, marked as a lower bound because the client's own prompts are not visible,
    and a monthly budget that warns and never refuses.
@@ -286,10 +287,10 @@ postmortem template; the third is the one that makes a story into a rule bound t
 because the sentence a team writes is what the gate will later hold it to, and because a thin incident yields a
 lesson nobody can locate in it.
 
-**What we have not measured**: whether a team's habits actually change. We have no customer, the app is days old,
-and nothing in it records whether postmortems got better. The app ships the procedure, not the habit — three
-questions in three places and an incentive visible in the data model — and the measurement of whether the habit
-follows is missing. That is the kind of statement we would rather be held to than a promise that punctures at the
+**What we have not measured**: whether a team's habits actually change. We have no customer, the app was started in
+November 2026, and nothing in it records whether postmortems got better. The app ships the procedure, not the habit
+— three questions in three places and an incentive visible in the data model — and the measurement of whether the
+habit follows is missing. That is the kind of statement we would rather be held to than a promise that punctures at the
 first "did you measure it?".
 
 ## Category, and why
