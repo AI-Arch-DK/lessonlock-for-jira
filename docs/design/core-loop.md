@@ -1,8 +1,9 @@
 # Core loop — data model and rules
 
-Status: draft, 2026-11-06. Implements SCOPE items 1–7 (incident intake, lesson review, checks, knowledge version,
-clearance, enforcement, expiry notice). The admin page and the Rovo agent's actions (SCOPE item 8) build on the same
-tables.
+Status: the design record of the judged build, started 2026-11-06 and updated with each feature since; the dated
+*Verified …* sections at the end are the log of live checks, the newest last. Implements SCOPE items 1–7
+(incident intake, lesson review, checks, knowledge version, clearance, enforcement, expiry notice). The admin page and
+the Rovo agent's actions (SCOPE item 8) build on the same tables.
 
 ## Words
 

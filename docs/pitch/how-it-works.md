@@ -474,7 +474,7 @@ A sample, in the order of the loop:
 | Replace and provenance | 2026-11-07, development site | Replacement confirmed → old lesson retired, *Previously: …*; a quote typed in other case and spacing stored as the description has it; a quote not in the description refused |
 | A lesson from a Confluence page | 2026-11-21, development site (development 5.56.0) | Twelve characters selected on a page, `lock_timeout`, proposed on an incident, shown in its panel as a proposal and audited as quoted from a Confluence page with the quote's length, not its text; eleven characters refused by the dialog before an incident was asked for; twelve zero-width spaces, which that build's dialog let through, refused by the server, nothing stored. The dialog has since been changed to refuse them itself, which has not been seen live. Not run on the production build |
 | Secret scan | 2026-11-07, development site | Three AWS-style key IDs refused; two gaps found by typing variants — a license key and an AWS ID one character too long. The AWS pattern was fixed and the fix seen live the same day; the license-key pattern is covered by unit tests only |
-| AI controls | 2026-11-07, development site | Main switch and a per-client switch refusing with their own messages; at a cap of 7, the 8th request refused. That build had one switch per client; the AI access table that replaced it a day later is covered by unit tests, not by a live run |
+| AI controls | 2026-11-07, development site | Main switch and a per-client switch refusing with their own messages; at a cap of 7, the 8th request refused. That build had one switch per client; the AI access table that replaced it a day later is covered by unit tests, not by a live run. Update 2026-12-02: the table itself did run live on 2026-11-08, see the update after *What is covered by unit tests only*; what replaced the per-client switch — a client Off at every level and in every project, refused before anything is read — has not been seen live |
 | AI grounding | 2026-11-08, development site, local model over MCP | A controlled run: the model was given two lessons restating the postmortem and three invented ones and passed them unchanged; the app marked exactly two **found** with their quotes and three **not in the postmortem** |
 | Declared route vs. signed gateway | 2026-11-08, development site | Unsigned calls declaring `host-local` answered as external and denied; the same client through the gateway answered in full, *signed by gateway "…"* |
 | Revoke, retire, scope and evidence changes | 2026-11-08, development site | `EVIDENCE_CHANGED` after re-attesting; `SCOPE_CHANGED` when a component with lessons was added, and `CLEARED` again when it was removed; retiring a lesson expired nothing |
@@ -495,3 +495,14 @@ the project scope; the override race, its 24-hour lapse, and the companion's wor
 signature replayed, expired or revoked, and a gateway registered as *Inside your organisation*; an AI answer drawing
 on two projects, and the AI access table in its current form; the daily cap under real concurrency (the parallel test
 uses a stub); the Rovo agent drafting from an incident's comments; and the license-key pattern of the secret scan.
+
+Update 2026-12-02, on the AI access table: it was exercised live on the development site on 2026-11-08, in two runs
+that afternoon, the second after the signed gateway was added, with a local model behind an MCP client — external
+clients switched off for one project and refused there although the level allowed them; a change of the project's
+level resetting its adjustments to the new level's defaults; at `SEALED`, the row *Models on the user's machine*
+widened for the project and answered in full only through a registered gateway, while the same model declaring
+`host-local` without it was answered as an external client and denied. On 2026-11-22 the table was seen rendering
+after its last code change, which touched two cases the admin page cannot produce (a project listed twice; a
+malformed level under the `SEALED` ceiling). Still unit tests only: a client Off at every level and in every project,
+a change of the level table across its combinations, a project's adjustments that are not valid, and a change of the
+default level that moves a project with adjustments.
