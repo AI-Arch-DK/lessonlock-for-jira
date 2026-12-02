@@ -33,6 +33,7 @@ import { invoke, rovo } from '@forge/bridge';
 import { UNREADABLE_TITLE, unreadableWarning } from '../core/appaccess.js';
 import { attestationHint, followLesson, openAttestation, typeAttestation } from '../core/lessonform.js';
 import { emptyProposal, INVITATION_ANSWERS, INVITATION_LEAD, invitesPostmortem, NO_COMPONENT_NOTE, POSTMORTEM_QUESTIONS, PROPOSE_HINT } from '../core/postmortem.js';
+import { REPLACED_LINE, replacedLine } from '../core/provenance.js';
 import { NOT_SEEN_TITLE, notSeenHint } from '../core/sightings.js';
 
 // Must match the rovo:agent module in manifest.yml.
@@ -102,7 +103,9 @@ const sameText = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? 
 // the texts already on screen, so a quote equal to one of them is not repeated
 // (a lesson written by hand quotes itself). With `lead`, a lesson from a
 // single incident says which one; lesson cards say it in their source line.
-const ProvenanceLines = ({ provenance, shown = [], lead = false }) => {
+// `state` is the lesson's own: a rejected replacement says nothing about the
+// lesson it was written to replace (core/provenance.js replacedLine).
+const ProvenanceLines = ({ provenance, state, shown = [], lead = false }) => {
   if (!provenance) return null;
   // A source the viewer cannot see comes without key and quote (S2).
   const keys = provenance.sources.map((source) => source.issueKey).filter(Boolean);
@@ -110,6 +113,7 @@ const ProvenanceLines = ({ provenance, shown = [], lead = false }) => {
   const named = [...keys, ...(hidden === 1 ? ['a work item you cannot see'] : hidden > 1 ? [`${hidden} work items you cannot see`] : [])];
   const quotes = provenance.sources.filter((source) => source.quote && !shown.some((text) => sameText(text, source.quote)));
   const { previously, replacement } = provenance;
+  const replaced = replacedLine(state, previously);
   return (
     <Stack space="space.050">
       {provenance.incidents > 1 && <Text>Confirmed by {provenance.incidents} incidents: {named.join(', ')}</Text>}
@@ -117,10 +121,10 @@ const ProvenanceLines = ({ provenance, shown = [], lead = false }) => {
       {quotes.map((source) => (
         <Em key={`${source.issueKey}-${source.first}`}>{source.issueKey}: “{source.quote}”</Em>
       ))}
-      {previously && previously.state === 'CONFIRMED' && (
+      {replaced === REPLACED_LINE.REPLACES && (
         <Text>Replaces “{previously.title}” once confirmed; until then that lesson keeps applying.</Text>
       )}
-      {previously && previously.state !== 'CONFIRMED' && (
+      {replaced === REPLACED_LINE.PREVIOUSLY && (
         <Text>Previously: “{previously.statement}”{previously.retiredAt ? `, retired ${formatDate(previously.retiredAt)}` : ''}</Text>
       )}
       {replacement && replacement.state === 'PROPOSED' && <Text>A replacement is proposed: “{replacement.title}”</Text>}
@@ -584,7 +588,7 @@ const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = 
           <Text>Lessonlock had nothing to check this against when it was drafted: the incident's text could not be read, was empty, or held no complete sentence. Check it against the incident before confirming.</Text>
         </Inline>
       )}
-      <ProvenanceLines provenance={provenance} shown={[lesson.title, lesson.statement, ...(lesson.grounding === 'found' ? [lesson.source?.excerpt] : [])]} />
+      <ProvenanceLines provenance={provenance} state={lesson.state} shown={[lesson.title, lesson.statement, ...(lesson.grounding === 'found' ? [lesson.source?.excerpt] : [])]} />
       {lesson.personal?.length > 0 && (
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Lozenge appearance="moved">Possible personal data</Lozenge>

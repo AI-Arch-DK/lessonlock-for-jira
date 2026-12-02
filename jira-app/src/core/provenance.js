@@ -84,11 +84,10 @@ export const provenanceView = ({ lesson, sources = [], predecessor = null, succe
     hidden: list.filter((source) => source.hidden).length,
     sources: list,
     // A replacement shows the lesson it replaces: still applying while the
-    // replacement is only proposed, retired once it is confirmed. A rejected
-    // replacement replaced nothing, so it names no lesson: its card would
-    // otherwise say "Replaces … once confirmed" of a proposal no one will
-    // confirm (seen 2026-12-02 on the development site).
-    previously: predecessor && lesson?.state !== 'REJECTED'
+    // replacement is only proposed, retired once it is confirmed. Kept for a
+    // rejected replacement too: the link is a fact, and its card says it was
+    // written to replace an earlier lesson (replacedLine decides the rest).
+    previously: predecessor
       ? {
         id: predecessor.id,
         title: predecessor.title,
@@ -101,6 +100,21 @@ export const provenanceView = ({ lesson, sources = [], predecessor = null, succe
       ? { id: successor.id, title: successor.title, state: successor.state }
       : null,
   };
+};
+
+// The line a lesson's card shows about the lesson it was written to replace,
+// by the replacement's own state and the replaced lesson's:
+//   REPLACES:   "Replaces … once confirmed": the replaced lesson still applies;
+//   PREVIOUSLY: "Previously: …": the replaced lesson no longer applies;
+//   null:       nothing replaced, or the replacement was rejected. A rejected
+//               replacement replaced nothing, and its card read "Replaces …
+//               once confirmed" of a proposal no one will confirm (seen on the
+//               development site on 2026-12-02).
+// state may be missing (the panel's checks list confirmed lessons only).
+export const REPLACED_LINE = Object.freeze({ REPLACES: 'REPLACES', PREVIOUSLY: 'PREVIOUSLY' });
+export const replacedLine = (state, previously) => {
+  if (!previously || state === 'REJECTED') return null;
+  return previously.state === 'CONFIRMED' ? REPLACED_LINE.REPLACES : REPLACED_LINE.PREVIOUSLY;
 };
 
 // A replacement still proposed is unconfirmed text of the work item it was

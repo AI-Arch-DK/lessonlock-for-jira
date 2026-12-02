@@ -12,6 +12,8 @@ import {
   pendingByComponent,
   provenanceView,
   redactSource,
+  REPLACED_LINE,
+  replacedLine,
   replacementDedupeText,
 } from '../../src/core/provenance.js';
 import { postmortem } from './fixtures.mjs';
@@ -89,27 +91,34 @@ test('provenance: what a replacement replaces, and what replaced a lesson', () =
   assert.deepEqual(replaced.replacement, { id: 'L2', title: 'Every migration sets lock_timeout=5s.', state: 'PROPOSED' });
 });
 
-test('provenance: a rejected replacement names no lesson it replaces, so its card says neither "Replaces … once confirmed" nor "Previously"', () => {
+test('provenance: a rejected replacement says nothing about the lesson it was written to replace', () => {
   const predecessor = { id: 'L0', title: 'Set a timeout', statement: 'Set a timeout on migrations.', state: 'CONFIRMED', retiredAt: null };
   const retired = { ...predecessor, state: 'RETIRED', retiredAt: '2026-11-07T11:00:00.000Z' };
-  const view = (state, before = predecessor) => provenanceView({ lesson: { ...lesson, state }, predecessor: before });
+  const line = (state, before = predecessor) => replacedLine(state, provenanceView({ lesson: { ...lesson, state }, predecessor: before }).previously);
   // Seen on the development site, 2026-12-02: a rejected replacement still read "Replaces … once confirmed".
-  assert.equal(view('PROPOSED').previously.state, 'CONFIRMED', 'proposed: it replaces that lesson once confirmed');
-  assert.equal(view('REJECTED').previously, null);
-  assert.equal(view('REJECTED', retired).previously, null, 'the old lesson retired another way: the rejected one still replaced nothing');
-  for (const state of ['CONFIRMED', 'RETIRED']) {
-    assert.equal(view(state, retired).previously.state, 'RETIRED', `${state}: it did replace that lesson`);
-  }
-  // The rest of a rejected replacement's provenance stays: the incident and its quote.
-  assert.equal(view('REJECTED').incidents, 1);
-  assert.equal(view('REJECTED').sources[0].quote, lesson.source.excerpt);
+  assert.equal(line('PROPOSED'), REPLACED_LINE.REPLACES, 'proposed: it replaces that lesson once confirmed');
+  assert.equal(line('REJECTED'), null);
+  assert.equal(line('REJECTED', retired), null, 'the old lesson retired another way: the rejected one still replaced nothing');
+  assert.equal(line('PROPOSED', retired), REPLACED_LINE.PREVIOUSLY, 'as before: the old lesson no longer applies');
+  for (const state of ['CONFIRMED', 'RETIRED']) assert.equal(line(state, retired), REPLACED_LINE.PREVIOUSLY, `${state}: it did replace that lesson`);
+  // The panel's list of checks passes no state: its lessons are confirmed, and keep their line.
+  assert.equal(line(undefined, retired), REPLACED_LINE.PREVIOUSLY);
+  assert.equal(replacedLine('PROPOSED', null), null, 'no predecessor, no line');
+  // The link itself stays: the card's source line says the lesson was written to replace an earlier one
+  // (a first version of this fix dropped it and the card read "drafted through an MCP client" instead).
+  assert.equal(provenanceView({ lesson: { ...lesson, state: 'REJECTED' }, predecessor }).previously.id, 'L0');
 
-  // The panel's two lines about the replaced lesson both hang on `previously`.
+  // The panel picks both lines through replacedLine with the card's own state, and the source words by the link.
   const panel = readFileSync(new URL('../../src/frontend/index.jsx', import.meta.url), 'utf8');
   const start = panel.indexOf('const ProvenanceLines');
   const lines = panel.slice(start, panel.indexOf('</Stack>', start));
-  assert.match(lines, /\{previously && previously\.state === 'CONFIRMED' && \(\s*<Text>Replaces “/);
-  assert.match(lines, /\{previously && previously\.state !== 'CONFIRMED' && \(\s*<Text>Previously: “/);
+  assert.match(lines, /const replaced = replacedLine\(state, previously\);/);
+  assert.match(lines, /\{replaced === REPLACED_LINE\.REPLACES && \(\s*<Text>Replaces “/);
+  assert.match(lines, /\{replaced === REPLACED_LINE\.PREVIOUSLY && \(\s*<Text>Previously: “/);
+  assert.doesNotMatch(lines, /previously\.state [!=]==/, 'no second rule beside replacedLine');
+  const card = panel.slice(panel.indexOf('const LessonCard'), panel.indexOf('const EditLessonModal'));
+  assert.match(card, /<ProvenanceLines provenance=\{provenance\} state=\{lesson\.state\}/);
+  assert.match(card, /provenance\?\.previously\s*\? '\(rewritten by hand to replace an earlier lesson\)'/);
 });
 
 test('audit lines: further incidents and replacements', () => {
