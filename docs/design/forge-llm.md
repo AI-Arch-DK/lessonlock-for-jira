@@ -262,3 +262,22 @@ that the primary model is not available.
 - **Not verified:** the real error of an unavailable model (nothing was deployed), and that the development
   environment lets the app call `claude-sonnet-4-6` (both models are in the `claude` family the `llm` module declares,
   so the manifest does not change).
+
+## 7. Production 4.0.0 (2026-12-03)
+
+- **Deploy.** Main `919ecea` went to production as 4.0.0 with `--approve MAJOR_VERSION_RULE`. Before it,
+  `forge lint -e production --verbose` said major, *"Change due to usage of core:llm module"*, with no scope added
+  (still `read:jira-work`, `write:jira-work`, `report:personal-data`). `forge eligibility -e production`: 4.0.0 is
+  **eligible** for Runs on Atlassian.
+- **Upgrade of installed sites.** `forge version bulk-upgrade start --from-version 3 --to-version 4` reached
+  *complete* on **4 of 4** production installations, with 0 failed and **no consent asked of any administrator**.
+  So the platform does not count the `llm` module as an escalation in privilege. The documentation's *"major version
+  upgrade requiring admin approval"* (section 1) did not apply to this upgrade, and no upgrade screen appeared to read.
+- **Migration.** The schema migration of the version ran on each installation within about a minute of the bulk
+  upgrade (`migrations-applied` in the production logs). Nobody opened the admin page or the panel for it, and which
+  function of the app ran first on each site was not recorded.
+- **The Bitbucket companion** went out the same day as a minor version. It is not eligible for Runs on Atlassian, for
+  `HAS_DEFINED_EGRESS`, the static web trigger host it calls. That was true before this version and is unrelated to
+  Forge LLM.
+- **Still not observed:** what the install screen of a fresh site says about Forge LLM, and a real call from
+  production (the switch stays off until an administrator turns it on, and each call is billed to the developer).

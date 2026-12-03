@@ -49,7 +49,10 @@ Forge tells you, in the installation dialog, whether a version needs your consen
 - A **major** version — a new scope, or a new module of certain kinds — has to be accepted by **every**
   administrator of every site that has the app, which is why the app has asked for no new scope since 2026-11-06.
   One module in the app is major by the platform's rules: the optional *Draft lessons with Atlassian-hosted Claude
-  (Forge LLM)*, which arrives off and does nothing until an administrator switches it on.
+  (Forge LLM)*, which arrives off and does nothing until an administrator switches it on. It shipped as version 4.0.0
+  on 2026-12-03, and the sites that already had the app were upgraded to it without being asked again: Atlassian
+  allows that for a major version that adds no scope and no outside call. If you install now, it is part of your
+  first install.
 
 Nothing is required of you here; it is worth knowing so that a later "accept the update" is not a surprise.
 

@@ -480,9 +480,11 @@ person to confirm, exactly like a draft of the Rovo agent.
   available), the tokens in and out, the time it took and the outcome, never the text; every refusal is a *Forge LLM call refused* entry with the reason (switched off, SEALED,
   daily limit). Both are in the CSV export, without account IDs.
 - **Runs on Atlassian:** the model runs on Atlassian's platform, so the app still makes no call outside Atlassian and
-  keeps its *Runs on Atlassian* eligibility. Adding the feature is a major version of the app: an administrator
-  approves the upgrade once, and Atlassian's documentation says administrators are told during installation that the
-  app uses Forge LLMs.
+  keeps its *Runs on Atlassian* eligibility. Adding the feature made a major version of the app (4.0.0, 2026-12-03).
+  The sites that already had the app were moved to it by the developer's bulk upgrade, and Atlassian did not ask their
+  administrators to approve it again: the version adds no scope and no outside call. A site that installs the app now
+  gets the feature with the first install, switched off. Atlassian's documentation says administrators are told during
+  installation that the app uses Forge LLMs.
 
 ## From a Confluence postmortem (optional)
 

@@ -209,8 +209,9 @@ limit the panel's button is disabled with the reason and no request is made, so 
 switch-off while a job is queued makes the job refuse before calling the model (*refused when the queued job ran*).
 
 Switching it on is a *Setting changed* entry that says *billed to the app developer*. Adding this feature to an
-installed app is a major version that an administrator approves once; the consent screen was **not seen** (the
-development installation was upgraded from the CLI).
+installed app is a major version (4.0.0, 2026-12-03). The sites that already had the app were moved to it by the
+developer's bulk upgrade without a consent screen: Atlassian did not ask their administrators again, since the
+version adds no scope and no outside call. What an installation screen says about Forge LLM was **not seen**.
 
 ### AI access
 

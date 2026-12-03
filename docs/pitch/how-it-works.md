@@ -454,7 +454,8 @@ its own, because a resolver can be called without the page.
   feature since has added one, because a new scope would require every administrator's consent. Every deploy is
   checked with `forge lint -e production --verbose` first, which says whether it is minor or major: every feature was
   minor until the `llm` module of *Draft with Forge LLM*, which is major by the platform's rules and was shipped
-  knowing that.
+  knowing that. It reached production as 4.0.0 on 2026-12-03, and the developer's bulk upgrade moved every installed
+  site to it without asking their administrators again: the version adds no scope and no outside call.
 - **Pure logic is separated**: `src/core/` has no Forge imports and is unit-tested with `node --test` — on
   2026-12-02, 1,384 tests on the Jira app of which 1,364 pass and 20 stand as `todo`, each a known defect the test
   describes and a person has yet to decide on; 89 on the Bitbucket companion and 38 on the gateway, all passing — with
