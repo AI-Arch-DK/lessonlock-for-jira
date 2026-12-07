@@ -428,6 +428,19 @@ app:
     memoryMB: 256
     architecture: arm64
   id: ari:cloud:ecosystem::app/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6
+  # Required for an app with rovo:skill or rovo:mcp (Forge manifest reference,
+  # app section, read 2026-12-09). Limits: tag 8 characters, description 100,
+  # keywords 50 in total. The tag is prefixed to skill names as
+  # <tag>-<skill-name>. Forge CLI 15 rejects this block; use CLI 16 or later.
+  rovo:
+    tag: lsnlock
+    description: Incident lessons as required checks on Jira work items; approvals expire when a lesson is confirmed
+    keywords:
+      - lessons
+      - incidents
+      - change-gate
+      - approvals
+      - postmortem
   compatibility:
     jira:
       required: true
