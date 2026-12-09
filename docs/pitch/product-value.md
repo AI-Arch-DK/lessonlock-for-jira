@@ -2,6 +2,7 @@
 
 Draft 2, 2026-11-16 (draft 1 the same day, corrected after an evidence audit of every claim against the code and the
 live records). Update 2026-12-02: kept in step with the code and the live records since, most recently on this date.
+Update 2026-12-09: *What is actually different* gained a dated paragraph after a second reading of the field.
 Sources: `docs/design/core-loop.md` (the rules and the dated *Verified …* runs),
 `docs/design/fit-into-existing-setups.md` (including what did **not** reproduce), `README.md`, the manifest and the
 unit tests. English, for judges and for the Devpost fields.
@@ -101,6 +102,14 @@ sample, not the whole field: about twenty build some form of decision memory, ab
 gate, and **at least five invalidate an approval when something changes**. Shipped apps do it too, and so does
 compliance tooling, where a policy version bump triggers re-attestation. "Approvals expire" is therefore not a
 differentiator, and we do not pitch it as one.
+
+READMEs and manifests of the twelve closest to this idea, the rest by their descriptions. Two more things are no
+check in Bitbucket. So "a gate that uses past incidents" and "Jira plus Bitbucket" are not differentiators either,
+and we do not pitch them as such. What we still did not find in any entry we read: a lesson that is a check a person
+confirmed, with its provenance, rather than a score over raw history (points 4 and 5 below); an approval with a
+stamp that lapses because the team confirmed a lesson, and stays in the history (points 1 to 3); privacy levels that
+decide what an AI client may be told, with the requests in the audit log (point 6); and a signed gateway for a local
+model (point 7). The short form: approvals expire because the team learned something.
 
 What we did not find elsewhere is the **cause** and the **reach**:
 
