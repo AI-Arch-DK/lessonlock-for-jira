@@ -157,7 +157,7 @@ what it may do itself.
    **Spaces** → **+** (*Create space*) → *Software development* → *Kanban* → **Use template** → *How your space is
    managed:* **Company-managed** → name it, for example `Payments` (any free name will do) → **Next**, and answer the
    screens that follow: keep the suggested configuration, *I'll do this later* where it is offered, then **Done**
-   (on 2026-12-09 the wizard counted five steps in all).
+   (the number of screens differs between sites: three on one, five on another, on 2026-12-09).
 4. **Add the gate to the workflow.** Jira does not let an app do this. **Space settings** (*Project settings* on
    older sites) → **Workflows** → edit the
    workflow → **Text** view → the transition to **Done** → **Rules** → **Validate details** → **+** →
