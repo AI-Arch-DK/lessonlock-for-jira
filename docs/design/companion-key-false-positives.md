@@ -79,6 +79,7 @@ the key's project exists (`GET /rest/api/3/project/{projectKey}`). If it does no
 - Lost: keys of a project the app cannot see at all pass unchecked. Not measured: whether a project hidden from apps
   (for example by an organization's data security policy) answers 404 to the app. If it does, keys of that project
   pass in Bitbucket, in exactly the projects where Lessonlock cannot work anyway.
+  (Measured on 2026-12-09: it does not; such keys block as `NOT_FOUND`. See the last section.)
 - Size: about 40 lines in both apps and tests. Deploy order and versioning:
   - one new output in the Jira manifest, to be checked as a minor version with `forge lint -e production --verbose`;
   - deploy the Jira app first;
@@ -113,11 +114,17 @@ output: a minor version. **Still unmeasured:** whether a project hidden from app
 policy answers 404 to the app's project read; if it does, keys of such a project pass in Bitbucket. This must be
 measured on the development site before the change goes to production.
 
+**Measured since (2026-12-09, a production installation):** it does not; keys of such a project block as `NOT_FOUND`.
+The record is the last section of this document.
+
 ## The hidden-project question, checked against the documentation (2026-11-22)
 
 The question left open above — does a project that an organization's data security policy hides from apps answer
 404 to the app's project read, so that its keys would pass as `UNKNOWN_PROJECT`? — was taken up on 2026-11-22 by
 reading, not by measuring. Three facts, kept apart.
+
+*2026-12-09: the measurement of fact 3 was made; fact 2 is now an observation. This section stays as what was known
+on 2026-11-22; the record of the measurement follows it.*
 
 1. **It cannot be measured on the development installation.** Atlassian's coverage summary for the *Marketplace and
    custom app access* control (https://support.atlassian.com/security-and-access-policies/docs/app-access-rule-coverage-summary/)
@@ -142,3 +149,92 @@ reading, not by measuring. Three facts, kept apart.
    development one), a throwaway project on that site, and an override of the *Marketplace and custom app access*
    control that blocks Lessonlock in that project alone; then one companion request for a key of that project,
    version there must log the project read, which production 3.x does not.
+
+## The hidden-project question, measured (2026-12-09, production 4.1.0)
+
+The measurement that fact 3 above asks for, made on 2026-12-09 between 20:34 and 20:43 UTC.
+
+**Where.** A production installation of the Jira app, 4.1.0 (`fa20ed3`), installed by the sharing link on the site that
+was created that day by an Atlassian account with no history (the second clean test site of `core-loop.md`, "Verified
+from scratch with a new Atlassian account"): Jira on a Standard trial, no Atlassian Guard, Lessonlock the only app
+installed. One company-managed project with the sample data; its sample change (component `payments-db`) was cleared
+with a current approval and stood in *Done*. No Bitbucket companion is paired with that site, so the companion's
+requests were made from a host with the companion's own protocol code (`bitbucket-app/src/core/protocol.js`,
+`signedRequest`) and a temporary Ed25519 key added on the admin page's *Bitbucket* tab and revoked afterwards.
+Bitbucket took no part.
+
+**What the policy page offered without Atlassian Guard.** Atlassian Administration → *Security* → *Data protection* →
+*Data security policy* → the control *Marketplace and custom app access* has two tabs.
+
+- *Custom app controls*, where one app is allowed or blocked, said: *Atlassian Guard required. You need Atlassian
+  Guard to manage these controls. Your existing controls remain enforced, but you cannot make changes without an
+  active Guard subscription.* It was not used: Lessonlock alone could not be blocked.
+- *Default controls* worked on the plan as it was: *Create draft* → *Add override* → the dialog *Select overrides to
+  block* listed the site's spaces → the one project → the override read *Blocked · Spaces and projects · 1 project in 1
+  Jira instance* → *Activate*, whose dialog said *Activating a data security policy control applies changes
+  immediately* and *Overrides 0 → 1 space*. Such an override blocks every Marketplace and custom app in the project.
+
+The control reached an installation made by the sharing link, and it applied at once: the first request, about
+fifteen seconds after *Activate*, already got the changed answer.
+
+**What was seen.** The same steps before the override, with it, and after it was removed.
+
+| | Before | With the override | After it was removed |
+|---|---|---|---|
+| Companion request for the key of the cleared work item | 200 `{"code":"CLEARED","pass":true}` | 404 `{"code":"NOT_FOUND","pass":false}` | 200 `{"code":"CLEARED","pass":true}` |
+| Companion request for a mistyped key of that project (`…-99999`) | 404 `NOT_FOUND` | 404 `NOT_FOUND` | 404 `NOT_FOUND` |
+| Companion request for `SHA-256` (no such project) | 200 `{"code":"UNKNOWN_PROJECT","pass":true}` | 200 `UNKNOWN_PROJECT` | not asked |
+| The Lessonlock panel on the work item | *Ready: every check passes and the approval is current*, `CLEARED`, the stamp | No panel and no apps icon (*View app actions*). Jira's banner above the title: *Can't find something? Some apps are blocked by your admin in this space through a data security policy.* with *View blocked apps* and *Don't show again* | The panel again, the same words and the same stamp; no banner |
+| The transition that carries the *Lessonlock gate* (to *Done*) | Allowed (204); app log `gate … "code":"CLEARED","pass":true` | Refused by Jira: HTTP 400, *The transition failed because the app that provided validator "Lessonlock gate" is not allowed to access this project.* The status menu shows the same sentence in a flag *Transition failed*. The gate did not run: no `gate` line in the app log and no new run in *Where the gate has been seen* | Allowed (204); `gate … "code":"CLEARED"` |
+| A transition without the gate (*Done* → *In Progress*) | Allowed; a `detector` line in the app log within three seconds | Allowed; no `detector` line: the app got no event for the status change | Not repeated; the gated transition above had its `detector` line |
+
+**The answer to the question.** With the project hidden from apps, the Jira app answered the companion `NOT_FOUND`
+for a key of that project: a block, not a pass. `UNKNOWN_PROJECT` is sent only when Jira answers 404 to the app's
+project read (`unreadableAnswer`), so the project read of a hidden project did not answer 404, which is what the
+*App Access for Jira Cloud REST APIs* page says (*Get project* is not blocked, *Get issue* is). Option (d) loses
+nothing there: a pull request that names a work item of a hidden project stays blocked as *not found*, and words like
+`SHA-256` keep passing. One limit of the observation: production 4.1.0 logs the outcome of a companion request, not
+the status of the project read, so "200" was not seen as a number; what was seen is that the answer was not 404
+(anything else maps to `NOT_FOUND`).
+
+**What the app's own log and audit log said.** `forge logs -e production` for those minutes had one `companion` line
+per request with the outcomes above (`cleared`, `not-found`, `unknown-project`), and nothing at all for the refused
+transition or for the status change made under the override. The admin page's *Audit log* recorded every companion
+request (*work item not found: reason code withheld* for the hidden project's key) and the adding of the temporary
+key; a refused transition is not an audit entry, with or without a policy. While the override was on, that
+tab showed the earlier entries of the hidden project by the work item's numeric ID instead of its key, and *Get
+started* showed *Load sample data* as *To do* without the links to the sample work items: the reads the app makes for
+the signed-in admin, as that admin, were refused too. Both came back with the override removed. *Where the gate has
+been seen* kept the project's row from before and gained nothing: 4 runs before and with the override, 5 after the
+gated transition that followed it, so neither refused attempt was a run; the count of status changes received stood
+at 3 with the override and at 4 after, so the change made under it was never delivered.
+
+**What this changes beyond the question.** Under such a policy the gate is not what blocks: Jira refuses the gated
+transition itself, in its own words, before the validator is asked, and hides the panel. The transition stays
+blocked, so nothing gets through unchecked, but `CHECKS_UNVERIFIABLE` and *Lessonlock cannot see … as an app*
+(`core/appaccess.js`) were not shown, and the panel's warning cannot be shown there. The texts that name a data
+security policy as the first cause of that message describe the message correctly and the screen incorrectly. The
+README says what was seen since this record; the gate's message, the panel's warning, the guides
+(`docs/guides/setup-admin.md`, `operate-admin.md`, `install.md`, `docs/guide-for-ai-assistants.md`,
+`docs/automation/README.md`) and the two skills (`lessonlock-setup`, `lessonlock-admin`) still put the policy first
+With this, no case is known in which the gate's own `CHECKS_UNVERIFIABLE` for an unreadable work item is reached on a
+live site: neither a permission scheme nor an issue security level hid a work item from the app (decision S1), and a
+data security policy is answered by Jira first.
+
+**Not measured.**
+
+- The entry in the work item's right-hand column: production 4.1.0 has none (`jira:issueContext` is on development
+  only).
+- A companion installed in Bitbucket: the requests were signed on a host with the companion's protocol code, so the
+  merge check's wording for such a pull request was not seen; by `verdict.js` it is the wording of any `NOT_FOUND`.
+- An override for Lessonlock alone (*Custom app controls*): it needs Atlassian Guard.
+- The status Jira gave to the app's project read (not logged, see above), and to the work item read.
+- The expiry job and its comment, the Rovo agent and the MCP tools on work items of a hidden project.
+
+**What was left on the site.** The override was removed the same way (*Create draft* → *Remove override* →
+*Activate*, *Overrides 1 space → 0*); the control reads *Allowed*, overrides 0, and the table's last column is the
+check of it. The work item is in *Done* again with the same approval. The temporary key is revoked (a
+request signed with it answered 401 `UNAUTHORIZED`; its row stays on the *Bitbucket* tab as revoked) and its private
+half is deleted. What cannot be undone: the entries in the app's audit log, the status changes in the work item's
+history, and the policy list's *Updated by* column, which names the site's admin instead of *Atlassian* for five
+controls since the first draft was made.

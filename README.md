@@ -253,11 +253,14 @@ middle of the three unlabelled icons, tooltip *View app actions* — →
 whole project at once (Jira administrators only; **Hide from all work items** takes it back, and is also how you
 tell that the first click worked). The panel renders at the bottom of the work item, under its fields. Switching it on in one
 project does not switch it on in another. If the panel is not offered there at all, an organization admin can block
-apps in chosen projects with a data security policy (Atlassian Administration → **Security** → **Data security
-policy** → app access). In the projects it covers,
-Lessonlock cannot read or change work items, its panel is hidden, and Jira says *Some apps are blocked by your admin
-in this project through a data security policy.* No such rule exists on a new site; use a project the policy does not
-cover.
+apps in chosen projects with a data security policy (Atlassian Administration → **Security** → **Data protection** →
+**Data security policy** → *Marketplace and custom app access*). In the projects it covers,
+Lessonlock cannot read or change work items, its panel and the apps icon are gone, and Jira says *Some apps are
+blocked by your admin in this space through a data security policy.* A transition that carries the *Lessonlock gate*
+is refused there by Jira itself, before the gate is asked: *The transition failed because the app that provided
+validator "Lessonlock gate" is not allowed to access this project.* So nothing passes unchecked there, and nothing
+passes that transition at all until the policy lets apps into the project (seen on a production installation,
+2026-12-09). No such rule exists on a new site; use a project the policy does not cover.
 
 A transition refused with *Lessonlock cannot see … as an app*? The gate reads the work item as the app, because a
 transition carries no user, and when Jira refuses that read the gate blocks the transition with
@@ -265,7 +268,9 @@ transition carries no user, and when Jira refuses that read the gate blocks the 
 ask an organization admin whether a **data security policy** blocks apps in this project (Atlassian Administration →
 **Security** → **Data security policy**) — and then asks you to check that the project's permission scheme gives the
 project role `atlassian-addons-project-access` *Browse projects* and that the work item's security level includes
-that role. The Lessonlock panel warns on such a work item before anyone tries the transition, in the same words and
+that role. Where a data security policy is the cause you will not get this far: Jira refuses the transition in its
+own words and hides the panel, as described above, and only an organization admin can change that. The Lessonlock
+panel warns on a work item it cannot see as an app before anyone tries the transition, in the same words and
 with the same first cause, and a person who may edit it can send the request for access to the project
 administrators, the Jira administrators or both from there: it is posted as that person's comment, naming what to
 change. Default schemes on a new site need nothing, and the
@@ -564,7 +569,8 @@ evaluation failed outright — that one is answered `CHECKS_UNVERIFIABLE` and le
    item*. A word that only looks like a key — `SHA-256` in a title, `CVE-2024-1234` in the description, a branch
    `release-1` — is asked about like any key, and when your Jira has no project of that key the Jira app answers
    `UNKNOWN_PROJECT`: the check names the word as *not a work item* and nothing is blocked by it, while a mistyped key
-   of a project that does exist (`PAY-99999`) still blocks as *not found*. On Bitbucket Premium you can tick
+   of a project that does exist (`PAY-99999`) still blocks as *not found*, and so does a key of a project that a
+   data security policy hides from apps. On Bitbucket Premium you can tick
    *Required*; on Free and Standard custom checks only warn.
 5. **Open a pull request.** In a repository of the workspace (none yet? **Create** → **Repository**, with a README),
    commit a change to a new branch and open a pull request whose title or source branch carries the key of the sample
@@ -676,7 +682,9 @@ tab of the admin page, is in [docs/guides/operate-admin.md](docs/guides/operate-
   `atlassian-addons-project-access` into your permission scheme when the app is installed, and we would leave it
   there — the expiry comment needs *Add comments* — but we could not make Jira hide a work item from the app by
   taking that role out of *Browse projects*, or by an issue security level that leaves it out: in both cases the app
-  still read the work item. The case we do know of is a data security policy that blocks apps in a project.
+  still read the work item. The case we do know of is a data security policy that blocks apps in a project, and
+  there Jira refuses the gated transition itself, in its own words, before the gate is asked (*Try it in ten
+  minutes*, the note on the panel).
 - **Component names are compared across the whole site.** A lesson for `backend` learned in one project applies to
   every work item with a `backend` component in any project, and the knowledge version of `backend` is one counter for
   the site. Name components so that the same name means the same thing, or keep lessons to names that are specific.
