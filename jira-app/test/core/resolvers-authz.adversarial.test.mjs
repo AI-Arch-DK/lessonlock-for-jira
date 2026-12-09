@@ -1376,18 +1376,19 @@ test('the column waits for the database like the panel, and asks the two notices
   assert.ok(hidden.status.lines.some((line) => line.startsWith('The gate has not run in this project yet')), 'lastSightingIn answers null in this world');
 });
 
-test('the collapsed lozenge is what the gate would answer, read as the app: the code only, nothing where no lesson applies, and nothing written', async () => {
+test('the collapsed lozenge is what the gate would answer, read as the app: one word only, nothing where no lesson applies, and nothing written', async () => {
   fresh();
   const payload = (item) => ({ cloudId: 'c', extension: { type: 'jira:issueContext', issue: { id: item.id, key: item.key }, project: { id: item.projectId, key: item.projectKey } } });
   const blocked = await contextStatus(payload(PAY48));
-  assert.deepEqual(blocked, { status: { type: 'lozenge', value: { label: CODES.CHECKS_OPEN, type: 'removed' } } });
+  assert.deepEqual(blocked, { status: { type: 'lozenge', value: { label: 'Blocked', type: 'removed' } } });
+  assert.ok(world.logs.some((line) => line.includes('"code":"CHECKS_OPEN"')), 'the log keeps the reason code');
   assert.ok(world.requests.every((request) => request.as === 'app'), 'read as the app, as the gate reads');
   world.items = [{ ...PAY48, components: ['frontend'] }, OPS12, SEC7];
   assert.deepEqual(await contextStatus(payload(PAY48)), {});
   // The app cannot read the work item: the gate would block it as unverifiable.
   fresh();
   world.appHidden.add(PAY48.id);
-  assert.deepEqual(await contextStatus(payload(PAY48)), { status: { type: 'lozenge', value: { label: CODES.CHECKS_UNVERIFIABLE, type: 'removed' } } });
+  assert.deepEqual(await contextStatus(payload(PAY48)), { status: { type: 'lozenge', value: { label: 'Blocked', type: 'removed' } } });
   // No work item, a database not ready, an evaluation that throws: the label stands alone.
   assert.deepEqual(await contextStatus({}), {});
   world.schemaCurrent = false;

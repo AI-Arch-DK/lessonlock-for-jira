@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildStamp, CODES, evaluate, stampHash } from '../../src/core/evaluate.js';
-import { approvalLine, checksLine, contextStatus, dynamicStatus, GATE_TITLES, gateAppearance, NO_LESSONS_LINE, PANEL_HINT } from '../../src/core/gatestatus.js';
+import { approvalLine, checksLine, contextStatus, dynamicStatus, GATE_TITLES, GLANCE, gateAppearance, NO_LESSONS_LINE, PANEL_HINT } from '../../src/core/gatestatus.js';
 import { SUBTASK_SKIPPED } from '../../src/core/subtask.js';
 import { cacheLesson, lockTimeout, pay48, replicaLag, rollbackPlan } from './fixtures.mjs';
 
@@ -103,14 +103,31 @@ test('the counts read right for one and for many', () => {
   assert.equal(approvalLine({ status: 'VALID', stampHash: 'abc123def456' }), 'Approved · stamp abc123def456.');
 });
 
-test('the collapsed lozenge: the reason code as the gate gives it, nothing where no lesson applies, unverifiable where the app cannot read', () => {
+test('the collapsed lozenge: one short word for what the gate does now, nothing where no lesson applies, Blocked where the app cannot read', () => {
   const blocked = evaluate({ item: pay48({ labels: [] }), lessons: [rollbackPlan] });
-  assert.deepEqual(dynamicStatus(blocked), { status: { type: 'lozenge', value: { label: 'CHECKS_OPEN', type: 'removed' } } });
+  assert.deepEqual(dynamicStatus(blocked), { status: { type: 'lozenge', value: { label: 'Blocked', type: 'removed' } } });
   assert.deepEqual(dynamicStatus(evaluate({ item: pay48({ components: ['frontend'] }), lessons: [lockTimeout] })), {});
-  assert.deepEqual(dynamicStatus(null), { status: { type: 'lozenge', value: { label: 'CHECKS_UNVERIFIABLE', type: 'removed' } } });
-  // Every label fits the lozenge types Jira accepts for an issue context status.
+  assert.deepEqual(dynamicStatus(null), { status: { type: 'lozenge', value: { label: 'Blocked', type: 'removed' } } });
+  const ready = evaluate({ item: pay48(), lessons: [lockTimeout], attestations: attested });
+  const cleared = evaluate({ item: pay48(), lessons: [lockTimeout], attestations: attested, clearance: approve(ready) });
+  assert.deepEqual(dynamicStatus(cleared).status.value, { label: 'Ready', type: 'success' });
+  const expired = evaluate({ item: pay48(), lessons: [lockTimeout, replicaLag], attestations: attested, clearance: approve(ready) });
+  assert.equal(expired.gate.code, CODES.KNOWLEDGE_CHANGED);
+  assert.deepEqual(dynamicStatus(expired).status.value, { label: 'Expired', type: 'removed' });
+  const overridden = evaluate({ item: pay48({ labels: [] }), lessons: [rollbackPlan], override: { id: 'O1', expiresAt: '2026-11-21T10:00:00Z' } });
+  assert.deepEqual(dynamicStatus(overridden).status.value, { label: 'Passes once', type: 'moved' });
+  // A code without a word of its own would be blocked, never shown green.
+  assert.deepEqual(dynamicStatus({ gate: { code: 'SOMETHING_NEW', pass: true } }).status.value, { label: 'Blocked', type: 'removed' });
+});
+
+test('every reason code but NO_LESSONS has a word, at most 11 characters, green only where the gate lets the work item through', () => {
+  const words = Object.values(CODES).filter((code) => code !== CODES.NO_LESSONS);
+  assert.deepEqual(Object.keys(GLANCE).sort(), words.sort());
+  for (const [code, word] of Object.entries(GLANCE)) assert.ok(word.length <= 11, `${code}: ${word}`);
+  for (const code of [CODES.KNOWLEDGE_CHANGED, CODES.SCOPE_CHANGED, CODES.EVIDENCE_CHANGED]) assert.equal(GLANCE[code], 'Expired', code);
+  // Every appearance is one Jira accepts for an issue context status.
   const types = new Set(['default', 'inprogress', 'moved', 'new', 'removed', 'success']);
-  for (const code of Object.values(CODES)) assert.ok(types.has(gateAppearance(code, code === CODES.CLEARED)), code);
+  for (const code of words) assert.ok(types.has(gateAppearance(code, code === CODES.CLEARED || code === CODES.OVERRIDDEN)), code);
 });
 
 test('the manifest: the column on every work item, its resolver and its dynamic status declared, no new scope', () => {

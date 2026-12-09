@@ -190,23 +190,24 @@ what it may do itself.
    both. The panel reports the knowledge version: `payments-db v2`.
 8. **See the gate block, then clear it.** Open the sample change: its Lessonlock panel is there from step 7 and
    shows three open checks. The same status stands in the right-hand column of every work item, with nothing to
-   add: the **Lessonlock** entry under the fields carries the reason code, `CHECKS_OPEN` here, and expanded it gives
-   the count of open checks, the approval's stamp hash once there is one, and a pointer to the panel. Try to move it
-   to **Done**: Jira refuses with
+   add: the **Lessonlock** entry under the fields says in one word what the gate does with it, *Blocked* here
+   (*Ready*, *Expired*, *Passes once*; nothing where no lesson applies), and expanded it gives the reason code, the
+   count of open checks, the approval's stamp hash once there is one, and a pointer to the panel. Try to move it to
+   **Done**: Jira refuses with
    *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. First add the label `rollback-plan` to the work
    item — click the empty part of the **Labels** field, since clicking a label already there opens a search for it
    instead (that check reads the work item live; which of the three it is depends on the order you confirmed the
    lessons in). Then, in the panel, **Attest…** the two attestation checks with a short note
    of evidence: the panel reads the work item again after each of its own
    actions, so the label check turns **Done** too (if the panel still shows it open, reload the work item). Press
-   **Approve**: the panel shows **CLEARED**, the column follows, and the approval line carries the knowledge version
+   **Approve**: the panel shows **CLEARED**, the column *Ready*, and the approval line carries the knowledge version
    and a stamp hash, for example `at payments-db v2 · stamp 3f9a1c2b4d5e`, and the lozenge **Current**. (The sample change is
    unassigned, so this is not a self-approval and nothing says it is; the note appears when the work item is
    assigned to the person approving it.) Leave the work item open for the next step.
 9. **Watch the approval expire.** Back on the incident, **Write a lesson**, type for example *Check replica lag on
    payments-db before running a backfill.*, press **Propose**, then **Confirm** it: `payments-db v3`. Within seconds
    Lessonlock comments on the change; its panel now shows the approval as **Expired** and the new lesson as **New since
-   approval**, and moving it to Done is refused with *"Lessonlock: KNOWLEDGE_CHANGED … (payments-db v2 → v3, stamp
+   approval**, the right-hand column says *Expired*, and moving it to Done is refused with *"Lessonlock: KNOWLEDGE_CHANGED … (payments-db v2 → v3, stamp
    3f9a1c2b4d5e)"*. The
    comment names the expired approval by the stamp hash from step 8, and the audit log quotes the same hash: the old
    approval stays on record as what the team knew then. Attest the new check, **Approve again**, move to Done:
@@ -929,7 +930,7 @@ jira-app/               the Forge app (manifest, source, tests)
   src/frontend/         UI Kit: the issue panel, the gate's status in the right-hand column and the admin page
   src/service.js        one evaluation for every surface, and the reads it needs from Jira (src/jira.js)
   src/gate.js           the workflow validator
-  src/contextstatus.js  the reason code beside the right-hand column's Lessonlock entry, as the gate would answer
+  src/contextstatus.js  the one word beside the right-hand column's Lessonlock entry, as the gate would answer
   src/rovo.js           the actions behind the Rovo agent and the MCP tools: status, incident postmortem, draft lessons
   src/companion.js      the static web trigger the Bitbucket companion asks for a reason code
   src/detector.js       the trigger that counts status changes and finds the ones that bypassed the gate

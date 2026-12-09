@@ -18,8 +18,8 @@ modules:
       render: native
       title: Lessonlock
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
-  # The gate's status in the right-hand column of every work item: the
-  # reason code beside the label while collapsed (dynamic properties, read as
+  # The gate's status in the right-hand column of every work item: one word
+  # beside the title while collapsed (dynamic properties, read as
   # the app, as the gate reads), and the counts, the stamp hash and where the
   # details are when expanded (read as the person, like the panel). Adding a
   # module is a minor version. The collapsed row shows the title, the label

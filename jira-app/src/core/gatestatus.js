@@ -92,16 +92,32 @@ export const contextStatus = ({ evaluation, components = [], gateSeenAt, appCanR
   return { code, appearance: gateAppearance(code, gate.pass), title: GATE_TITLES[code] ?? code, lines, hint: PANEL_HINT };
 };
 
-// The status beside the collapsed panel's label (the module's dynamic
-// properties): the reason code as a lozenge, or nothing where no lesson
-// applies, so the column stays quiet on most work items and a green
-// "NO_LESSONS" is never taken for an approval. A work item the app cannot
-// read is CHECKS_UNVERIFIABLE, as the gate answers it.
+// The word beside the collapsed panel's title (the module's dynamic
+// properties). Not the reason code: in a column of about 370 px the longest
+// codes (KNOWLEDGE_CHANGED, CHECKS_UNVERIFIABLE) cut the title to "Lessonlo"
+// (seen on development 2026-12-09). One word says what the gate does with the
+// work item now, and an expired approval keeps its own word, since that is
+// what Lessonlock adds; the code is one click away, in the expanded view and
+// the panel. No word where no lesson applies, so the column stays quiet on
+// most work items and nothing there is taken for an approval.
+export const GLANCE = Object.freeze({
+  CLEARED: 'Ready',
+  CHECKS_OPEN: 'Blocked',
+  APPROVAL_MISSING: 'Blocked',
+  // The gate blocks a work item whose checks it cannot read (fail closed).
+  CHECKS_UNVERIFIABLE: 'Blocked',
+  KNOWLEDGE_CHANGED: 'Expired',
+  SCOPE_CHANGED: 'Expired',
+  EVIDENCE_CHANGED: 'Expired',
+  OVERRIDDEN: 'Passes once',
+});
+
+// A work item the app cannot read is CHECKS_UNVERIFIABLE, as the gate answers it.
 export const dynamicStatus = (evaluation) => {
-  if (!evaluation) return { status: lozenge(CODES.CHECKS_UNVERIFIABLE, 'removed') };
+  if (!evaluation) return { status: lozenge(GLANCE.CHECKS_UNVERIFIABLE, 'removed') };
   const { code, pass } = evaluation.gate;
   if (code === CODES.NO_LESSONS) return {};
-  return { status: lozenge(code, gateAppearance(code, pass)) };
+  return { status: lozenge(GLANCE[code] ?? GLANCE.CHECKS_UNVERIFIABLE, GLANCE[code] ? gateAppearance(code, pass) : 'removed') };
 };
 
 const lozenge = (label, type) => ({ type: 'lozenge', value: { label, type } });
