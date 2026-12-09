@@ -186,11 +186,10 @@ const GateBanner = ({ item, evaluation, lessonScope, elsewhere }) => {
   const overridden = gate.code === 'OVERRIDDEN';
   return (
     <SectionMessage appearance={gate.pass && !overridden ? 'success' : 'warning'} title={GATE_TITLES[gate.code] ?? gate.code}>
+      {/* The code on a line of its own: beside a long message a narrow panel squeezed it to its first letter. */}
       <Stack space="space.050">
-        <Inline space="space.100" alignBlock="center">
-          <Lozenge appearance={overridden ? 'moved' : gate.pass ? 'success' : 'removed'}>{gate.code}</Lozenge>
-          <Text>{plainMessage(gate.message)}</Text>
-        </Inline>
+        <Lozenge appearance={overridden ? 'moved' : gate.pass ? 'success' : 'removed'} maxWidth="100%">{gate.code}</Lozenge>
+        <Text>{plainMessage(gate.message)}</Text>
       </Stack>
     </SectionMessage>
   );
@@ -270,12 +269,12 @@ const CheckRow = ({ check, busy, attesting, setAttesting, act }) => {
   const open = attesting === check.id;
   return (
     <Stack space="space.050">
-      <Inline space="space.100" alignBlock="center">
+      <Inline space="space.100" alignBlock="center" shouldWrap>
         <Lozenge appearance={check.passed ? 'success' : 'removed'}>{check.passed ? 'Done' : 'Open'}</Lozenge>
         <Text>{check.title}</Text>
       </Inline>
       {check.kind === 'ATTESTATION' && check.attestation && (
-        <Inline space="space.100" alignBlock="center">
+        <Inline space="space.100" alignBlock="center" shouldWrap>
           <Text>Attested by</Text>
           {check.attestation.attestedBy ? <User accountId={check.attestation.attestedBy} /> : <Text>a former user</Text>}
           <Text>· {check.attestation.evidence}</Text>

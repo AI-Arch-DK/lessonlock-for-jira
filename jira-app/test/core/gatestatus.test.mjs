@@ -133,3 +133,12 @@ test('the column keeps the code on a line of its own, so a narrow column never s
   assert.match(source, /<Stack space="space\.100">\n\s+<Lozenge appearance=\{status\.appearance\} maxWidth="100%">\{status\.code\}<\/Lozenge>/);
   assert.doesNotMatch(source, /<Inline/);
 });
+
+test('in the panel too, no lozenge is squeezed: the banner code stands on its own line and every row with a lozenge wraps', () => {
+  const panel = read('../../src/frontend/index.jsx');
+  assert.match(panel, /<Stack space="space\.050">\n\s+<Lozenge appearance=\{overridden \? 'moved' : gate\.pass \? 'success' : 'removed'\} maxWidth="100%">\{gate\.code\}<\/Lozenge>/);
+  // Every <Inline> … </Inline> that holds a lozenge may wrap, so a long text beside it moves down instead.
+  const rows = [...panel.matchAll(/<Inline\b([^>]*)>([\s\S]*?)<\/Inline>/g)].filter(([, , body]) => body.includes('<Lozenge'));
+  assert.ok(rows.length >= 5, `${rows.length} rows with a lozenge`);
+  for (const [, attributes, body] of rows) assert.match(attributes, /shouldWrap/, body.trim().slice(0, 80));
+});
