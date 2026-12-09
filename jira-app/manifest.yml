@@ -23,10 +23,11 @@ modules:
   # the app, as the gate reads), and the counts, the stamp hash and where the
   # details are when expanded (read as the person, like the panel). Adding a
   # module is a minor version. The collapsed row shows the title, the label
-  # and the lozenge side by side in a column of about 370 px: the label is
-  # one short word so the title is not cut, and there is no icon (the
-  # external one rendered as a broken image there; checked on development
-  # 2026-12-09).
+  # and the lozenge side by side in a column of about 370 px; on development
+  # (2026-12-09) a label of its own cut the title before the lozenge, and the
+  # external icon rendered as a broken image. So no icon, and the label is a
+  # single space: Forge requires one of at least one character (an empty
+  # string fails forge lint), and a space shows nothing.
   jira:issueContext:
     - key: lessonlock-issue-context
       resource: context
@@ -34,7 +35,7 @@ modules:
         function: resolver
       render: native
       title: Lessonlock
-      label: Gate
+      label: ' '
       dynamicProperties:
         function: context-status
   jira:adminPage:
