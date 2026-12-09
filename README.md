@@ -190,10 +190,10 @@ what it may do itself.
    both. The panel reports the knowledge version: `payments-db v2`.
 8. **See the gate block, then clear it.** Open the sample change: its Lessonlock panel is there from step 7 and
    shows three open checks. The same status stands in the right-hand column of every work item, with nothing to
-   add: the **Lessonlock** entry under *Apps* says in one word what the gate does with it, *Blocked* here
-   (*Ready*, *Expired*, *Passes once*; nothing where no lesson applies), and expanded it gives the reason code, the
-   count of open checks, the approval's stamp hash once there is one, and a pointer to the panel. Try to move it to
-   **Done**: Jira refuses with
+   add: the **Lessonlock** entry under *Apps* (in a Jira Service Management project, at the bottom of the right-hand
+   column) says in one word what the gate does with it, *Blocked* here (*Ready*, *Expired*, *Passes once*; nothing
+   where no lesson applies), and expanded it gives the reason code, the count of open checks, the approval's stamp
+   hash once there is one, and a pointer to the panel. Try to move it to **Done**: Jira refuses with
    *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. First add the label `rollback-plan` to the work
    item — click the empty part of the **Labels** field, since clicking a label already there opens a search for it
    instead (that check reads the work item live; which of the three it is depends on the order you confirmed the

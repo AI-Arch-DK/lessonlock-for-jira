@@ -35,7 +35,8 @@ runs at the transition:
 Under the banner the lozenge carries the code and the text is the message Jira shows when the transition is refused,
 so what you read here is what a colleague reads in the transition dialog.
 
-The same decision stands in the right-hand column of every work item, under *Apps*, whether or not the panel was
+The same decision stands in the right-hand column of every work item, under *Apps* (in a Jira Service Management project at the
+bottom of the column, under *Automation*), whether or not the panel was
 put there: while it is collapsed, the entry *Lessonlock* carries one word for what the gate would do with the work
 item now, read as the app as the gate reads it: *Ready* for `CLEARED`; *Blocked* for `CHECKS_OPEN`, `APPROVAL_MISSING`
 and `CHECKS_UNVERIFIABLE`; *Expired* for `KNOWLEDGE_CHANGED`, `SCOPE_CHANGED` and `EVIDENCE_CHANGED`; *Passes once* for
@@ -270,8 +271,8 @@ nothing is marked done, and in Bitbucket the pull request stays blocked. A block
 Everything above was read from the panel's code; these parts were not seen on a live site when this guide was written,
 and the records in `docs/design/core-loop.md` say so:
 
-- In the right-hand column, the words *Ready*, *Blocked* and *Passes once*, and its reload after a button of the panel
-  or a change of the work item (*Expired* and the expanded view were seen).
+- In the right-hand column, the words *Blocked* and *Passes once*, and its reload after a button of the panel or a
+  change of the work item (*Ready*, *Expired*, no word on an incident and the expanded view were seen).
 - **Revoke approval** and **Send back…** under an admin-chosen Jira permission by a person without *Edit issues*,
   and the refusal of an editor without that permission (the sites available had one account).
 - An override lapsing after 24 hours (its revocation and its use by a transition were seen).
