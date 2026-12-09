@@ -42,7 +42,8 @@ approves. In five steps:
 What makes it different from decision logs and release gates:
 
 - **Knowledge-versioned approvals.** An approval is a statement about what was known at the time; new knowledge
-  invalidates it, not a timer.
+  invalidates it, not a timer. An approval expires because the team learned something, and the expired approval is
+  not deleted: it stays in the history as what the team knew then.
 - **Lessons come from incidents**, with provenance, and turn into concrete checks — not into a document nobody reads
   before the next change. A lesson the rules or an AI client found in an incident quotes it word for word (one typed
   by hand carries its own words); when another incident teaches the same
