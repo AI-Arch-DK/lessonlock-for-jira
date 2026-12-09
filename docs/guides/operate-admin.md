@@ -11,9 +11,9 @@ behind it (`jira-app/src/resolvers/admin.js`), the pure logic in `jira-app/src/c
 tests only, with no live check on a site, is marked **not verified live**.
 
 **Where the admin page is.** Jira itself no longer lists apps under *Manage apps*. Open Atlassian Administration →
-**Connected apps** → *Lessonlock for Jira* → ⋯ → **Get Started** or **Configure**; both open the same page. Where the
-row offers only **View app details** (seen on a demo site on 2026-12-09), open the page by its address
-(`/jira/settings/apps/get-started/<appId>/<envId>`, in [install](install.md#4-find-the-admin-page)). Jira shows
+**Connected apps** → *Lessonlock for Jira* → **View app details** → **Connections** → the row *Jira* → ⋯ → **Get
+Started** or **Configure**; both open the same page (the ⋯ moved there from the app's own row by 2026-12-09). Or open
+it by its address (`/jira/settings/apps/get-started/<appId>/<envId>`, in [install](install.md#4-find-the-admin-page)). Jira shows
 it to Jira administrators only, and every button on it checks again on the server that the person is one.
 
 The page has six tabs: **Get started**, **Settings**, **Bitbucket**, **Audit log**, **AI usage**, **Lesson map**.

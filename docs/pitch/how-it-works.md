@@ -389,8 +389,8 @@ or merge attempt.
 
 One admin page with six tabs — **Get started**, **Settings**, **Bitbucket**, **Audit log**, **AI usage** and
 **Lesson map** — reachable by its address (README step 2) or from Atlassian Administration → Connected apps →
-*Lessonlock for Jira* → ⋯ → **Get Started** / **Configure** where that row has the menu (on 2026-12-09 it had none, on
-two sites) (Jira itself no longer lists app pages). Every resolver re-checks *Administer* on
+*Lessonlock for Jira* → **View app details** → **Connections** → the row *Jira* → ⋯ → **Get Started** / **Configure**
+(Jira itself no longer lists app pages). Every resolver re-checks *Administer* on
 its own, because a resolver can be called without the page.
 
 - **Get started** — a checklist with live status where the app can know it, **Load sample data** (an incident with a

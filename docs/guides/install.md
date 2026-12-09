@@ -78,10 +78,10 @@ now.
 
 **Jira Settings** (⚙) → **Marketplace apps** (older sites: **Apps** → **Manage apps**) → the banner
 *App management has moved* → **Take me there** (it opens your site's **Connected apps** in a new tab) → the row
-*Lessonlock for Jira* → **⋯** → **Get Started** (the same page is also offered as **Configure**). On a demo site on
-2026-12-09 that row offered only **View app details**, whose page has no way to the app's own page; then use the short
-address below. In Atlassian Administration's own menus, *Connected apps* sits under the site's **Site settings**, not
-under the organization's **Apps**.
+*Lessonlock for Jira* → **View app details** → the **Connections** tab → the row *Jira* → **⋯** → **Get Started**
+(the same page is also offered as **Configure**). Until December the ⋯ sat on the app's own row; on 2026-12-09, on
+three sites, it had moved to the *Jira* row of the **Connections** tab. In Atlassian Administration's own menus,
+*Connected apps* sits under the site's **Site settings**, not under the organization's **Apps**.
 
 The short address, worth a bookmark:
 

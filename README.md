@@ -141,9 +141,10 @@ what it may do itself.
    `https://<your-site>.atlassian.net/jira/settings/apps/get-started/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6/5025cf97-9360-4619-ab60-69f08ff25165`.
    Through the menus, app management lives in Atlassian Administration, not in Jira itself: Jira **Settings** (⚙) →
    **Marketplace apps** (on older sites **Apps** → **Manage apps**) → the banner *App management has moved* →
-   **Take me there**, which opens your site's **Connected apps** in a new tab → the row *Lessonlock for Jira* → **⋯**
-   → **Get Started** (also offered as **Configure**). On a demo site on 2026-12-09 that row offered only **View app
-   details**, and the details page had no way to the app's own page: if you see the same, use the address above.
+   **Take me there**, which opens your site's **Connected apps** in a new tab → the row *Lessonlock for Jira* → **View
+   app details** → the **Connections** tab → the row *Jira* → **⋯** → **Get Started** (also offered as **Configure**).
+   Until December the ⋯ sat on the app's own row; on 2026-12-09, on three sites, it had moved to the *Jira* row of
+   the **Connections** tab.
    (In Atlassian Administration's own menus, *Connected apps* sits under the site's **Site settings**, not under the
    organization's **Apps**.) The page is a checklist: press **Refresh the checklist** after each step below (it also
    refreshes when you return to its **Get started** tab). Keep it open.
