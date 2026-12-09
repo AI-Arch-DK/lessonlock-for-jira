@@ -154,8 +154,9 @@ what it may do itself.
    team-managed*, and the bottom of the **⋯** menu reads *Software space · Team-managed*. The project a new site
    creates for you by its first-run wizard is one of these, so make a company-managed one: in the sidebar,
    **Spaces** → **+** (*Create space*) → *Software development* → *Kanban* → **Use template** → *How your space is
-   managed:* **Company-managed** → name it, for example `Payments`, and answer the two screens that follow (*I'll do
-   this later* is enough).
+   managed:* **Company-managed** → name it, for example `Payments` (any free name will do) → **Next**, and answer the
+   screens that follow: keep the suggested configuration, *I'll do this later* where it is offered, then **Done**
+   (on 2026-12-09 the wizard counted five steps in all).
 4. **Add the gate to the workflow.** Jira does not let an app do this. **Space settings** (*Project settings* on
    older sites) → **Workflows** → edit the
    workflow → **Text** view → the transition to **Done** → **Rules** → **Validate details** → **+** →
