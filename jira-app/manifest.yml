@@ -22,16 +22,19 @@ modules:
   # reason code beside the label while collapsed (dynamic properties, read as
   # the app, as the gate reads), and the counts, the stamp hash and where the
   # details are when expanded (read as the person, like the panel). Adding a
-  # module is a minor version.
+  # module is a minor version. The collapsed row shows the title, the label
+  # and the lozenge side by side in a column of about 370 px: the label is
+  # one short word so the title is not cut, and there is no icon (the
+  # external one rendered as a broken image there; checked on development
+  # 2026-12-09).
   jira:issueContext:
     - key: lessonlock-issue-context
       resource: context
       resolver:
         function: resolver
       render: native
-      title: Lessonlock gate
-      label: Lessonlock
-      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      title: Lessonlock
+      label: Gate
       dynamicProperties:
         function: context-status
   jira:adminPage:

@@ -121,6 +121,13 @@ test('the manifest: the column on every work item, its resolver and its dynamic 
   assert.match(module, /resolver:\n\s+function: resolver\n/);
   assert.match(module, /dynamicProperties:\n\s+function: context-status\n/);
   assert.doesNotMatch(module, /displayConditions/);
+  // The collapsed row: title, label and lozenge side by side, about 370 px wide. Seen on development 2026-12-09
+  // with "Lessonlock gate" and "Lessonlock": both cut to "Lessonlo…", and the external icon a broken image.
+  const title = module.match(/\n\s+title: (.+)\n/)[1];
+  const label = module.match(/\n\s+label: (.+)\n/)[1];
+  assert.equal(title, 'Lessonlock');
+  assert.ok(label.length <= 6 && !label.includes(title), `a short label that does not repeat the title: ${label}`);
+  assert.doesNotMatch(module, /\n\s+icon:/);
   assert.match(manifest, /- key: context-status\n\s+handler: index\.contextStatus\n/);
   assert.match(manifest, /- key: context\n\s+path: src\/frontend\/context\.jsx\n/);
   assert.match(read('../../src/index.js'), /export \{ contextStatus \} from '\.\/contextstatus';/);
