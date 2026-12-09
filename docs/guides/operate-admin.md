@@ -213,7 +213,10 @@ switch-off while a job is queued makes the job refuse before calling the model (
 Switching it on is a *Setting changed* entry that says *billed to the app developer*. Adding this feature to an
 installed app is a major version (4.0.0, 2026-12-03). The sites that already had the app were moved to it by the
 developer's bulk upgrade without a consent screen: Atlassian did not ask their administrators again, since the
-version adds no scope and no outside call. What an installation screen says about Forge LLM was **not seen**.
+version adds no scope and no outside call. On a fresh install by the sharing link on 2026-12-09 neither the
+installation page nor its dialog mentioned Forge LLM; afterwards the app's details in Atlassian Administration
+(Connected apps → *Lessonlock for Jira* → **View app details**) list **AI Models** — *Access to Atlassian-hosted AI
+models: Enabled*, Anthropic Claude — with *Disable access to AI models*.
 
 ### AI access
 

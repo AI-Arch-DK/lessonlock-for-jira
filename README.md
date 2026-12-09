@@ -349,7 +349,11 @@ lessons your assistant drafts from them, stored as proposals for a person to con
   → the sample's project → `OPEN`. (Or, without changing the level, give the kind of client you use *Code + names +
   text* for that project in its **AI access** column; see *Privacy levels*.)
 - Site admin: **Atlassian Administration** → **Apps** → **Sites** → your site → **Connected apps** → *Lessonlock for
-  Jira* → **Tools** → *Expose tools to MCP-compatible apps* → **Enable tools**.
+  Jira* → **Tools** → *Expose tools to MCP-compatible apps* → **Enable tools** (the path seen on 2026-11-06). Atlassian's
+  page for the module (updated 2026-11-24) says only: the app's details in *Connected apps* → turn on the tools. On a
+  demo site on 2026-12-09 the app's details showed the tabs *Details*, *Connections*, *Authorization* and *Data
+  management* and no tools tab, so this step was not repeated there; if you find no tools tab either, the MCP route
+  cannot be switched on from that site for now.
 - In the client: add `https://mcp.atlassian.com/forge/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6` as a remote MCP server and
   sign in with your Atlassian account. The consent screen asks for **Read, Write and Search**: that scope set is fixed
   by Atlassian's MCP server for every Forge app; three of the Lessonlock tools only read, and `propose-lessons` writes
@@ -490,7 +494,10 @@ person to confirm, exactly like a draft of the Rovo agent.
   The sites that already had the app were moved to it by the developer's bulk upgrade, and Atlassian did not ask their
   administrators to approve it again: the version adds no scope and no outside call. A site that installs the app now
   gets the feature with the first install, switched off. Atlassian's documentation says administrators are told during
-  installation that the app uses Forge LLMs.
+  installation that the app uses Forge LLMs; on a fresh install on 2026-12-09 neither the installation page nor its
+  dialog said so. It is said after installing: Atlassian Administration → **Connected apps** → *Lessonlock for Jira* →
+  **View app details** → **AI Models** reads *Access to Atlassian-hosted AI models: Enabled* (Anthropic Claude), with
+  *Disable access to AI models*, which, the page says, prevents the app from using AI-powered features (not tried).
 
 ## From a Confluence postmortem (optional)
 

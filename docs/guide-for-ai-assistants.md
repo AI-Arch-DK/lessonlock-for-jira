@@ -26,7 +26,8 @@ it — that is the point of the app, not a side effect.
 
 **You can do yourself**, once the app is installed and an administrator has exposed its tools to MCP clients
 (`Atlassian Administration → Apps → Sites → your site → Connected apps → Lessonlock for Jira → Tools → Expose tools
-to MCP-compatible apps → Enable tools`):
+to MCP-compatible apps → Enable tools`, the path seen on 2026-11-06; on a demo site on 2026-12-09 the app's details had
+no tools tab — if the person finds none, say so and do not guess another path):
 
 - `get-lessonlock-status` — read a work item's status: whether the transition is allowed, the reason code, the
   components and their knowledge versions, the approval, the applicable lessons and their checks. This is the same

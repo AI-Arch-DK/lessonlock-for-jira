@@ -281,3 +281,11 @@ that the primary model is not available.
   Forge LLM.
 - **Still not observed:** what the install screen of a fresh site says about Forge LLM, and a real call from
   production (the switch stays off until an administrator turns it on, and each call is billed to the developer).
+- **Observed 2026-12-09** (production 4.1.0, a fresh install by the sharing link on a demo site with Rovo): the
+  installation page listed the three scopes and nothing about Forge LLM, and the *Install* dialog said nothing about
+  it either. After the install, Atlassian Administration → Connected apps → *Lessonlock for Jira* → **View app
+  details** shows a section **AI Models**: *Access to Atlassian-hosted AI models — Enabled — This app uses features
+  that require access to the following AI models hosted on the Atlassian platform: Anthropic Claude*, with *Disable
+  access to AI models* and the note that keeping it enabled still meets Runs on Atlassian. *Data management* reads
+  *This app has permission to communicate with 0 URLs*. The switch was not tried. A real call from production is
+  still not observed.
