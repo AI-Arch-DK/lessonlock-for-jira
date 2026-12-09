@@ -349,12 +349,11 @@ lessons your assistant drafts from them, stored as proposals for a person to con
   the default level, `FILTERED` unless the admin changed it. Admin page → **Settings** → **Privacy level per project**
   → the sample's project → `OPEN`. (Or, without changing the level, give the kind of client you use *Code + names +
   text* for that project in its **AI access** column; see *Privacy levels*.)
-- Site admin: **Atlassian Administration** → **Apps** → **Sites** → your site → **Connected apps** → *Lessonlock for
-  Jira* → **Tools** → *Expose tools to MCP-compatible apps* → **Enable tools** (the path seen on 2026-11-06). Atlassian's
-  page for the module (updated 2026-11-24) says only: the app's details in *Connected apps* → turn on the tools. On a
-  demo site on 2026-12-09 the app's details showed the tabs *Details*, *Connections*, *Authorization* and *Data
-  management* and no tools tab, so this step was not repeated there; if you find no tools tab either, the MCP route
-  cannot be switched on from that site for now.
+- Site admin: **Atlassian Administration** → your site's **Connected apps** (README step 2) → *Lessonlock for Jira* →
+  **View app details** → the **Details** tab → at its bottom, the section **Tools**: *Expose tools to MCP-compatible
+  apps* → **Enable tools** → **Enable**. The tools are off on a new installation, and until they are on, Atlassian's
+  sign-in for the MCP endpoint does not list the site. (Seen on 2026-12-09 on a fresh installation; in November the
+  same switch sat on a tab of its own.)
 - In the client: add `https://mcp.atlassian.com/forge/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6` as a remote MCP server and
   sign in with your Atlassian account. The consent screen asks for **Read, Write and Search**: that scope set is fixed
   by Atlassian's MCP server for every Forge app; three of the Lessonlock tools only read, and `propose-lessons` writes
