@@ -18,6 +18,22 @@ modules:
       render: native
       title: Lessonlock
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  # The gate's status in the right-hand column of every work item: the
+  # reason code beside the label while collapsed (dynamic properties, read as
+  # the app, as the gate reads), and the counts, the stamp hash and where the
+  # details are when expanded (read as the person, like the panel). Adding a
+  # module is a minor version.
+  jira:issueContext:
+    - key: lessonlock-issue-context
+      resource: context
+      resolver:
+        function: resolver
+      render: native
+      title: Lessonlock gate
+      label: Lessonlock
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      dynamicProperties:
+        function: context-status
   jira:adminPage:
     - key: lessonlock-admin
       resource: admin
@@ -376,6 +392,8 @@ modules:
       handler: index.adminHandler
     - key: gate
       handler: index.gate
+    - key: context-status
+      handler: index.contextStatus
     - key: detect-bypass
       handler: index.detectBypass
     - key: enqueue-migration
@@ -422,6 +440,8 @@ resources:
     path: src/frontend/admin.jsx
   - key: confluence
     path: src/frontend/confluence.jsx
+  - key: context
+    path: src/frontend/context.jsx
 app:
   runtime:
     name: nodejs24.x

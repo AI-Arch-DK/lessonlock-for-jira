@@ -29,8 +29,9 @@ import ForgeReconciler, {
   Textfield,
   User,
 } from '@forge/react';
-import { invoke, rovo } from '@forge/bridge';
+import { events, invoke, rovo } from '@forge/bridge';
 import { UNREADABLE_TITLE, unreadableWarning } from '../core/appaccess.js';
+import { GATE_TITLES, PANEL_CHANGED } from '../core/gatestatus.js';
 import { attestationHint, followLesson, openAttestation, typeAttestation } from '../core/lessonform.js';
 import { emptyProposal, INVITATION_ANSWERS, INVITATION_LEAD, invitesPostmortem, NO_COMPONENT_NOTE, POSTMORTEM_QUESTIONS, PROPOSE_HINT } from '../core/postmortem.js';
 import { REPLACED_LINE, replacedLine } from '../core/provenance.js';
@@ -133,16 +134,7 @@ const ProvenanceLines = ({ provenance, state, shown = [], lead = false }) => {
   );
 };
 
-const GATE_TITLES = {
-  CLEARED: 'Ready: every check passes and the approval is current',
-  NO_LESSONS: 'No lessons apply to this work item',
-  CHECKS_OPEN: 'Blocked: checks are open',
-  APPROVAL_MISSING: 'Blocked: waiting for approval',
-  KNOWLEDGE_CHANGED: 'Blocked: the approval expired — the team learned something new',
-  SCOPE_CHANGED: 'Blocked: the approval expired — the components changed',
-  EVIDENCE_CHANGED: 'Blocked: the approval expired — evidence changed',
-  OVERRIDDEN: 'Passes once: a project admin overrode the block',
-};
+// The banner titles are shared with the right-hand column (core/gatestatus.js).
 
 const EXPIRY_REASONS = {
   KNOWLEDGE_CHANGED: 'a new lesson was confirmed for a component of this work item',
@@ -998,6 +990,8 @@ const App = () => {
         if (notice?.text) setNotice({ appearance: notice.appearance ?? 'success', text: notice.text });
       }
       await load();
+      // The status in the right-hand column reloads too (core/gatestatus.js).
+      events.emit(PANEL_CHANGED).catch(() => {});
       return result;
     } finally {
       setBusy(null);

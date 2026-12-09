@@ -17,6 +17,7 @@ import { DEFAULT_INCIDENT_WORDS } from '../../src/core/incident.js';
 import { MIN_REASON as MIN_OVERRIDE_REASON, OVERRIDE_HOURS } from '../../src/core/override.js';
 import { MIN_QUOTE } from '../../src/core/provenance.js';
 import { MIN_REASON as MIN_SEND_BACK_REASON } from '../../src/core/review.js';
+import { GATE_TITLES } from '../../src/core/gatestatus.js';
 import { NOT_SEEN_TITLE } from '../../src/core/sightings.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -38,8 +39,9 @@ const codes = sorted([...GUIDE.matchAll(/`([A-Z][A-Z_]+)`/g)].map(([, code]) => 
 const tableRows = (text) => [...text.matchAll(/^\| `([A-Z_]+)` \|(.*)$/gm)].map(([, code, rest]) => [code, rest]);
 
 test('every button, label and lozenge the guide prints in bold is spelled so in the panel', () => {
-  // The two notices under the banner take their titles from core modules the panel imports.
-  const screen = `${PANEL}\n${UNREADABLE_TITLE}\n${NOT_SEEN_TITLE}`;
+  // The banner titles and the two notices under the banner come from core
+  // modules the panel imports (the titles are shared with the right-hand column).
+  const screen = `${PANEL}\n${Object.values(GATE_TITLES).join('\n')}\n${UNREADABLE_TITLE}\n${NOT_SEEN_TITLE}`;
   for (const phrase of bold) assert.ok(screen.includes(phrase), `"${phrase}" is on the panel`);
 });
 

@@ -90,6 +90,7 @@ const { adminHandler } = await import('../../src/resolvers/admin.js');
 const { confluenceHandler } = await import('../../src/resolvers/confluence.js');
 const { companion } = await import('../../src/companion.js');
 const { gate } = await import('../../src/gate.js');
+const { contextStatus } = await import('../../src/contextstatus.js');
 const { DEFAULT_SETTINGS } = await import('../../src/store/settings.js');
 
 // --- The world: people, work items, lessons, an in-memory Jira ---------------
@@ -1323,4 +1324,78 @@ test('Forge LLM: only a Jira administrator changes its settings, and only to val
     ['SETTING_CHANGED', 'forgeLlmEnabled', true],
     ['SETTING_CHANGED', 'forgeLlmDailyCap', 5],
   ]);
+});
+
+// --- The gate's status in the right-hand column (jira:issueContext) ----------
+
+test('the column\'s status is read as the person: a work item Jira hides is NOT_VISIBLE, and a context without one asks Jira nothing', async () => {
+  fresh();
+  refused(await call('getContextStatus', { item: SEC7 }), 'NOT_VISIBLE');
+  world.requests = [];
+  refused(await call('getContextStatus', { item: null }), 'NOT_VISIBLE');
+  assert.deepEqual(world.requests, []);
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+});
+
+test('the column shows the reason code, counts and the stamp hash, and no lesson, check, quote or account; it writes nothing', async () => {
+  fresh();
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  world.clearance = clearanceOf(REV);
+  const result = await call('getContextStatus', { as: VIEWER });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.key, PAY48.key);
+  assert.equal(result.status.code, CODES.CLEARED);
+  assert.match(result.status.lines.join(' '), /Approved · stamp [0-9a-f]{12}\./);
+  const text = JSON.stringify(result);
+  for (const lesson of [L1(), L2(), LH()]) {
+    assert.ok(!text.includes(lesson.title), lesson.title);
+    assert.ok(!text.includes(lesson.source.excerpt), lesson.source.excerpt);
+    for (const check of lesson.checks) assert.ok(!text.includes(check.title), check.title);
+  }
+  assert.equal(text.match(ACCOUNT_MARK), null);
+  assert.ok(!text.includes(SEC7.key), 'nothing of the incident the viewer cannot see');
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+});
+
+test('the column waits for the database like the panel, and asks the two notices only when lessons apply', async () => {
+  fresh();
+  world.schemaCurrent = false;
+  refused(await call('getContextStatus'), 'SCHEMA_PENDING');
+  fresh();
+  world.items = [{ ...PAY48, components: ['frontend'] }, OPS12, SEC7];
+  const none = await call('getContextStatus');
+  assert.equal(none.status.code, CODES.NO_LESSONS);
+  assert.equal(none.status.appearance, null);
+  assert.ok(!world.requests.some((request) => request.as === 'app'), 'no read as the app for a work item no lesson applies to');
+  fresh();
+  world.appHidden.add(PAY48.id);
+  const hidden = await call('getContextStatus');
+  assert.ok(hidden.status.lines.some((line) => line.startsWith('Lessonlock cannot see this work item as an app')));
+  assert.ok(hidden.status.lines.some((line) => line.startsWith('The gate has not run in this project yet')), 'lastSightingIn answers null in this world');
+});
+
+test('the collapsed lozenge is what the gate would answer, read as the app: the code only, nothing where no lesson applies, and nothing written', async () => {
+  fresh();
+  const payload = (item) => ({ cloudId: 'c', extension: { type: 'jira:issueContext', issue: { id: item.id, key: item.key }, project: { id: item.projectId, key: item.projectKey } } });
+  const blocked = await contextStatus(payload(PAY48));
+  assert.deepEqual(blocked, { status: { type: 'lozenge', value: { label: CODES.CHECKS_OPEN, type: 'removed' } } });
+  assert.ok(world.requests.every((request) => request.as === 'app'), 'read as the app, as the gate reads');
+  world.items = [{ ...PAY48, components: ['frontend'] }, OPS12, SEC7];
+  assert.deepEqual(await contextStatus(payload(PAY48)), {});
+  // The app cannot read the work item: the gate would block it as unverifiable.
+  fresh();
+  world.appHidden.add(PAY48.id);
+  assert.deepEqual(await contextStatus(payload(PAY48)), { status: { type: 'lozenge', value: { label: CODES.CHECKS_UNVERIFIABLE, type: 'removed' } } });
+  // No work item, a database not ready, an evaluation that throws: the label stands alone.
+  assert.deepEqual(await contextStatus({}), {});
+  world.schemaCurrent = false;
+  assert.deepEqual(await contextStatus(payload(PAY48)), {});
+  fresh();
+  world.store.activeAttestations = async () => { throw new Error('timeout'); };
+  assert.deepEqual(await contextStatus(payload(PAY48)), {});
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+  assert.equal(world.logs.join('\n').match(ACCOUNT_MARK), null);
 });

@@ -35,6 +35,15 @@ runs at the transition:
 Under the banner the lozenge carries the code and the text is the message Jira shows when the transition is refused,
 so what you read here is what a colleague reads in the transition dialog.
 
+The same decision stands in the right-hand column of every work item, under its fields, whether or not the panel was
+put there: the entry *Lessonlock* carries the reason code as a lozenge while it is collapsed. That lozenge is what the
+gate would answer now, read as the app as the gate reads it; where no lesson applies there is none, so nothing in the
+column can be taken for an approval. Expanded, the entry shows the banner title, how many lessons apply and how many of
+their checks are open, the approval with its stamp hash (or *Not approved yet.*), each of the two notices below as one
+line, and where the details are. It names no lesson and no check and has no buttons of its own but *Refresh*:
+everything is done in the panel. It reloads when Jira reports a change of the work item and after each button of the
+panel on the same page.
+
 Two notices may stand under the banner:
 
 - **The gate has not run in this project yet**: lessons apply to this work item, but Lessonlock has never been asked
@@ -259,6 +268,7 @@ nothing is marked done, and in Bitbucket the pull request stays blocked. A block
 Everything above was read from the panel's code; these parts were not seen on a live site when this guide was written,
 and the records in `docs/design/core-loop.md` say so:
 
+- The status in the right-hand column (until its record in `docs/design/core-loop.md`).
 - **Revoke approval** and **Send back…** under an admin-chosen Jira permission by a person without *Edit issues*,
   and the refusal of an editor without that permission (the sites available had one account).
 - An override lapsing after 24 hours (its revocation and its use by a transition were seen).

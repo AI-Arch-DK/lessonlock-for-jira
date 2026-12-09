@@ -2,6 +2,7 @@ import Resolver from '@forge/resolver';
 import { adfToBlocks } from '../core/adf.js';
 import { intersects } from '../core/components.js';
 import { pageView } from '../core/confluence.js';
+import { contextStatus } from '../core/gatestatus.js';
 import { approverWords, notApproverMessage, readApproverPermission, reviewPermission } from '../core/approver.js';
 import { linkableElsewhere, readLessonScope, scopeProposals } from '../core/scope.js';
 import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, revokeDecision, stampHash } from '../core/evaluate.js';
@@ -258,6 +259,27 @@ define('getPanel', async ({ context, accountId }) => {
       allowProjectAdminOverride: overrideAllowed,
       lessonScope: readLessonScope(settings.lessonScope),
     },
+  };
+});
+
+// The gate's status in the right-hand column of the work item
+// (jira:issueContext): the same evaluation as the panel, read as the person,
+// and only what the column shows: the reason code, counts and the stamp hash.
+// No lesson, check or person is named, so nothing reaches the column that the
+// panel would not show the same person. The two facts the panel shows as
+// notices are asked only when lessons apply.
+define('getContextStatus', async ({ context }) => {
+  const issue = issueOf(context);
+  if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
+  const result = await evaluateItem(issue.id ?? issue.key, { as: 'user' });
+  if (!result) throw new UserError('NOT_VISIBLE');
+  const applies = result.evaluation.lessons.length > 0;
+  const [appReads, gateSeenAt] = applies
+    ? await Promise.all([appCanRead(result.item.id), lastSightingIn(result.item.projectKey)])
+    : [undefined, undefined];
+  return {
+    key: result.item.key,
+    status: contextStatus({ evaluation: result.evaluation, components: result.item.components, gateSeenAt, appCanRead: appReads }),
   };
 });
 
