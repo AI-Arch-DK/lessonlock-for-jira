@@ -52,7 +52,7 @@ export const COVERAGE_STATES = Object.freeze({
 });
 
 export const ADMIN_PAGE =
-  'Atlassian Administration → Connected apps → Lessonlock for Jira → ⋯ → Get Started or Configure';
+  'Atlassian Administration → Connected apps → Lessonlock for Jira → View app details → Connections → the row Jira → ⋯ → Get Started or Configure (or the page\'s address in README step 2)';
 
 export const READ_ONLY =
   `This view is read-only: nothing can be changed through it. A Jira administrator changes the setup on the Lessonlock admin page (${ADMIN_PAGE}).`;

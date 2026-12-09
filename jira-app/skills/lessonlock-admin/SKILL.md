@@ -32,7 +32,8 @@ anything, in the Lessonlock panel on the work item. Say so when asked to change 
 
 ## Where the admin page is
 
-Atlassian Administration → **Connected apps** → *Lessonlock for Jira* → ⋯ → **Get Started** or **Configure**. Jira's own
+Atlassian Administration → **Connected apps** → *Lessonlock for Jira* → **View app details** → **Connections** → the row
+*Jira* → ⋯ → **Get Started** or **Configure**, or the page's own address (README step 2). Jira's own
 *Manage apps* page no longer lists apps. Six tabs: **Get started**, **Settings**, **Bitbucket**, **Audit log**, **AI
 usage**, **Lesson map**. Jira administrators only; every button checks that again on the server.
 

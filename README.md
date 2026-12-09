@@ -509,7 +509,8 @@ lesson**. The selection is stored verbatim as the lesson's quote, with the page 
 reads nothing of the page but the selection, needs no extra permission, and no AI is involved.
 
 - **Setup:** Confluence is an optional part of the same app. A site admin connects it once: Atlassian Administration →
-  your site → **Connected apps** → *Lessonlock for Jira* → **Connect** for Confluence. Until then the menu entry does not
+  your site → **Connected apps** → *Lessonlock for Jira* → **View app details** → **Connections** → the row *Confluence* →
+  **Connect**. Until then the menu entry does not
   appear, and nothing else changes.
 - **Who may propose:** a person who can edit the incident in Jira; anyone else is told so, and nothing is stored.
 - **Who sees it:** the quote goes to everyone who can see the incident in Jira and its Lessonlock panel, whatever

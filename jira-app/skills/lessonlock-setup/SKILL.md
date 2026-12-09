@@ -31,7 +31,8 @@ settings allow it, and store drafted lessons as proposals. Nothing an AI client 
    created. Both are normal.
 2. **Find the admin page.** It lives in Atlassian Administration, not in Jira's menus: *Jira Settings* (⚙) →
    *Marketplace apps* → the banner *App management has moved* → *Take me there* → *Connected apps* → *Lessonlock for
-   Jira* → ⋯ → *Get Started*.
+   Jira* → *View app details* → *Connections* → the row *Jira* → ⋯ → *Get Started*, or the page's own address
+   (README step 2).
    **Sign:** a checklist with a *Refresh the checklist* button.
 3. **A company-managed project with a component.** *Space settings* (older sites: *Project settings*) →
    *Components* → create one, for example `payments-db`.
