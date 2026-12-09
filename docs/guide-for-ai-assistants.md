@@ -84,7 +84,8 @@ The installation link is in `README.md` (and in the Devpost submission). You can
   says *Lessonlock could not load* while the app creates its database. Both are normal; wait, then reload.
 - The admin page is in Atlassian Administration, not in Jira's own menus:
   `Jira Settings (⚙) → Marketplace apps → the banner App management has moved → Take me there → Connected apps →
-  Lessonlock for Jira → ⋯ → Get Started`.
+  Lessonlock for Jira → ⋯ → Get Started`. Where that row offers only *View app details* (seen on a demo site on
+  2026-12-09), give the person the page's address from README step 2 instead.
 
 ## Setting it up, in order
 

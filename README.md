@@ -132,16 +132,21 @@ what it may do itself.
 1. **Install.** Open the [installation link][install] (the same link is in the Devpost submission) → **Get app** →
    pick your site → **Install**. The permission screen lists *View Jira issue data*, *Create and manage issues* —
    that is the comments and the sample work items — and *Personal data reporting API*. Installation takes about a
-   minute; after "Installation successful" wait one more minute while the app sets up its database. Opened in that
-   minute, the admin page says *Lessonlock could not load*; opened **before** the install finishes, the short
-   address of step 2 is a plain Jira 404, which means the app is not there yet rather than broken.
-2. **Open the Lessonlock admin page.** App management lives in Atlassian Administration, not in Jira itself: Jira
-   **Settings** (⚙) → **Marketplace apps** (on older sites **Apps** → **Manage apps**) → the banner *App management
-   has moved* → **Take me there** → **Connected apps** → the row *Lessonlock for Jira* → **⋯** → **Get Started**
-   (also offered as **Configure**). Shortcut: open
+   minute; after "Installation successful" wait one more minute while the app sets up its database. The dialog may
+   still say *Installing…* when the app is already there (seen on a demo site on 2026-12-09): after two minutes, go
+   on to step 2. Opened in that minute, the admin page says *Lessonlock could not load*; opened **before** the
+   install finishes, the address of step 2 is a plain Jira 404, which means the app is not there yet rather than
+   broken.
+2. **Open the Lessonlock admin page.** The surest way is its address — replace `<your-site>` with your site's name:
    `https://<your-site>.atlassian.net/jira/settings/apps/get-started/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6/5025cf97-9360-4619-ab60-69f08ff25165`.
-   The page is a checklist: press **Refresh the checklist** after each step below (it also refreshes when you return
-   to its **Get started** tab). Keep it open.
+   Through the menus, app management lives in Atlassian Administration, not in Jira itself: Jira **Settings** (⚙) →
+   **Marketplace apps** (on older sites **Apps** → **Manage apps**) → the banner *App management has moved* →
+   **Take me there**, which opens your site's **Connected apps** in a new tab → the row *Lessonlock for Jira* → **⋯**
+   → **Get Started** (also offered as **Configure**). On a demo site on 2026-12-09 that row offered only **View app
+   details**, and the details page had no way to the app's own page: if you see the same, use the address above.
+   (In Atlassian Administration's own menus, *Connected apps* sits under the site's **Site settings**, not under the
+   organization's **Apps**.) The page is a checklist: press **Refresh the checklist** after each step below (it also
+   refreshes when you return to its **Get started** tab). Keep it open.
 3. **A project with a component.** Open the project and, from the **⋯** menu next to its name, choose **Space
    settings** (older sites call it *Project settings*) → **Components** → create one, for example `payments-db`.
    **No Components section there?** Then the project is team-managed, which has no components and which Lessonlock

@@ -39,7 +39,8 @@ That is all three scopes the app asks for. It asks for no outbound network permi
 can leave Atlassian.
 
 **The sign it worked:** the page says *Installation successful* and the app appears under **Connected apps** in
-Atlassian Administration.
+Atlassian Administration. The dialog may still say *Installing…* when the app is already there (seen on a demo site on
+2026-12-09); after two minutes, look for it under **Connected apps** or open the admin page's address (step 4).
 
 ## 2. Know which version you are accepting
 
@@ -76,8 +77,11 @@ App management lives in Atlassian Administration, not in Jira's own menus — Ji
 now.
 
 **Jira Settings** (⚙) → **Marketplace apps** (older sites: **Apps** → **Manage apps**) → the banner
-*App management has moved* → **Take me there** → **Connected apps** → the row *Lessonlock for Jira* → **⋯** →
-**Get Started** (the same page is also offered as **Configure**).
+*App management has moved* → **Take me there** (it opens your site's **Connected apps** in a new tab) → the row
+*Lessonlock for Jira* → **⋯** → **Get Started** (the same page is also offered as **Configure**). On a demo site on
+2026-12-09 that row offered only **View app details**, whose page has no way to the app's own page; then use the short
+address below. In Atlassian Administration's own menus, *Connected apps* sits under the site's **Site settings**, not
+under the organization's **Apps**.
 
 The short address, worth a bookmark:
 
