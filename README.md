@@ -8,11 +8,66 @@ A Forge app for Jira Cloud, built for Atlassian Codegeist 2026 (category *Apps f
 no external AI provider; Rovo, MCP clients, drafting with Atlassian-hosted Claude (off by default) and the Bitbucket
 companion app are optional extras.
 
+## For judges
+
+**The ten-minute path:** [Try it in ten minutes](#try-it-in-ten-minutes), steps 1–10. Install by the link, add the
+gate to the transition to *Done*, load the sample data, confirm two lessons from the sample incident, watch the gate
+block the sample change, clear it and approve, then confirm one more lesson and watch the approval expire. It needs a
+Jira administrator and a company-managed project; it does not need Rovo. Testing alone, do step 5. The flow is drawn
+under [What it does](#what-it-does).
+
+Where to look, criterion by criterion:
+
+| Criterion | Where to look |
+|---|---|
+| Technological Implementation | [How it works](docs/pitch/how-it-works.md), with *What has been exercised live* and what only unit tests cover; [the design record](docs/design/core-loop.md) (data model, gate rules, live checks with their dates); [Reason codes](#reason-codes); [Repository](#repository). |
+| Design | Steps 7–9 of [Try it in ten minutes](#try-it-in-ten-minutes): the panel, the one word in the right-hand column, the gate's message; [Install now, gate later](#install-now-gate-later); video `<video link>`, the scene *A lesson is a check a person confirmed*. |
+| Potential Impact | [Product value](docs/pitch/product-value.md) (who it is for, impact stated as narrowly as it is true); [No postmortem process? One sentence is enough](#no-postmortem-process-one-sentence-is-enough); [Fitting Lessonlock into an existing Jira](#fitting-lessonlock-into-an-existing-jira). |
+| Innovation | *What makes it different* under [What it does](#what-it-does); [What is actually different](docs/pitch/product-value.md#what-is-actually-different); [Privacy levels](#privacy-levels); video `<video link>`, the scene *The approval expires because the team learned something*. |
+| Presentation | This README and the guides for an administrator ([install](docs/guides/install.md), [set up](docs/guides/setup-admin.md)); [What the gate checks, and what it does not](#what-the-gate-checks-and-what-it-does-not); [Limitations of this version](#limitations-of-this-version); video `<video link>`. |
+| Best Agents (bonus) | [With Rovo](#with-rovo-optional): the Lessonlock agent calls the same evaluation the gate enforces, and drafts lessons it cannot confirm, attest or approve; its skills are in `jira-app/skills/`; [the Lessonlock tools for MCP clients](#from-chatgpt-claude-or-another-mcp-client-optional); video `<video link>`, the scene *The Lessonlock agent in Rovo*. |
+
+**Numbers**, measured on 2026-12-09 on commit `08d7087` (`npm test` in each app; the rest read from the code):
+
+- Tests: the Jira app 1403, of them 1383 pass, 0 fail and 20 *todo* (known defects written down as tests and not yet
+  fixed); the Bitbucket companion 89 pass, 0 fail; the gateway in `tools/lessonlock-gateway/` 38 pass, 0 fail.
+- Forge SQL migrations: 30 (`v001`–`v030`, `jira-app/src/store/schema.js`).
+- Scopes of the Jira app: 3 — `read:jira-work`, `write:jira-work`, `report:personal-data`. External egress: none (no
+  `permissions.external` in `jira-app/manifest.yml`); the companion's one outside address is the Jira app's web trigger.
+- Modules of the Jira app: an issue panel, an issue context, an admin page, a workflow validator, a Rovo agent with 3
+  skills and 4 actions, an MCP module with 4 tools, an LLM module (drafting with it is off by default), SQL, 2 event
+  triggers (app installed or upgraded; work item updated), a scheduled trigger, a web trigger, 3 queue consumers and a
+  Confluence context menu. The companion: a merge check, a pull request card, a pull request action and a workspace
+  settings page.
+
 ## What it does
 
 A team is reminded of what it has already learned, on the change where that knowledge matters, and the reminder is
 not optional: the release transition does not pass until the lessons the team confirmed are satisfied and a reviewer
-approves. In five steps:
+approves.
+
+```mermaid
+flowchart TD
+    INC["Incident in Jira, with a postmortem"]
+    INC -->|"rules read its headings"| PROP
+    INC --> AIC["An AI client drafts:<br/>Rovo agent, MCP client,<br/>Forge LLM (off by default)"]
+    LEVEL["Privacy level of the project"] -.->|"decides what each AI client may read"| AIC
+    AIC --> PROP
+    CONF["A sentence selected<br/>on a Confluence page"] --> PROP
+    PROP["Proposed lesson, quoting its source"]
+    PROP -->|"another person confirms"| LESSON["Confirmed lesson for payments-db<br/>knowledge version: payments-db v2"]
+    LESSON --> CHECKS["Checks on every change with payments-db:<br/>attest with evidence, or a field rule read live"]
+    CHECKS -->|"checks done, a reviewer approves"| APPROVAL["Approval stamped at payments-db v2<br/>stamp 3f9a1c2b4d5e"]
+    APPROVAL --> GATE{"Lessonlock gate:<br/>workflow validator on Done"}
+    GATE -->|"CLEARED"| DONE["Transition allowed"]
+    NEW["Later: a person confirms a new lesson<br/>payments-db v3"] -->|"the stamp says v2"| EXPIRED["Approval expired: KNOWLEDGE_CHANGED<br/>kept in the history as what the team knew then"]
+    EXPIRED --> GATE
+    GATE -->|"blocked, with a reason code"| REVIEW["Re-review: the new check,<br/>approve again at v3"]
+    REVIEW --> APPROVAL
+    PR["Bitbucket companion:<br/>pull request merge check"] -.->|"same evaluation, reason code only"| GATE
+```
+
+In five steps:
 
 1. **An incident gets a postmortem.** On the incident, Lessonlock reads the postmortem sections of the description
    (*Root cause*, *What we will do differently*, *Action items*, …) and proposes lessons, each with its source
