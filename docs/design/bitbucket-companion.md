@@ -143,3 +143,22 @@ the companion's function log read back. Times UTC.
 The merge as the app runs the on-merge check again (Bitbucket calls it during the app's own merge) and passes it, as in
 spike 06 under protocol v1. Left in the demo repository: the probe file merged into `main`, the source branch closed by
 the merge; pull request #2 unchanged.
+
+## Verified on production: a fresh Free workspace paired by public key, the block and Merge with Lessonlock (2026-12-09)
+
+The production apps (Jira 4.1.0 on a demo site, the companion as installed by its sharing link from the README) and a
+**new Bitbucket Cloud Free workspace** created for this run. The last walkthrough of the companion on production
+(2026-11-07, spike 06) used the shared pairing code of protocol v1; this one is protocol v2, and the first on
+
+| Step | Result |
+|---|---|
+| Install by the sharing link | *Installation successful* on the new workspace. |
+| Pairing: the Jira admin page's address → **Save address** → **Create key pair**; in Jira, the public key → **Add companion key**; **Test connection** | The same fingerprint on both pages; *Connected: Jira accepted this companion's key*; the Jira tab lists one active companion. |
+| Workspace **Custom merge checks** → Enable; repository → **Add check** → *Lessonlock clearance* → Main branch | Saved; *Required* is disabled (*Premium workspaces only*). |
+| Branch restriction on `main`: merge via pull requests only *Lessonlock for Bitbucket* | Saved; the pull request page shows **Approve** and **⋯**, no **Merge** button. |
+| Pull request #1 names a change whose approval expired (`KNOWLEDGE_CHANGED`) | Card *Blocked · KNOWLEDGE_CHANGED · <key> approval expired, a new lesson was confirmed*; the check failed; ⋯ → **Merge with Lessonlock**: *Blocked by Lessonlock: <key>: approval expired, a new lesson was confirmed. Details are in the Lessonlock panel on the work item in Jira.*, its button disabled. |
+| Pull request #3 names no work item (default setting *Pass: nothing to check*); ⋯ → **Merge with Lessonlock** → press | *Merged (merge_commit). Reload the page.* |
+
+Seen on the same pull request page and worth knowing: Bitbucket's own banner reads *This pull request is ready to merge —
+All of the required pre-merge checks have passed* even while Lessonlock blocks, because on Free the check cannot be
+pull request #2, which names the change of the demo's scenes.
