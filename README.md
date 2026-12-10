@@ -999,7 +999,10 @@ jira-app/               the Forge app (manifest, source, tests)
   src/detector.js       the trigger that counts status changes and finds the ones that bypassed the gate
   src/expiry.js         the expiry notice job
   src/personal.js       personal data reporting
-  skills/lessonlock/    the Rovo agent's skill (SKILL.md): preparing a change for the gate
+  skills/               the Rovo agent's three skills, one SKILL.md each:
+    lessonlock/         preparing a change for the gate
+    lessonlock-setup/   setting the app up after installing it, or finding why a setup does not work
+    lessonlock-admin/   where each admin setting is and what it changes (reads the setup, changes nothing)
   test/                 unit tests (node --test)
 docs/support.md          the support page: contact, where to look, what to include in a report
 docs/SCOPE.md           what the judged build contains and what was cut
