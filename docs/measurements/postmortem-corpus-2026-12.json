@@ -1,0 +1,286 @@
+{
+  "fetched": "2026-12-10",
+  "note": "Public postmortems by others, measured offline. Only the addresses are kept here; the texts are not in this repository. Fetch them with scripts/measure-extractor.mjs fetch <folder>.",
+  "entries": [
+    {
+      "id": "google-sre-example",
+      "organisation": "Google",
+      "title": "Example postmortem (Shakespeare Sonnet++), Site Reliability Engineering book, appendix D",
+      "url": "https://sre.google/sre-book/example-postmortem/",
+      "style": "book template",
+      "forwardHeading": "Lessons Learned",
+      "judged": {
+        "bc52dd634277": false,
+        "c08ba4f4e3bd": false,
+        "baaddf70fb5d": false,
+        "4b1b8aa3608a": false,
+        "703a5028367b": false,
+        "fea3f9885bc0": true,
+        "1a2e7ccc325b": false,
+        "9ce8db922a8f": false,
+        "c3aad03eaea3": false,
+        "3e9fed0de1b8": true
+      }
+    },
+    {
+      "id": "gitlab-2017-db",
+      "organisation": "GitLab",
+      "title": "Postmortem of database outage of January 31",
+      "url": "https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/",
+      "style": "engineering blog",
+      "forwardHeading": "Improving recovery procedures"
+    },
+    {
+      "id": "cloudflare-2019-07",
+      "organisation": "Cloudflare",
+      "title": "Details of the Cloudflare outage on July 2, 2019",
+      "url": "https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/",
+      "style": "engineering blog",
+      "forwardHeading": "What's happened since last Tuesday"
+    },
+    {
+      "id": "cloudflare-2025-11",
+      "organisation": "Cloudflare",
+      "title": "Cloudflare outage on November 18, 2025",
+      "url": "https://blog.cloudflare.com/18-november-2025-outage/",
+      "style": "engineering blog",
+      "forwardHeading": "Remediation and follow-up steps"
+    },
+    {
+      "id": "aws-s3-2017",
+      "organisation": "Amazon Web Services",
+      "title": "Summary of the Amazon S3 Service Disruption in the Northern Virginia (US-EAST-1) Region",
+      "url": "https://aws.amazon.com/message/41926/",
+      "style": "vendor summary, prose",
+      "forwardHeading": null
+    },
+    {
+      "id": "aws-2021-12",
+      "organisation": "Amazon Web Services",
+      "title": "Summary of the AWS Service Event in the Northern Virginia (US-EAST-1) Region",
+      "url": "https://aws.amazon.com/message/12721/",
+      "style": "vendor summary, prose",
+      "forwardHeading": null
+    },
+    {
+      "id": "github-2018-10",
+      "organisation": "GitHub",
+      "title": "October 21 post-incident analysis",
+      "url": "https://github.blog/news-insights/company-news/oct21-post-incident-analysis/",
+      "style": "engineering blog",
+      "forwardHeading": "Next steps"
+    },
+    {
+      "id": "slack-2021-01",
+      "organisation": "Slack",
+      "title": "Slack's Outage on January 4th 2021",
+      "url": "https://slack.engineering/slacks-outage-on-january-4th-2021/",
+      "style": "engineering blog",
+      "forwardHeading": null
+    },
+    {
+      "id": "atlassian-2022-04",
+      "organisation": "Atlassian",
+      "title": "Post-Incident Review on the Atlassian April 2022 outage",
+      "url": "https://www.atlassian.com/blog/atlassian-engineering/post-incident-review-april-2022-outage",
+      "style": "long-form review",
+      "forwardHeading": "How will we improve?"
+    },
+    {
+      "id": "fastly-2021-06",
+      "organisation": "Fastly",
+      "title": "Summary of June 8 outage",
+      "url": "https://www.fastly.com/blog/summary-of-june-8-outage",
+      "style": "vendor summary",
+      "forwardHeading": "Where do we go from here?"
+    },
+    {
+      "id": "meta-2021-10",
+      "organisation": "Meta",
+      "title": "More details about the October 4 outage",
+      "url": "https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/",
+      "style": "engineering blog, prose",
+      "forwardHeading": null
+    },
+    {
+      "id": "roblox-2021-10",
+      "organisation": "Roblox",
+      "title": "Roblox Return to Service 10/28-10/31 2021",
+      "url": "https://corp.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021",
+      "style": "long-form review",
+      "forwardHeading": "Further Analysis and Changes Resulting from the Outage"
+    },
+    {
+      "id": "stripe-2019-07",
+      "organisation": "Stripe",
+      "title": "Root cause analysis: significantly elevated error rates on 2019-07-10",
+      "url": "https://stripe.com/rcas/2019-07-10",
+      "style": "root cause analysis",
+      "forwardHeading": "Remediations"
+    },
+    {
+      "id": "mozilla-2019-addons",
+      "organisation": "Mozilla",
+      "title": "Add-Ons Outage Post-Mortem Result",
+      "url": "https://hacks.mozilla.org/2019/07/add-ons-outage-post-mortem-result/",
+      "style": "engineering blog",
+      "forwardHeading": null
+    },
+    {
+      "id": "datadog-2023-03",
+      "organisation": "Datadog",
+      "title": "2023-03-08 Incident: Infrastructure connectivity issue affecting multiple regions",
+      "url": "https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/",
+      "style": "engineering blog",
+      "forwardHeading": "Lessons learned",
+      "judged": {
+        "3577c3961d48": false,
+        "957da800c6af": true,
+        "89ff3c6a430a": true,
+        "8e695712eaa5": true,
+        "e2c0f9cf94a9": true,
+        "3bfd95e01a6d": true
+      }
+    },
+    {
+      "id": "circleci-2023-01",
+      "organisation": "CircleCI",
+      "title": "CircleCI Jan 4, 2023 security incident report",
+      "url": "https://circleci.com/blog/jan-4-2023-incident-report/",
+      "style": "security incident report",
+      "forwardHeading": "What we learned from this incident and what we will do next"
+    },
+    {
+      "id": "crowdstrike-2024-07",
+      "organisation": "CrowdStrike",
+      "title": "Falcon Content Update Preliminary Post Incident Report",
+      "url": "https://www.crowdstrike.com/en-us/blog/falcon-content-update-preliminary-post-incident-report/",
+      "style": "preliminary post incident review",
+      "forwardHeading": "How Do We Prevent This From Happening Again?"
+    },
+    {
+      "id": "spotify-2022-03",
+      "organisation": "Spotify",
+      "title": "Incident Report: Spotify Outage on March 8, 2022",
+      "url": "https://engineering.atspotify.com/2022/03/incident-report-spotify-outage-on-march-8",
+      "style": "engineering blog, short",
+      "forwardHeading": "Where do we go from here?"
+    },
+    {
+      "id": "matrix-2019-04",
+      "organisation": "Matrix.org Foundation",
+      "title": "Post-mortem and remediations for Apr 11 security incident",
+      "url": "https://matrix.org/blog/2019/05/08/post-mortem-and-remediations-for-apr-11-security-incident/",
+      "style": "security incident report",
+      "forwardHeading": "🔗Remediations"
+    },
+    {
+      "id": "gocardless-2017-10",
+      "organisation": "GoCardless",
+      "title": "Incident review: API and Dashboard outage on 10 October 2017",
+      "url": "https://gocardless.com/blog/incident-review-api-and-dashboard-outage-on-10th-october/",
+      "style": "engineering blog",
+      "forwardHeading": "What's next?"
+    },
+    {
+      "id": "google-cloud-2025-06",
+      "organisation": "Google Cloud",
+      "title": "Incident report: multiple GCP products experiencing service issues (2025-06-12)",
+      "url": "https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW",
+      "style": "status page incident report",
+      "forwardHeading": "What is our immediate path forward?"
+    },
+    {
+      "id": "monzo-2019-07",
+      "organisation": "Monzo",
+      "title": "We had issues with Monzo on 29th July. Here's what happened, and what we did to fix it.",
+      "url": "https://monzo.com/blog/2019/09/08/why-monzo-wasnt-working-on-july-29th",
+      "style": "company blog, plain language",
+      "forwardHeading": "To stop this happening again, we're making some changes"
+    },
+    {
+      "id": "allegro-2018-07",
+      "organisation": "Allegro",
+      "title": "Postmortem — why Allegro went down",
+      "url": "https://blog.allegro.tech/2018/08/postmortem-why-allegro-went-down.html",
+      "style": "engineering blog",
+      "forwardHeading": null
+    },
+    {
+      "id": "sourcehut-2024-01",
+      "organisation": "SourceHut",
+      "title": "SourceHut network outage post-mortem",
+      "url": "https://sourcehut.org/blog/2024-01-19-outage-post-mortem/",
+      "style": "small-team blog",
+      "forwardHeading": "What's next"
+    },
+    {
+      "id": "pypi-2024-07",
+      "organisation": "Python Software Foundation (PyPI)",
+      "title": "Incident Report: Leaked GitHub Personal Access Token",
+      "url": "https://blog.pypi.org/posts/2024-07-08-incident-report-leaked-admin-personal-access-token/",
+      "style": "security incident report",
+      "forwardHeading": "Takeaways¶"
+    },
+    {
+      "id": "gentoo-2018-06",
+      "organisation": "Gentoo",
+      "title": "Incident reports/2018-06-28 Github",
+      "url": "https://wiki.gentoo.org/wiki/Project:Infrastructure/Incident_Reports/2018-06-28_Github",
+      "style": "wiki template",
+      "forwardHeading": "Lessons",
+      "judged": {
+        "6a8881e73034": true,
+        "dce653dffb60": true,
+        "47fec839c9a6": false,
+        "094561fd5b59": true,
+        "955d5594dccf": false,
+        "ec07f6deaffb": true,
+        "5c1bc2366082": true,
+        "547698e13068": true,
+        "c9dde37ebf89": false,
+        "4a88c96a528a": true
+      }
+    },
+    {
+      "id": "letsencrypt-2020-02",
+      "organisation": "Let's Encrypt (ISRG)",
+      "title": "2020.02.29 CAA Rechecking Bug",
+      "url": "https://community.letsencrypt.org/t/2020-02-29-caa-rechecking-bug/114591",
+      "style": "forum post, prose",
+      "forwardHeading": null
+    },
+    {
+      "id": "tarsnap-2023-07",
+      "organisation": "Tarsnap",
+      "title": "2023-07-02 -- 2023-07-03 Tarsnap outage post-mortem",
+      "url": "https://mail.tarsnap.com/tarsnap-announce/msg00050.html",
+      "style": "plain-text mail",
+      "forwardHeading": null
+    },
+    {
+      "id": "github-avail-2023-11",
+      "organisation": "GitHub",
+      "title": "GitHub Availability Report: November 2023",
+      "url": "https://github.blog/news-insights/company-news/github-availability-report-november-2023/",
+      "style": "monthly availability report, short",
+      "forwardHeading": null
+    },
+    {
+      "id": "discord-2022-03",
+      "organisation": "Discord",
+      "title": "Server Outages and Increased API Errors (postmortem on the status page)",
+      "url": "https://discordstatus.com/incidents/62gt9cgjwdgf",
+      "style": "status page postmortem",
+      "forwardHeading": "Action Items / Response",
+      "judged": {
+        "99db8d458f52": true,
+        "a0bb9570bac7": true
+      }
+    }
+  ],
+  "handFields": {
+    "forwardHeading": "By hand: the first heading under which the postmortem says what it learned or will change; null when it has none (the lessons are in prose or absent). Permalink marks (¶, 🔗) are kept as the page has them.",
+    "judged": "By hand: per proposal, by the first 12 hex digits of the SHA-256 of its statement, whether it is a real lesson (true) or noise (false)."
+  }
+}
