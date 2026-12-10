@@ -271,8 +271,9 @@ nothing is marked done, and in Bitbucket the pull request stays blocked. A block
 Everything above was read from the panel's code; these parts were not seen on a live site when this guide was written,
 and the records in `docs/design/core-loop.md` say so:
 
-- In the right-hand column, the words *Blocked* and *Passes once*, and its reload after a button of the panel or a
-  change of the work item (*Ready*, *Expired*, no word on an incident and the expanded view were seen).
+- In the right-hand column, its reload after a change of the work item's fields. *Ready*, *Blocked*, *Expired*,
+  *Passes once*, no word on an incident and the expanded view were seen (2026-12-10); the expanded view follows the
+  panel's buttons, while the collapsed word keeps its old value until the entry is expanded or the page is reloaded.
 - **Revoke approval** and **Send back…** under an admin-chosen Jira permission by a person without *Edit issues*,
   and the refusal of an editor without that permission (the sites available had one account).
 - An override lapsing after 24 hours (its revocation and its use by a transition were seen).
