@@ -24,7 +24,9 @@ export const gate = async (event) => {
     if (!result) {
       // Jira answered 403 or 404 to the app (decision S1): the project's
       // permission scheme or the work item's security level leaves the app
-      // out. The message names that, since waiting would not help.
+      // out. The message names that, since waiting would not help. Not
+      // reached under a data security policy: there Jira refuses the
+      // transition before this function is called (core/appaccess.js).
       logEvent('gate', { issue: issue?.key, code: CODES.CHECKS_UNVERIFIABLE, reason: 'item-unreadable', ms: Date.now() - started });
       // Seen even so (S7): the project comes from the work item's key.
       await recordSighting(sightingOf({ issueKey: issue?.key, transition, code: CODES.CHECKS_UNVERIFIABLE, pass: false }));

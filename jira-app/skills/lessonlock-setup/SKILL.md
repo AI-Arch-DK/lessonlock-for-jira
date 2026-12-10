@@ -82,13 +82,15 @@ settings allow it, and store drafted lessons as proposals. Nothing an AI client 
 
 - **No Lessonlock panel on a work item:** nobody added it (step 7). If the panel is not offered at all, an
   organization data security policy can block apps in a project — Atlassian Administration → *Security* → *Data
-  security policy*.
+  protection* → *Data security policy*. There Jira itself refuses a gated transition (*the app that provided validator
+  "Lessonlock gate" is not allowed to access this project*); the gate is not asked, and only an organization admin
+  can change it.
 - **A transition passes when it should not:** the workflow has no *Lessonlock gate* on that transition (step 4), or
   no confirmed lesson shares a component with the work item (`NO_LESSONS` is the honest answer then).
 - **`CHECKS_UNVERIFIABLE` with *cannot see … as an app*:** Jira refuses the app's own read of that work item. The
-  message names the causes in order — a data security policy first, then the project's permission scheme and the
-  work item's security level — and a person who may edit the work item can send the request for access from the
-  panel.
+  message names what to check — the project's permission scheme and the work item's security level — and says that
+  a data security policy is not the cause; a person who may edit the work item can send the request for access from
+  the panel.
 - **The panel still says `CLEARED` after a field changed in Jira:** it reads the work item when it opens and after
   its own buttons. Reload the work item; the gate evaluates live either way.
 - **An AI client is refused:** *AI assistants are disabled by the Jira administrator* (the main switch or that kind

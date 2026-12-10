@@ -221,6 +221,10 @@ With this, no case is known in which the gate's own `CHECKS_UNVERIFIABLE` for an
 live site: neither a permission scheme nor an issue security level hid a work item from the app (decision S1), and a
 data security policy is answered by Jira first.
 
+(`core/appaccess.js`), those guides and the two skills were reworded. They name the permission scheme and the
+security level as what to check and say that a data security policy is not the cause, and the guides give Jira's own
+sentence for that case. The app's texts reach users with the next deploy.
+
 **Not measured.**
 
 - The entry in the work item's right-hand column: production 4.1.0 has none (`jira:issueContext` is on development

@@ -466,14 +466,18 @@ const textOf = (node) => {
 };
 const PHRASE = 'Lessonlock cannot see this work item as an app';
 
-test('the gate message and the panel warning name the data security policy before the permission scheme and the security level', () => {
+test('the gate message and the panel warning name the permission scheme and the security level, and a data security policy only as not the cause', () => {
+  // Measured on 2026-12-09: under such a policy Jira refuses the transition itself and hides the panel, so neither
+  // text is shown there. Naming the policy as the first cause sent the reader to an organization admin for nothing.
   for (const text of [unreadableMessage('PAY-48'), unreadableWarning('PAY-48')]) {
     const policy = text.indexOf('data security policy');
     assert.ok(policy >= 0);
-    assert.ok(policy < text.indexOf('permission scheme'), text);
-    assert.ok(policy < text.indexOf('security level'), text);
+    assert.ok(text.indexOf('permission scheme') < policy, text);
+    assert.ok(text.indexOf('security level') < policy, text);
+    assert.ok(text.includes('A data security policy is not the cause'), text);
+    assert.doesNotMatch(text, /organization admin/, text);
   }
-  assert.doesNotMatch(UNREADABLE_TITLE, /permission|security level|scheme/, 'the title names no cause, so none comes before the policy');
+  assert.doesNotMatch(UNREADABLE_TITLE, /permission|security level|scheme|policy/, 'the title names no cause');
   // CHECKS_UNVERIFIABLE is never overridden: what cannot be read cannot be let through.
   assert.equal(OVERRIDABLE.has(CODES.CHECKS_UNVERIFIABLE), false);
 });
@@ -511,19 +515,23 @@ test('the request for access carries no account ID but the mentions of the proje
   assert.doesNotMatch(JSON.stringify(odd), /mention|acc-x|acc-y/);
 });
 
-test('a request to the project administrators alone also names the data security policy first, as the gate message does', () => {
+test('a request for access says once, to whoever it goes, that a data security policy is not the cause, as the gate message does', () => {
   for (const projectAdmins of [[], ['acc-1']]) {
     const comment = accessRequestComment({ key: 'PAY-48', recipients: 'project', projectAdmins });
     const text = textOf(comment);
     const policy = text.indexOf('data security policy');
     assert.ok(policy >= 0);
-    assert.ok(policy < text.indexOf('security level'), text);
+    assert.ok(text.indexOf('security level') < policy, text);
     // The opening the Automation rule matches on is unchanged.
     assert.match(text, projectAdmins.length ? /^Project administrators @: Lessonlock cannot see this work item as an app/ : /^Project administrators: Lessonlock cannot see this work item as an app/);
-    assert.equal(comment.content.length, 4, 'address, policy, what project administrators can do, footer');
+    assert.equal(comment.content.length, 4, 'address, what project administrators can do, not the policy, footer');
   }
-  // With the Jira administrators asked too, their paragraph names the policy first, and it is said once there.
-  const both = textOf(accessRequestComment({ key: 'PAY-48', recipients: 'both', projectAdmins: [] }));
-  assert.ok(!both.includes('The cause we know of'));
-  assert.ok(!textOf(accessRequestComment({ key: 'PAY-48', recipients: 'jira' })).includes('The cause we know of'));
+  // Whoever is asked, the policy is named once, as not the cause, and nobody is sent to an organization admin.
+  for (const recipients of ['project', 'jira', 'both']) {
+    const text = textOf(accessRequestComment({ key: 'PAY-48', recipients, projectAdmins: [] }));
+    assert.equal(text.split('data security policy').length - 1, 1, recipients);
+    assert.ok(text.includes('A data security policy is not the cause'), recipients);
+    assert.ok(!text.includes('The cause we know of'), recipients);
+    assert.doesNotMatch(text, /organization admin/, recipients);
+  }
 });

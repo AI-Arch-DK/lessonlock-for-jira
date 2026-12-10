@@ -98,12 +98,14 @@ AI usage, and name the setting behind it:
 
 The gate fails closed. *The checks … could not be read … Try again in a minute*: the app's database could not be
 read, for example in the first minute after a reinstall. *Lessonlock cannot see <KEY> as an app*: Jira refused the
-app's own read of the work item. Name the first cause first: an organisation's **data security policy** that blocks
-apps in the project (Atlassian Administration → Security → Data security policy), which only an organization admin
-changes. Then the two things to check as well, not to expect: the project's permission scheme gives the project role
-`atlassian-addons-project-access` *Browse projects*, and the work item's security level includes that role; in
-Lessonlock's own checks neither hid a work item from the app, so a person should not move a work item to a wider level
-for this alone. A person who may edit the work item can send the access request from the panel to the project
+app's own read of the work item. Name the two things to check, not to expect: the project's permission scheme gives
+the project role `atlassian-addons-project-access` *Browse projects*, and the work item's security level includes that
+role; in Lessonlock's own checks neither hid a work item from the app, so a person should not move a work item to a
+wider level for this alone. Do not send the person to a data security policy for this message: where an
+organisation's **data security policy** blocks apps in the project, the gate is never asked. Jira itself refuses the
+transition (*the app that provided validator "Lessonlock gate" is not allowed to access this project*) and hides the
+panel, and only an organization admin changes that (Atlassian Administration → Security → Data protection → Data
+security policy). A person who may edit the work item can send the access request from the panel to the project
 administrators, the Jira administrators or both, as their own comment. The gate opens as soon as the app can read the
 work item.
 

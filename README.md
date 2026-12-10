@@ -264,14 +264,13 @@ passes that transition at all until the policy lets apps into the project (seen 
 
 A transition refused with *Lessonlock cannot see … as an app*? The gate reads the work item as the app, because a
 transition carries no user, and when Jira refuses that read the gate blocks the transition with
-`CHECKS_UNVERIFIABLE` rather than letting a change through unchecked. Its message names the cause we know of first —
-ask an organization admin whether a **data security policy** blocks apps in this project (Atlassian Administration →
-**Security** → **Data security policy**) — and then asks you to check that the project's permission scheme gives the
-project role `atlassian-addons-project-access` *Browse projects* and that the work item's security level includes
-that role. Where a data security policy is the cause you will not get this far: Jira refuses the transition in its
-own words and hides the panel, as described above, and only an organization admin can change that. The Lessonlock
-panel warns on a work item it cannot see as an app before anyone tries the transition, in the same words and
-with the same first cause, and a person who may edit it can send the request for access to the project
+`CHECKS_UNVERIFIABLE` rather than letting a change through unchecked. Its message asks you to check that the
+project's permission scheme gives the project role `atlassian-addons-project-access` *Browse projects* and that the
+work item's security level includes that role, and says that a **data security policy** is not the cause: where one
+blocks apps you do not get this far, because Jira refuses the transition in its own words and hides the panel, as
+described above, and only an organization admin can change that. The Lessonlock
+panel warns on a work item it cannot see as an app before anyone tries the transition, in the same words,
+and a person who may edit it can send the request for access to the project
 administrators, the Jira administrators or both from there: it is posted as that person's comment, naming what to
 change. Default schemes on a new site need nothing, and the
 two Jira-side causes are the ones we could not reproduce: in our own testing the app still read the work item both
@@ -682,9 +681,9 @@ tab of the admin page, is in [docs/guides/operate-admin.md](docs/guides/operate-
   `atlassian-addons-project-access` into your permission scheme when the app is installed, and we would leave it
   there — the expiry comment needs *Add comments* — but we could not make Jira hide a work item from the app by
   taking that role out of *Browse projects*, or by an issue security level that leaves it out: in both cases the app
-  still read the work item. The case we do know of is a data security policy that blocks apps in a project, and
-  there Jira refuses the gated transition itself, in its own words, before the gate is asked (*Try it in ten
-  minutes*, the note on the panel).
+  still read the work item. A data security policy that blocks apps in a project is a different case: there Jira
+  refuses the gated transition itself, in its own words, before the gate is asked (*Try it in ten minutes*, the note
+  on the panel).
 - **Component names are compared across the whole site.** A lesson for `backend` learned in one project applies to
   every work item with a `backend` component in any project, and the knowledge version of `backend` is one counter for
   the site. Name components so that the same name means the same thing, or keep lessons to names that are specific.

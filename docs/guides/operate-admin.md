@@ -448,25 +448,30 @@ could not be read. Seen for about a minute after a reinstall while the database 
 the audit log and the panel, and try again.
 
 **"Lessonlock cannot see <KEY> as an app, so the transition is blocked."** The gate reads the work item as the app,
-because a transition carries no user, and Jira refused that read (403 or 404). The message names the first cause to
-check and then two more:
+because a transition carries no user, and Jira refused that read (403 or 404). The message names two things to
+check:
 
-1. **A data security policy** of the organisation that blocks apps in this project (Atlassian Administration →
-   Security → Data security policy). This is the cause we know blocks apps: in such a project Jira hides the app's
-   panel too and says *Some apps are blocked by your admin in this project*. Only an organization admin can change
-   it. The gate's behaviour in a project under such a policy is **not verified live** (no policy on our sites).
-2. The project's permission scheme does not give the project role `atlassian-addons-project-access` *Browse projects*
+1. The project's permission scheme does not give the project role `atlassian-addons-project-access` *Browse projects*
    (and *Add comments*, which the expiry comment needs).
-3. The work item's security level does not include that role.
+2. The work item's security level does not include that role.
 
-Causes 2 and 3 are the ones to check as well, not the ones to expect: in our own checks the app still read the work
-item with both settings removed, so do not move a work item to a wider security level for this alone.
+They are what to check, not what to expect: in our own checks the app still read the work item with both settings
+removed, so do not move a work item to a wider security level for this alone.
+
+**A data security policy is a different case, and the message says so.** Where the organisation's policy blocks apps
+in a project (Atlassian Administration → Security → Data protection → Data security policy → *Marketplace and custom
+app access*), the gate is never asked: Jira itself refuses every transition that carries the gate, with *The transition failed because the app that provided validator "Lessonlock gate" is not allowed to access this project.*,
+hides the Lessonlock panel and the apps icon, and says *Some apps are blocked by your admin in this space through a
+data security policy*. Nothing passes unchecked there and nothing passes that transition at all; the app receives no
+events for that project, so the refused transition leaves no line in its audit log or in *Where the gate has been
+seen*. Only an organization admin can change the policy. Seen on a production installation on 2026-12-09 (`docs/design/companion-key-false-positives.md`).
 
 **The access request.** The panel of such a work item warns before anyone tries the transition, with the same title
 and causes, and a person who may edit it can send the request for access to *the project administrators*, *the Jira
 administrators* or *both*. It is posted as that person's comment on the work item: project administrators are
 mentioned when the app can read the role, Jira administrators are addressed by role (looking them up would need a
-scope the app does not have), the paragraphs name the policy first and then what each side can check, and the
+scope the app does not have), the paragraphs say what each side can check and that a data security policy is not
+the cause, and the
 sending is an *Access for the app requested* audit entry. The gate opens as soon as the app can read the work item;
 nothing has to be reset. This panel path is **not verified live**: on the development site no permission scheme and
 no security level hid a work item from the app, so the warning has run only in unit tests.

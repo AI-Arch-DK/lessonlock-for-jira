@@ -54,7 +54,7 @@ Two notices may stand under the banner:
   workflow; nothing here is blocked by Lessonlock until then.
 - **Lessonlock cannot see this work item as an app**: Jira refused the app's own read of the work item. Where the
   workflow has the gate, every gated transition of this work item is refused with `CHECKS_UNVERIFIABLE` until that
-  changes. The notice names the cause we know of and what to check; if you may edit the work item, choose whom to ask
+  changes. The notice names what to check; if you may edit the work item, choose whom to ask
   (the project administrators, the Jira administrators or both) and press **Ask for access**: the request is posted as
   a comment of yours on the work item, and the panel answers *Request posted as your comment*.
 

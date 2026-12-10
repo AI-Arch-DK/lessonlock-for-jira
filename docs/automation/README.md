@@ -241,12 +241,12 @@ A rule on that phrase is worth having, and it should go to **Jira administrators
 change: it is a matter of how the site is configured, not work on the change itself. Create a task for them, or send
 it to an administrators' channel.
 
-**What they should look at, in this order.** The cause we know of is an organisation's **data security policy** that
-blocks apps in a project (Atlassian Administration → Security → Data security policy); that policy is changed by an
-organisation administrator, who may not be the Jira administrator the rule reaches. Worth checking as well, in the
-project: the permission scheme grants *Browse projects* to the project role `atlassian-addons-project-access`, and
-that role is on the levels of the work item security scheme. We do not say what Jira answers the app under such a
-policy, because we have not measured it.
+**What they should look at.** In the project: the permission scheme grants *Browse projects* to the project role
+`atlassian-addons-project-access`, and that role is on the levels of the work item security scheme. An organisation's
+**data security policy** that blocks apps in a project is not what this phrase reports: there Jira hides the
+Lessonlock panel, so no such comment can be sent, and refuses the gated transition itself with *The transition
+failed because the app that provided validator "Lessonlock gate" is not allowed to access this project* (seen on a
+production installation, 2026-12-09). A rule on this phrase never fires for that case.
 
 We ship no file for it because we have never seen the condition occur. Trying to reproduce it twice on a development
 site, neither an issue security level without the app's project role nor a permission scheme without *Browse

@@ -100,7 +100,7 @@ setup guide works through that checklist.
 | A plain Jira 404 at the short address | the app is not installed, or the install has not finished | finish the install, then reload |
 | *Lessonlock could not load* | the database is still being created | wait a minute and reload; then open the panel on any work item once |
 | The app is not under **Connected apps** | the installation did not complete, or it went to another site | open the installation link again and check which site it offers |
-| *This app is blocked* on a project, or no Lessonlock panel offered there at all | an organization data security policy can block apps per project | Atlassian Administration → **Security** → **Data security policy** → app access; use a project the policy does not cover |
+| *Some apps are blocked by your admin in this space* on a work item, and no Lessonlock panel offered there at all | an organization data security policy can block apps per project | Atlassian Administration → **Security** → **Data protection** → **Data security policy** → *Marketplace and custom app access*; use a project the policy does not cover |
 | You cannot reach Atlassian Administration | you are a project administrator, not a Jira administrator | ask a Jira administrator; they are the only ones who can install an app and add its workflow rule |
 
 ## Uninstalling, if you are only trying it

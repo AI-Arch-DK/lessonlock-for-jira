@@ -34,12 +34,14 @@ test('S1: the gate message keeps the code and names the cause and the fix', () =
   assert.match(unreadableWarning('PAY-48'), /every gated transition of PAY-48/);
   assert.match(unreadableWarning('PAY-48'), /CHECKS_UNVERIFIABLE/);
   assert.doesNotMatch(unreadableWarning('PAY-48'), /^Lessonlock cannot see/, 'the title says that; the body does not repeat it');
-  // The data security policy comes first: the permission scheme and the security level did not hide a work item from
-  // the app in the live checks, so they are what to check as well, not the cause.
+  // The permission scheme and the security level are what to check. A data security policy is named once, as not the
+  // cause: under one Jira refuses the transition before the gate is asked and hides the panel (measured 2026-12-09),
+  // so neither text is shown there and neither sends the reader to an organization admin.
   for (const text of [message, unreadableWarning('PAY-48')]) {
-    assert.match(text, /data security policy/, text);
-    assert.ok(text.indexOf('data security policy') < text.indexOf('Browse projects'), text);
-    assert.match(text, /[Aa]lso check/, text);
+    assert.match(text, /^(Lessonlock: CHECKS_UNVERIFIABLE\. Lessonlock cannot see PAY-48 as an app, so the transition is blocked\. )?Check that the project's permission scheme/, text);
+    assert.match(text, /A data security policy is not the cause/, text);
+    assert.ok(text.indexOf('Browse projects') < text.indexOf('data security policy'), text);
+    assert.doesNotMatch(text, /organization admin|Atlassian Administration/, text);
   }
 });
 
@@ -58,11 +60,13 @@ test('S1: the comment mentions the project administrators the app could read, an
   const text = textOf(both);
   assert.match(text, /^Project administrators @a1 @a2 and Jira administrators: Lessonlock cannot see this work item as an app/);
   assert.match(text, /transitions of PAY-48 with CHECKS_UNVERIFIABLE/);
-  assert.match(text, /Jira administrators: ask an organization admin whether a data security policy blocks apps in this project/);
-  assert.match(text, /Also check that this project's permission scheme gives the project role atlassian-addons-project-access "Browse projects"/);
-  assert.ok(text.indexOf('data security policy') < text.indexOf('Browse projects'), 'the policy first, as in the gate message');
+  assert.match(text, /Jira administrators: check that this project's permission scheme gives the project role atlassian-addons-project-access "Browse projects"/);
   assert.match(text, /Project administrators: if the work item has a security level/);
-  assert.match(text, /pass this request on to a Jira administrator, who can ask an organization admin whether a data security policy blocks apps/);
+  assert.match(text, /pass this request on to a Jira administrator, who can check the project's permission scheme/);
+  // Sent from the panel, which a data security policy would have hidden: the policy is not the cause, and is said so.
+  assert.match(text, /A data security policy is not the cause/);
+  assert.ok(text.indexOf('Browse projects') < text.indexOf('data security policy'), 'what to check first, as in the gate message');
+  assert.doesNotMatch(text, /organization admin/);
   assert.match(text, /Sent from the Lessonlock panel/);
 
   const jira = accessRequestComment({ key: 'PAY-48', recipients: 'jira', projectAdmins: ['a1'] });
@@ -74,7 +78,7 @@ test('S1: the comment mentions the project administrators the app could read, an
   assert.equal(mentionsIn(project), 0);
   assert.match(textOf(project), /^Project administrators: /, 'no one to mention: addressed by role');
   assert.doesNotMatch(textOf(project), /Jira administrators: ask/);
-  assert.match(textOf(project), /data security policy/, 'a request to the project administrators alone still names the policy');
+  assert.match(textOf(project), /A data security policy is not the cause/, 'a request to the project administrators alone says so too');
 
   const unreadableRole = accessRequestComment({ key: 'PAY-48', recipients: 'both', projectAdmins: [null, '', 7] });
   assert.equal(mentionsIn(unreadableRole), 0);

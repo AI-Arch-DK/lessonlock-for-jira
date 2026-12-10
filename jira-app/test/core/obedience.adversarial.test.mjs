@@ -216,13 +216,15 @@ test('Automation import: the postmortem rule is not restricted to the projects t
 });
 
 test('the gate\'s message offers the panel only where it is shown, and project admins are told to check the level, not move it', () => {
-  // Was a defect: under a data security policy, the cause we know of, the app's panel is hidden (README).
-  assert.match(unreadableMessage('PAY-48'), /If the Lessonlock panel is shown on the work item, it can send that request; otherwise ask an organization admin\.$/);
+  // Was a defect: the message sent everyone to the panel, which is not on every work item. Since 2026-12-09 it sends
+  // the rest to a Jira administrator, not an organization admin: under a data security policy the gate is never asked.
+  assert.match(unreadableMessage('PAY-48'), /If the Lessonlock panel is shown on the work item, it can send that request; otherwise ask a Jira administrator\.$/);
   for (const recipients of ['project', 'both']) {
     const comment = flat(textOf(accessRequestComment({ key: 'PAY-48', recipients })));
     assert.match(comment, /Project administrators: if the work item has a security level, check that the level includes the role/);
     assert.doesNotMatch(comment, /move it to a level that includes/);
-    assert.ok(comment.indexOf('data security policy') < comment.indexOf('security level'), recipients);
+    assert.match(comment, /pass this request on to a Jira administrator, who can check the project's permission scheme/, recipients);
+    assert.doesNotMatch(comment, /organization admin/, recipients);
   }
 });
 
