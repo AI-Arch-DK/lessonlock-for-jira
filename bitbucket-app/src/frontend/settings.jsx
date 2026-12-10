@@ -179,7 +179,7 @@ const App = () => {
             app only the reason code of a work item, never lesson, check or component names, and logs every request.
           </Text>
           <List type="ordered">
-            <ListItem><Text>In Jira: Atlassian Administration → Connected apps → Lessonlock for Jira → Configure → <Strong>Bitbucket</Strong>; copy the address, paste it below and press Save address (Test connection stays off until it is saved).</Text></ListItem>
+            <ListItem><Text>In Jira: the Lessonlock admin page (Atlassian Administration → Connected apps → Lessonlock for Jira → View app details → Connections → the row Jira → ⋯ → Configure, or the page's address in the Lessonlock README) → <Strong>Bitbucket</Strong>; copy the address, paste it below and press Save address (Test connection stays off until it is saved).</Text></ListItem>
             <ListItem><Text><Strong>Create key pair</Strong> below and copy the public key; in Jira, paste it on the same tab with the workspace&apos;s name and press Add. Both pages show the same fingerprint. Then press <Strong>Test connection</Strong> here.</Text></ListItem>
             <ListItem><Text>Optional: <Strong>Dry run</Strong> below shows what the check would say about a repository&apos;s open pull requests before you add it.</Text></ListItem>
             <ListItem><Text>Workspace settings → Workflow → Custom merge checks: enable them, then in the repository add <Strong>Lessonlock clearance</Strong> (Required needs Bitbucket Premium).</Text></ListItem>
