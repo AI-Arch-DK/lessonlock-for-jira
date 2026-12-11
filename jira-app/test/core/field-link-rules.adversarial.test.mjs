@@ -247,6 +247,14 @@ test('through the gate: an empty list, an invisible text and a nameless option k
   }
 });
 
+test('a rich text field of invisible characters only is empty, the soft hyphen included (seen open on development 6.17.0 with U+200B)', () => {
+  for (const text of ['\u00ad', '\u200b\u00ad', '\u2060 \ufeff', '\u200e']) {
+    assert.equal(isEmptyValue(doc(paragraph(text))), true, JSON.stringify(text));
+    assert.equal(check(fieldRule(), workItem({ customfield_10050: doc(paragraph(text)) })).reason, 'FIELD_EMPTY', JSON.stringify(text));
+  }
+  assert.equal(isEmptyValue(doc(paragraph('roll\u00adback'))), false, 'a word with a soft hyphen is a word');
+});
+
 test('a chosen person is filled in by the account, whatever the name reads; a version with a name is filled in', () => {
   assert.equal(isEmptyValue({ accountId: '5b10ac8d82e05b22cc7d4ef5', name: '' }), false);
   assert.equal(isEmptyValue([{ accountId: '5b10ac8d82e05b22cc7d4ef5', displayName: '' }]), false);

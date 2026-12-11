@@ -44,7 +44,10 @@ const clean = (text) => text.replace(/\s+/g, ' ').trim();
 // Zero-width characters are not white space to JavaScript, so a block of
 // nothing but those would pass for text. They stay in the text of a block that
 // has other characters: a quote or an identifier must still match as written.
-const hasText = (text) => text.replace(/[\s\u200b-\u200d\u2060\ufeff]/g, '') !== '';
+// Every invisible format character counts (Unicode category Cf: zero-width
+// spaces and joiners, the word joiner, the soft hyphen, the byte order mark),
+// as in a field's value (core/fieldrule.js; TD-LL-028, 2026-12-11).
+const hasText = (text) => text.replace(/[\s\p{Cf}]/gu, '') !== '';
 
 // The children of a node, whatever the node holds under "content".
 const childrenOf = (node) => (Array.isArray(node.content) ? node.content : []);
