@@ -20,6 +20,33 @@ The page has six tabs: **Get started**, **Settings**, **Bitbucket**, **Audit log
 A green or grey notice at the top reports the outcome of the last button pressed. Switching tabs reloads the page's
 data, so a count that seems stale changes when you switch away and back, or press **Refresh**.
 
+## Who may do what, and what AI may be told
+
+After the expiry of approvals when the team learns something, this is what sets Lessonlock apart, and almost all of it
+is yours to set. Two groups of rules, each starting at its cautious value, each change a *Setting changed* entry, and
+each act it allows or refuses in the audit log. The README has the same map with the defaults side by side
+([*Who may do what, and what AI may be told*](../../README.md#who-may-do-what-and-what-ai-may-be-told)); here is where
+each rule is in this guide.
+
+| What each person may do | Section |
+|---|---|
+| The proposer of a lesson does not confirm it; the assignee does not approve their own work item, send it back or revoke its approval — unless you allow both on a single-user site | [Self-confirmation and self-approval](#self-confirmation-and-self-approval) |
+| Who may approve, send back and revoke: anyone who may edit, or the holders of one Jira permission | [Who may approve and send back](#who-may-approve-and-send-back) |
+| A project administrator lets one work item through one gated transition, with a written reason | [Overrides by project admins](#overrides-by-project-admins), [Overrides, per project](#overrides-per-project) |
+| This page and every setting on it | Jira administrators only (above) |
+
+| What each AI client may be told | Section |
+|---|---|
+| Whether AI clients may ask at all, and how many requests a day | [AI controls](#ai-controls) |
+| What each kind of client gets at each privacy level, and per project | [AI access](#ai-access), [Privacy level per project](#privacy-level-per-project) |
+| Which signed requests count as a model inside your organisation or on a user's machine | [Local AI gateways](#local-ai-gateways) |
+| The one model the app calls itself | [Draft lessons with Atlassian-hosted Claude (Forge LLM)](#draft-lessons-with-atlassian-hosted-claude-forge-llm) |
+| What it all came to: requests, refusals, tokens and an estimated cost | [AI usage](#ai-usage), [AI cost estimate](#ai-cost-estimate) |
+| The record of every act and every AI request, and its export | [Audit log](#audit-log) |
+
+No action or tool the app gives an AI client can confirm, attest, approve, send back, revoke or override: those are
+a person's buttons in the panel, and the server checks the rules above whoever presses them.
+
 ## Get started
 
 A seven-step checklist, then *Where the gate has been seen*.

@@ -10,8 +10,9 @@ confirm a lesson, attest a check or approve a work item.
 
 ## Docs
 
-- [README](README.md): what the app does, a ten-minute walkthrough for a judge or a new administrator, the reason
-  codes, privacy levels, the optional Rovo, MCP, Confluence, Forge LLM and Bitbucket paths, and the limitations.
+- [README](README.md): what the app does, who may do what and what AI may be told, a ten-minute walkthrough for a
+  judge or a new administrator, the reason codes, privacy levels, the optional Rovo, MCP, Confluence, Forge LLM and
+  Bitbucket paths, and the limitations.
 - [Guide for AI assistants](docs/guide-for-ai-assistants.md): the hour around the installation — the boundary between
   the assistant and the person, the setup order with the sign that each step worked, and diagnosis by symptom.
 - [Support](docs/support.md): where to write, and what to include in a report.

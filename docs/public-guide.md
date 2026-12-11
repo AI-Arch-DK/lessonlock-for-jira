@@ -21,8 +21,21 @@ component, and an approval expires when the team learns something new:
    current. Confirming a new lesson for a component raises its knowledge version and expires the earlier approvals:
    the transition is blocked again until a re-review. An expired approval is not deleted; it stays in the history as
    what the team knew then.
-5. Every project has a **privacy level** (OPEN, FILTERED, SEALED) that decides what each kind of AI client may be
-   told, and every AI call is in the audit log.
+
+Those knowledge-versioned approvals are the first thing that sets the app apart. The second is **control over who may
+do what, and over what AI may be told**, set by a Jira administrator and recorded in the audit log:
+
+- **People.** The person who proposed a lesson does not confirm it and the assignee does not approve their own work
+  item (one switch allows both on a single-user site, and marks each case in the audit log); who may approve, send
+  back and revoke is anyone who may edit the work item or the holders of one Jira permission; a project
+  administrator's override of a block is off by default, needs a written reason and lasts one transition.
+- **AI.** Every project has a **privacy level** (OPEN, FILTERED, SEALED), and an *AI access* table, adjustable per
+  project, decides what each kind of AI client may be told at each level; a main switch and a daily limit sit above
+  it, only a request signed by a gateway the administrator registered counts as a local model, and every AI call is in
+  the audit log. No action the app gives an AI client can confirm, attest, approve or override.
+
+The map, each rule with its setting and default, is the README's [Who may do what, and what AI may be
+told](../README.md#who-may-do-what-and-what-ai-may-be-told).
 
 A separate companion app, Lessonlock for Bitbucket, brings the same verdict to pull requests. The Jira app is complete
 on its own.

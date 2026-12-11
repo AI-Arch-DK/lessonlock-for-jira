@@ -3,6 +3,8 @@
 Draft 2, 2026-11-16 (draft 1 the same day, corrected after an evidence audit of every claim against the code and the
 live records). Update 2026-12-02: kept in step with the code and the live records since, most recently on this date.
 Update 2026-12-09: *What is actually different* gained a dated paragraph after a second reading of the field.
+Update 2026-12-11: in *What is actually different*, control over people and AI is the second difference, points 4
+to 6, ahead of provenance; the points were renumbered.
 Sources: `docs/design/core-loop.md` (the rules and the dated *Verified …* runs),
 `docs/design/fit-into-existing-setups.md` (including what did **not** reproduce), `README.md`, the manifest and the
 unit tests. English, for judges and for the Devpost fields.
@@ -92,6 +94,9 @@ The people it changes work for:
   not lost.
 - **The person who ran the incident review** gets something better than a document: confirming a lesson is the act
   that changes what the next change must satisfy, and it reaches every open approval on that component at once.
+- **The Jira administrator** decides, on one settings tab, who may confirm, approve, send back, revoke and override,
+  and what each AI client may be told about each project — each rule starting at its cautious value — and reads every
+  act and every AI request back in the audit log, with an estimate of what AI requests cost.
 - **The auditor or the team lead** can read an approval months later as "these people stated these things, at this
   point of the team's knowledge", and can match the panel, the gate message, the expiry comment, the audit log and
   the AI answers to one stored approval by its stamp hash.
@@ -106,12 +111,14 @@ differentiator, and we do not pitch it as one.
 READMEs and manifests of the twelve closest to this idea, the rest by their descriptions. Two more things are no
 check in Bitbucket. So "a gate that uses past incidents" and "Jira plus Bitbucket" are not differentiators either,
 and we do not pitch them as such. What we still did not find in any entry we read: a lesson that is a check a person
-confirmed, with its provenance, rather than a score over raw history (points 4 and 5 below); an approval with a
+confirmed, with its provenance, rather than a score over raw history (points 7 and 8 below); an approval with a
 stamp that lapses because the team confirmed a lesson, and stays in the history (points 1 to 3); privacy levels that
-decide what an AI client may be told, with the requests in the audit log (point 6); and a signed gateway for a local
-model (point 7). The short form: approvals expire because the team learned something.
+decide what an AI client may be told, with the requests in the audit log (point 5); and a signed gateway for a local
+model (point 6). The short form: approvals expire because the team learned something.
 
-What we did not find elsewhere is the **cause** and the **reach**:
+What we did not find elsewhere is, first, the **cause** and the **reach** of an expiry (points 1 to 3), and second,
+**control**: who may do what on a lesson or a change, and what each AI client may be told (points 4 to 6). The rest
+holds those two up:
 
 1. **An approval lapses for three reasons, and the first one is ours.** A component with lessons added to the work
    item (`SCOPE_CHANGED`) and a check attested again after the approval (`EVIDENCE_CHANGED`) also end it — they are
@@ -126,14 +133,44 @@ What we did not find elsewhere is the **cause** and the **reach**:
    approval count again. The same holds for lessons: a confirmed lesson is immutable, and
    **Replace…** proposes better wording while the old lesson keeps applying until the replacement is confirmed — so
    there is no window in which the check is absent, and the panel then reads *Previously: "…", retired <date>*.
-4. **Lessons come from incidents, with provenance.** A lesson the rules extracted, or one an AI client drafted and
+4. **Who may do what is the administrator's decision, and the audit log has every act.** The person who proposed a
+   lesson does not confirm it, and the assignee does not approve their own work item, send it back or revoke its
+   approval; on a single-user site one switch, off by default, allows both, and every self-confirmation and
+   self-approval is marked in the audit log. *Who may approve and send back* is anyone who may edit the work item, or
+   only the holders of one Jira permission on it (*Resolve issues*, *Close issues*, *Transition issues* or
+   *Administer projects*), asked of Jira as that person, so the project's permission scheme decides who the reviewers
+   are; a stored value that cannot be read falls back to the strictest choice. The one way past a block without an
+   approval is a project administrator's **override**: off by default, with a written reason posted as their comment
+   and kept word for word in the audit log, for one transition, at most 24 hours, void as soon as the team confirms a
+   lesson for one of the work item's components, never for `CHECKS_UNVERIFIABLE`, and never for a pull request. The
+   admin page answers Jira administrators only, and every setting change is an audit entry with the person who made
+   it. No AI client can take any of these steps (point 8). The README maps both sides, people and AI (points 5
+   and 6), each rule with its setting, default and audit entry: [Who may do what, and what AI may be
+   told](../../README.md#who-may-do-what-and-what-ai-may-be-told).
+5. **A Jira administrator decides what each kind of AI client may be told, per project.** A privacy level
+   (`OPEN` / `FILTERED` / `SEALED`, default `FILTERED`) gives defaults; within the level the admin may adjust each
+   client — the Lessonlock agent in Rovo, external clients such as ChatGPT or Claude, and models behind a gateway
+   the administrator registered as inside the organisation or as on the user's machine — and grant names and
+   incident text separately. An answer
+   that draws on several projects gets only what every one of them allows, and a project that cannot be read allows
+   nothing. Above the table sit a main switch for every AI client and a daily limit that refuses, and a stored AI
+   setting that cannot be read refuses every AI request rather than guess. Among the Codegeist entries we read, no
+   other had per-project privacy levels for AI.
+6. **A declared route buys nothing; a signature does.** An MCP call carries no client identity, and in a live run a
+   model running on our own machine declared OpenRouter on its own when it was not told what to say. So "my model is
+   local" is treated as an attestation, not a fact: the panel and the audit log say **declared, not verified**. To be
+   answered on the local or internal row, a client runs through a small MCP gateway from this repository that signs
+   each call with an Ed25519 key; the admin registers only the gateway's **public** key, so the app stores no secret.
+   A valid signature proves the request passed through a gateway the admin registered — not where the hardware
+   stands, and we say exactly that.
+7. **Lessons come from incidents, with provenance.** A lesson the rules extracted, or one an AI client drafted and
    the app could locate, carries the sentence of the incident it came from **word for word**, cut from the
    incident's own text rather than from what anyone typed; a lesson written by hand carries its own words, and an AI
    draft that could not be located carries no quote and says so. When a second incident teaches the same thing,
    linking it stores that incident's sentence as the description actually has it — a quote typed in other case or
    spacing is corrected to the source, a quote that is not in the description is refused — and the lesson reads
    *Confirmed by 2 incidents*.
-5. **AI proposes; a person confirms — and the app says which drafts it could find in the postmortem.** Rules, the
+8. **AI proposes; a person confirms — and the app says which drafts it could find in the postmortem.** Rules, the
    Rovo agent, an MCP client (including a model on the user's own machine) or a sentence selected on a Confluence
    page can all propose a lesson — the Confluence path seen live inside Lessonlock on the development site on
    2026-11-21, not yet on the production build. None of them can confirm, attest or approve anything: the app exposes
@@ -146,21 +183,7 @@ What we did not find elsewhere is the **cause** and the **reach**:
    the rest of that sentence said. Now the sentence a quote sits in has to agree with the lesson — its polarity,
    every number, version and identifier, and every word of direction such as *before* or *until* — so
    *"Run migrations without lock_timeout"* is not found inside *"Never run migrations without lock_timeout."*
-6. **A Jira administrator decides what each kind of AI client may be told, per project.** A privacy level
-   (`OPEN` / `FILTERED` / `SEALED`, default `FILTERED`) gives defaults; within the level the admin may adjust each
-   client — the Lessonlock agent in Rovo, external clients such as ChatGPT or Claude, and models behind a gateway
-   the administrator registered as inside the organisation or as on the user's machine — and grant names and
-   incident text separately. An answer
-   that draws on several projects gets only what every one of them allows, and a project that cannot be read allows
-   nothing. Among the Codegeist entries we read, no other had per-project privacy levels for AI.
-7. **A declared route buys nothing; a signature does.** An MCP call carries no client identity, and in a live run a
-   model running on our own machine declared OpenRouter on its own when it was not told what to say. So "my model is
-   local" is treated as an attestation, not a fact: the panel and the audit log say **declared, not verified**. To be
-   answered on the local or internal row, a client runs through a small MCP gateway from this repository that signs
-   each call with an Ed25519 key; the admin registers only the gateway's **public** key, so the app stores no secret.
-   A valid signature proves the request passed through a gateway the admin registered — not where the hardware
-   stands, and we say exactly that.
-8. **Nothing the app asks for leaves Atlassian, and the customer decides who may ask.** Its manifest asks for three
+9. **Nothing the app asks for leaves Atlassian, and the customer decides who may ask.** Its manifest asks for three
    scopes — reading Jira work items, writing them (comments and the sample data) and reporting stored account IDs to
    Atlassian's personal data API — and declares no external permission of any kind, not one address. (The optional
    Bitbucket companion is a separate app, and it does declare one address: the Jira app's web trigger.) There is no

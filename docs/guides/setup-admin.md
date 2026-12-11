@@ -57,14 +57,21 @@ later*).
 Admin page → **Settings**. Every change shows a notice on the page **and** writes an entry in the **Audit log**
 tab — that pair is the sign it took effect. Defaults are in brackets.
 
+Two of the three groups below are the rules a team will ask about first, and the ones that set Lessonlock apart after
+the expiry of approvals: **who may do what** on a lesson or a change, and **what AI clients may be told**. Each starts
+at its cautious value, and each act it allows or refuses is in the audit log; the README maps both on one page
+([*Who may do what, and what AI may be told*](../../README.md#who-may-do-what-and-what-ai-may-be-told)), and
+[running it afterwards](operate-admin.md#who-may-do-what-and-what-ai-may-be-told) has a section on each setting.
+
 ### Who may do what
 
 - **Allow one person to confirm their own proposals and approve their own work items (single-user sites)** [off].
   Normally the person who proposed a lesson does not confirm it, and the assignee does not approve their own change.
   Alone on a site you need the first half; the second only matters for a work item assigned to you.
-- **Who may approve and send back** [*Anyone who may edit the work item*]. The alternative is the holders of one
-  Jira permission on it — *Resolve issues*, *Close issues*, *Transition issues* or *Administer projects* — so your
-  permission scheme decides who the reviewers are.
+- **Who may approve and send back** [*Anyone who may edit the work item*]. The same people may revoke an approval.
+  The alternative is the holders of one Jira permission on it — *Resolve issues*, *Close issues*, *Transition issues*
+  or *Administer projects* — so your permission scheme decides who the reviewers are. Attesting checks and proposing
+  or confirming lessons still need permission to edit.
 - **Allow project admins to override a block** [off]. On, a project administrator can let one work item through one
   gated transition with a written reason: 24 hours, used up by the first transition it lets through, and void as soon
   as a lesson is confirmed for one of that work item's components. It is recorded as `OVERRIDDEN`, posted as their

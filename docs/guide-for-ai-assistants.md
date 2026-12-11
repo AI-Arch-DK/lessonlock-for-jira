@@ -14,13 +14,16 @@ memory.
 
 [skill]: ../jira-app/skills/lessonlock/SKILL.md
 
-## What Lessonlock is, in four sentences
+## What Lessonlock is, in five sentences
 
 A team's confirmed lessons from past incidents become required checks on every Jira work item that shares a component
 with the lesson. A reviewer approves a work item once its checks pass; the approval is stamped with each component's
 *knowledge version* and a short hash. A workflow validator blocks the release transition until the checks pass and
 the approval is current. Confirming a new lesson for a component expires the approvals stamped at an older version of
-it — that is the point of the app, not a side effect.
+it — that is the point of the app, not a side effect. Second only to that, the Jira administrator decides **who may
+do what and what AI may be told**: who confirms, approves, sends back, revokes and overrides, and what each kind of AI
+client — you included — may read about each project, with every act and every AI request in the audit log (the map:
+README, [*Who may do what, and what AI may be told*](../README.md#who-may-do-what-and-what-ai-may-be-told)).
 
 ## The boundary: you and the person
 
