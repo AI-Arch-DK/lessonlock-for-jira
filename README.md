@@ -363,36 +363,38 @@ what it may do itself.
 - **With a second person (about five minutes).** Optional; it shows who may do what (the map:
   [Who may do what, and what AI may be told](#who-may-do-what-and-what-ai-may-be-told)). Start with the sample change
   out of Done (status menu → *In Progress*).
-  1. **Invite them.** Atlassian Administration → your organization → **Invite users**: their address,
-     *Administrator access: None*, Jira *User*. They need no other right.
-  2. **Sign them in apart from you:** a second browser profile or a private window, so the browser does not sign them
+  1. **Make yourself a project administrator.** Steps 7 and 8 need *Administer projects* on the project, and a site
+     administrator does not always have it (on one of our sites the project's *Administrators* role was empty).
+     **Space settings** (*Project settings* on older sites) → **People** (on some sites **Access**) → add yourself
+     with the role *Administrators*; the permission can take a few seconds to show.
+  2. **Invite them.** Atlassian Administration → your organization → **Invite users**: their address, *Administrator
+     access: None*, Jira *User*. They need no other right.
+  3. **Sign them in apart from you:** a second browser profile or a private window, so the browser does not sign them
      in as you.
-  3. **Switch off step 5:** **Settings** → *Allow one person to confirm their own proposals and approve their own work
-     items (single-user sites)* off (*Self-confirmation and self-approval are no longer allowed.*).
-  4. **The proposer does not confirm.** On the sample incident, you **Write a lesson** and **Propose** it: your
+  4. **Switch off step 5 of the walkthrough:** **Settings** → *Allow one person to confirm their own proposals and
+     approve their own work items (single-user sites)* off (*Self-confirmation and self-approval are no longer
+     allowed.*).
+  5. **The proposer does not confirm.** On the sample incident, you **Write a lesson** and **Propose** it: your
      **Confirm** is disabled, *You proposed this lesson, so another person confirms it. You can still edit or reject
-     it.* The second person confirms it, and the sample change's approval expires as in step 9.
-  5. **The assignee does not approve.** On the sample change, attest the new check and assign the change to
-     yourself: your **Approve** is disabled, *You are the assignee, so another person approves this work item.* The
-     second person approves. Then unassign it again.
-  6. **Make yourself a project administrator.** The two steps below need *Administer projects* on the project, and
-     a site administrator does not always have it (on one of our sites the project's *Administrators* role was
-     empty). **Space settings** (*Project settings* on older sites) → **People** (on some sites **Access**) → add
-     yourself with the role *Administrators*; the permission can take a few seconds to show.
+     it.* The second person confirms it, and the sample change's approval expires as in step 9 of the walkthrough.
+  6. **The assignee does not approve.** On the sample change, attest the new check and assign the change to yourself:
+     your **Approve** is disabled, *You are the assignee, so another person approves this work item.* The second
+     person approves. Then unassign it again.
   7. **Who may approve:** **Settings** → *Who may approve and send back* → *People with Administer projects on the
      work item*. The second person now finds **Approve**, **Revoke approval** and **Send back…** disabled, with *On
      this site only people with the Jira permission Administer projects on the work item may approve it, send it back
-     or revoke its approval (a Lessonlock admin setting).* Yours stay enabled only because of step 6: without that
+     or revoke its approval (a Lessonlock admin setting).* Yours stay enabled only because of step 1: without that
      role they would be disabled too.
   8. **Override a block:** **Settings** → *Allow project admins to override a block* on. On the sample change press
      **Revoke approval** (the gate now blocks it), then **Override this block…** with a reason; **Override once**
      stays disabled until the reason has ten characters. The panel says *Passes once: a project admin overrode the
      block*, with `OVERRIDDEN`, and so does the right-hand column; the next move to Done passes and uses the override
      up (reload the work item to see it gone), and the audit log has *Block overridden* with your reason, then
-     *Override used*. You cannot override a work item assigned to you while step 5's switch is off.
+     *Override used*. You cannot override a work item assigned to you while the switch of step 5 of the walkthrough is
+     off.
   9. **Put things back:** *Who may approve and send back* → *Anyone who may edit the work item (default)*, overrides
-     off, yourself out of the *Administrators* role if you were not in it, the switch of step 5 on again if you go on
-     testing alone, and **Approve** the sample change again.
+     off, yourself out of the *Administrators* role if you were not in it, the switch of walkthrough step 5 on again
+     if you go on testing alone, and **Approve** the sample change again.
 - Admin page → **Lesson map**: what the lessons add up to by component (confirmed, retired, waiting; the incidents
   behind them; approvals current, expired or ended; overrides), lessons not exercised for 180 days by a definition
   printed next to the list, and lessons confirmed by one incident only. Every number says since when it counts on your
