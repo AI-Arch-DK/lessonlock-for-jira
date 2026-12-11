@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import ForgeReconciler, {
   Button,
   ButtonGroup,
@@ -34,6 +34,7 @@ import { UNREADABLE_TITLE, unreadableWarning } from '../core/appaccess.js';
 import { GATE_TITLES, PANEL_CHANGED } from '../core/gatestatus.js';
 import { attestationHint, followLesson, openAttestation, typeAttestation } from '../core/lessonform.js';
 import { emptyProposal, INVITATION_ANSWERS, INVITATION_LEAD, invitesPostmortem, NO_COMPONENT_NOTE, POSTMORTEM_QUESTIONS, PROPOSE_HINT } from '../core/postmortem.js';
+import { CURRENT_APPROVAL_NOTE, ISSUE_CHANGED, newerOnly, runPanelAction, showsCurrentApprovalNote } from '../core/panelaction.js';
 import { REPLACED_LINE, replacedLine } from '../core/provenance.js';
 import { NOT_SEEN_TITLE, notSeenHint } from '../core/sightings.js';
 
@@ -488,6 +489,7 @@ const ApprovalSection = ({ item, evaluation, reviewer, sentBack, override, viewe
         </Em>
       )}
       {evaluation.openChecks > 0 && <Em>Approval opens once every check is done ({evaluation.openChecks} open).</Em>}
+      {showsCurrentApprovalNote({ clearanceStatus: clearance.status, blockedAsAssignee, notReviewer }) && <Em>{CURRENT_APPROVAL_NOTE}</Em>}
       <ButtonGroup>
         <LoadingButton
           appearance="primary"
@@ -961,34 +963,40 @@ const App = () => {
   // The Rovo button stays hidden unless Rovo says it is enabled on this site.
   const [rovoEnabled, setRovoEnabled] = useState(false);
 
-  const load = useCallback(async () => {
-    setPanel(await invoke('getPanel'));
-  }, []);
+  // An older read never replaces a newer one on screen: the panel reads again
+  // after its buttons and after Jira's change event, and those reads overlap.
+  const load = useMemo(() => newerOnly(() => invoke('getPanel'), setPanel), []);
 
   useEffect(() => {
     load();
+  }, [load]);
+
+  // Read again when Jira reports a change of the work item: a transition
+  // through the gate that used up an override, a status, a label, a
+  // component, a comment. Without it the panel kept its earlier state, such
+  // as "Passes once", until the page was reloaded.
+  useEffect(() => {
+    const subscription = events.on(ISSUE_CHANGED, () => load().catch(() => {}));
+    return () => {
+      subscription.then((active) => active.unsubscribe()).catch(() => {});
+    };
   }, [load]);
 
   useEffect(() => {
     rovo.isEnabled().then((enabled) => setRovoEnabled(Boolean(enabled))).catch(() => setRovoEnabled(false));
   }, []);
 
-  // Runs a resolver, shows its outcome and reloads the panel.
+  // Runs a resolver, reloads the panel and then shows the outcome, so a
+  // notice never points at what the panel does not show yet
+  // (core/panelaction.js). A success callback may answer with
+  // { appearance, text } when the resolver did its work but the outcome is
+  // not something to show in green.
   const act = async (name, payload, success) => {
     setBusy(name + (payload?.checkId ?? payload?.lessonId ?? ''));
     setNotice(null);
     try {
-      const result = await invoke(name, payload);
-      if (!result?.ok) {
-        setNotice({ appearance: 'error', text: result?.message ?? 'Something went wrong.' });
-      } else if (success) {
-        // A callback may answer with { appearance, text } when the resolver
-        // did its work but the outcome is not something to show in green.
-        const said = typeof success === 'function' ? success(result) : success;
-        const notice = typeof said === 'string' ? { appearance: 'success', text: said } : said;
-        if (notice?.text) setNotice({ appearance: notice.appearance ?? 'success', text: notice.text });
-      }
-      await load();
+      const { result, notice } = await runPanelAction({ call: () => invoke(name, payload), reload: load, success });
+      if (notice) setNotice(notice);
       // The status in the right-hand column reloads too (core/gatestatus.js).
       events.emit(PANEL_CHANGED).catch(() => {});
       return result;
