@@ -16,6 +16,12 @@ block the sample change, clear it and approve, then confirm one more lesson and 
 Jira administrator and a company-managed project; it does not need Rovo. Testing alone, do step 5. The flow is drawn
 under [What it does](#what-it-does).
 
+**Control, the second difference:** [Who may do what, and what AI may be
+told](#who-may-do-what-and-what-ai-may-be-told) is the map — who may confirm, attest, approve, send back, revoke and
+override, and what each AI client may be told about a project, each with its setting, its default and its audit log
+entry. In the walkthrough: step 5, and under *More to try* a project at `SEALED` asked from an MCP client, *Who may
+approve* and an override. Video `<video link>`, the scene *Who may do what, and what AI may be told*.
+
 Where to look, criterion by criterion:
 
 | Criterion | Where to look |
@@ -23,7 +29,7 @@ Where to look, criterion by criterion:
 | Technological Implementation | [How it works](docs/pitch/how-it-works.md), with *What has been exercised live* and what only unit tests cover; [the design record](docs/design/core-loop.md) (data model, gate rules, live checks with their dates); [Reason codes](#reason-codes); [Repository](#repository). |
 | Design | Steps 7–9 of [Try it in ten minutes](#try-it-in-ten-minutes): the panel, the one word in the right-hand column, the gate's message; [Install now, gate later](#install-now-gate-later); video `<video link>`, the scene *A lesson is a check a person confirmed*. |
 | Potential Impact | [Product value](docs/pitch/product-value.md) (who it is for, impact stated as narrowly as it is true); [No postmortem process? One sentence is enough](#no-postmortem-process-one-sentence-is-enough); [Fitting Lessonlock into an existing Jira](#fitting-lessonlock-into-an-existing-jira). |
-| Innovation | *What makes it different* under [What it does](#what-it-does); [What is actually different](docs/pitch/product-value.md#what-is-actually-different); [Privacy levels](#privacy-levels); video `<video link>`, the scene *The approval expires because the team learned something*. |
+| Innovation | *What makes it different* under [What it does](#what-it-does); [What is actually different](docs/pitch/product-value.md#what-is-actually-different); [Who may do what, and what AI may be told](#who-may-do-what-and-what-ai-may-be-told); video `<video link>`, the scenes *The approval expires because the team learned something* and *Who may do what, and what AI may be told*. |
 | Presentation | This README and the guides for an administrator ([install](docs/guides/install.md), [set up](docs/guides/setup-admin.md)); [What the gate checks, and what it does not](#what-the-gate-checks-and-what-it-does-not); [Limitations of this version](#limitations-of-this-version); video `<video link>`. |
 | Best Agents (bonus) | [With Rovo](#with-rovo-optional): the Lessonlock agent calls the same evaluation the gate enforces, and drafts lessons it cannot confirm, attest or approve; its skills are in `jira-app/skills/`; [the Lessonlock tools for MCP clients](#from-chatgpt-claude-or-another-mcp-client-optional); video `<video link>`, the scene *The Lessonlock agent in Rovo*. |
 
@@ -99,22 +105,69 @@ What makes it different from decision logs and release gates:
 - **Knowledge-versioned approvals.** An approval is a statement about what was known at the time; new knowledge
   invalidates it, not a timer. An approval expires because the team learned something, and the expired approval is
   not deleted: it stays in the history as what the team knew then.
+- **Who may do what, and what AI may be told, is the Jira administrator's decision — and every decision is in the
+  audit log.** For people: the person who proposed a lesson does not confirm it, the assignee does not approve their
+  own change, the reviewers can be the holders of one Jira permission, and the one way past a block without an
+  approval — a project admin's override with a written reason — is off by default and lasts one transition. For AI:
+  a privacy level per project and an *AI access* table decide what the Rovo agent, an external client such as
+  ChatGPT or Claude, and a model behind a gateway the admin registered may each be told; a main switch and a daily
+  limit sit above them, and no AI client can confirm, attest, approve or override anything. The map:
+  [Who may do what, and what AI may be told](#who-may-do-what-and-what-ai-may-be-told).
 - **Lessons come from incidents**, with provenance, and turn into concrete checks — not into a document nobody reads
   before the next change. A lesson the rules or an AI client found in an incident quotes it word for word (one typed
   by hand carries its own words); when another incident teaches the same
   thing, **Link an existing lesson…** on it adds a quote, and the lesson reads *Confirmed by 2 incidents*. A confirmed
   lesson never changes: **Replace…** proposes a better wording, the old one applies until the replacement is
   confirmed, and the panel then shows *Previously: …* — the history stays.
-- **AI proposes, a person confirms.** Rules, the Rovo agent or an MCP client propose lessons; every lesson carries its
-  source and a verification state, an AI-drafted lesson says whether it was found in the postmortem, and nothing
-  becomes a check until a person confirms it. The agent and the MCP tools cannot
-  attest, approve or confirm anything. On a change, proposals for its components show only as a hint — *2 proposed
-  lessons for payments-db await confirmation* — and never block it.
-- **Privacy levels decide what an AI assistant may be told**, per project, and every AI request about a work item the
-  asker can see is in the audit log.
+- **AI proposes, a person confirms — and the draft says where it came from.** Rules, the Rovo agent or an MCP client
+  propose lessons; every lesson carries its source and a verification state, an AI-drafted lesson says whether it was
+  found in the postmortem, and nothing becomes a check until a person confirms it. On a change, proposals for its
+  components show only as a hint — *2 proposed lessons for payments-db await confirmation* — and never block it.
   Nothing with a secret in it becomes a lesson: every save — by hand, by rules or by an AI client — is scanned
   for keys, tokens, passwords and card numbers and refused if it holds one; personal data such as an email address is
   flagged on the lesson for the person who confirms it.
+
+## Who may do what, and what AI may be told
+
+A release gate is only as good as the rules about who may get past it. Lessonlock sets two kinds: what each **person**
+may do on a lesson or a change, and what each **AI client** may be told about a project. A Jira administrator sets both
+on the admin page (**Settings** tab), each starts at the cautious value, and the audit log records both the changes
+and the acts they allow or refuse. This is the map; the details are in [What the gate checks, and what it does
+not](#what-the-gate-checks-and-what-it-does-not), [Fitting Lessonlock into an existing
+Jira](#fitting-lessonlock-into-an-existing-jira), [Privacy levels](#privacy-levels) and [AI controls](#ai-controls).
+
+**What each person may do**
+
+| Rule | Where it is set | Default | In the audit log |
+|---|---|---|---|
+| The person who proposed a lesson does not confirm it, and the assignee does not approve their own work item, send it back or revoke its approval. The panel disables the button and says why (*You proposed this lesson, so another person confirms it.*). A proposal nobody is named on — drafted through an MCP client or by Atlassian-hosted Claude — is confirmed by anyone who may edit the incident. | One exception for a site with one person: *Allow one person to confirm their own proposals and approve their own work items (single-user sites)* | off | *Lesson confirmed* marked *self-confirmed by the proposer*, *Work item approved* marked *self-approved by the assignee*; the switch itself is a *Setting changed* entry |
+| Who may approve, send back from review and revoke an approval: anyone who may edit the work item, or only the holders of one Jira permission on it — *Resolve issues*, *Close issues*, *Transition issues* or *Administer projects* — asked of Jira as that person, so the project's permission scheme decides. A stored value that cannot be read falls back to the strictest choice. | *Who may approve and send back* | anyone who may edit the work item | *Work item approved*, *Sent back from review* (with the reason), *Approval revoked*; *Setting changed* |
+| Attesting a check, withdrawing an attestation, proposing, confirming, rejecting and retiring lessons need permission to edit the work item (for a lesson, its incident). An attestation records the evidence the person typed. | Jira's permission scheme | Jira's own | *Check attested* (with the evidence), *Attestation withdrawn*, *Lesson proposed*, *Lesson confirmed*, … |
+| A project administrator may let one work item through **one** gated transition without an approval, with a written reason (10–2000 characters, scanned for secrets). The override lasts 24 hours at most, is used up by the first transition it lets through, is void as soon as a lesson is confirmed for one of the work item's components, never covers `CHECKS_UNVERIFIABLE`, and is posted as the administrator's own comment. The checks and the approval do not change, and a pull request stays blocked. | *Allow project admins to override a block* | off | *Block overridden* (the reason word for word), *Override used*, *Override revoked* |
+| The admin page and every setting on it. Jira shows the page to Jira administrators only, and every button on it checks again on the server. | — | Jira administrators | *Setting changed*, naming the person |
+
+**What each AI client may be told**
+
+| Control | Where it is set | Default | In the audit log |
+|---|---|---|---|
+| A main switch: off, every request of the Rovo agent and of every MCP client is refused before Lessonlock reads any work item, and drafting with Atlassian-hosted Claude stops too. | *AI assistants may use Lessonlock* | on | each refusal, reason *switched off by an admin* |
+| A privacy level per project, `OPEN`, `FILTERED` or `SEALED`. An answer that draws on several projects gets the most restrictive. | *Privacy level per project*, *Projects without a level* | `FILTERED` | *Setting changed* |
+| What each kind of client gets at each level — the Lessonlock agent in Rovo, external clients (ChatGPT, Claude and any request without a valid gateway signature), models inside the organisation, models on the user's machine: *Off*, the reason code only, the names of lessons and checks, the incident text for drafting. Adjustable per project without changing its level, within limits the server keeps: at `SEALED` only a model on the user's machine may ever get the incident text. | *AI access* | the table under [Privacy levels](#privacy-levels): at `SEALED` the Rovo agent gets the code, an external client nothing | every request, with what the client got and whether the level or the project's adjustment decided it; a request that got more than an external client would is marked |
+| A request is answered as a model inside the organisation or on the user's machine only when a gateway the admin registered signed it. A route the client merely declares counts for nothing, and is shown as *declared, not verified*. | *Local AI gateways* (public keys only; **Revoke** stops a gateway at once) | none registered | the gateway that signed, or why the signature did not count; adding and revoking are *Setting changed* |
+| A daily limit on AI requests for the site. | *AI requests per day for this site* | no limit | each refusal, reason *daily AI limit reached* |
+| The one model the app calls itself, Atlassian-hosted Claude, for `OPEN` and `FILTERED` projects only, with its own daily limit. | *Draft lessons with Atlassian-hosted Claude (Forge LLM)* | off (20 calls a day once on) | *Forge LLM call* with the tokens, *Forge LLM call refused* with the reason |
+| What it all came to: requests by day, client, project and purpose, denials by reason, and an estimate of tokens and cost for MCP clients — a lower bound, against prices the admin enters. | the **AI usage** tab; prices under *AI cost estimate* | no prices | it reads the audit log and adds nothing |
+
+Every request from an AI client about a work item the asker can see is an audit log entry with the client, the level,
+what was sent and its size, never the text; **Export** on the **Audit log** tab gives it as CSV, without account IDs.
+If a stored AI setting cannot be read, every AI request is refused until an administrator sets it again: Lessonlock
+does not guess. The panel, the rules and the gate never use AI, so none of these controls can stop a team's own work.
+
+What has been seen on a site, and what only unit tests cover, is listed in
+[How it works](docs/pitch/how-it-works.md) and dated in [the design record](docs/design/core-loop.md). Among these
+rules, unit tests alone cover an override lapsing after 24 hours, two transitions racing for one override, the server's
+own refusal of a person outside *Who may approve and send back* (the panel disables the buttons first, so a live run
+sends no request) and a stored *Who may approve* value that cannot be read.
 
 ## No postmortem process? One sentence is enough
 
@@ -223,12 +276,14 @@ what it may do itself.
    gate has been seen*, one row per project with the transitions the gate ran on, a warning for a project where people
    approve or attest but the gate never ran, and *Not observed yet* where nothing happened; the panel on a work item
    that lessons apply to says so too while the gate has not run in its project.
-5. **Testing alone?** Admin page → **Settings** → *Allow one person to confirm their own proposals and approve their
-   own work items (single-user sites)*. Normally the person who proposed a lesson cannot confirm it, and the assignee
-   cannot approve their own change. Alone, you need the first half for steps 7 and 9, where you confirm what you
-   proposed. The second half you may not need at all: the sample change arrives **unassigned**, and anyone may
-   approve a work item nobody is assigned to — it matters once you assign one to yourself. Every self-confirmation
-   and self-approval is marked in the audit log.
+5. **Who confirms and who approves — and testing alone.** The rule: the person who proposed a lesson does not confirm
+   it, and the assignee does not approve their own work item; the panel disables the button and says why. One switch
+   makes the exception for a site with one person, and the audit log marks every self-confirmation and self-approval
+   it lets through: admin page → **Settings** → *Allow one person to confirm their own proposals and approve their
+   own work items (single-user sites)*, off by default. Testing alone, switch it on: steps 7 and 9 have you confirm
+   what you proposed. The approval half you may not need: the sample change arrives **unassigned**, and a work item
+   nobody is assigned to may be approved by anyone who may approve — it matters once you assign one to yourself. The
+   rest of the rules: [Who may do what, and what AI may be told](#who-may-do-what-and-what-ai-may-be-told).
 6. **Load sample data.** Admin page → **Get started** → choose the project and the component → **Load sample data**.
    Lessonlock creates an incident with a postmortem and a change, both with your component, labelled
    `lessonlock-sample`. No lessons are written: that is your part. (The sample incident counts as one because of its
@@ -297,6 +352,21 @@ what it may do itself.
   read-only. It proposes a new wording, and the old lesson keeps applying until you confirm the new one.
 - Admin page → **Settings** → **AI controls** → turn off *AI assistants may use Lessonlock*: the Rovo agent and MCP
   clients are refused, and **AI usage** counts the denials.
+- **What an AI client is told at `SEALED`**, with an MCP client connected as under [From ChatGPT, Claude or another MCP
+  client](#from-chatgpt-claude-or-another-mcp-client-optional): **Settings** → **Privacy level per project** → the
+  sample's project → `SEALED`, then ask the client for the sample change's status. `get-lessonlock-status` answers
+  *Lessonlock does not share anything about PAY-5 with this AI assistant: …* (your change's key) and names the level, the Rovo agent
+  would get the reason code and counts only, and the audit log has the request as *denied*. Set the level back
+  afterwards (`FILTERED` unless you changed it).
+- **Who may approve:** **Settings** → *Who may approve and send back* → *People with Administer projects on the work
+  item*. As the administrator who made the project you most likely hold that permission, so your own panel does not
+  change; a second person who may edit the work item but not administer the project finds **Approve**, **Send
+  back…** and **Revoke approval** disabled, with the rule in words. *Anyone who may edit the work item (default)* puts
+  it back.
+- **Override a block:** **Settings** → *Allow project admins to override a block* on. Move the sample change out of
+  Done, press **Revoke approval** (the gate now blocks it), then **Override this block…** with
+  a reason of at least ten characters: the panel and the right-hand column say *Passes once*, the next move to Done
+  passes and uses the override up, and the audit log has *Block overridden* with your reason, then *Override used*.
 - Admin page → **Lesson map**: what the lessons add up to by component (confirmed, retired, waiting; the incidents
   behind them; approvals current, expired or ended; overrides), lessons not exercised for 180 days by a definition
   printed next to the list, and lessons confirmed by one incident only. Every number says since when it counts on your
