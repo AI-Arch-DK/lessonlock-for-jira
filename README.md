@@ -423,6 +423,16 @@ lessons your assistant drafts from them, stored as proposals for a person to con
   by Atlassian's MCP server for every Forge app; three of the Lessonlock tools only read, and `propose-lessons` writes
   proposals, never checks. The tools answer only about work items you can see in Jira; `propose-lessons` also needs
   your permission to edit the incident.
+- A client that starts only local (stdio) servers reaches the endpoint through `mcp-remote`; give it the protocol
+  version as a header:
+
+  ```bash
+  npx -y mcp-remote@0.18.1 https://mcp.atlassian.com/forge/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6 --header MCP-Protocol-Version:2025-03-26
+  ```
+
+  Without the header the endpoint refuses `mcp-remote` 0.16.8 and later with HTTP 400, *Protocol or method header
+  mismatch* (seen since 2026-12-11): they send the `Mcp-Method` header without `MCP-Protocol-Version`. A client that
+  connects to remote servers itself is not affected (Claude Code's `--transport http`, checked on 2026-12-11).
 - **For Jira administrators:** `get-lessonlock-setup-status` takes no input and only reads: the same setup view the
   Lessonlock agent gives (*With Rovo* above), for a Jira administrator only (anyone else gets `NOT_ADMIN`). It is
   allowed only while both the Lessonlock agent and external AI clients are switched on, because Lessonlock cannot tell
@@ -494,7 +504,8 @@ signature is answered as an external client's, never refused.
    ```json
    { "mcpServers": { "lessonlock": { "command": "node",
        "args": ["<repository>/tools/lessonlock-gateway/bin/lessonlock-gateway.js", "--config", "<path>/gateway.json",
-                "--", "npx", "-y", "mcp-remote", "https://mcp.atlassian.com/forge/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6"] } } }
+                "--", "npx", "-y", "mcp-remote@0.18.1", "https://mcp.atlassian.com/forge/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6",
+                "--header", "MCP-Protocol-Version:2025-03-26"] } } }
    ```
 
    ```bash
@@ -502,8 +513,10 @@ signature is answered as an external client's, never refused.
    ```
 
    The path may also come from the `LESSONLOCK_GATEWAY_CONFIG` environment variable. If the client hides what the
-   gateway prints, sign in once by running the upstream command (`npx -y mcp-remote …`) alone: it prints the consent
-   URL and keeps the tokens for the gateway's later runs.
+   gateway prints, sign in once by running the upstream command alone, with the same arguments (`npx -y
+   mcp-remote@0.18.1 … --header MCP-Protocol-Version:2025-03-26`): it prints the consent URL and keeps the tokens for
+   the gateway's later runs. `mcp-remote` keeps tokens per server URL and headers, so a sign-in made without the header
+   is not reused with it. The gateway warns when `mcp-remote` is started without the header (see above).
 
 Registering a gateway proves who signed; it grants nothing by itself. Out of the box the rows *Models on the user's
 machine* and *Models inside your organisation* are set to follow external clients, so a signed request is answered

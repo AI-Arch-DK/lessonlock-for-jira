@@ -5,12 +5,13 @@
 // lessonlock-gateway --config <file> -- <upstream command> [args…]
 //
 // Started by an MCP client in place of the upstream command (for example
-// `npx -y mcp-remote https://mcp.atlassian.com/forge/<appId>`), which it starts
+// `npx -y mcp-remote@0.18.1 https://mcp.atlassian.com/forge/<appId> --header
+// MCP-Protocol-Version:2025-03-26`), which it starts
 // itself. Messages go both ways unchanged except for the Lessonlock tools (see
 // src/proxy.js). Standard output is the protocol; the gateway writes only to
 // standard error, and never the private key or an attestation.
 import { spawn } from 'node:child_process';
-import { ConfigError, keygen, loadConfig, parseArgs, parseKeygenArgs } from '../src/config.js';
+import { ConfigError, keygen, loadConfig, parseArgs, parseKeygenArgs, upstreamWarnings } from '../src/config.js';
 import { createProxy, lineSplitter } from '../src/proxy.js';
 
 const say = (text) => process.stderr.write(`lessonlock-gateway: ${text}\n`);
@@ -33,7 +34,7 @@ try {
   const { configPath, upstream } = parseArgs(process.argv.slice(2));
   const { config, warnings } = loadConfig(configPath);
   setup = { config, upstream };
-  for (const warning of warnings) say(`warning: ${warning}`);
+  for (const warning of [...warnings, ...upstreamWarnings(upstream)]) say(`warning: ${warning}`);
 } catch (error) {
   say(error instanceof ConfigError ? error.message : 'could not start');
   process.exit(2);

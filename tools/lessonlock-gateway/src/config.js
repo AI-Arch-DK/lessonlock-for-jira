@@ -141,8 +141,26 @@ export const parseArgs = (argv, env = process.env) => {
     }
   }
   const upstream = argv.slice(index);
-  if (!upstream.length) throw new ConfigError('no upstream command after "--", for example: -- npx -y mcp-remote https://mcp.atlassian.com/forge/<appId>');
+  if (!upstream.length) throw new ConfigError('no upstream command after "--", for example: -- npx -y mcp-remote@0.18.1 https://mcp.atlassian.com/forge/<appId> --header MCP-Protocol-Version:2025-03-26');
   return { configPath: config, upstream };
+};
+
+// Atlassian's Forge MCP endpoint answers a request that carries `Mcp-Method`
+// without `MCP-Protocol-Version` with HTTP 400, "Protocol or method header
+// mismatch" (seen from 2026-12-11). mcp-remote 0.16.8 and later send
+// `Mcp-Method` on every request, and no `MCP-Protocol-Version` on the first,
+// unless it is given as a header. The gateway passes the upstream command as
+// it is and only warns when mcp-remote is started without that header.
+export const PROTOCOL_HEADER = 'MCP-Protocol-Version:2025-03-26';
+const MCP_REMOTE = /(^|[/\\])mcp-remote(@[^/\\]*)?(\.cmd)?$/i;
+const PROTOCOL_HEADER_ARG = /^\s*mcp-protocol-version\s*:/i;
+
+export const upstreamWarnings = (upstream) => {
+  if (!upstream.some((arg) => MCP_REMOTE.test(arg))) return [];
+  if (upstream.some((arg, index) => upstream[index - 1] === '--header' && PROTOCOL_HEADER_ARG.test(arg))) return [];
+  return [
+    `mcp-remote is started without "--header ${PROTOCOL_HEADER}"; Atlassian's MCP endpoint refuses mcp-remote 0.16.8 and later without it (HTTP 400, "Protocol or method header mismatch")`,
+  ];
 };
 
 // keygen --out <file> [--force]

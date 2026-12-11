@@ -4,7 +4,7 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:cry
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ConfigError, keygen, loadConfig, parseArgs, parseConfig, parseKeygenArgs } from '../src/config.js';
+import { ConfigError, keygen, loadConfig, parseArgs, parseConfig, parseKeygenArgs, PROTOCOL_HEADER, upstreamWarnings } from '../src/config.js';
 import { publicKeyText } from '../src/sign.js';
 import { PRIVATE_PEM, PUBLIC_X } from './vectors.mjs';
 
@@ -121,4 +121,29 @@ test('config: the command line names the files and the upstream command, never t
   assert.deepEqual(parseKeygenArgs(['--out=k.pem', '--force']), { out: 'k.pem', force: true });
   assert.throws(() => parseKeygenArgs([]), /usage/);
   assert.throws(() => parseKeygenArgs(['--out', 'k.pem', '--print']), /unknown option/);
+});
+
+test('config: mcp-remote as the upstream without the protocol header is a warning, not a refusal', () => {
+  const endpoint = 'https://mcp.atlassian.com/forge/app';
+  for (const upstream of [
+    ['npx', '-y', 'mcp-remote', endpoint],
+    ['npx', '-y', 'mcp-remote@0.18.1', endpoint],
+    ['/opt/mcp/node_modules/.bin/mcp-remote', endpoint],
+    ['npx.cmd', '-y', 'mcp-remote', endpoint, '--header', 'Authorization:x'],
+    ['npx', '-y', 'mcp-remote', endpoint, 'MCP-Protocol-Version:2025-03-26'],
+  ]) {
+    const warnings = upstreamWarnings(upstream);
+    assert.equal(warnings.length, 1, upstream.join(' '));
+    assert.match(warnings[0], /--header MCP-Protocol-Version:2025-03-26/);
+    assert.match(warnings[0], /Protocol or method header mismatch/);
+  }
+  for (const upstream of [
+    ['npx', '-y', 'mcp-remote@0.18.1', endpoint, '--header', PROTOCOL_HEADER],
+    ['npx', '-y', 'mcp-remote', endpoint, '--header', 'mcp-protocol-version: 2025-06-18'],
+    ['node', 'fake-upstream.mjs'],
+    ['uvx', 'some-other-proxy', endpoint],
+  ]) {
+    assert.deepEqual(upstreamWarnings(upstream), [], upstream.join(' '));
+  }
+  assert.equal(PROTOCOL_HEADER, 'MCP-Protocol-Version:2025-03-26');
 });
