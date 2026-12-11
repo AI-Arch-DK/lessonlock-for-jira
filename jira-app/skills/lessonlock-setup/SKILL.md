@@ -10,7 +10,8 @@ Lessonlock turns a team's confirmed lessons from past incidents into required ch
 shares a component with the lesson. A reviewer approves a work item once its checks pass; the approval is stamped
 with each component's knowledge version and a short hash, and it expires when the team confirms a new lesson for one
 of those components. A workflow validator blocks the release transition until the checks pass and the approval is
-current.
+current. The administrator decides who may approve and override, and what each AI client may be told about a
+project; every act and every refusal is in the audit log.
 
 This skill is the order of setting it up and the sign that each step worked. You have no tools here: every step
 below is pressed by a person. Say who does what, and never report a step as done because you suggested it.

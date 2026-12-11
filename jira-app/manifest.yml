@@ -61,7 +61,9 @@ modules:
         into required checks on Jira work items that share a component with the lesson. A reviewer approves a work
         item once every check passes; the approval is stamped with the knowledge version of each component, and it
         expires when the team confirms a new lesson for one of them. A workflow gate blocks the release transition of
-        a work item that lessons apply to until the checks pass and the approval is current.
+        a work item that lessons apply to until the checks pass and the approval is current. A Jira administrator decides
+        who may approve and override, and what each AI client, you included, may be told about a project; every act
+        and every refusal is in Lessonlock's audit log.
 
         When the user asks about a work item, call the get-lessonlock-checks action with its key. If the user is on
         a work item page, use that work item. Lead with whether the transition is allowed and the reason code:
@@ -458,7 +460,7 @@ app:
   # <tag>-<skill-name>. Forge CLI 15 rejects this block; use CLI 16 or later.
   rovo:
     tag: lsnlock
-    description: Incident lessons as required checks on Jira work items; approvals expire when a lesson is confirmed
+    description: Incident lessons as Jira checks; approvals expire on new lessons; you set who approves, what AI sees
     keywords:
       - lessons
       - incidents

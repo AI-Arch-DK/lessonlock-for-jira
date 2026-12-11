@@ -249,7 +249,9 @@ const GetStarted = ({ admin, act, busy, reload }) => {
       <Text>
         Lessonlock turns confirmed lessons from incidents into required checks on Jira work items that share a
         component, and blocks the release transition until the checks pass and someone approves. An approval expires
-        when the team confirms a new lesson for one of the item&apos;s components. No Rovo and no AI provider are needed.
+        when the team confirms a new lesson for one of the item&apos;s components. You decide who may approve and what
+        each AI may be told (the Settings tab); every act and every refusal is in the Audit log. No Rovo and no AI
+        provider are needed.
       </Text>
       <List type="ordered">
         <ListItem>

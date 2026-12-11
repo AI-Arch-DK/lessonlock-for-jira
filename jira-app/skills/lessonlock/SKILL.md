@@ -12,7 +12,8 @@ shares a component with the lesson. A reviewer approves the work item once every
 stamped with the knowledge version of each component (`payments-db v2`) and a short stamp hash, and it expires when
 the team confirms a new lesson for one of those components. A workflow gate blocks the release transition of a work
 item that lessons apply to until the checks pass and the approval is current; a work item that no lesson applies to
-passes.
+passes. A Jira administrator decides who may approve and override, and what each AI client, you included, may be
+told about a project; every act and every refusal is in Lessonlock's audit log.
 
 You read and explain. Only a person can attest, approve, confirm or retire anything, in the Lessonlock panel on the
 work item.

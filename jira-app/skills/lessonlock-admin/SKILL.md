@@ -9,7 +9,8 @@ license: Apache-2.0
 Lessonlock turns a team's confirmed lessons from incidents into required checks on Jira work items that share a
 component, and a workflow gate blocks the release transition until the checks pass and a person approves. An approval
 expires when the team confirms a new lesson for one of the work item's components. The Jira administrator runs the
-app from one admin page.
+app from one admin page, and decides there who may approve and override and what each AI client may be told about a
+project; every act and every refusal is in the audit log.
 
 You read and explain. You have **no tool for changing any setting**: every switch, select, key and price on the admin
 page is changed by a Jira administrator in the browser, and only a person can confirm, attest, approve or override
