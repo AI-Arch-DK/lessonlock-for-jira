@@ -32,7 +32,7 @@ each rule is in this guide.
 |---|---|
 | The proposer of a lesson does not confirm it; the assignee does not approve their own work item, send it back or revoke its approval — unless you allow both on a single-user site | [Self-confirmation and self-approval](#self-confirmation-and-self-approval) |
 | Who may approve, send back and revoke: anyone who may edit, or the holders of one Jira permission | [Who may approve and send back](#who-may-approve-and-send-back) |
-| A project administrator lets one work item through one gated transition, with a written reason | [Overrides by project admins](#overrides-by-project-admins), [Overrides, per project](#overrides-per-project) |
+| A project administrator lets one work item through one gated transition, with a written reason — not their own work item, unless self-approval is allowed | [Overrides by project admins](#overrides-by-project-admins), [Overrides, per project](#overrides-per-project) |
 | This page and every setting on it | Jira administrators only (above) |
 
 | What each AI client may be told | Section |

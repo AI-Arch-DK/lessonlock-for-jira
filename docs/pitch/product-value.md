@@ -142,10 +142,11 @@ holds those two up:
    are; a stored value that cannot be read falls back to the strictest choice. The one way past a block without an
    approval is a project administrator's **override**: off by default, with a written reason posted as their comment
    and kept word for word in the audit log, for one transition, at most 24 hours, void as soon as the team confirms a
-   lesson for one of the work item's components, never for `CHECKS_UNVERIFIABLE`, and never for a pull request. The
-   admin page answers Jira administrators only, and every setting change is an audit entry with the person who made
-   it. No AI client can take any of these steps (point 8). The README maps both sides, people and AI (points 5
-   and 6), each rule with its setting, default and audit entry: [Who may do what, and what AI may be
+   lesson for one of the work item's components, never for `CHECKS_UNVERIFIABLE`, never for a pull request, and not
+   by an administrator who is the work item's assignee unless self-approval is allowed. The admin page answers Jira
+   administrators only, and every setting change is an audit entry with the person who made it. No AI client can take
+   any of these steps (point 8). The README maps both sides, people and AI (points 5 and 6), each rule with its
+   setting, default and audit entry: [Who may do what, and what AI may be
    told](../../README.md#who-may-do-what-and-what-ai-may-be-told).
 5. **A Jira administrator decides what each kind of AI client may be told, per project.** A privacy level
    (`OPEN` / `FILTERED` / `SEALED`, default `FILTERED`) gives defaults; within the level the admin may adjust each

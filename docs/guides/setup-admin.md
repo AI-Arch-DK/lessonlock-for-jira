@@ -74,7 +74,8 @@ at its cautious value, and each act it allows or refuses is in the audit log; th
   or confirming lessons still need permission to edit.
 - **Allow project admins to override a block** [off]. On, a project administrator can let one work item through one
   gated transition with a written reason: 24 hours, used up by the first transition it lets through, and void as soon
-  as a lesson is confirmed for one of that work item's components. It is recorded as `OVERRIDDEN`, posted as their
+  as a lesson is confirmed for one of that work item's components. A project administrator who is the assignee does
+  not override their own work item unless self-approval is allowed. It is recorded as `OVERRIDDEN`, posted as their
   own comment, and a pull request stays blocked.
 
 ### What the gate covers
