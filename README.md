@@ -19,8 +19,9 @@ under [What it does](#what-it-does).
 **Control, the second difference:** [Who may do what, and what AI may be
 told](#who-may-do-what-and-what-ai-may-be-told) is the map — who may confirm, attest, approve, send back, revoke and
 override, and what each AI client may be told about a project, each with its setting, its default and its audit log
-entry. In the walkthrough: step 5, and under *More to try* a project at `SEALED` asked from an MCP client, *Who may
-approve* and an override. Video `<video link>`, the scene *Who may do what, and what AI may be told*.
+entry. In the walkthrough: step 5, and under *More to try* a project at `SEALED` asked from an MCP client and *With a
+second person* (about five minutes: the proposer and the assignee rules, *Who may approve* and an override). Video
+`<video link>`, the scene *Who may do what, and what AI may be told*.
 
 Where to look, criterion by criterion:
 
@@ -283,7 +284,8 @@ what it may do itself.
    own work items (single-user sites)*, off by default. Testing alone, switch it on: steps 7 and 9 have you confirm
    what you proposed. The approval half you may not need: the sample change arrives **unassigned**, and a work item
    nobody is assigned to may be approved by anyone who may approve — it matters once you assign one to yourself. The
-   rest of the rules: [Who may do what, and what AI may be told](#who-may-do-what-and-what-ai-may-be-told).
+   rest of the rules: [Who may do what, and what AI may be told](#who-may-do-what-and-what-ai-may-be-told); to see them
+   with two people, *With a second person* under *More to try*.
 6. **Load sample data.** Admin page → **Get started** → choose the project and the component → **Load sample data**.
    Lessonlock creates an incident with a postmortem and a change, both with your component, labelled
    `lessonlock-sample`. No lessons are written: that is your part. (The sample incident counts as one because of its
@@ -352,21 +354,45 @@ what it may do itself.
   read-only. It proposes a new wording, and the old lesson keeps applying until you confirm the new one.
 - Admin page → **Settings** → **AI controls** → turn off *AI assistants may use Lessonlock*: the Rovo agent and MCP
   clients are refused, and **AI usage** counts the denials.
-- **What an AI client is told at `SEALED`**, with an MCP client connected as under [From ChatGPT, Claude or another MCP
-  client](#from-chatgpt-claude-or-another-mcp-client-optional): **Settings** → **Privacy level per project** → the
+- **What an AI client is told at `SEALED`**, with an MCP client connected as under [From ChatGPT, Claude or another
+  MCP client](#from-chatgpt-claude-or-another-mcp-client-optional): **Settings** → **Privacy level per project** → the
   sample's project → `SEALED`, then ask the client for the sample change's status. `get-lessonlock-status` answers
-  *Lessonlock does not share anything about PAY-5 with this AI assistant: …* (your change's key) and names the level, the Rovo agent
-  would get the reason code and counts only, and the audit log has the request as *denied*. Set the level back
-  afterwards (`FILTERED` unless you changed it).
-- **Who may approve:** **Settings** → *Who may approve and send back* → *People with Administer projects on the work
-  item*. As the administrator who made the project you most likely hold that permission, so your own panel does not
-  change; a second person who may edit the work item but not administer the project finds **Approve**, **Send
-  back…** and **Revoke approval** disabled, with the rule in words. *Anyone who may edit the work item (default)* puts
-  it back.
-- **Override a block:** **Settings** → *Allow project admins to override a block* on. Move the sample change out of
-  Done, press **Revoke approval** (the gate now blocks it), then **Override this block…** with
-  a reason of at least ten characters: the panel and the right-hand column say *Passes once*, the next move to Done
-  passes and uses the override up, and the audit log has *Block overridden* with your reason, then *Override used*.
+  *Lessonlock does not share anything about PAY-5 with this AI assistant: …* (your change's key) and names the level,
+  the Rovo agent would get the reason code and counts only, and the audit log has the request as *denied*. No second
+  person is needed for this one. Set the level back afterwards (`FILTERED` unless you changed it).
+- **With a second person (about five minutes).** Optional; it shows who may do what (the map:
+  [Who may do what, and what AI may be told](#who-may-do-what-and-what-ai-may-be-told)). Start with the sample change
+  out of Done (status menu → *In Progress*).
+  1. **Invite them.** Atlassian Administration → your organization → **Invite users**: their address,
+     *Administrator access: None*, Jira *User*. They need no other right.
+  2. **Sign them in apart from you:** a second browser profile or a private window, so the browser does not sign them
+     in as you.
+  3. **Switch off step 5:** **Settings** → *Allow one person to confirm their own proposals and approve their own work
+     items (single-user sites)* off (*Self-confirmation and self-approval are no longer allowed.*).
+  4. **The proposer does not confirm.** On the sample incident, you **Write a lesson** and **Propose** it: your
+     **Confirm** is disabled, *You proposed this lesson, so another person confirms it. You can still edit or reject
+     it.* The second person confirms it, and the sample change's approval expires as in step 9.
+  5. **The assignee does not approve.** On the sample change, attest the new check and assign the change to
+     yourself: your **Approve** is disabled, *You are the assignee, so another person approves this work item.* The
+     second person approves. Then unassign it again.
+  6. **Make yourself a project administrator.** The two steps below need *Administer projects* on the project, and
+     a site administrator does not always have it (on one of our sites the project's *Administrators* role was
+     empty). **Space settings** (*Project settings* on older sites) → **People** (on some sites **Access**) → add
+     yourself with the role *Administrators*; the permission can take a few seconds to show.
+  7. **Who may approve:** **Settings** → *Who may approve and send back* → *People with Administer projects on the
+     work item*. The second person now finds **Approve**, **Revoke approval** and **Send back…** disabled, with *On
+     this site only people with the Jira permission Administer projects on the work item may approve it, send it back
+     or revoke its approval (a Lessonlock admin setting).* Yours stay enabled only because of step 6: without that
+     role they would be disabled too.
+  8. **Override a block:** **Settings** → *Allow project admins to override a block* on. On the sample change press
+     **Revoke approval** (the gate now blocks it), then **Override this block…** with a reason; **Override once**
+     stays disabled until the reason has ten characters. The panel says *Passes once: a project admin overrode the
+     block*, with `OVERRIDDEN`, and so does the right-hand column; the next move to Done passes and uses the override
+     up (reload the work item to see it gone), and the audit log has *Block overridden* with your reason, then
+     *Override used*. You cannot override a work item assigned to you while step 5's switch is off.
+  9. **Put things back:** *Who may approve and send back* → *Anyone who may edit the work item (default)*, overrides
+     off, yourself out of the *Administrators* role if you were not in it, the switch of step 5 on again if you go on
+     testing alone, and **Approve** the sample change again.
 - Admin page → **Lesson map**: what the lessons add up to by component (confirmed, retired, waiting; the incidents
   behind them; approvals current, expired or ended; overrides), lessons not exercised for 180 days by a definition
   printed next to the list, and lessons confirmed by one incident only. Every number says since when it counts on your
