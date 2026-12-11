@@ -934,8 +934,8 @@ grounds, and it keeps that record honest over time.
   point of the team's knowledge".
 - **A field rule is checked by the machine**, live, on every evaluation: the label is present, or a field is not empty
   (in the lesson form, *Required field*: text, paragraph, number, date, date and time, single or multiple choice,
-  person, people or versions;
-  0 counts as filled, an empty paragraph as empty). It is a fact about the work item, not a judgement. A field the work
+  person, people or versions; 0 counts as filled, and an empty paragraph, text of invisible characters only or a list
+  whose every entry is empty as empty). It is a fact about the work item, not a judgement. A field the work
   item does not have — not in its project and type, or not on its screens — is not taken for an empty one: the check
   stays open and the panel and the gate message say that the field is not available there. A field rule can also
   require a link (*Required link*): the work item is linked by a given link type, in a given direction, to a work

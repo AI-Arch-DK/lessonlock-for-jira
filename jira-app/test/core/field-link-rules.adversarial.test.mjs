@@ -217,26 +217,43 @@ test('a code block next to a paragraph is not what makes it filled: the paragrap
   assert.equal(isEmptyValue(both), false);
 });
 
-test('a list whose members are all empty is empty ([null], [""], [{ value: "" }], [{}], [[]])', { todo: 'DEFECT: fieldrule.js:18 an array is empty only when it has no members; [null], [""], [{ value: "" }], [{}] count as FILLED, while the same member alone ({ value: "" }) is empty' }, () => {
+test('a list whose members are all empty is empty ([null], [""], [{ value: "" }], [{}], [[]])', () => {
   for (const value of [[null], [''], ['  '], [{ value: '' }], [{ value: null }], [{}], [[]], [undefined]]) {
     assert.equal(isEmptyValue(value), true, JSON.stringify(value));
   }
 });
 
-test('an option given as { name } is empty when the name is empty, as { value } is', { todo: 'DEFECT: fieldrule.js:20 only the key "value" is looked at; { name: "" } (a version, a component shaped option) has a key, so it counts as FILLED, but { value: "" } is EMPTY' }, () => {
+test('an option given as { name } is empty when the name is empty, as { value } is', () => {
   assert.equal(isEmptyValue({ value: '' }), true, 'the sibling shape is empty');
   assert.equal(isEmptyValue({ name: '' }), true);
   assert.equal(isEmptyValue({ name: '  ', id: '10100' }), true);
   assert.equal(isEmptyValue([{ id: '10100', name: '' }]), true);
 });
 
-test('text made of zero-width characters only is empty', { todo: 'DEFECT: fieldrule.js:17 String#trim does not strip U+200B, U+200D, U+2060 or U+00AD, so an invisible-only text counts as FILLED' }, () => {
+test('text made of zero-width characters only is empty', () => {
   for (const value of ['​', '‍', '⁠', '­', ' ​ ']) assert.equal(isEmptyValue(value), true, JSON.stringify(value));
   assert.equal(isEmptyValue(doc(paragraph('​'))), true);
 });
 
-test('an option whose value is only invisible characters is empty, like a blank one', { todo: 'DEFECT: fieldrule.js:20 the recursion reaches the string rule, which does not strip zero-width characters' }, () => {
+test('an option whose value is only invisible characters is empty, like a blank one', () => {
   assert.equal(isEmptyValue({ value: '​' }), true);
+});
+
+test('through the gate: an empty list, an invisible text and a nameless option keep the field check open', () => {
+  for (const value of [[null], [''], [{ value: '' }], [{ id: '10100', name: '' }], '\u200b\u00ad', { value: '\u2060' }]) {
+    const verdict = check(fieldRule(), workItem({ customfield_10050: value }));
+    assert.equal(verdict.passed, false, JSON.stringify(value));
+    assert.equal(verdict.reason, 'FIELD_EMPTY', JSON.stringify(value));
+  }
+});
+
+test('a chosen person is filled in by the account, whatever the name reads; a version with a name is filled in', () => {
+  assert.equal(isEmptyValue({ accountId: '5b10ac8d82e05b22cc7d4ef5', name: '' }), false);
+  assert.equal(isEmptyValue([{ accountId: '5b10ac8d82e05b22cc7d4ef5', displayName: '' }]), false);
+  assert.equal(isEmptyValue({ accountId: '' }), true);
+  assert.equal(isEmptyValue([{ id: '10100', name: '1.4.0' }]), false);
+  assert.equal(isEmptyValue([null, { value: 'Yes' }]), false, 'one chosen member fills the list');
+  assert.equal(isEmptyValue('Roll back with\u00a0v12'), false);
 });
 
 // -------------------------------------------- 4. the field is not there
@@ -393,11 +410,11 @@ test('a label rule whose label is not a string is not understood and never passe
   }
 });
 
-test('an empty label rule does not pass because the work item carries an empty label', { todo: 'DEFECT: evaluate.js:24 { label: "" } matches a "" entry of labels; a rule with no label should be UNKNOWN_RULE' }, () => {
+test('an empty label rule does not pass because the work item carries an empty label', () => {
   assert.equal(check(labelRule(''), workItem({}, { labels: [''] })).passed, false);
 });
 
-test('a null or an object among the labels is not the label "null" or "[object Object]"', { todo: 'DEFECT: evaluate.js:25 String(label) turns [null] into the label "null" and an object into "[object object]"; a rule for the label "null" passes on a work item with no labels but one null entry' }, () => {
+test('a null or an object among the labels is not the label "null" or "[object Object]"', () => {
   assert.equal(check(labelRule('null'), workItem({}, { labels: [null] })).passed, false);
   assert.equal(check(labelRule('undefined'), workItem({}, { labels: [undefined] })).passed, false);
   assert.equal(check(labelRule('7'), workItem({}, { labels: [7] })).passed, false);
@@ -722,7 +739,7 @@ test('a direction that is not outward, inward or empty matches nothing: a rule s
   }
 });
 
-test('a direction that is empty but not null (empty string, 0, false) is not read as "any direction"', { todo: 'DEFECT: linkrule.js:136 (!rule.direction) treats "", 0 and false as no direction, so a malformed direction passes on a link of either side instead of being UNKNOWN_RULE; parseLinkRule refuses them on input, a stored or imported rule is not checked again' }, () => {
+test('a direction that is empty but not null (empty string, 0, false) is not read as "any direction"', () => {
   for (const direction of ['', 0, false]) {
     assert.equal(evaluateLinkRule({ ...LINK_RULE, direction }, [link({ side: 'inwardIssue' })]).passed, false, JSON.stringify(direction));
   }
@@ -797,7 +814,7 @@ test('links Jira did not send in a list never pass: undefined, null, an object, 
   }
 });
 
-test('a link that names no work item at the other end does not count', { todo: 'DEFECT: linkrule.js:118 an outwardIssue/inwardIssue object with no id and no key still counts as a link, so a rule with no target type passes on { type: { id }, outwardIssue: {} }' }, () => {
+test('a link that names no work item at the other end does not count', () => {
   const noTarget = { ...LINK_RULE, targetTypeId: null, targetTypeName: null };
   for (const other of [{}, { key: '' }, { id: '', key: '' }, { fields: {} }]) {
     assert.equal(evaluateLinkRule(noTarget, [{ type: { id: '10010' }, outwardIssue: other }]).passed, false, JSON.stringify(other));
@@ -809,7 +826,7 @@ test('a link whose only other end is null or not an object is not a link', () =>
   for (const bad of [{ type: { id: '10010' }, outwardIssue: null }, { type: { id: '10010' }, outwardIssue: 'PAY-50' }, { type: { id: '10010' }, outwardIssue: 7 }, { type: { id: '10010' } }]) {
     assert.equal(evaluateLinkRule(noTarget, [bad]).passed, false, JSON.stringify(bad));
   }
-  assert.deepEqual(normalizeLinks([{ type: { id: '10010' }, outwardIssue: [] }]).length, 1, 'an array is an object: it counts as an end without an identity (see the DEFECT above)');
+  assert.deepEqual(normalizeLinks([{ type: { id: '10010' }, outwardIssue: [] }]).length, 0, 'a list at the other end names no work item: not a link');
 });
 
 test('a link rule through the gate: missing, wrongly placed or wrongly typed links keep CHECKS_OPEN with LINK_MISSING, never a pass', () => {
@@ -864,7 +881,7 @@ test('a link added on the screen that does not satisfy the rule does not hide th
   assert.equal(check(LINK_RULE, applyTransition(workItem({ issuelinks: [] }), { issuelinks: [wrong] })).passed, false);
 });
 
-test('merging the same link twice counts it once, also when it is written by key in one place and by ID in the other', { todo: 'DEFECT: linkrule.js:150 the merge key uses id ?? key of the other work item, so a stored link (id and key) and the same link added by key only stay two entries, against the promise "entries that name the same other work item … count once"' }, () => {
+test('merging the same link twice counts it once, also when it is written by key in one place and by ID in the other', () => {
   const stored = link({ key: 'PAY-50', id: '10050' });
   const addedByKey = { type: { id: '10010', name: 'Rollback' }, outwardIssue: { key: 'PAY-50' } };
   assert.equal(mergeLinks([stored], [addedByKey]).length, 1);

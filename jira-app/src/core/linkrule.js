@@ -14,6 +14,8 @@ const ID = /^\d{1,18}$/;
 const DIRECTIONS = new Set(['outward', 'inward']);
 
 const clean = (value) => (typeof value === 'string' ? value.trim() : '');
+// An ID or a key as text: a number reads as its digits; anything else is ''.
+const textOf = (value) => (typeof value === 'string' ? value.trim() : typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
 
 // The lesson form's choices: one per direction of each link type ("blocks",
 // "is blocked by"), one when both directions read the same ("relates to"),
@@ -116,40 +118,51 @@ export const normalizeLinks = (issuelinks) =>
     .map((link) => {
       const typeId = String(link?.type?.id ?? '');
       const other = link?.outwardIssue ?? link?.inwardIssue ?? null;
-      if (!other || typeof other !== 'object') return null;
+      if (!other || typeof other !== 'object' || Array.isArray(other)) return null;
+      // A link names the work item at its other end, by ID or by key; one that
+      // names neither is not a link (TD-LL-028, 2026-12-11).
+      const otherId = textOf(other.id);
+      const otherKey = textOf(other.key);
+      if (!otherId && !otherKey) return null;
       return {
         typeId,
         typeName: clean(link?.type?.name),
         direction: link.outwardIssue ? 'outward' : 'inward',
-        otherRef: String(other.id ?? other.key ?? ''),
+        otherRef: otherId || otherKey,
+        otherId,
+        otherKey,
         otherTypeId: other.fields?.issuetype?.id === undefined ? null : String(other.fields.issuetype.id),
       };
     })
     .filter(Boolean);
 
 // Whether the links satisfy the rule. A link whose type is named but not
-// numbered (an edit that gives only the name) matches by name.
+// numbered (an edit that gives only the name) matches by name. A rule's
+// direction is null for either side (parseLinkRule); any other value that is
+// not the link's side matches nothing, an empty string included.
 export const evaluateLinkRule = (rule, issuelinks) => {
   if (!ID.test(String(rule?.linkTypeId ?? ''))) return { passed: false, reason: 'UNKNOWN_RULE' };
   const passed = normalizeLinks(issuelinks).some((link) =>
     (link.typeId ? link.typeId === rule.linkTypeId : Boolean(link.typeName) && link.typeName === rule.linkTypeName) &&
-    (!rule.direction || link.direction === rule.direction) &&
+    (rule.direction === null || rule.direction === undefined || link.direction === rule.direction) &&
     (!rule.targetTypeId || link.otherTypeId === rule.targetTypeId));
   return { passed, reason: passed ? null : 'LINK_MISSING' };
 };
 
 // Links set on the transition screen are added to the stored ones: a screen
 // adds links, it does not remove them. Entries that name the same other work
-// item by the same type and direction count once.
+// item by the same type and direction count once, also when one names it by
+// ID and the other by key.
 export const mergeLinks = (stored, added) => {
   const list = [...(Array.isArray(stored) ? stored : []), ...(Array.isArray(added) ? added : added && typeof added === 'object' ? [added] : [])];
   const seen = new Set();
   return list.filter((entry) => {
     const [link] = normalizeLinks([entry]);
     if (!link) return false;
-    const key = `${link.typeId || link.typeName}|${link.direction}|${link.otherRef}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
+    const base = `${link.typeId || link.typeName}|${link.direction}|`;
+    const keys = [link.otherId && `${base}id:${link.otherId}`, link.otherKey && `${base}key:${link.otherKey.toUpperCase()}`].filter(Boolean);
+    if (keys.some((key) => seen.has(key))) return false;
+    keys.forEach((key) => seen.add(key));
     return true;
   });
 };

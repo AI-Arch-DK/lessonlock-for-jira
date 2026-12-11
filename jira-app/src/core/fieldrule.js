@@ -13,12 +13,22 @@ import { mergeLinks } from './linkrule.js';
 // code blocks included), an option whose value is empty (a cascading select is
 // decided by its parent). Not empty: a number (0 included), a date, a chosen
 // option, a person.
+// Text counts without white space and without invisible format characters
+// (zero-width spaces and joiners, the word joiner, the soft hyphen: Unicode
+// category Cf), so text made only of them is empty. A list is empty when every
+// member is: [null], [""] and [{ value: "" }] are as empty as []. An option
+// shaped as { name } (a version, a component) is empty when its name is, as
+// one shaped as { value } is (TD-LL-028, 2026-12-11).
+const INVISIBLE = /[\s\p{Cf}]/gu;
 export const isEmptyValue = (value) => {
   if (value === null || value === undefined) return true;
-  if (typeof value === 'string') return value.trim() === '';
-  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'string') return value.replace(INVISIBLE, '') === '';
+  if (Array.isArray(value)) return value.every(isEmptyValue);
   if (typeof value === 'object' && value.type === 'doc') return !hasWords(value);
   if (typeof value === 'object' && Object.hasOwn(value, 'value')) return isEmptyValue(value.value);
+  // A person is chosen by their account, whatever their name reads.
+  if (typeof value === 'object' && Object.hasOwn(value, 'accountId')) return isEmptyValue(value.accountId);
+  if (typeof value === 'object' && Object.hasOwn(value, 'name')) return isEmptyValue(value.name);
   if (typeof value === 'object') return Object.keys(value).length === 0;
   return false;
 };

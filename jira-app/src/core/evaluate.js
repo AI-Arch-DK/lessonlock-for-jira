@@ -33,9 +33,14 @@ const understood = (rule) => Object.hasOwn(RULE_KEYS, rule?.type) && Object.keys
 // rule this version does not understand blocks instead of passing silently.
 const evaluateRule = (rule, item) => {
   if (!understood(rule)) return { passed: false, reason: 'UNKNOWN_RULE' };
+  // A label rule names a label; one with an empty label is not understood. Only
+  // text entries of the work item's labels are labels: a null or a number
+  // there is not the label "null" or "7" (TD-LL-028, 2026-12-11).
   if (rule.type === 'label' && typeof rule.label === 'string') {
+    if (rule.label.trim() === '') return { passed: false, reason: 'UNKNOWN_RULE' };
     const wanted = rule.label.toLowerCase();
-    const passed = (item.labels ?? []).some((label) => String(label).toLowerCase() === wanted);
+    const labels = Array.isArray(item.labels) ? item.labels : [];
+    const passed = labels.some((label) => typeof label === 'string' && label.toLowerCase() === wanted);
     return { passed, reason: passed ? null : 'LABEL_MISSING' };
   }
   if (rule.type === 'field' && typeof rule.fieldId === 'string') {
