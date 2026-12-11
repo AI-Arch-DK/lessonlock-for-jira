@@ -1,7 +1,7 @@
 # Lessonlock for Jira
 
-**Your team's lessons from past incidents become required checks on the next change — and an approval expires the
-moment the team learns something new.**
+**Lessons from past incidents become required checks on the next Jira change. An approval expires when the team
+learns something new, and you decide who may approve and what each AI may be told.**
 
 A Forge app for Jira Cloud, built for Atlassian Codegeist 2026 (category *Apps for Software Teams*, bonus category
 *Best Agents*). It runs entirely on Atlassian: Forge functions, Forge SQL and UI Kit. It needs no external service and

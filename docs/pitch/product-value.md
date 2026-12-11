@@ -16,8 +16,8 @@ document; where the record says "unit tests only", so does this document.
 
 ## One line
 
-**Your team's lessons from past incidents become required checks on the next change — and an approval expires the
-moment the team learns something new.**
+**Lessons from past incidents become required checks on the next Jira change. An approval expires when the team
+learns something new, and you decide who may approve and what each AI may be told.**
 
 ## The problem
 

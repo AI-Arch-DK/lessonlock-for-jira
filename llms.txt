@@ -1,8 +1,9 @@
 # Lessonlock for Jira
 
-> A Forge app for Jira Cloud that turns a team's confirmed lessons from past incidents into required checks on the
-> next change, blocks the release transition until those checks pass and a reviewer approves, and expires the
-> approval the moment the team confirms a new lesson for one of the work item's components.
+> Lessons from past incidents become required checks on the next Jira change. An approval expires when the team
+> learns something new, and you decide who may approve and what each AI may be told. A Forge app for Jira Cloud: it
+> blocks the release transition until the checks pass and a reviewer approves, and expires the approval the moment
+> the team confirms a new lesson for one of the work item's components.
 
 Read the guide for AI assistants first if you are helping someone install or set the app up: it says what an
 assistant may do through the app's MCP tools and what only a person can do. Nothing in the app lets an AI client

@@ -16,6 +16,10 @@ memory.
 
 ## What Lessonlock is, in five sentences
 
+In one line, as the README opens: *Lessons from past incidents become required checks on the next Jira change. An
+approval expires when the team learns something new, and you decide who may approve and what each AI may be told.*
+In five sentences:
+
 A team's confirmed lessons from past incidents become required checks on every Jira work item that shares a component
 with the lesson. A reviewer approves a work item once its checks pass; the approval is stamped with each component's
 *knowledge version* and a short hash. A workflow validator blocks the release transition until the checks pass and

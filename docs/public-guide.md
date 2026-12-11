@@ -7,8 +7,8 @@ in [guide-for-ai-assistants.md](guide-for-ai-assistants.md). This page is about 
 ## What the app is
 
 Lessonlock for Jira is an Atlassian Forge app, built for Atlassian Codegeist 2026 (category *Apps for Software
-Teams*). A team's lessons from past incidents become required checks on the Jira work items that touch the same
-component, and an approval expires when the team learns something new:
+Teams*). Lessons from past incidents become required checks on the next Jira change. An approval expires when the
+team learns something new, and you decide who may approve and what each AI may be told. In more detail:
 
 1. A lesson is proposed from an incident (by rules from the postmortem's headings, by a person, from a sentence
    selected on a Confluence page, or drafted by an AI client), and **a person confirms it**. Nothing an AI drafts
