@@ -44,8 +44,8 @@ and `CHECKS_UNVERIFIABLE`; *Expired* for `KNOWLEDGE_CHANGED`, `SCOPE_CHANGED` an
 Expanded, the entry shows the reason code and the banner title, how many lessons apply and how many of
 their checks are open, the approval with its stamp hash (or *Not approved yet.*), each of the two notices below as one
 line, and where the details are. It names no lesson and no check and has no buttons of its own but *Refresh*:
-everything is done in the panel. It reloads when Jira reports a change of the work item and after each button of the
-panel on the same page.
+everything is done in the panel. It reloads after each button of the panel on the same page and when Jira reports a
+change of the work item, which Jira's newer work item view does not do at present (see the panel below).
 
 Two notices may stand under the banner:
 
@@ -66,10 +66,13 @@ components; they are not checks and do not block anything. **Approval** holds th
 buttons. **Analyze in Rovo** appears when the site has Rovo and lessons apply. **Lessons from this work item** is for
 incidents: what was learned here, and the buttons that propose more.
 
-The panel shows the server's state as of its last load. It reloads after every one of its own buttons and when the
-work item is opened again. It does not notice a change you make in Jira's own fields while it is open: after adding a
-label, a component or a link, reload the work item to see the check or the banner move. The gate itself reads the
-work item live at the transition, so the transition is decided correctly either way.
+The panel shows the server's state as of its last load. It reloads after every one of its own buttons, and a
+button's notice appears together with what it reports, such as the card of a lesson just proposed. It also reloads
+when the work item is opened again, and when Jira tells apps that the work item changed: a field, a transition, a
+comment. Jira's older work item view tells them; its newer view, at an address with `/jira/browse/`, does not at
+present. There, after adding a label, a component or a link, or after a transition, reload the work item to see the
+check or the banner move. The gate itself reads the work item live at the transition, so the transition is decided
+correctly either way.
 
 ## Close a check
 
@@ -271,7 +274,9 @@ nothing is marked done, and in Bitbucket the pull request stays blocked. A block
 Everything above was read from the panel's code; these parts were not seen on a live site when this guide was written,
 and the records in `docs/design/core-loop.md` say so:
 
-- In the right-hand column, its reload after a change of the work item's fields. *Ready*, *Blocked*, *Expired*,
+- In the right-hand column, its reload after a change of the work item's fields. For the panel it was seen on
+  2026-12-11: it reloaded after an internal note in a Jira Service Management project (Jira's older view), and
+  after nothing in Jira's newer view, which sends apps no change event at present. *Ready*, *Blocked*, *Expired*,
   *Passes once*, no word on an incident and the expanded view were seen (2026-12-10); the expanded view follows the
   panel's buttons, while the collapsed word keeps its old value until the entry is expanded or the page is reloaded.
 - **Revoke approval** and **Send back…** under an admin-chosen Jira permission by a person without *Edit issues*,

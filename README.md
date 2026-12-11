@@ -339,9 +339,10 @@ what it may do itself.
 - `EVIDENCE_CHANGED`: on an approved change, **Withdraw** an attestation and **Attest…** it again; the approval no
   longer covers the evidence, so a new approval is needed.
 - `SCOPE_CHANGED`: add to an approved change another component whose confirmed lessons are not in the approval
-  already; a component whose lessons the stamp covers changes nothing. The panel reads the work item when it opens
-  and after its own buttons, not when a Jira field changes under it, so it keeps saying **CLEARED** until you reload
-  the work item — the gate, which evaluates live, blocks the transition either way.
+  already; a component whose lessons the stamp covers changes nothing. The panel reads the work item again after its
+  own buttons and when Jira tells apps that the work item changed. Jira's newer work item view (an address with
+  `/jira/browse/`) does not tell them at present, so there the panel keeps saying **CLEARED** until you reload the
+  work item — the gate, which evaluates live, blocks the transition either way.
 - On a second work item that counts as an incident (by its type or label) and shares the component,
   **Link an existing lesson…** adds that incident's own quote: paste a sentence of **its** description, at least 12
   characters and word for word, or Lessonlock refuses it. What it adds is the provenance — the lesson reads
@@ -377,7 +378,7 @@ what it may do itself.
      approve their own work items (single-user sites)* off (*Self-confirmation and self-approval are no longer
      allowed.*).
   5. **The proposer does not confirm.** On the sample incident, you **Write a lesson** and **Propose** it (*Lesson
-     proposed. Review and confirm it below.*; reload the work item if the card does not show): your **Confirm** is
+     proposed. Review and confirm it below.*, with the card below it): your **Confirm** is
      disabled, *You proposed this lesson, so another person confirms it. You can still edit or reject it.* The second
      person confirms it, and the sample change's approval expires as in step 9 of the walkthrough.
   6. **The assignee does not approve.** On the sample change, attest the new check and assign the change to yourself:
