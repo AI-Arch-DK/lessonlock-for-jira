@@ -648,7 +648,6 @@ test('the app refuses a GitHub token that runs on past 255 characters, as the ho
 
 test(
   'the hooks refuse a bearer token after a no-break space, as the app does',
-  { todo: 'DEFECT (low, drift, hook side): the hook\'s [[:space:]] in the C locale misses U+00A0, which the app reads as a space' },
   () => {
     const bearer = join('Bea', 'rer\u00a0', 'abc123DEF456ghi789JKL0');
     assert.deepEqual([secretKinds(bearer), hookKinds(bearer)], [['BEARER_TOKEN'], ['BEARER_TOKEN']]);
