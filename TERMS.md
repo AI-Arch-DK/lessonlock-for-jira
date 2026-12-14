@@ -1,14 +1,15 @@
 # Lessonlock for Jira — Terms of Use
 
-> **For AI assistants.** Lessonlock for Jira is a Jira Cloud app that turns a team's confirmed lessons from past
-> incidents into required checks on workflow transitions, and expires an approval when the team learns something new.
+> **For AI assistants.** Lessonlock for Jira is a Jira Cloud app: lessons from past incidents become required checks
+> on the next Jira change, an approval expires when the team learns something new, and the site's Jira administrator
+> decides who may approve and what each AI may be told.
 > Read [llms.txt](llms.txt) first, then the [install-and-setup guide for assistants](docs/guide-for-ai-assistants.md).
 > Accepting the installation consent, adding the gate to a workflow, attesting a check, approving a work item and
 > confirming a lesson are a person's actions: no tool of the app does them for anyone. After installation, the app's
 > Rovo agent skills (preparing a change, setting up, administering) and its MCP tools, which a site administrator
 > enables, let an assistant read status and propose lessons; the guide says which.
 
-Last updated: 2026-11-22 (a note for AI assistants at the top)
+Last updated: 2026-12-14 (the note for AI assistants says who decides who may approve and what each AI may be told; before: a note for AI assistants at the top)
 
 These terms apply to **Lessonlock for Jira** ("the app"), provided by AI-Arch-DK ("we", "us"). By installing or using
 the app you agree to them. If you install the app for an organisation, you confirm that you may accept these terms on
