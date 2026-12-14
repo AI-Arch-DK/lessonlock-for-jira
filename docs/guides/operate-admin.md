@@ -280,7 +280,7 @@ Atlassian and signs each request with an Ed25519 private key that never leaves i
 key, so nothing here is secret. A signature covers one tool, one work item and one declaration, for five minutes,
 once; anything else is answered as an external client, never refused for it.
 
-After **Add gateway** a green box headed *Add the ID of "<name>" to the gateway's gateway.json* shows the whole
+After **Add gateway** a green box headed *Add the ID of "\<name\>" to the gateway's gateway.json* shows the whole
 `gateway.json` to save next to the private key file: `gatewayId`, `privateKeyFile` (a placeholder name to change if
 the key file is called otherwise), `route` set from the kind you chose, and `model` as a placeholder to replace with
 the model the gateway serves. No key material is in it. **Done** closes the box; the ID stays in the table.
@@ -314,7 +314,7 @@ and the gate work the same at every level, and secrets are cut out at every leve
 - Select **Projects without a level**: *OPEN*, *FILTERED* or *SEALED*; FILTERED on a fresh installation. A project
   without a level of its own follows it and is marked *Follows the default* in the table.
 - The table: *Project*, *Type* (company- or team-managed), *Privacy level* (a select per project) and *AI access*: one
-  select per kind of client, reading *Follows <LEVEL>: <what the level gives>* until you pick a combination for this
+  select per kind of client, reading *Follows \<LEVEL\>: \<what the level gives\>* until you pick a combination for this
   project, within the level's limits, and **Back to the level's defaults** once anything is adjusted. Changing a
   project's level, or the default it follows, resets its adjustments to the new level's defaults, with an audit
   entry such as *AI access of PAY reset to the SEALED defaults*.
@@ -381,7 +381,7 @@ an installation younger than that has nothing before its own first day. **Refres
 
 - **Today** and **Last 30 days**: requests, split into *full* (status with names), *code and counts* and *denied*,
   with the characters sent.
-- **Estimated tokens and cost, <month> (UTC)**, for MCP clients: requests, tokens in and out, and a cost when prices
+- **Estimated tokens and cost, \<month\> (UTC)**, for MCP clients: requests, tokens in and out, and a cost when prices
   are set. Tokens are estimated from characters, 4 a token: in, what Lessonlock sent; out, the lessons and root cause
   a client handed back. It is a lower bound: the client's own prompts, tool definitions and reasoning are not seen.
   **Refused** requests are counted apart (*Refused: N more requests, counted apart and not priced*) and add no tokens
@@ -390,7 +390,7 @@ an installation younger than that has nothing before its own first day. **Refres
   budget* here; it refuses nothing. *Rovo agent: N requests this month* with a pointer to Atlassian Administration →
   Meters → Rovo credits, which Atlassian charges to the organisation (about 10 credits per message to the agent,
   measured 2026-11-09; none for MCP tool calls).
-- **Forge LLM calls, <month> (UTC)**: calls (and today's), tokens in and out as the model reported them for each call
+- **Forge LLM calls, \<month\> (UTC)**: calls (and today's), tokens in and out as the model reported them for each call
   (a failed call reports none), the estimated cost billed to the app developer at the list price or your price for the
   model, how many lessons were proposed from them, refusals apart, and a table of outcomes (*Answered*, *No lessons in
   the answer*, *Answer not in the expected form*, *Call failed*, *Storing failed part way*). The bill itself is in the
@@ -470,11 +470,11 @@ store's contract).
 
 The gate fails closed: when it cannot read what it needs, it blocks. Two messages, two causes.
 
-**"The checks on <KEY> could not be read, so the transition is blocked. Try again in a minute."** The app's database
+**"The checks on \<KEY\> could not be read, so the transition is blocked. Try again in a minute."** The app's database
 could not be read. Seen for about a minute after a reinstall while the database was being created; otherwise look at
 the audit log and the panel, and try again.
 
-**"Lessonlock cannot see <KEY> as an app, so the transition is blocked."** The gate reads the work item as the app,
+**"Lessonlock cannot see \<KEY\> as an app, so the transition is blocked."** The gate reads the work item as the app,
 because a transition carries no user, and Jira refused that read (403 or 404). The message names two things to
 check:
 

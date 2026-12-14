@@ -1,7 +1,8 @@
 # Lessonlock for Jira: support
 
-Lessonlock for Jira is a Forge app for Jira Cloud that turns a team's confirmed lessons from past incidents into
-required checks on the next change, and expires an approval when the team learns something new.
+Lessonlock for Jira is a Forge app for Jira Cloud. *Lessons from past incidents become required checks on the next
+Jira change. An approval expires when the team learns something new, and you decide who may approve and what each AI
+may be told.*
 
 ## Contact
 
@@ -20,6 +21,8 @@ them.
 - [Working on a work item, for the team](guides/operate-user.md): the panel, its buttons, and what to do about each
   reason code.
 - [Reason codes](../README.md#reason-codes): what the gate's answer means.
+- [Who may do what, and what AI may be told](../README.md#who-may-do-what-and-what-ai-may-be-told): who confirms,
+  approves, sends back, revokes and overrides, and what each kind of AI client may read, with the defaults.
 - [Bitbucket companion](../README.md#with-bitbucket-optional): the separate app for pull requests, and how it is
   paired with the Jira app.
 - [Guide for AI assistants](guide-for-ai-assistants.md) and [llms.txt](../llms.txt): for an assistant that helps
