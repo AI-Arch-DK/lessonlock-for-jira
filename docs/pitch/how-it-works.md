@@ -87,7 +87,7 @@ confirmed by anyone who may edit the incident.
 Confirming raises the component's knowledge version and makes the lesson immutable. To change it, **Replace…**
 proposes new wording linked to the old lesson; the old one keeps applying until the replacement is confirmed, and
 confirming the replacement retires it in the second statement — and if that statement fails, both lessons apply,
-which is stricter, never looser. The panel then shows *Previously: "…", retired <date>*.
+which is stricter, never looser. The panel then shows *Previously: "…", retired \<date\>*.
 
 On a work item that is not an incident, proposals for its components appear as a **hint** only — *2 proposed lessons
 for payments-db await confirmation* — with the note that they are not checks and do not block. The gate, the reason

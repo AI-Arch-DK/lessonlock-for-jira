@@ -156,7 +156,7 @@ The production apps (Jira 4.1.0 on a demo site, the companion as installed by it
 | Pairing: the Jira admin page's address → **Save address** → **Create key pair**; in Jira, the public key → **Add companion key**; **Test connection** | The same fingerprint on both pages; *Connected: Jira accepted this companion's key*; the Jira tab lists one active companion. |
 | Workspace **Custom merge checks** → Enable; repository → **Add check** → *Lessonlock clearance* → Main branch | Saved; *Required* is disabled (*Premium workspaces only*). |
 | Branch restriction on `main`: merge via pull requests only *Lessonlock for Bitbucket* | Saved; the pull request page shows **Approve** and **⋯**, no **Merge** button. |
-| Pull request #1 names a change whose approval expired (`KNOWLEDGE_CHANGED`) | Card *Blocked · KNOWLEDGE_CHANGED · <key> approval expired, a new lesson was confirmed*; the check failed; ⋯ → **Merge with Lessonlock**: *Blocked by Lessonlock: <key>: approval expired, a new lesson was confirmed. Details are in the Lessonlock panel on the work item in Jira.*, its button disabled. |
+| Pull request #1 names a change whose approval expired (`KNOWLEDGE_CHANGED`) | Card *Blocked · KNOWLEDGE_CHANGED · \<key\> approval expired, a new lesson was confirmed*; the check failed; ⋯ → **Merge with Lessonlock**: *Blocked by Lessonlock: \<key\>: approval expired, a new lesson was confirmed. Details are in the Lessonlock panel on the work item in Jira.*, its button disabled. |
 | Pull request #3 names no work item (default setting *Pass: nothing to check*); ⋯ → **Merge with Lessonlock** → press | *Merged (merge_commit). Reload the page.* |
 
 Seen on the same pull request page and worth knowing: Bitbucket's own banner reads *This pull request is ready to merge —

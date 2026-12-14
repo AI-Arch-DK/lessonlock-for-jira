@@ -631,7 +631,7 @@ may have (*Privacy levels* below).
 
 Each signature covers the gateway, the time, a one-time random value, the tool, the work item key, the route and the
 model, so it cannot be moved to another call or replayed; Lessonlock accepts it within five minutes of its own clock.
-The audit log says which: *signed by gateway "<name>" (on the user's machine)*, *attestation missing: decided as an
+The audit log says which: *signed by gateway "\<name\>" (on the user's machine)*, *attestation missing: decided as an
 external client*, or *attestation invalid (…): decided as an external client* with the reason (unknown gateway,
 gateway revoked, older than 5 minutes, signature does not match, used before, …). The list of gateways shows when each
 last signed a request. Anyone holding the private key file can sign: keep it like a password, and **Revoke** the

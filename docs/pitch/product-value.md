@@ -132,7 +132,7 @@ holds those two up:
    approval off, removing the cause (the component taken off the work item, the lesson retired) makes the same
    approval count again. The same holds for lessons: a confirmed lesson is immutable, and
    **Replace…** proposes better wording while the old lesson keeps applying until the replacement is confirmed — so
-   there is no window in which the check is absent, and the panel then reads *Previously: "…", retired <date>*.
+   there is no window in which the check is absent, and the panel then reads *Previously: "…", retired \<date\>*.
 4. **Who may do what is the administrator's decision, and the audit log has every act.** The person who proposed a
    lesson does not confirm it, and the assignee does not approve their own work item, send it back or revoke its
    approval; on a single-user site one switch, off by default, allows both, and every self-confirmation and

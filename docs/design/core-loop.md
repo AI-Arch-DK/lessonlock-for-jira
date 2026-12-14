@@ -598,7 +598,7 @@ proposals, and rule 1 applies as to any other.
 - **Audit.** Every stored lesson is a `LESSON_PROPOSED` entry with the user as actor, shown as "drafted by the Rovo
   agent"; the call is one `AI_ACCESS` entry, purpose `draft`, shown as "proposals stored" with the counts stored and
   already there (the postmortem call shows "text sent", a refusal "refused"). The panel shows such a lesson as
-  **Proposed · not verified**, *Source: <key> (drafted by the Rovo agent)*.
+  **Proposed · not verified**, *Source: \<key\> (drafted by the Rovo agent)*.
 - **What the agent cannot do.** No action confirms, edits, rejects, attests or approves; the answer to
   `draft-lessons` says so, and the agent prompt repeats it to the user. `draft-lessons` has `actionVerb: CREATE`,
   which Rovo asks the user to confirm before the action runs: a "Please review" card with the action name, the key,
@@ -652,7 +652,7 @@ and the panel must not claim the one it does not know; a failed check is never s
   a lesson: a secret or personal data keeps it out (`modelWithheld: secret | personal` in the audit detail, never the
   value). Every `AI_ACCESS` entry of an MCP call and each `LESSON_PROPOSED` of an MCP draft carry `route` and, when
   named, `model`; a lesson an MCP client drafts stores `{model, route}` in `source_declared`, read by the panel and the
-  export only. The panel says *(drafted through an MCP client · <model>, <route> — declared, not verified)* or
+  export only. The panel says *(drafted through an MCP client · \<model\>, \<route\> — declared, not verified)* or
   *(… · model not declared)*; the Rovo agent's lessons say *(drafted by the Lessonlock agent in Rovo, Atlassian-hosted
   model)*. Nothing about what a client receives changes in N1.
 
@@ -791,8 +791,8 @@ budget.
   and then retires the old lesson in a second statement. If that statement fails, both lessons apply until someone
   retires the old one: stricter, never looser. Rejecting a replacement changes nothing. Rule 7 holds: the retirement
   itself expires nothing; the confirmation already did.
-- **History.** The replacement shows *Replaces “…” once confirmed* while proposed and *Previously: “<old statement>”,
-  retired <date>* once confirmed; the old lesson shows *A replacement is proposed* or *Replaced by “…”*. The audit log
+- **History.** The replacement shows *Replaces “…” once confirmed* while proposed and *Previously: “\<old statement\>”,
+  retired \<date\>* once confirmed; the old lesson shows *A replacement is proposed* or *Replaced by “…”*. The audit log
   has `LESSON_PROPOSED` "to replace …", `LESSON_CONFIRMED`, and `LESSON_RETIRED` "replaced by …".
 - **Schema timing.** The gate reads only columns that exist since v012 (a unit test guards this). The daily personal
   data job reads `lesson_sources` too, so it first checks the schema and, when it is behind, queues the migrations and
@@ -867,7 +867,7 @@ linkTypeName, direction, linkLabel, targetTypeId, targetTypeName }`.
   not by project). The browser sends IDs only; the resolver names the rule and its check from Jira
   (*Linked to a work item of type Rollback plan (has rollback plan)*, or *Has a "relates to" link*).
 - **The check.** It passes when the work item has a link of that type, in that direction, to a work item of that type
-  (`fields.issuelinks`; "outward" means this work item *<outward words>* the other one). Otherwise it is open with
+  (`fields.issuelinks`; "outward" means this work item *\<outward words\>* the other one). Otherwise it is open with
   `LINK_MISSING` and the usual `CHECKS_OPEN` message; the panel says which link to add. The state of the work item at
   the other end is not checked.
 - **Reading.** `issuelinks` is asked for only when a lesson that may apply has a link rule (one more read, the

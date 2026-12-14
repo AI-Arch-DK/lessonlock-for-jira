@@ -55,7 +55,7 @@ Atlassian's MCP server and runs the OAuth 2.1 flow (dynamic client registration,
 uvx ollmcp --servers-json servers.json --model qwen2.5:7b-instruct-q4_K_M
 ```
 
-Prompts: "Read the postmortem of <KEY> with read-incident-postmortem and draft at most five one-sentence lessons; show
+Prompts: "Read the postmortem of \<KEY\> with read-incident-postmortem and draft at most five one-sentence lessons; show
 them and wait." then "Yes, store them with propose-lessons, one per line, with the root cause as the rationale." On a
 development installation the tool names carry the `_development` suffix.
 
