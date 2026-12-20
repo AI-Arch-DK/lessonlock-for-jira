@@ -250,6 +250,10 @@ what it may do itself.
    broken.
 2. **Open the Lessonlock admin page.** The surest way is its address — replace `<your-site>` with your site's name:
    `https://<your-site>.atlassian.net/jira/settings/apps/get-started/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6/5025cf97-9360-4619-ab60-69f08ff25165`.
+   The address needs only a Jira administrator. The way through the menus needs a site or organization
+   administrator as well, which you are on a site of your own: Atlassian's documentation gives the *Connected apps*
+   page to organization, site and unit admins, and says that an administrator of one app, Jira's included, has no
+   access to Atlassian Administration (read on 2026-12-20; not tried with such an account).
    Through the menus, app management lives in Atlassian Administration, not in Jira itself: Jira **Settings** (⚙) →
    **Marketplace apps** (on older sites **Apps** → **Manage apps**) → the banner *App management has moved* →
    **Take me there**, which opens your site's **Connected apps** in a new tab → the row *Lessonlock for Jira* → **View

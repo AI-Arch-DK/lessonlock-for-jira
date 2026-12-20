@@ -108,7 +108,9 @@ The installation link is in `README.md` (and in the Devpost submission). You can
 - The admin page is in Atlassian Administration, not in Jira's own menus:
   `Jira Settings (⚙) → Marketplace apps → the banner App management has moved → Take me there → Connected apps →
   Lessonlock for Jira → View app details → Connections → the row Jira → ⋯ → Get Started` (the ⋯ moved there from the
-  app's own row by 2026-12-09), or the page's address from README step 2.
+  app's own row by 2026-12-09), or the page's address from README step 2. The address needs only a Jira
+  administrator; the way through the menus also needs a site or organization administrator, since Atlassian
+  Administration is closed to an administrator of Jira alone (Atlassian's documentation, read on 2026-12-20).
 
 ## Setting it up, in order
 

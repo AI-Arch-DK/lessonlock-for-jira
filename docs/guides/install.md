@@ -78,7 +78,10 @@ start them.
 ## 4. Find the admin page
 
 App management lives in Atlassian Administration, not in Jira's own menus — Jira's *Manage apps* page is a banner
-now.
+now. The way through the menus therefore needs a site or organization administrator: Atlassian's documentation gives
+the *Connected apps* page to organization, site and unit admins and says that an administrator of one app, Jira's
+included, has no access to Atlassian Administration (read on 2026-12-20; not tried with such an account). The page's
+own address, below, needs only a Jira administrator.
 
 **Jira Settings** (⚙) → **Marketplace apps** (older sites: **Apps** → **Manage apps**) → the banner
 *App management has moved* → **Take me there** (it opens your site's **Connected apps** in a new tab) → the row
@@ -105,7 +108,7 @@ setup guide works through that checklist.
 | *Lessonlock could not load* | the database is still being created | wait a minute and reload; then open the panel on any work item once |
 | The app is not under **Connected apps** | the installation did not complete, or it went to another site | open the installation link again and check which site it offers |
 | *Some apps are blocked by your admin in this space* on a work item, and no Lessonlock panel offered there at all | an organization data security policy can block apps per project | Atlassian Administration → **Security** → **Data protection** → **Data security policy** → *Marketplace and custom app access*; use a project the policy does not cover |
-| You cannot reach Atlassian Administration | you are a project administrator, not a Jira administrator | ask a Jira administrator; they are the only ones who can install an app and add its workflow rule |
+| You cannot reach Atlassian Administration | you are not a site or organization administrator: a project administrator, or an administrator of Jira alone, has no access to it (Atlassian's documentation, read on 2026-12-20) | open the admin page by its address if you are a Jira administrator; for *Connected apps* — installing, the MCP tools, the Confluence connection, uninstalling — ask a site or organization administrator |
 
 ## Uninstalling, if you are only trying it
 
