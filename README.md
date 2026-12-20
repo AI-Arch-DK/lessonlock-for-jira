@@ -35,11 +35,11 @@ Where to look, criterion by criterion:
 | Presentation | This README and the guides for an administrator ([install](docs/guides/install.md), [set up](docs/guides/setup-admin.md)); [What the gate checks, and what it does not](#what-the-gate-checks-and-what-it-does-not); [Limitations of this version](#limitations-of-this-version); video `<video link>`. |
 | Best Agents (bonus) | [With Rovo](#with-rovo-optional): the Lessonlock agent calls the same evaluation the gate enforces, and drafts lessons it cannot confirm, attest or approve; its skills are in `jira-app/skills/`; [the Lessonlock tools for MCP clients](#from-chatgpt-claude-or-another-mcp-client-optional); video `<video link>`, from about 2:30: the Lessonlock agent explaining an expired approval. |
 
-**Numbers**, measured on 2026-12-20 on commit `7a00952` (`npm test` in each app; the rest read from the code):
+**Numbers**, measured on 2026-12-20 on commit `fbb02b0` (`npm test` in each app; the rest read from the code):
 
-- Tests: the Jira app 1424, of them 1416 pass, 0 fail and 8 *todo* (known defects written down as tests and not yet
+- Tests: the Jira app 1440, of them 1432 pass, 0 fail and 8 *todo* (known defects written down as tests and not yet
   fixed); the Bitbucket companion 89 pass, 0 fail; the gateway in `tools/lessonlock-gateway/` 39 pass, 0 fail.
-- Forge SQL migrations: 30 (`v001`–`v030`, `jira-app/src/store/schema.js`).
+- Forge SQL migrations: 31 (`v001`–`v031`, `jira-app/src/store/schema.js`).
 - Scopes of the Jira app: 3 — `read:jira-work`, `write:jira-work`, `report:personal-data`. External egress: none (no
   `permissions.external` in `jira-app/manifest.yml`); the companion's one outside address is the Jira app's web trigger.
 - Modules of the Jira app: an issue panel, an issue context, an admin page, a workflow validator, a Rovo agent with 3
