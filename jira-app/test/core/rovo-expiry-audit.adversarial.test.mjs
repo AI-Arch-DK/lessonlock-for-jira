@@ -124,6 +124,7 @@ const freshWorld = () => {
     clearance: null,
     versions: null,
     sightings: [],
+    lastRun: null, // when the gate last ran on the work item's transition (gate_runs), or null
     auditRows: [],
     proposals: [],
     slots: Infinity,
@@ -229,6 +230,7 @@ const freshWorld = () => {
     latestOverride: async () => null,
     consumeOverride: async () => true,
     listSightings: async () => world.sightings,
+    lastRunOf: async () => world.lastRun,
     recordSighting: async () => {},
     verifyAttestation: async () => world.gateway ?? { status: 'missing' },
     reserveAiRequest: async () => {
@@ -994,6 +996,34 @@ test('detector, switch on: the gate counts as having run only for this transitio
       assert.equal(world.bypasses.length, bypassed, name);
     });
   }
+});
+
+test('detector, switch on: the gate\'s run on this work item decides, whatever work item the sighting of the transition names last', async () => {
+  const cases = [
+    ['ran on it 10 s before, the sighting names a later work item', ago(10_000), sighting(ago(4_000), 'PAY-49'), 0],
+    ['ran on it 30 s ahead (a clock apart), no sighting', ago(-30_000), null, 0],
+    ['ran on it 61 s before, the sighting names another work item just now', ago(61_000), sighting(ago(1_000), 'PAY-49'), 1],
+    ['ran on it 61 s ahead', ago(-61_000), null, 1],
+    ['never ran on it, the sighting names another work item just now', null, sighting(ago(1_000), 'PAY-49'), 1],
+    ['its run was not kept, the sighting still names it', null, sighting(ago(10_000)), 0],
+    ['a run whose time is not a date', 'soon', null, 1],
+  ];
+  for (const [name, lastRun, seen, bypassed] of cases) {
+    await inWorld((world) => { detectorOn(world); world.lastRun = lastRun; world.sightings = seen ? [seen] : []; }, async (world) => {
+      await detector.detectBypass(statusEvent());
+      assert.equal(world.bypasses.length, bypassed, name);
+      assert.equal(detectorLog(world).outcome, bypassed ? 'bypassed' : 'gate-seen', name);
+    });
+  }
+});
+
+test('detector, switch on: when the gate\'s runs cannot be read nothing is recorded as bypassed', async () => {
+  await inWorld((world) => { detectorOn(world); world.fakes.lastRunOf = async () => { throw new Error("Table 'gate_runs' doesn't exist"); }; }, async (world) => {
+    assert.equal(await detector.detectBypass(statusEvent()), undefined);
+    assert.deepEqual(world.bypasses, []);
+    assert.ok(world.logs.some((line) => line.includes('detector-error')));
+    assert.equal([...world.invocations.values()][0], 1, 'the invocation stays counted');
+  });
 });
 
 test('detector, switch on: updates that are not a status change, work items no lesson applies to, sub-tasks the gate skips and work items the app cannot read are not bypasses', async () => {

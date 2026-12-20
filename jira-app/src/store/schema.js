@@ -339,6 +339,22 @@ const V029_GATE_BYPASSES = `CREATE TABLE IF NOT EXISTS gate_bypasses (
 // edits. Existing lessons start at 0. Read by the panel, never on the gate path.
 const V030_LESSON_REVISION = 'ALTER TABLE lessons ADD COLUMN IF NOT EXISTS revision INT NOT NULL DEFAULT 0';
 
+// The runs of the gate by work item (2026-12-20, core/bypass.js): one row per
+// work item and transition with the time the gate last ran on it. The
+// detector of decision S8 matches a status change to the run on that work
+// item; gate_sightings keeps only the last work item per transition, so two
+// work items through the gate seconds apart could not both be matched there.
+// Written by the gate next to the sighting; rows older than
+// GATE_RUN_KEEP_HOURS are removed by the daily job. No account ID.
+const V031_GATE_RUNS = `CREATE TABLE IF NOT EXISTS gate_runs (
+  issue_key VARCHAR(64) NOT NULL,
+  from_status VARCHAR(32) NOT NULL,
+  to_status VARCHAR(32) NOT NULL,
+  ran_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (issue_key, from_status, to_status),
+  KEY ix_gate_runs_ran_at (ran_at)
+)`;
+
 // Names of every migration above, in order; used to tell whether an
 // installation has caught up with the code it runs.
 export const MIGRATION_NAMES = Object.freeze([
@@ -372,6 +388,7 @@ export const MIGRATION_NAMES = Object.freeze([
   'v028_trigger_usage',
   'v029_gate_bypasses',
   'v030_lesson_revision',
+  'v031_gate_runs',
 ]);
 
 export const migrations = migrationRunner
@@ -404,7 +421,8 @@ export const migrations = migrationRunner
   .enqueue('v027_project_activity', V027_PROJECT_ACTIVITY)
   .enqueue('v028_trigger_usage', V028_TRIGGER_USAGE)
   .enqueue('v029_gate_bypasses', V029_GATE_BYPASSES)
-  .enqueue('v030_lesson_revision', V030_LESSON_REVISION);
+  .enqueue('v030_lesson_revision', V030_LESSON_REVISION)
+  .enqueue('v031_gate_runs', V031_GATE_RUNS);
 
 export const listMigrations = async () => {
   const applied = await migrationRunner.list();

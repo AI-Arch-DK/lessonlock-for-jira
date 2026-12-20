@@ -24,6 +24,11 @@ export const CLOSING_CATEGORY = 'done';
 // Either side, since the database clock and the function clock can differ.
 export const BYPASS_WINDOW_MS = 60 * 1000;
 
+// How long the gate's run on a work item is kept (gate_runs): the detector
+// reads it only within the window above, the rest is margin for a late event
+// in the logs. The daily job removes older rows.
+export const GATE_RUN_KEEP_HOURS = 24;
+
 const text = (value, max) => (value === undefined || value === null || value === '' ? null : String(value).slice(0, max));
 
 // The status category the work item moved into, as the event carries it: a
@@ -94,6 +99,17 @@ export const gateRanOn = (sightings, { projectKey, fromStatus, toStatus, issueKe
   if (!row || !gateRanAround(row.lastSeen, now, windowMs)) return false;
   return !row.lastIssueKey || !issueKey || row.lastIssueKey === issueKey;
 };
+
+// Whether the gate judged this work item's transition around the status
+// change (2026-12-20). ranAt: when the gate last ran on this work item and
+// transition (store/sightings.js lastRunOf), or null. The sighting of the
+// transition keeps only the last work item, so by itself it loses the first
+// of two work items that meet the gate seconds apart, before the first one's
+// event arrives; the run is kept per work item. The sighting still counts
+// when it names this work item, or none: a run whose own row could not be
+// written is a run all the same.
+export const gateJudged = ({ ranAt = null, sightings = [] } = {}, transition = {}, now = Date.now(), windowMs = BYPASS_WINDOW_MS) =>
+  gateRanAround(ranAt, now, windowMs) || gateRanOn(sightings, transition, now, windowMs);
 
 // The row a bypass records: the project, the transition and the work item;
 // no account ID (who moved it is in Jira's own history). Null when the event

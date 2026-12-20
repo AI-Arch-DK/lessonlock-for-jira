@@ -872,7 +872,9 @@ const load = async () => {
   if (loaded) return loaded;
   const sqlUrl = copyWithStubs('store/sql.js', 'store/sql.mjs', {});
   const storeUrl = copyWithStubs('store/personal.js', 'store/personal.mjs', { '../core/personal.js': realUrl('core/personal.js'), './sql': sqlUrl });
-  const jobUrl = copyWithStubs('personal.js', 'personal.mjs', { './core/personal.js': realUrl('core/personal.js'), './store/personal': storeUrl });
+  // The daily job also removes the gate's old runs by work item (store/sightings.js pruneRuns).
+  const sightingsUrl = copyWithStubs('store/sightings.js', 'store/sightings.mjs', { '../core/bypass.js': realUrl('core/bypass.js'), '../log': STUBS['./log'], './sql': sqlUrl });
+  const jobUrl = copyWithStubs('personal.js', 'personal.mjs', { './core/personal.js': realUrl('core/personal.js'), './store/personal': storeUrl, './store/sightings': sightingsUrl });
   loaded = { job: await import(jobUrl), store: await import(storeUrl) };
   return loaded;
 };
@@ -883,7 +885,7 @@ const makeWorld = () => {
   const refs = new Map(); // account → Map('table.column' → ISO time)
   const reports = new Map(); // account → { reportedAt, refreshedAt }
   const statements = [];
-  const world = { refs, reports, statements, failWhen: null, logs: [], reportCalls: [], schemaOk: true, answer: () => [], afterReport: null };
+  const world = { refs, reports, statements, failWhen: null, logs: [], reportCalls: [], schemaOk: true, answer: () => [], afterReport: null, pruned: 0 };
   const stamp = () => new Date(Date.now()).toISOString();
   world.hold = (accountId, table, column, at = '2026-11-01T08:00:00.000Z') => {
     if (!refs.has(accountId)) refs.set(accountId, new Map());
@@ -923,6 +925,11 @@ const makeWorld = () => {
     }
     if (text === 'DELETE FROM personal_data_reports WHERE account_id = ?') {
       reports.delete(params[0]);
+      return [];
+    }
+    if (text === 'DELETE FROM gate_runs WHERE ran_at < NOW() - INTERVAL 24 HOUR') {
+      assert.deepEqual(params, []);
+      world.pruned += 1;
       return [];
     }
     throw new Error(`the fake database does not know: ${text}`);
@@ -1192,6 +1199,38 @@ test('the job logs counts only: no account ID, in any form, reaches the log on t
     const logged = JSON.stringify(world.logs);
     assert.ok(world.logs.length >= 2);
     assert.ok(!logged.includes(ACCOUNT) && !logged.includes(OTHER_ACCOUNT) && !logged.includes('third'), logged);
+  });
+});
+
+test('the daily job removes the gate\'s old runs by work item once a run, with no parameter and no account in the statement, and not while the schema is pending', async () => {
+  const { job } = await load();
+  await withClock(async () => {
+    const world = makeWorld();
+    world.hold('a1', 'lessons', 'proposed_by');
+    await job.reportPersonalData();
+    assert.equal(world.pruned, 1);
+    assert.equal(world.statements[0].text, 'DELETE FROM gate_runs WHERE ran_at < NOW() - INTERVAL 24 HOUR', 'before any account is read');
+    assert.equal(world.reportCalls.length, 1, 'the report goes on after it');
+    world.schemaOk = false;
+    mock.timers.setTime(T0 + DAY);
+    await job.reportPersonalData();
+    assert.equal(world.pruned, 1, 'the table may not exist yet');
+  });
+});
+
+test('a failure to remove the gate\'s old runs is logged and never stops the personal data report', async () => {
+  const { job } = await load();
+  await withClock(async () => {
+    const world = makeWorld();
+    world.hold('a1', 'lessons', 'proposed_by');
+    world.failWhen = (text) => text.startsWith('DELETE FROM gate_runs');
+    await job.reportPersonalData();
+    assert.equal(world.pruned, 0);
+    assert.deepEqual(world.logs.filter((entry) => entry.kind === 'error').map((entry) => entry.name), ['gate-run-prune-failed']);
+    assert.deepEqual(world.reportCalls.map((call) => call.accounts), [['a1']]);
+    assert.equal(world.reports.has('a1'), true);
+    assert.equal(world.logs.at(-1).name, 'personal-data-reported');
+    assert.equal(world.logs.at(-1).data.stopped, null);
   });
 });
 

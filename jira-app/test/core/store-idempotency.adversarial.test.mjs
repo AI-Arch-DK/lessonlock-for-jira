@@ -900,7 +900,7 @@ test('every column that can hold an account ID, by its name or its type, in tabl
 });
 
 test('the tables that promise no account ID have no column for one', () => {
-  const promise = ['gate_sightings', 'gate_bypasses', 'project_activity', 'expiry_notices', 'ai_daily_usage', 'ai_gateways', 'ai_gateway_nonces', 'companion_keys', 'companion_nonces', 'trigger_usage'];
+  const promise = ['gate_sightings', 'gate_runs', 'gate_bypasses', 'project_activity', 'expiry_notices', 'ai_daily_usage', 'ai_gateways', 'ai_gateway_nonces', 'companion_keys', 'companion_nonces', 'trigger_usage'];
   const columns = schemaColumns();
   for (const table of promise) {
     const own = columns.filter((column) => column.table === table);
@@ -917,14 +917,18 @@ test('sightings, bypasses and project activity write only their own fields: an a
   await store.sightings.recordSighting({ ...sightingOf({ issueKey: 'PAY-4', projectId: '10001', transition: { from: { id: '1' }, to: { id: '3' } }, code: 'PASS', pass: true }), accountId, actor: accountId });
   await store.detector.recordBypass({ projectKey: 'PAY', fromStatus: '1', toStatus: '3', projectId: '10001', issueKey: 'PAY-4', accountId });
   await store.sightings.recordActivity({ projectKey: 'PAY', projectId: '10001', kind: 'approval', accountId });
-  assert.equal(calls.length, 3);
+  // A run of the gate writes two rows: the sighting and the run on that work item (v031).
+  assert.equal(calls.length, 4);
   for (const call of calls) {
     assert.ok(!call.params.includes(accountId), call.q);
     assert.doesNotMatch(call.q, new RegExp(accountId));
   }
+  assert.match(calls[0].q, /^INSERT INTO gate_sightings/);
   assert.equal(calls[0].params.length, 7);
-  assert.equal(calls[1].params.length, 5);
-  assert.equal(calls[2].params.length, 2);
+  assert.match(calls[1].q, /^INSERT INTO gate_runs/);
+  assert.deepEqual(calls[1].params, ['PAY-4', '1', '3']);
+  assert.equal(calls[2].params.length, 5);
+  assert.equal(calls[3].params.length, 2);
 });
 
 test('erasing an account clears every listed column with the ID as a parameter, and keeps the report row when a step fails so the next run retries', async () => {
@@ -984,7 +988,8 @@ const REVIEWED_INTERPOLATIONS = {
   ],
   // The second keys.map is forgeLlmSettingsStored: placeholders for fixed keys.
   'settings.js': ['key', "keys.map(() => '?').join(', ')", "keys.map(() => '?').join(', ')", 'PRIVACY_PREFIX', 'projectId', 'PROJECT_ACCESS_PREFIX', 'projectId', 'PROJECT_ACCESS_PREFIX', 'projectId'],
-  'sightings.js': ['column', 'column', 'column'],
+  // GATE_RUN_KEEP_HOURS is a number constant of core/bypass.js (how long the gate's runs are kept).
+  'sightings.js': ['GATE_RUN_KEEP_HOURS', 'column', 'column', 'column'],
 };
 
 const interpolations = (source) => {
