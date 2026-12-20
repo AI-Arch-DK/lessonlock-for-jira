@@ -300,7 +300,10 @@ what it may do itself.
    work item by work item. Nothing on screen confirms the click; the sign that it worked is that the same menu now
    offers **Hide from all work items**. Press **Propose lessons from description**: two proposed lessons appear, each
    with the root cause as its rationale and the description as its source. **Edit** one if you like, then **Confirm**
-   both. The panel reports the knowledge version: `payments-db v2`.
+   both: the first **Confirm** reports `payments-db v1`, the second `payments-db v2`. Do not **Reject** them to see
+   what happens: a rejected card stays on the incident as *Rejected*, and the same sentence is not proposed again from
+   that incident (seen on a demo site on 2026-12-15; the second proposal's result is from the code, not tried on
+   screen). If it happens, **Write a lesson** in other words, or use another incident.
 8. **See the gate block, then clear it.** Open the sample change: its Lessonlock panel is there from step 7 and
    shows three open checks. The same status stands in the right-hand column of every work item, with nothing to
    add: the **Lessonlock** entry under *Apps* (in a Jira Service Management project, at the bottom of the right-hand
@@ -969,7 +972,9 @@ grounds, and it keeps that record honest over time.
   and the one this app is built around — the team learned something (`KNOWLEDGE_CHANGED`): a person confirmed a
   lesson from an incident for one of its components after the approval. That one confirmation reaches every open work
   item on the component, not just one. An expired approval is not deleted. It stays in the history as what the team
-  knew then; it just no longer lets the change through while the cause stands — and because every reason is evaluated
+  knew then (the panel shows the approval that stands, an expired one marked *Expired* until someone approves again;
+  after that the earlier one is in the comment the expiry posted, in the audit log and in the admin page's counts, not
+  in the panel — seen on a demo site on 2026-12-15); it just no longer lets the change through while the cause stands — and because every reason is evaluated
   live, taking the cause away (the component removed, the lesson retired) makes the same approval count again.
   Who may approve, send a work item back from review and revoke its approval is an admin setting
   (*Settings* → *Who may approve and send back*): anyone who may edit the work item (the default), or only people with

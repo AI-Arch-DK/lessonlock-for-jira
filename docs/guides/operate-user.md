@@ -212,7 +212,9 @@ review*, *drafted through an MCP client*, …) and by whom. Nothing on it is a c
   this off in the admin's settings). A proposal with no proposer, drafted through MCP or Forge LLM, is confirmed by
   anyone who may edit the incident. The panel answers *Lesson confirmed. Knowledge versions now: payments-db v3.*
   and, when the lesson expires approvals of open work items, that those work items get a Lessonlock comment.
-- **Reject** withdraws it; rejecting your own proposal is always allowed.
+- **Reject** withdraws it; rejecting your own proposal is always allowed. A rejected card is not deleted: it stays on the
+  incident marked *Rejected*, and the same sentence is not proposed again from that incident (the same words written by hand are
+  refused as *This lesson was already written on this work item.*; other words, or another incident, are accepted).
 
 Whoever may edit the incident may decide about its lessons.
 
@@ -250,7 +252,7 @@ not apply, and the panel then says *It applies in this project from now on*.
 | `NO_LESSONS` | Nothing. The gate lets the work item through. This is not an approval, and nothing says it is. |
 | `CHECKS_OPEN` | Open the panel, find the rows marked **Open**: **Attest…** each attestation with evidence; set the label, field or link on the work item for each field rule; reload the work item. A field that is not available on the work item needs an administrator or a replaced lesson. |
 | `APPROVAL_MISSING` | Ask someone who may approve to press **Approve**: not the assignee, unless the admin allows self-approval. |
-| `KNOWLEDGE_CHANGED` | Do the checks of the lessons marked **New since approval**, then a reviewer presses **Approve again**. The earlier approval stays in the history. |
+| `KNOWLEDGE_CHANGED` | Do the checks of the lessons marked **New since approval**, then a reviewer presses **Approve again**. The earlier approval stays in the history: in the Jira comment, the audit log and the admin page's counts; the panel shows the one that stands. |
 | `SCOPE_CHANGED` | The same, for the component added after the approval; or remove the component again if it was added by mistake. |
 | `EVIDENCE_CHANGED` | A reviewer looks at the new evidence and presses **Approve again**. |
 | `CLEARED` | Nothing. Move the work item; quote the stamp hash if anyone asks what was approved. |
