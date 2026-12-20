@@ -258,8 +258,9 @@ that fails delivers the event and the function decides). The new module is a min
   not hide a bypass. **Corrected 2026-12-20.** Until then the sighting was the only trace, and it keeps only the last
   work item per project and transition: when a second work item met the gate on the same transition before the first
   one's event arrived, the first was not matched and was recorded as bypassed although the gate judged it. Found by
-  reading the code (`store/sightings.js`, `core/bypass.js`), reproduced by a test and fixed with `gate_runs`; neither
-  the false record nor the fix has been run on a live site, and the detector is off by default. A run older than the
+  reading the code (`store/sightings.js`, `core/bypass.js`), reproduced by a test and fixed with `gate_runs`; the
+  false record was never seen on a live site, the fix was run on the development site on 2026-12-20 ("Verified on the
+  development site: the gate's run by work item" below), and the detector is off by default. A run older than the
   window says nothing about this change, so an event delivered later than the window is still recorded as bypassed.
   Neither write can fail the gate: a run that cannot be written is logged (`gate-run-write-failed`). When the runs
   cannot be read (after an upgrade, until v031 is applied) the detector logs `detector-error` and records nothing
