@@ -15,6 +15,7 @@ the README's [No postmortem process? One sentence is enough](../../README.md#no-
 
 ## Why this was measured
 
+Until this measurement there was none of how *Propose lessons from description* (the
 extractor, `jira-app/src/core/extract.js`) and the grounding of AI-drafted lessons (decision M, A7;
 `jira-app/src/core/grounding.js`) behave on postmortems written by other people. Everything we had checked before was
 written by us, in our own template.
