@@ -191,7 +191,8 @@ What it cannot see: Jira sends no event for a work item under a security level t
 status change there is neither counted nor judged: a missed bypass. The detector matches a status change to the
 gate's run on the same work item, so a run of the gate on another work item on that transition does not hide it. The
 gate records each run by work item and transition, so work items that meet the gate on the same transition seconds
-apart, as in a bulk change, are each matched to their own run (from the code and its tests; not run on a live site).
+apart, as in a bulk change, are each matched to their own run (seen on a development site on 2026-12-20: two work
+items in one bulk transition, each matched).
 An event that reaches Lessonlock more than a minute after the gate's run is not matched: that transition is recorded
 as *Bypassed* although the gate judged it.
 

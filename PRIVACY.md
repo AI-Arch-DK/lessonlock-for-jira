@@ -9,7 +9,7 @@
 > Rovo agent skills (preparing a change, setting up, administering) and its MCP tools, which a site administrator
 > enables, let an assistant read status and propose lessons; the guide says which.
 
-Last updated: 2026-12-14 (the note for AI assistants says who decides who may approve and what each AI may be told; before: a note for AI assistants at the top; before: optional drafting with Atlassian-hosted Claude through Forge LLM, off by default; before: where the gate ran and the detector of transitions that bypass it, what the audit log holds, who may read an incident's text, the companion's permissions)
+Last updated: 2026-12-20 (the gate's run on a work item and transition, kept for one day, is named among what the app stores; before: the note for AI assistants says who decides who may approve and what each AI may be told; before: a note for AI assistants at the top; before: optional drafting with Atlassian-hosted Claude through Forge LLM, off by default; before: where the gate ran and the detector of transitions that bypass it, what the audit log holds, who may read an incident's text, the companion's permissions)
 
 This policy covers **Lessonlock for Jira** ("the app"), an app for Jira Cloud built on Atlassian Forge, and its
 companion app **Lessonlock for Bitbucket** ("the companion") for Bitbucket Cloud. Both run entirely on Atlassian's cloud.
