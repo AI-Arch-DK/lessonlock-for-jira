@@ -21,23 +21,24 @@ told](#who-may-do-what-and-what-ai-may-be-told) is the map — who may confirm, 
 override, and what each AI client may be told about a project, each with its setting, its default and its audit log
 entry. In the walkthrough: step 5, and under *More to try* a project at `SEALED` asked from an MCP client and *With a
 second person* (about five minutes: the proposer and the assignee rules, *Who may approve* and an override). Video
-`<video link>`, the scene *Who may do what, and what AI may be told*.
+`<video link>`, from about 3:20: the settings for people — who confirms, who approves, an override and its audit log
+entry; what each AI may be told is in the optional second part, `<video part 2 link>`.
 
 Where to look, criterion by criterion:
 
 | Criterion | Where to look |
 |---|---|
 | Technological Implementation | [How it works](docs/pitch/how-it-works.md), with *What has been exercised live* and what only unit tests cover; [the design record](docs/design/core-loop.md) (data model, gate rules, live checks with their dates); [Reason codes](#reason-codes); [Repository](#repository). |
-| Design | Steps 7–9 of [Try it in ten minutes](#try-it-in-ten-minutes): the panel, the one word in the right-hand column, the gate's message; [Install now, gate later](#install-now-gate-later); video `<video link>`, the scene *A lesson is a check a person confirmed*. |
+| Design | Steps 7–9 of [Try it in ten minutes](#try-it-in-ten-minutes): the panel, the one word in the right-hand column, the gate's message; [Install now, gate later](#install-now-gate-later); video `<video link>`, about the first two minutes: from the incident to the first approval. |
 | Potential Impact | [Product value](docs/pitch/product-value.md) (who it is for, impact stated as narrowly as it is true); [No postmortem process? One sentence is enough](#no-postmortem-process-one-sentence-is-enough); [Fitting Lessonlock into an existing Jira](#fitting-lessonlock-into-an-existing-jira). |
-| Innovation | *What makes it different* under [What it does](#what-it-does); [What is actually different](docs/pitch/product-value.md#what-is-actually-different); [Who may do what, and what AI may be told](#who-may-do-what-and-what-ai-may-be-told); video `<video link>`, the scenes *The approval expires because the team learned something* and *Who may do what, and what AI may be told*. |
+| Innovation | *What makes it different* under [What it does](#what-it-does); [What is actually different](docs/pitch/product-value.md#what-is-actually-different); [Who may do what, and what AI may be told](#who-may-do-what-and-what-ai-may-be-told); video `<video link>`: the approval expiring when a new lesson is confirmed (from about 1:55) and who may approve and override (from about 3:20). |
 | Presentation | This README and the guides for an administrator ([install](docs/guides/install.md), [set up](docs/guides/setup-admin.md)); [What the gate checks, and what it does not](#what-the-gate-checks-and-what-it-does-not); [Limitations of this version](#limitations-of-this-version); video `<video link>`. |
-| Best Agents (bonus) | [With Rovo](#with-rovo-optional): the Lessonlock agent calls the same evaluation the gate enforces, and drafts lessons it cannot confirm, attest or approve; its skills are in `jira-app/skills/`; [the Lessonlock tools for MCP clients](#from-chatgpt-claude-or-another-mcp-client-optional); video `<video link>`, the scene *The Lessonlock agent in Rovo*. |
+| Best Agents (bonus) | [With Rovo](#with-rovo-optional): the Lessonlock agent calls the same evaluation the gate enforces, and drafts lessons it cannot confirm, attest or approve; its skills are in `jira-app/skills/`; [the Lessonlock tools for MCP clients](#from-chatgpt-claude-or-another-mcp-client-optional); video `<video link>`, from about 2:30: the Lessonlock agent explaining an expired approval. |
 
-**Numbers**, measured on 2026-12-09 on commit `08d7087` (`npm test` in each app; the rest read from the code):
+**Numbers**, measured on 2026-12-20 on commit `7a00952` (`npm test` in each app; the rest read from the code):
 
-- Tests: the Jira app 1403, of them 1383 pass, 0 fail and 20 *todo* (known defects written down as tests and not yet
-  fixed); the Bitbucket companion 89 pass, 0 fail; the gateway in `tools/lessonlock-gateway/` 38 pass, 0 fail.
+- Tests: the Jira app 1424, of them 1416 pass, 0 fail and 8 *todo* (known defects written down as tests and not yet
+  fixed); the Bitbucket companion 89 pass, 0 fail; the gateway in `tools/lessonlock-gateway/` 39 pass, 0 fail.
 - Forge SQL migrations: 30 (`v001`–`v030`, `jira-app/src/store/schema.js`).
 - Scopes of the Jira app: 3 — `read:jira-work`, `write:jira-work`, `report:personal-data`. External egress: none (no
   `permissions.external` in `jira-app/manifest.yml`); the companion's one outside address is the Jira app's web trigger.
@@ -309,14 +310,20 @@ what it may do itself.
    add: the **Lessonlock** entry under *Apps* (in a Jira Service Management project, at the bottom of the right-hand
    column) says in one word what the gate does with it, *Blocked* here (*Ready*, *Expired*, *Passes once*; nothing
    where no lesson applies), and expanded it gives the reason code, the count of open checks, the approval's stamp
-   hash once there is one, and a pointer to the panel. Try to move it to **Done**: Jira refuses with
-   *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. First add the label `rollback-plan` to the work
+   hash once there is one, and a pointer to the panel. That one word is read when the work item loads: after a button
+   of the panel it may keep the earlier word until you reload the work item, while the expanded entry follows the
+   panel at once (the lag was seen on a demo site on 2026-12-15). Try to move it to **Done**: Jira refuses with
+   *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. On a transition without a screen, as in the default
+   workflow, the refusal is a notice *Transition failed* at the bottom left of the page, and Jira may cut a long
+   message short there; the panel's banner has it whole (seen on a demo site on 2026-12-15). First add the label
+   `rollback-plan` to the work
    item — click the empty part of the **Labels** field, since clicking a label already there opens a search for it
    instead (that check reads the work item live; which of the three it is depends on the order you confirmed the
    lessons in). Then, in the panel, **Attest…** the two attestation checks with a short note
    of evidence: the panel reads the work item again after each of its own
    actions, so the label check turns **Done** too (if the panel still shows it open, reload the work item). Press
-   **Approve**: the panel shows **CLEARED**, the column *Ready*, and the approval line carries the knowledge version
+   **Approve**: the panel shows **CLEARED**, the column *Ready* (after a reload, if it still says *Blocked*), and the
+   approval line carries the knowledge version
    and a stamp hash, for example `at payments-db v2 · stamp 3f9a1c2b4d5e`, and the lozenge **Current**. (The sample change is
    unassigned, so this is not a self-approval and nothing says it is; the note appears when the work item is
    assigned to the person approving it.) Leave the work item open for the next step.
@@ -397,7 +404,8 @@ what it may do itself.
   8. **Override a block:** **Settings** → *Allow project admins to override a block* on. On the sample change press
      **Revoke approval** (the gate now blocks it), then **Override this block…** with a reason; **Override once**
      stays disabled until the reason has ten characters. The panel says *Passes once: a project admin overrode the
-     block*, with `OVERRIDDEN` (and, from the version of 2026-12-17 on, so does the right-hand column); the next move
+     block*, with `OVERRIDDEN` (and so does the right-hand column, after a reload if it still says *Blocked*); the next
+     move
      to Done passes and uses the override up (reload the work item to see it gone), and the audit log has *Block
      overridden* with your reason, then *Override used*. You cannot override a work item assigned to you while the
      switch of step 5 of the walkthrough is off.
@@ -458,8 +466,10 @@ and expect two open checks rather than three.
 
 ## With Rovo (optional)
 
-If your site has Rovo: **Ask Rovo** → the agent selector at the top of the chat → **Lessonlock** → ask *"Why is
-PAY-5 blocked, and what is left to do?"* (use your change's key). On a work item with lessons the panel also shows
+If your site has Rovo: **Ask Rovo** opens the general *Rovo* agent, so choose the app's own: press the agent's name
+at the top of the chat and, under *Switch to another agent*, type *Lessonlock* and pick it (seen on a demo site on
+2026-12-15; a chat opened again came back on the general agent with the earlier conversation, so the agent was chosen
+each time). Then ask *"Why is PAY-5 blocked, and what is left to do?"* (use your change's key). On a work item with lessons the panel also shows
 **Analyze in Rovo**. The agent calls the same evaluation the gate enforces, so it explains instead of guessing. How
 much it is told depends on the project's privacy level (below). Ask the **Lessonlock** agent, not the general Rovo
 chat: the general chat cannot call Lessonlock's evaluation, so it does not see the state of the gate and describes the
@@ -470,7 +480,8 @@ The agent can also draft lessons from an incident. Open the sample incident from
 key). The agent reads the postmortem and the incident's comments through the app (secrets removed, no author names),
 writes one-sentence lessons — its prompt asks for at most five, and the app stores up to ten per call — shows them
 and asks whether to save them. On your yes it calls
-`draft-lessons`, a *create* action, so Rovo asks you to confirm it before it runs. The lessons then appear in the incident's Lessonlock panel as **Proposed · not verified**, with the incident
+`draft-lessons`, a *create* action, so Rovo asks you to confirm it before it runs (a card *Please review* with
+**Confirm selected**, seen on a demo site on 2026-12-15). The lessons then appear in the incident's Lessonlock panel as **Proposed · not verified**, with the incident
 as their source *(drafted by the Lessonlock agent in Rovo, Atlassian-hosted model)*, and they are edited, confirmed
 or rejected like any rule-based proposal — by somebody else, since asking the agent makes you the proposer and a
 proposer does not confirm their own lesson unless an admin allowed it (step 5). Drafting is where the agent's power ends: it can propose, never attest, approve or confirm, and nothing it
@@ -781,8 +792,9 @@ evaluation failed outright — that one is answered `CHECKS_UNVERIFIABLE` and le
 7. **See it.** The **Lessonlock** card on the pull request lists the work items with their codes and points to the
    Lessonlock panel in Jira for the details. This walkthrough was followed end to end on a fresh Free workspace with
    the production apps on 2026-11-07 (`docs/spikes/06-companion-channel.md`), but under the shared-code pairing that
-   step 2 has since replaced; pairing by public key, the dry run and *Merge with Lessonlock* on the current protocol
-   were exercised on a development workspace on 2026-11-08
+   step 2 has since replaced. On the current protocol, pairing by public key, the check and the card on a blocked
+   work item and *Merge with Lessonlock* once it was cleared were seen with the production apps on a Free workspace
+   on a development workspace on 2026-11-08
    ([docs/design/bitbucket-companion.md](docs/design/bitbucket-companion.md)).
 
 How the two apps talk, and why only a code crosses: [docs/design/bitbucket-companion.md](docs/design/bitbucket-companion.md).
