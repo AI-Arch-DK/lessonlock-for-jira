@@ -21,19 +21,20 @@ told](#who-may-do-what-and-what-ai-may-be-told) is the map — who may confirm, 
 override, and what each AI client may be told about a project, each with its setting, its default and its audit log
 entry. In the walkthrough: step 5, and under *More to try* a project at `SEALED` asked from an MCP client and *With a
 second person* (about five minutes: the proposer and the assignee rules, *Who may approve* and an override). Video
-`<video link>`, from about 3:20: the settings for people — who confirms, who approves, an override and its audit log
-entry; what each AI may be told is in the optional second part, `<video part 2 link>`.
+[youtu.be/yVwwYd9CTbU](https://youtu.be/yVwwYd9CTbU), from about 3:20: the settings for people — who confirms, who
+approves, an override and its audit log entry; what each AI may be told is named on one card near the end and shown
+in the optional second part, [youtu.be/TyU7HwDtw4Q](https://youtu.be/TyU7HwDtw4Q).
 
 Where to look, criterion by criterion:
 
 | Criterion | Where to look |
 |---|---|
 | Technological Implementation | [How it works](docs/pitch/how-it-works.md), with *What has been exercised live* and what only unit tests cover; [the design record](docs/design/core-loop.md) (data model, gate rules, live checks with their dates); [Reason codes](#reason-codes); [Repository](#repository). |
-| Design | Steps 7–9 of [Try it in ten minutes](#try-it-in-ten-minutes): the panel, the one word in the right-hand column, the gate's message; [Install now, gate later](#install-now-gate-later); video `<video link>`, about the first two minutes: from the incident to the first approval. |
+| Design | Steps 7–9 of [Try it in ten minutes](#try-it-in-ten-minutes): the panel, the one word in the right-hand column, the gate's message; [Install now, gate later](#install-now-gate-later); video [youtu.be/yVwwYd9CTbU](https://youtu.be/yVwwYd9CTbU), about the first two minutes: from the incident to the first approval. |
 | Potential Impact | [Product value](docs/pitch/product-value.md) (who it is for, impact stated as narrowly as it is true); [No postmortem process? One sentence is enough](#no-postmortem-process-one-sentence-is-enough); [Fitting Lessonlock into an existing Jira](#fitting-lessonlock-into-an-existing-jira). |
-| Innovation | *What makes it different* under [What it does](#what-it-does); [What is actually different](docs/pitch/product-value.md#what-is-actually-different); [Who may do what, and what AI may be told](#who-may-do-what-and-what-ai-may-be-told); video `<video link>`: the approval expiring when a new lesson is confirmed (from about 1:55) and who may approve and override (from about 3:20). |
-| Presentation | This README and the guides for an administrator ([install](docs/guides/install.md), [set up](docs/guides/setup-admin.md)); [What the gate checks, and what it does not](#what-the-gate-checks-and-what-it-does-not); [Limitations of this version](#limitations-of-this-version); video `<video link>`. |
-| Best Agents (bonus) | [With Rovo](#with-rovo-optional): the Lessonlock agent calls the same evaluation the gate enforces, and drafts lessons it cannot confirm, attest or approve; its skills are in `jira-app/skills/`; [the Lessonlock tools for MCP clients](#from-chatgpt-claude-or-another-mcp-client-optional); video `<video link>`, from about 2:30: the Lessonlock agent explaining an expired approval. |
+| Innovation | *What makes it different* under [What it does](#what-it-does); [What is actually different](docs/pitch/product-value.md#what-is-actually-different); [Who may do what, and what AI may be told](#who-may-do-what-and-what-ai-may-be-told); video [youtu.be/yVwwYd9CTbU](https://youtu.be/yVwwYd9CTbU): the approval expiring when a new lesson is confirmed (from about 1:55) and who may approve and override (from about 3:20). |
+| Presentation | This README and the guides for an administrator ([install](docs/guides/install.md), [set up](docs/guides/setup-admin.md)); [What the gate checks, and what it does not](#what-the-gate-checks-and-what-it-does-not); [Limitations of this version](#limitations-of-this-version); video [youtu.be/yVwwYd9CTbU](https://youtu.be/yVwwYd9CTbU). |
+| Best Agents (bonus) | [With Rovo](#with-rovo-optional): the Lessonlock agent calls the same evaluation the gate enforces, and drafts lessons it cannot confirm, attest or approve; its skills are in `jira-app/skills/`; [the Lessonlock tools for MCP clients](#from-chatgpt-claude-or-another-mcp-client-optional); video [youtu.be/yVwwYd9CTbU](https://youtu.be/yVwwYd9CTbU), from about 2:30: the Lessonlock agent explaining an expired approval. |
 
 **Numbers**, measured on 2026-12-20 on the code of the release tagged `codegeist-2026` (`npm test` in each app; the
 rest read from the code):
