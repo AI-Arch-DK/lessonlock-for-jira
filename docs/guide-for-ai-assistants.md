@@ -51,6 +51,15 @@ is on, Atlassian's sign-in for the MCP endpoint does not offer the site):
   switched on; and it takes one slot of the daily AI limit like any other request. It carries no account IDs, no
   work item text and no lesson text — project keys and names, status names and counts.
 
+**A note of 2026-12-16, seen once and not re-checked.** Signing in to these tools through `mcp-remote` did not complete
+on one demo site that day: Atlassian's consent screen read *MCP CLI Proxy is requesting access to your Atlassian
+account* instead of naming Lessonlock, and the client kept no token. A client that asked only for the scopes
+`read:me read:account offline_access email read:jira-work write:jira-work` got a consent screen that named
+Lessonlock for Jira, and its calls were answered. The cause is not established and it is on Atlassian's side of the
+sign-in; do not tell the person it is fixed or that it is broken for everyone. If you cannot sign in, say so, and
+tell them that the gate, the panel, the admin page and the Lessonlock agent in Rovo do not depend on MCP (README,
+*From ChatGPT, Claude or another MCP client*).
+
 Everything you receive obeys the project's privacy level and the administrator's AI access settings, and every
 request about a work item the person can see is in the audit log.
 
