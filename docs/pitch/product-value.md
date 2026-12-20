@@ -162,9 +162,8 @@ the team learned something. The rest holds those two up:
 8. **AI proposes; a person confirms — and the app says which drafts it could find in the postmortem.** Rules, the
    Rovo agent, an MCP client (including a model on the user's own machine) or a sentence selected on a Confluence
    page can all propose a lesson — the Confluence path seen live inside Lessonlock on the development site on
-   2026-11-21, not yet on the production build. None of them can confirm, attest or approve anything: the app exposes
-   seven actions
-   and not one of them writes an approval or a check. Each AI-drafted lesson is matched back against the incident's
+   confirm, attest or approve anything: the app exposes seven actions and not one of them writes an approval or a
+   check. Each AI-drafted lesson is matched back against the incident's
    own text and marked **Found in the postmortem** with the quote, **Not in the postmortem**, or **Not checked
    against the postmortem** when the text could not be read — a check that did not run is never reported as "not
    found". The matcher was built against its own failures, twice: word overlap alone had accepted *never* for
