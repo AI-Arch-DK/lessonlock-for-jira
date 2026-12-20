@@ -32,8 +32,10 @@ runs at the transition:
 | **Blocked: the approval expired — evidence changed** | `EVIDENCE_CHANGED` | A check was attested again after the approval. |
 | **Passes once: a project admin overrode the block** | `OVERRIDDEN` | The next gated transition goes through once; nothing is approved. |
 
-Under the banner the lozenge carries the code and the text is the message Jira shows when the transition is refused,
-so what you read here is what a colleague reads in the transition dialog.
+Under the banner the lozenge carries the code and the text is the gate's message without its leading *Lessonlock:
+CODE.* When a transition is refused Jira shows the same message; on a transition without a screen it is a notice
+*Transition failed* at the bottom left of the page, where a long message may be cut short, and the panel has it whole
+(seen on a demo site on 2026-12-15).
 
 The same decision stands in the right-hand column of every work item, under *Apps* (in a Jira Service Management project at the
 bottom of the column, under *Automation*), whether or not the panel was
@@ -44,14 +46,18 @@ and `CHECKS_UNVERIFIABLE`; *Expired* for `KNOWLEDGE_CHANGED`, `SCOPE_CHANGED` an
 Expanded, the entry shows the reason code and the banner title, how many lessons apply and how many of
 their checks are open, the approval with its stamp hash (or *Not approved yet.*), each of the two notices below as one
 line, and where the details are. It names no lesson and no check and has no buttons of its own but *Refresh*:
-everything is done in the panel. It reloads after each button of the panel on the same page and when Jira reports a
-change of the work item, which Jira's newer work item view does not do at present (see the panel below).
+everything is done in the panel. The expanded entry reloads after each button of the panel on the same page and when
+Jira reports a change of the work item, which Jira's newer work item view does not do at present (see the panel
+below). The one word of the collapsed entry is read when the work item loads: after a button of the panel it keeps the
+earlier word until you expand the entry or reload the work item (seen on a demo site on 2026-12-15).
 
 Two notices may stand under the banner:
 
-- **The gate has not run in this project yet**: lessons apply to this work item, but Lessonlock has never been asked
-  at a transition in this project. The checks are advice until a Jira administrator adds the *Lessonlock gate* to the
-  workflow; nothing here is blocked by Lessonlock until then.
+- **The gate has not run in this project yet**: lessons apply to this work item, but Lessonlock has not seen its gate
+  run at a transition in this project. That is observed from the gate's own runs, not read from the workflow. If the
+  workflow has no *Lessonlock gate*, Jira will not block the transitions and the checks here are advice only, until a
+  Jira administrator adds it; if the gate is there and no transition has met it yet, the first one is checked. The
+  notice goes when the work item is loaded again after the gate's first run in the project.
 - **Lessonlock cannot see this work item as an app**: Jira refused the app's own read of the work item. Where the
   workflow has the gate, every gated transition of this work item is refused with `CHECKS_UNVERIFIABLE` until that
   changes. The notice names what to check; if you may edit the work item, choose whom to ask
@@ -80,8 +86,8 @@ A lesson's checks are of two kinds, and only one of them is done in the panel.
 
 An attestation (a check whose row offers **Attest…**). It is a person's statement that the thing was done, with
 evidence. Press **Attest…**; the row opens a field **Evidence: a link or a short note that shows it is done**; type the
-link or the note and press **Attest** (or **Cancel**). The row then reads **Done**, *Attested by* you with the time and
-the evidence as you typed it, and offers **Withdraw**. Anyone who may edit the work item attests, not only its
+link or the note and press **Attest** (or **Cancel**). The row then reads **Done**, *Attested by* you and
+the evidence as you typed it, and offers **Withdraw**; the time is in the audit log. Anyone who may edit the work item attests, not only its
 assignee; a person who may not edit it is refused with *You need permission to edit this work item to do this.* What
 the panel says under the field is true: *Lessonlock records your statement and the evidence as you typed it; it does
 not open the link or read any document.* Evidence that looks like a secret (a key, a token, a password) is refused and
@@ -108,9 +114,9 @@ the work item.
 ## Approve, send back, revoke
 
 Who may approve is set by the Jira administrator: by default anyone who may edit the work item; or only people with one
-Jira permission on it, in which case the panel says so under the approval line (*On this site only people with the
-Jira permission Resolve issues on the work item may approve it, send it back or revoke its approval (a Lessonlock
-admin setting).*). Either way the assignee does not approve their own work item, and the panel tells them: *You are
+Jira permission on it, in which case a person who lacks it finds the buttons disabled and reads under the approval
+line *On this site only people with the Jira permission Resolve issues on the work item may approve it, send it back
+or revoke its approval (a Lessonlock admin setting).*; a person who holds it sees no note. Either way the assignee does not approve their own work item, and the panel tells them: *You are
 the assignee, so another person approves this work item.* A work item nobody is assigned to can be approved by anyone
 who may approve. A single-user site turns the assignee rule off in the admin's settings, and every such approval is
 marked **self-approved** in the panel and the audit log.
@@ -119,7 +125,8 @@ marked **self-approved** in the panel and the audit log.
 (2 open)*. Press it. The panel answers *Approved at payments-db v2; stamp 3f9a1c2b4d5e. The same stamp appears in the
 audit log and in every message about this approval.*, the banner turns to `CLEARED`, and the approval line reads
 *Approved by* you *on* the time *at payments-db v2 · stamp 3f9a1c2b4d5e* with the lozenge **Current**. The knowledge
-version (`v2`) is how many lessons the team has confirmed for that component so far; the stamp hash is a fingerprint
+version (`v2`) is how many lessons have ever been confirmed for a component of that name across the whole site,
+retired ones included (a component `backend` in two projects shares one counter); the stamp hash is a fingerprint
 of what the approval covered (the components with their versions, the lessons, the attestations). Quote it when you
 talk about an approval: the gate's message, the expiry comment, the audit log and the AI assistants quote the same one.
 
@@ -133,7 +140,9 @@ An approval expires on its own for three reasons, and the panel says which under
 - *It expired because a component with lessons was added to this work item.* (`SCOPE_CHANGED`).
 - *It expired because a check was attested again after the approval.* (`EVIDENCE_CHANGED`).
 
-An expired approval is not deleted: the line stays, the audit log keeps it, and the expiry comment quotes its stamp.
+An expired approval is not deleted. Until someone approves again its line stays in the panel, marked **Expired** with
+the reason; after **Approve again** the panel shows the new approval only, and the earlier one remains in the expiry
+comment, which quotes its stamp, in the audit log and in the admin page's counts (seen on a demo site on 2026-12-15).
 It is the record of what the team knew then. Do the new checks (they carry **New since approval**) and press
 **Approve again**; the new approval gets a new stamp. Every reason is evaluated live, so taking the cause away (the
 component removed again) makes the same approval count again.
@@ -153,7 +162,9 @@ work item stays where it was.
 ## Lessons from an incident
 
 Lessons come from incidents. A work item counts as an incident when its type or a label contains *incident*,
-*postmortem*, *post-mortem* or *post-incident*, or when the Jira administrator listed other types and labels. On an
+*postmortem*, *post-mortem* or *post-incident*. Where the Jira administrator listed types and labels of their own
+(*Settings* → *What counts as an incident*), only a work item whose type or label is on that list counts, by its whole
+name, and the four default words no longer do. On an
 incident the panel leads with **Propose lessons from description**; on a closed incident that no lesson came out of,
 it asks the three postmortem questions first (what broke, what would have caught it, which component must carry the
 check). Lessons never apply to the incident they were learned from.
@@ -186,13 +197,15 @@ refused as already written.
 ### Draft with Forge LLM
 
 When the Jira administrator switched it on, an incident's panel shows **Draft with Forge LLM** next to **Propose
-lessons from description**. It is shown but disabled, with the reason, when the project's privacy level is SEALED or a
-daily limit is used up. Press it: the panel answers at once that the proposals appear within a minute, and you reload
+lessons from description**. It is shown but disabled, with the reason, when the project's privacy level is SEALED, a
+daily limit is used up, or the administrator switched AI off for the site. Press it: the panel answers at once that the proposals appear within a minute, and you reload
 the work item to see them. They have no proposer (*by Lessonlock, on a person's request*), so anyone who may edit the
 incident confirms them. Every AI-drafted lesson carries one of three marks: **Found in the postmortem** with the
 sentence it came from, **Not in the postmortem** (the model wrote it; check it against the incident before
 confirming), or **Not checked against the postmortem** (there was no text to check against). The Lessonlock agent in
-Rovo drafts the same way; the README's *With Rovo* has that recipe.
+Rovo drafts from the same text and its lessons carry the same three marks, with one difference: a lesson the agent
+saved names the person who asked as its proposer, so that person's **Confirm** is disabled as on any proposal of their
+own (seen on a demo site on 2026-12-15). The README's *With Rovo* has that recipe.
 
 ### Confirm, edit, reject
 
@@ -210,7 +223,7 @@ review*, *drafted through an MCP client*, …) and by whom. Nothing on it is a c
   one component and at least one check. The person who proposed a lesson does not confirm it; their card says *You
   proposed this lesson, so another person confirms it. You can still edit or reject it.* (a single-user site turns
   this off in the admin's settings). A proposal with no proposer, drafted through MCP or Forge LLM, is confirmed by
-  anyone who may edit the incident. The panel answers *Lesson confirmed. Knowledge versions now: payments-db v3.*
+  anyone who may edit the incident; one the Rovo agent saved has the person who asked as its proposer. The panel answers *Lesson confirmed. Knowledge versions now: payments-db v3.*
   and, when the lesson expires approvals of open work items, that those work items get a Lessonlock comment.
 - **Reject** withdraws it; rejecting your own proposal is always allowed. A rejected card is not deleted: it stays on the
   incident marked *Rejected*, and the same sentence is not proposed again from that incident (the same words written by hand are
@@ -264,7 +277,8 @@ not apply, and the panel then says *It applies in this project from now on*.
 A block that no check and no approval can clear in time, say a hotfix while a reviewer is away, is for a project
 administrator, and only when the Jira administrator allowed overrides (off by default). Ask them. They see
 **Override this block…** in the panel, write a reason of at least 10 characters, which is posted as their comment and
-kept in the audit log, and press **Override once**. The banner then reads **Passes once: a project admin overrode the
+kept in the audit log, and press **Override once**. A project administrator who is the work item's assignee is not
+offered the override unless the administrator allowed self-approval. The banner then reads **Passes once: a project admin overrode the
 block** with `OVERRIDDEN`, and the approval section shows **Block overridden** with the reason. The next gated
 transition goes through and uses it up; it lapses after 24 hours, or as soon as a lesson is confirmed for one of the
 work item's components, and the project admin can take it back with **Revoke override**. It is not an approval:
@@ -281,8 +295,9 @@ and the records in `docs/design/core-loop.md` say so:
   after nothing in Jira's newer view, which sends apps no change event at present. *Ready*, *Blocked*, *Expired*,
   *Passes once*, no word on an incident and the expanded view were seen (2026-12-10); the expanded view follows the
   panel's buttons, while the collapsed word keeps its old value until the entry is expanded or the page is reloaded.
-- **Revoke approval** and **Send back…** under an admin-chosen Jira permission by a person without *Edit issues*,
-  and the refusal of an editor without that permission (the sites available had one account).
+- **Revoke approval** and **Send back…** under an admin-chosen Jira permission by a person without *Edit issues*.
+  An editor without the chosen permission was seen on 2026-12-15: the buttons are disabled with the sentence above;
+  the server's own refusal behind them is covered by unit tests only.
 - An override lapsing after 24 hours (its revocation and its use by a transition were seen).
 - The Rovo agent drafting from an incident's comments (drafting from the description was seen; the comments are
   covered by unit tests).

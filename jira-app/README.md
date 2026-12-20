@@ -4,7 +4,7 @@ What the app does and how to try it: the [repository README](../README.md).
 
 ## Requirements
 
-- Node.js 24 and the Forge CLI 15 (`npm install -g @forge/cli`), signed in with `forge login`.
+- Node.js 24 and the Forge CLI 16 or later (`npm install -g @forge/cli`; CLI 15 rejects the manifest's `app.rovo` block), signed in with `forge login`.
 - To deploy your own copy: `forge register` gives the app a new ID in your Developer Space; the `app.id` in
   `manifest.yml` belongs to the authors' app.
 

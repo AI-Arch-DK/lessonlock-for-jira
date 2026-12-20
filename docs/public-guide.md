@@ -68,16 +68,17 @@ PRIVACY.md, TERMS.md       the privacy policy and end-user terms
 
 ## Build and test
 
-You need Node.js 24 (24.22.1 or later) and, to deploy, the Forge CLI 15 (`npm install -g @forge/cli`; CLI 15
-refuses older Node).
+You need Node.js 24 (24.22.1 or later) and, to lint a manifest and deploy, the Forge CLI 16 or later (`npm install -g
+@forge/cli`): CLI 15 rejects the `app.rovo` block of `jira-app/manifest.yml`. Each line from the repository root:
 
 ```
-cd jira-app && npm ci && npm test && npm run lint && forge lint
-cd bitbucket-app && npm ci && npm test && npm run lint && forge lint
-cd tools/lessonlock-gateway && npm test
+(cd jira-app && npm ci && npm test && npm run lint && forge lint)
+(cd bitbucket-app && npm ci && npm test && npm run lint && forge lint)
+(cd tools/lessonlock-gateway && npm test)
 ```
 
 `npm test` runs `node --test` over `test/**/*.test.mjs`. A test marked `todo` is a known defect pinned on purpose;
+it does not fail the run. CI (`.github/workflows/ci.yml`) runs the lint and the tests, not `forge lint` (run that
 
 Many tests read the texts as well as the code: the README, the guides and the skills are checked against the labels
 on the admin page, the controls in the panel and the reason codes. When you rename something on screen, the tests
@@ -133,7 +134,7 @@ letter means. Dates are 2026.
 | B | Bitbucket is a separate companion app (Jira and Bitbucket cannot share one Forge app). Its merge check is advisory on Free and Standard workspaces; the hard gate is a branch restriction where only the app may merge, plus *Merge with Lessonlock*. Pairing by an Ed25519 public key; the Jira app answers on a static web trigger with a reason code only. [Design](design/bitbucket-companion.md), [spike 06](spikes/06-companion-channel.md). |
 | C | Analysis is rule-based: confirmed lessons become checks. A Rovo agent explains and may draft lessons as proposals; a person confirms. Optional drafting with Atlassian-hosted Claude through Forge LLM, off by default, never for SEALED projects. |
 | D | Name *Lessonlock for Jira*; developed in a private repository and published at the submission. |
-| E | Node 24 and Forge CLI 15. |
+| E | Node 24 and the Forge CLI: 15 when decided, 16 or later since the manifest gained its `app.rovo` block on 2026-12-09. |
 | F | No Marketplace listing before judging ends. |
 | G | The Lessonlock actions are exposed as MCP tools (`rovo:mcp`) for ChatGPT, Claude and other clients. [Spike 05](spikes/05-rovo-mcp.md). |
 | H | No outbound AI provider in the app: a team brings its own model through an MCP client or the signed gateway, and nothing the app asks for leaves Atlassian. The only model the app calls itself is Forge LLM, optional. [Decision material](design/ai-provider-decision.md), [Forge LLM](design/forge-llm.md). |
@@ -141,7 +142,7 @@ letter means. Dates are 2026.
 | J | Lessons have provenance and history: the source quoted verbatim, "confirmed by N incidents", *Replace* that links the new lesson to the retired one (the old one keeps applying until the replacement is confirmed), and a scan for secrets and personal data before a lesson is stored. Retiring a lesson does not expire approvals. |
 | K | One Devpost submission: the Jira app; the companion is linked from the README. Jira Automation templates are an optional, no-code complement ([docs/automation](automation/README.md)). |
 | L | A stamp hash on every approval; a spike on team-managed projects ([spike 07](spikes/07-team-managed.md)); a Rovo skill; the README section on what the gate checks and what it does not; drafting from incident comments for OPEN and FILTERED projects. |
-| M | AI controls: drafting through MCP for OPEN projects, a site-wide AI switch, separate switches for Rovo and MCP, a daily cap, the *AI usage* view, grounding of drafted lessons in the postmortem, exports of the audit log and lessons, a default privacy level. |
+| M | AI controls: drafting through MCP for OPEN projects, a site-wide AI switch, a daily cap on AI requests, the *AI usage* view, grounding of drafted lessons in the postmortem, exports of the audit log and lessons, a default privacy level. The separate switches for the Rovo agent and for MCP clients that this decision first had were replaced by the AI access table of decision P. |
 | N | An MCP call may declare its model and route; Lessonlock cannot verify them, so they are shown as *declared, not verified*, and a declaration widens nothing by itself. |
 | O | The person who proposed a lesson cannot confirm it, and an assignee cannot approve their own work item, unless an admin switch allows it (for a single-person site). |
 | P | AI access by privacy level, adjustable per project: what the Rovo agent, external clients, models inside the organisation and models on the user's machine may each receive. |

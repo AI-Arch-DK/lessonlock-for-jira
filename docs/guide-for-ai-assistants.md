@@ -6,8 +6,8 @@ their screen at each step, and what to say when it does not. It is written to be
 *stop and ask*, stop.
 
 The walkthrough for a person is `README.md` (*Try it in ten minutes*); it is the same sequence as below, told for
-someone pressing the buttons. The administrator you are helping has two guides of their own —
-[install](guides/install.md) and [set up](guides/setup-admin.md) — and their team has
+someone pressing the buttons. The administrator you are helping has three guides of their own —
+[install](guides/install.md), [set up](guides/setup-admin.md) and [running it](guides/operate-admin.md) — and their team has
 [one for working on a work item](guides/operate-user.md). How the app decides what an AI client may be told is in the agent skill,
 [*How Lessonlock decides*][skill] — read it before you answer any question about privacy, and do not restate it from
 memory.
@@ -40,8 +40,12 @@ is on, Atlassian's sign-in for the MCP endpoint does not offer the site):
   components and their knowledge versions, the approval, the applicable lessons and their checks. This is the same
   evaluation the gate enforces.
 - `read-incident-postmortem` — read an incident's description and comments as text, where the AI access settings
-  grant your kind of client the incident text (by default projects at `OPEN`).
-- `propose-lessons` — store lessons you drafted as **proposals**. They are not checks and block nothing.
+  grant your kind of client the incident text (by default projects at `OPEN`). A project nobody set a level for is
+  at `FILTERED`, so on a fresh installation this tool refuses until the administrator sets the project to `OPEN` or
+  gives external clients the incident text for it.
+- `propose-lessons` — store lessons you drafted as **proposals**. They are not checks and block nothing. The person
+  you work for needs permission to edit the incident; without it the tool answers *You need permission to edit … to
+  draft lessons on it. Nothing was stored.*
 - `get-lessonlock-setup-status` — read back what the site is set up with and what is still missing: the checklist,
   where the gate has been seen, the settings and their values, the privacy levels, the registered gateways, the
   companion, and counts of lessons and approvals. Read-only; it changes nothing, and the answer says so. **Only for
@@ -96,7 +100,9 @@ The installation link is in `README.md` (and in the Devpost submission). You can
 
 - **Say what the permission screen will ask**, so it is not a surprise: *View Jira issue data*, *Create and manage
   issues* (the expiry comments and the sample work items) and *Personal data reporting API*.
-- **It worked when:** after "Installation successful", the admin page opens. Before the install finishes, its short
+- **It worked when:** the admin page opens. The dialog normally says "Installation successful" first, but it may go
+  on saying *Installing…* when the app is already there (seen on a demo site on 2026-12-09): after two minutes, try
+  the admin page anyway. Before the install finishes, its short
   address answers a plain Jira 404 — that means *not there yet*, not *broken*. For about a minute after it, the page
   says *Lessonlock could not load* while the app creates its database. Both are normal; wait, then reload.
 - The admin page is in Atlassian Administration, not in Jira's own menus:
@@ -145,9 +151,12 @@ rather than pressing on.
    `Hide from all work items`.
 6. **The first lesson** — the person's act, from end to end. On the incident they can press `Propose lessons from
    description` (rules, no AI), type one themselves with `Write a lesson`, or ask you to draft through
-   `read-incident-postmortem` and `propose-lessons`; then somebody presses `Confirm` — not the person who proposed
-   it, unless an administrator allowed that in step 3. **Sign:** the panel reports the component's knowledge version,
-   for example `payments-db v2`.
+   `read-incident-postmortem` and `propose-lessons`; then somebody presses `Confirm`: for a lesson the person proposed
+   in the panel, or asked the Lessonlock agent in Rovo to save, not that person, unless an administrator allowed it in
+   step 3; a lesson you stored through `propose-lessons` names no proposer (an MCP call carries no user), so anyone
+   who may edit the incident confirms it. **Sign:** each `Confirm` answers *Lesson confirmed. Knowledge versions now:
+   payments-db v1.* — the number counts the lessons confirmed for a component of that name on the site, so the first
+   is `v1` and the sample's second `v2`.
 
 ## What you can usefully do after that
 
@@ -156,7 +165,8 @@ rather than pressing on.
   `EVIDENCE_CHANGED`, `OVERRIDDEN` and `CHECKS_UNVERIFIABLE`. Quote the code and what it means for the person's next
   action; the table in `README.md` (*Reason codes*) is the reference.
 - **Draft lessons from an incident** where the settings allow it, and say plainly that each draft is a proposal, that
-  a person confirms it, and whether the app marked it *Found in the postmortem* or *Not in the postmortem*.
+  a person confirms it, and pass on the counts the answer gives: how many were *Found in the postmortem*, how many
+  *Not in the postmortem* and how many *Not checked against the postmortem*; the panel marks each card.
 - **Prepare a change before review:** list the open checks and what each one needs, so the person presses `Attest…`
   with their evidence once rather than three times. An attestation is their statement, with a link or a short note
   they type; a field rule needs the label, field or link the check names and then passes on its own.
@@ -172,10 +182,12 @@ rather than pressing on.
 | No Lessonlock panel on a work item | Nobody has added it there | Apps icon under the title → *Lessonlock*; for the whole project, the panel's `⋯` → *Show for all work items* (Jira administrators only) |
 | The panel is not offered at all, and a gated transition fails with *the app that provided validator "Lessonlock gate" is not allowed to access this project* | An organization data security policy blocks apps in the project; Jira refuses the transition itself and the gate is not asked | Ask an organization admin: Atlassian Administration → Security → Data protection → Data security policy |
 | A transition is refused with `CHECKS_UNVERIFIABLE` and *cannot see … as an app* | Jira refuses the app's own read of that work item | The message names what to check: the project's permission scheme and the work item's security level. A data security policy is not this case (the row above). A person who may edit it can send the request from the panel |
-| Your tool call is refused with *AI assistants are disabled* | The main switch is off, or your kind of client is off for that project | Only an administrator can change it; say so and stop |
+| Your tool call is refused with *AI assistants are disabled by the Jira administrator* | The main switch is off, or your kind of client is *Off* at every privacy level and in every project (the text then names the kind of client) | Only an administrator can change it; say so and stop |
+| `get-lessonlock-status` answers *Lessonlock does not share anything about PAY-5 with this AI assistant: …* and names a privacy level | The AI access of that project, or of a project one of its lessons came from, gives your kind of client nothing: the default for an external client at `SEALED`, or *Off* in that project | Send the person to the Lessonlock panel; only an administrator can widen the project |
 | Your tool call is refused with the daily limit | The site's cap is used up for this UTC day | It resets at 00:00 UTC |
 | `read-incident-postmortem` refuses, status still works | The project's AI access does not grant your kind of client the incident text | The person can propose with rules in the panel instead, or an admin can widen that project |
-| A proposal cannot be confirmed by the person who asked you to draft it | The proposer does not confirm their own lesson | Another person confirms it, or an admin allows self-confirmation on a single-user site |
+| **Confirm** is disabled on a proposal, with *You proposed this lesson, so another person confirms it.* | The person proposed it in the panel, or asked the Lessonlock agent in Rovo to save it: the proposer does not confirm their own lesson. A lesson you stored through `propose-lessons` names no proposer, so anyone who may edit the incident confirms it, the person who asked you included | Another person confirms it, or an admin allows self-confirmation on a single-user site |
+| The MCP endpoint answers *… is not allowed to expose its tools over the external MCP endpoint on this site* | Confluence is connected to the app; an issue Atlassian acknowledged on 2026-11-05 | The site admin switches *Expose tools to MCP-compatible apps* off and on again (README, *From a Confluence postmortem*) |
 | The panel still says `CLEARED` after a Jira field changed | The panel reads the work item when it opens and after its own buttons | Reload the work item; the gate evaluates live either way |
 
 ## Facts not to get wrong
@@ -186,7 +198,9 @@ rather than pressing on.
 - **Secrets are replaced before any incident text leaves the app**, at every level — the ones its scanner recognises,
   which is a guard against the common accident, not a data-loss-prevention system.
 - **A declared model or route is declared, not verified.** Saying `host-local` buys nothing; only a request signed by
-  a gateway the administrator registered is answered as local or internal.
+  a gateway the administrator registered is answered as local or internal. The signature proves that the request
+  passed through that gateway, not where the model runs, and until the administrator gives that row levels of its own
+  a signed request gets exactly what an external client gets.
 - **Nothing the app asks for leaves Atlassian**; the one model it calls itself, *Draft with Forge LLM*, runs on
   Atlassian's platform, is off by default and never used at `SEALED`.
 - **The app cannot read which workflows carry its gate.** It reports only where it has seen the gate run, and says
