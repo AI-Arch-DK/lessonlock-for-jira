@@ -246,9 +246,13 @@ that fails delivers the event and the function decides). The new module is a min
   lessons apply is unknown and the panel already warns there.
 - **The window.** The validator runs during the transition and the event arrives after it, so a sighting on the same
   project and transition (`gate_sightings`, by status IDs) within **±60 s** (`BYPASS_WINDOW_MS`) of the event means
-  the gate judged it (`gate-seen`); both sides, because the database clock and the function clock can differ. Two
-  work items on the same transition within a minute, one through the gate and one past it, hide the second: a missed
-  bypass, never a false one. A sighting older than the window says nothing about this change.
+  the gate judged it (`gate-seen`); both sides, because the database clock and the function clock can differ. Since
+  2026-11-21 the sighting must also name the same work item (`gateRanOn`, `last_issue_key`): a run of the gate on
+  another work item on that transition does not hide a bypass. The sighting row keeps only the last work item per
+  project and transition, so when a second work item meets the gate on the same transition before the first one's
+  event arrives, the first is not matched and is recorded as bypassed although the gate judged it: a false record is
+  possible there (corrected on 2026-12-20 from the code, `store/sightings.js` and `core/bypass.js`; not seen live; the
+  detector is off by default). A sighting older than the window says nothing about this change.
 - **The record** (`gate_bypasses`, v029): one row per project and transition, like a sighting, with first and last
   time, a count and the last work item key; no account ID, since who moved the work item is in Jira's own history.
   The admin page shows it as the fourth state **Bypassed** (a failure, sorted before the warnings) with the column
