@@ -727,6 +727,21 @@ test('S8: a work item the gate refused does not hide a status change of another 
   assert.equal(outcome, OUTCOMES.BYPASSED);
 });
 
+// The other direction of the two tests above (found 2026-12-20 by reading the
+// code): the gate judged both work items, the second one seconds after the
+// first, and the first one's event arrives after the second run. The delays
+// seen between a status change and its event were 3 to 16 seconds.
+test('S8: a work item the gate judged is not recorded as bypassed when the gate runs on another work item on the same transition before its event arrives', { todo: 'the sighting keeps only the last work item per transition, so the first one is not matched' }, async () => {
+  resetDb();
+  await GATE_RAN('2026-11-20T12:00:00.000Z', { issueKey: 'LJC-7' });
+  await GATE_RAN('2026-11-20T12:00:03.000Z', { issueKey: 'LJC-8' });
+  const first = await detect(transitionEvent({ key: 'LJC-7' }), { at: '2026-11-20T12:00:05.000Z', result: lessonsApply('LJC-7') });
+  assert.equal(first.outcome, OUTCOMES.GATE_SEEN, 'the gate ran on LJC-7 five seconds before its event');
+  const second = await detect(transitionEvent({ key: 'LJC-8' }), { at: '2026-11-20T12:00:08.000Z', result: lessonsApply('LJC-8') });
+  assert.equal(second.outcome, OUTCOMES.GATE_SEEN);
+  assert.equal(db.bypasses.size, 0, 'a gated transition is never shown as Bypassed');
+});
+
 test('S8: end to end, a bypass from the detector closes when the gate runs later and the page shows Gate seen again', async () => {
   resetDb();
   await detect(transitionEvent(), { at: '2026-11-20T12:00:00.000Z' });
