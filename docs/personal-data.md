@@ -73,6 +73,9 @@ Design for item 4 (implemented 2026-11-06):
   2026-06-17). The cycle is kept per account instead: a run reports only accounts whose last report is at least 7 days
   old, so each account is reported once every 7 days, a new one within a day, and a run after a 429 picks up the rest
   the next day.
+- Since 2026-12-20 the same daily function, being the app's one daily job, also removes the gate's runs by work item
+  (`gate_runs`, v031) that are older than 24 hours. Those rows hold a work item key, two status IDs and a time, and
+  no account ID, so they are not part of the report.
 - The job collects the distinct account IDs from every `*_by`, `actor` and `reviewer` column with their oldest
   timestamp (one `UNION ALL` statement; the list is `ACCOUNT_COLUMNS` in `src/core/personal.js`, and a unit test fails
   when a VARCHAR(128) column in the schema is missing from it) and calls `privacy.reportPersonalData` one batch of 90

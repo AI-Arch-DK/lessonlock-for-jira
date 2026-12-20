@@ -62,8 +62,10 @@ The app stores what its users enter or confirm in the Lessonlock panel of a Jira
   and last ran there, how often, its last reason code and the key of the last work item; per project, how many
   approvals and attestations happened there and when the last one did; and, when a Jira admin switches the detector
   of transitions that bypass the gate on, for each project and transition, when a work item that lessons apply to
-  changed status without the gate, how often and the key of the last one. The detector also counts, per day, how
-  often Jira invoked it. No account IDs: who moved a work item is in Jira's own history.
+  changed status without the gate, how often and the key of the last one. For that detector the app also keeps, for
+  one day, when its workflow rule last ran on a work item and transition: the work item's key, the two status IDs and
+  the time. The detector also counts, per day, how often Jira invoked it. No account IDs: who moved a work item is in
+  Jira's own history.
 - **Audit log**: one entry per action above — the account ID of the person, the action, the time, the work item ID
   and lesson identifier, and the details of the action. The details hold text: the evidence of an attestation as the
   person typed it, the titles of the lesson and check concerned (and of the lesson a replacement replaces), component
@@ -321,7 +323,8 @@ transition. The audit log exists so that a team can see who decided what.
   complete. Some things are changed in place: a proposed lesson edited before it is confirmed keeps only its latest
   wording (the audit log records that it was edited, not the earlier text); a setting keeps only its current value
   (each change is an audit log entry); and the expiry notice job drops a claim it could not finish, so that the notice
-  is tried again.
+  is tried again. One kind of record is short-lived: the note of when the workflow rule last ran on a work item and
+  transition is removed by the daily job once it is older than 24 hours.
 - **Uninstall**: when a site admin uninstalls the app, Atlassian deletes the app's data. It is first soft-deleted and
   then destroyed at the end of Atlassian's retention period, as described in
   [Data lifecycle for Forge-hosted storage](https://developer.atlassian.com/platform/forge/storage-reference/hosted-storage-data-lifecycle/).
