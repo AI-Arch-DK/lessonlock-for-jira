@@ -344,11 +344,13 @@ changelog changes `status`:
   month's counts, so the cost can be judged against Forge's free allowance before switching detection on.
 - **Off by default.** Off, the function counts and returns. On, it evaluates the work item as the gate would; no
   applicable lesson, or a work item the app cannot read, records nothing.
-- **The window.** The validator runs during the transition and the event arrives after it, so a gate sighting on the
-  same project and transition within ±60 seconds, naming the same work item, means the gate judged it; a run of the
-  gate on another work item does not hide a bypass. The record keeps only the last work item per transition, so when a
-  second work item meets the gate on the same transition before the first one's event arrives, the first can be
-  recorded as bypassed although the gate judged it (from the code; not seen live).
+- **The window.** The validator runs during the transition and the event arrives after it, so a run of the gate on
+  the same work item and transition within ±60 seconds of the event means the gate judged it; a run of the gate on
+  another work item does not hide a bypass. The gate records each run by work item, so work items that meet the gate
+  on the same transition seconds apart are each matched to their own run. Until 2026-12-20 the gate kept only the
+  last work item per transition, and the first of two such work items could be recorded as bypassed although the gate
+  judged it: found by reading the code, reproduced and fixed with tests; neither the false record nor the fix was run
+  on a live site.
 - **The record** holds project, transition, count, times and the last work item key — no account IDs; who moved the
   work item is in Jira's own history. A bypass is open until the gate runs on that transition again, then stays
   listed as history.

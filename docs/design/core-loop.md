@@ -207,6 +207,8 @@ by the traces of its own work (`core/sightings.js`, `store/sightings.js`): every
 `INSERT … ON DUPLICATE KEY UPDATE`, the project (from the work item, or from its key when the app could not read it),
 the transition's status IDs, the outcome and the work item (`gate_sightings`, v026); every approval and attestation in
 the panel records the project it happened in (`project_activity`, v027). Neither write can fail the gate or the action.
+Since 2026-12-20 the gate also writes, in parallel with the sighting, its run on that work item (`gate_runs`, v031),
+which only the detector of the next section reads.
 The admin page's **Get started** tab ends with *Where the gate has been seen*: per project (the admin's list, plus any
 project the sightings or the activity name), the transitions the gate ran on with their status names (`GET
 /rest/api/3/status`, as the admin), the runs, the last outcome and the last work item; three states, warnings first:
@@ -244,15 +246,25 @@ that fails delivers the event and the function decides). The new module is a min
   No work item or no applicable lesson: nothing recorded (`no-lessons`; the gate would have passed with
   `NO_LESSONS`). A work item the app cannot read (S1): nothing recorded either (`item-unreadable`), since whether
   lessons apply is unknown and the panel already warns there.
-- **The window.** The validator runs during the transition and the event arrives after it, so a sighting on the same
-  project and transition (`gate_sightings`, by status IDs) within **±60 s** (`BYPASS_WINDOW_MS`) of the event means
-  the gate judged it (`gate-seen`); both sides, because the database clock and the function clock can differ. Since
-  2026-11-21 the sighting must also name the same work item (`gateRanOn`, `last_issue_key`): a run of the gate on
-  another work item on that transition does not hide a bypass. The sighting row keeps only the last work item per
-  project and transition, so when a second work item meets the gate on the same transition before the first one's
-  event arrives, the first is not matched and is recorded as bypassed although the gate judged it: a false record is
-  possible there (corrected on 2026-12-20 from the code, `store/sightings.js` and `core/bypass.js`; not seen live; the
-  detector is off by default). A sighting older than the window says nothing about this change.
+- **The window.** The validator runs during the transition and the event arrives after it, so a run of the gate on
+  the same work item and transition within **±60 s** (`BYPASS_WINDOW_MS`) of the event means the gate judged it
+  (`gate-seen`); both sides, because the database clock and the function clock can differ. The gate leaves two traces
+  of a run, written in parallel, one statement each: the sighting of the project and transition (`gate_sightings`, by
+  status IDs, S7) and the run on that work item (`gate_runs`, v031: the work item key, the status IDs and the time of
+  the last run). The detector reads the run on the event's work item (`lastRunOf`) and the sightings, and `gateJudged`
+  (`core/bypass.js`) says the gate judged the change when that run lies within the window, or when the sighting of the
+  transition lies within it and names the same work item or none (`gateRanOn`, the rule of 2026-11-21, kept so that a
+  run whose own row could not be written still counts). A run of the gate on another work item on that transition does
+  not hide a bypass. **Corrected 2026-12-20.** Until then the sighting was the only trace, and it keeps only the last
+  work item per project and transition: when a second work item met the gate on the same transition before the first
+  one's event arrived, the first was not matched and was recorded as bypassed although the gate judged it. Found by
+  reading the code (`store/sightings.js`, `core/bypass.js`), reproduced by a test and fixed with `gate_runs`; neither
+  the false record nor the fix has been run on a live site, and the detector is off by default. A run older than the
+  window says nothing about this change, so an event delivered later than the window is still recorded as bypassed.
+  Neither write can fail the gate: a run that cannot be written is logged (`gate-run-write-failed`). When the runs
+  cannot be read (after an upgrade, until v031 is applied) the detector logs `detector-error` and records nothing
+  rather than guess. Rows of `gate_runs` older than `GATE_RUN_KEEP_HOURS` (24) are removed once a day by the daily job
+  (`personal.js`, `pruneRuns`, after its schema check); a removal that fails is logged and does not stop that job.
 - **The record** (`gate_bypasses`, v029): one row per project and transition, like a sighting, with first and last
   time, a count and the last work item key; no account ID, since who moved the work item is in Jira's own history.
   The admin page shows it as the fourth state **Bypassed** (a failure, sorted before the warnings) with the column
@@ -956,6 +968,7 @@ that a failure halfway leaves the gate closed, never open.
 | `settings` | `setting_key`, `value_json`, `updated_by`, `updated_at` | `allowSelfApproval`; `allowProjectAdminOverride`; AI controls `aiEnabled`, `aiRovoEnabled`, `aiMcpEnabled`, `aiDailyCap`; `defaultPrivacyLevel` and `privacy.project.<id>`; the trust switches `trust.internal.project.<id>` and `trust.hostlocal.project.<id>` of N2, **no longer read or written** since decision P and left where they are (`store/settings.js`); `aiPrices`, `aiMonthlyBudget` (N3); `companion.secret`, `companion.pairing`; `lessonScope` (S2), `approverPermission` (S3), `gateSubtasks` (S4), `detectBypasses` (S8). |
 | `ai_daily_usage` | `usage_day` PK (UTC `YYYY-MM-DD`), `used` | The daily AI limit as a counter, raised by one conditional `UPDATE` per request (K3, v017); counts only. |
 | `gate_sightings` | PK (`project_key`, `from_status`, `to_status`), `project_id`, `first_seen`, `last_seen`, `seen_count`, `last_code`, `last_pass`, `last_issue_key` | Where the gate ran (S7, v026): one row per project and transition, raised in one `INSERT … ON DUPLICATE KEY UPDATE`; the project comes from the work item's key when the app could not read it. No account ID. Never read by the gate. |
+| `gate_runs` | PK (`issue_key`, `from_status`, `to_status`), `ran_at` | The gate's runs by work item (S8, v031, 2026-12-20): one row per work item key and transition with the time of the last run, written by the gate in parallel with the sighting; the detector matches a status change to it. Rows older than 24 hours are removed by the daily job. No account ID. Never read by the gate. |
 | `project_activity` | `project_key` PK, `project_id`, `approvals`, `attestations`, `last_at` | Approvals and attestations per project (S7, v027), so the admin page can warn where Lessonlock is used but the gate never ran. No account ID. |
 | `trigger_usage` | PK (`usage_day`, `trigger_key`), `invocations` | Invocations of the detector of decision S8 per UTC day (v028): the measurement an admin reads before switching detection on; counts only. |
 | `gate_bypasses` | PK (`project_key`, `from_status`, `to_status`), `project_id`, `first_seen`, `last_seen`, `seen_count`, `last_issue_key` | Status changes of work items that lessons apply to that went through without the gate (S8, v029), one row per project and transition. No account ID. Never read by the gate. |
