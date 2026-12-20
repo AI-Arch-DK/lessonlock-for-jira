@@ -2,7 +2,6 @@
 
 Draft 2, 2026-11-16 (draft 1 the same day, corrected after an evidence audit of every claim against the code and the
 live records). Update 2026-12-02: kept in step with the code and the live records since, most recently on this date.
-Update 2026-12-09: *What is actually different* gained a dated paragraph after a second reading of the field.
 Update 2026-12-11: in *What is actually different*, control over people and AI is the second difference, points 4
 to 6, ahead of provenance; the points were renumbered.
 Sources: `docs/design/core-loop.md` (the rules and the dated *Verified …* runs),
@@ -103,30 +102,20 @@ The people it changes work for:
 
 ## What is actually different
 
-sample, not the whole field: about twenty build some form of decision memory, about eight build a release or merge
-gate, and **at least five invalidate an approval when something changes**. Shipped apps do it too, and so does
-compliance tooling, where a policy version bump triggers re-attestation. "Approvals expire" is therefore not a
-differentiator, and we do not pitch it as one.
-
-READMEs and manifests of the twelve closest to this idea, the rest by their descriptions. Two more things are no
-check in Bitbucket. So "a gate that uses past incidents" and "Jira plus Bitbucket" are not differentiators either,
-and we do not pitch them as such. What we still did not find in any entry we read: a lesson that is a check a person
-confirmed, with its provenance, rather than a score over raw history (points 7 and 8 below); an approval with a
-stamp that lapses because the team confirmed a lesson, and stays in the history (points 1 to 3); privacy levels that
-decide what an AI client may be told, with the requests in the audit log (point 5); and a signed gateway for a local
-model (point 6). The short form: approvals expire because the team learned something.
-
-What we did not find elsewhere is, first, the **cause** and the **reach** of an expiry (points 1 to 3), and second,
-**control**: who may do what on a lesson or a change, and what each AI client may be told (points 4 to 6). The rest
-holds those two up:
+Lessonlock is not the only app that blocks a transition, expires an approval when something changes, uses past
+incidents at a gate, or pairs Jira with a merge check in Bitbucket, so none of those is the claim. The claim is,
+first, the **cause** and the **reach** of an expiry (points 1 to 3), and second, **control**: who may do what on a
+lesson or a change, and what each AI client may be told (points 4 to 6). The short form: approvals expire because
+the team learned something. The rest holds those two up:
 
 1. **An approval lapses for three reasons, and the first one is ours.** A component with lessons added to the work
    item (`SCOPE_CHANGED`) and a check attested again after the approval (`EVIDENCE_CHANGED`) also end it — they are
-   elsewhere is `KNOWLEDGE_CHANGED`: **a person confirmed a lesson learned from an incident**, and from that moment
+   in the reason-code table, and other approval tools do the same kind of thing. The one that is Lessonlock's own
+   is `KNOWLEDGE_CHANGED`: **a person confirmed a lesson learned from an incident**, and from that moment
    every approval stamped at an older knowledge version of that component stops letting changes through. Not a
    timer, and not a document someone edited: an act of the team learning something.
 2. **That one confirmation reaches every change on the component**, not the work item in front of you. Reach alone
-   is not unique either — what we have not found anywhere else is the pair: this cause with this reach.
+   is not new either; what counts is the pair: this cause with this reach.
 3. **The expired approval is not deleted.** It stays in the history as what the team knew then; it just no longer
    lets the change through while the cause stands — and because the gate computes this live rather than writing the
    approval off, removing the cause (the component taken off the work item, the lesson retired) makes the same
@@ -155,8 +144,7 @@ holds those two up:
    incident text separately. An answer
    that draws on several projects gets only what every one of them allows, and a project that cannot be read allows
    nothing. Above the table sit a main switch for every AI client and a daily limit that refuses, and a stored AI
-   setting that cannot be read refuses every AI request rather than guess. Among the Codegeist entries we read, no
-   other had per-project privacy levels for AI.
+   setting that cannot be read refuses every AI request rather than guess.
 6. **A declared route buys nothing; a signature does.** An MCP call carries no client identity, and in a live run a
    model running on our own machine declared OpenRouter on its own when it was not told what to say. So "my model is
    local" is treated as an attestation, not a fact: the panel and the audit log say **declared, not verified**. To be
