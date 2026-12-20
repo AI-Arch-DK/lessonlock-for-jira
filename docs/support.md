@@ -31,7 +31,9 @@ them.
 
 ## What to include in a report
 
-- The app version, from the admin page.
+- The date, and the app's version if you can see it: the Lessonlock admin page does not show one; Atlassian
+  Administration → **Connected apps** → *Lessonlock for Jira* → **View app details** is where Atlassian describes the
+  installed app.
 - The reason code the gate or the panel showed, for example `CHECKS_UNVERIFIABLE`, and the work item's key.
 - The stamp hash, if the message quotes one.
 - The time of the audit log entry that matches, from the admin page's *Audit log* tab.
