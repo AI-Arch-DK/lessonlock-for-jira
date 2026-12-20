@@ -311,8 +311,8 @@ what it may do itself.
    column) says in one word what the gate does with it, *Blocked* here (*Ready*, *Expired*, *Passes once*; nothing
    where no lesson applies), and expanded it gives the reason code, the count of open checks, the approval's stamp
    hash once there is one, and a pointer to the panel. That one word is read when the work item loads: after a button
-   of the panel it may keep the earlier word until you reload the work item, while the expanded entry follows the
-   panel at once (the lag was seen on a demo site on 2026-12-15). Try to move it to **Done**: Jira refuses with
+   of the panel it keeps the earlier word until you expand the entry or reload the work item, while the expanded
+   entry follows the panel at once (the lag was seen on a demo site on 2026-12-15). Try to move it to **Done**: Jira refuses with
    *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. On a transition without a screen, as in the default
    workflow, the refusal is a notice *Transition failed* at the bottom left of the page, and Jira may cut a long
    message short there; the panel's banner has it whole (seen on a demo site on 2026-12-15). First add the label
@@ -322,14 +322,18 @@ what it may do itself.
    lessons in). Then, in the panel, **Attest…** the two attestation checks with a short note
    of evidence: the panel reads the work item again after each of its own
    actions, so the label check turns **Done** too (if the panel still shows it open, reload the work item). Press
-   **Approve**: the panel shows **CLEARED**, the column *Ready* (after a reload, if it still says *Blocked*), and the
+   **Approve**: the panel shows **CLEARED**, the column *Ready* (once expanded or reloaded, if it still says
+   *Blocked*), and the
    approval line carries the knowledge version
    and a stamp hash, for example `at payments-db v2 · stamp 3f9a1c2b4d5e`, and the lozenge **Current**. (The sample change is
    unassigned, so this is not a self-approval and nothing says it is; the note appears when the work item is
    assigned to the person approving it.) Leave the work item open for the next step.
 9. **Watch the approval expire.** Back on the incident, **Write a lesson**, type for example *Check replica lag on
    payments-db before running a backfill.*, press **Propose**, then **Confirm** it: `payments-db v3`. Within seconds
-   Lessonlock comments on the change; its panel now shows the approval as **Expired** and the new lesson as **New since
+   Lessonlock comments on the change. Reload the change, or open it again: a tab left open from step 8 can go on
+   saying **CLEARED**, because Jira's newer work item view does not tell apps that a work item changed (see
+   `SCOPE_CHANGED` under *More to try*; this is from the code and the record of 2026-12-11, not tried on this step).
+   Its panel now shows the approval as **Expired** and the new lesson as **New since
    approval**, the right-hand column says *Expired*, and moving it to Done is refused with *"Lessonlock: KNOWLEDGE_CHANGED … (payments-db v2 → v3, stamp
    3f9a1c2b4d5e)"*. The
    comment names the expired approval by the stamp hash from step 8, and the audit log quotes the same hash: the old
@@ -404,7 +408,7 @@ what it may do itself.
   8. **Override a block:** **Settings** → *Allow project admins to override a block* on. On the sample change press
      **Revoke approval** (the gate now blocks it), then **Override this block…** with a reason; **Override once**
      stays disabled until the reason has ten characters. The panel says *Passes once: a project admin overrode the
-     block*, with `OVERRIDDEN` (and so does the right-hand column, after a reload if it still says *Blocked*); the next
+     block*, with `OVERRIDDEN` (and so does the right-hand column, once expanded or reloaded); the next
      move
      to Done passes and uses the override up (reload the work item to see it gone), and the audit log has *Block
      overridden* with your reason, then *Override used*. You cannot override a work item assigned to you while the
