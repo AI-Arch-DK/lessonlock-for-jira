@@ -17,7 +17,8 @@ it by its address (`/jira/settings/apps/get-started/<appId>/<envId>`, in [instal
 it to Jira administrators only, and every button on it checks again on the server that the person is one.
 
 The page has six tabs: **Get started**, **Settings**, **Bitbucket**, **Audit log**, **AI usage**, **Lesson map**.
-A green or grey notice at the top reports the outcome of the last button pressed. Switching tabs reloads the page's
+A green notice (done) or a red one (refused, with the reason) at the top reports the outcome of the last button
+pressed. Switching tabs reloads the page's
 data, so a count that seems stale changes when you switch away and back, or press **Refresh**.
 
 ## Who may do what, and what AI may be told
@@ -110,6 +111,9 @@ Toggle **Allow one person to confirm their own proposals and approve their own w
 by default. Off: the person who proposed a lesson cannot confirm it, and the assignee cannot approve their own work
 item or revoke its approval. On: both are allowed; every self-confirmation and self-approval is marked in the audit
 log, and a self-approval in the approval itself. Needed on a single-user trial site; keep it off for team work.
+A lesson the Rovo agent saved counts as proposed by the person who asked the agent, so that person does not confirm
+it while this is off; a draft through an MCP client or by Atlassian-hosted Claude names no proposer, and anyone who
+may edit the incident confirms it.
 
 ### Overrides by project admins
 
@@ -131,14 +135,16 @@ next gated transition with a written reason (10 to 2000 characters, scanned for 
 - In Bitbucket the companion treats an overridden block as a block: the pull request stays blocked.
 
 The assignee rule above applies: a project admin does not override their own work item unless self-approval is
-allowed. In a Jira Service Management project the reason was posted as a public comment on 2026-11-09 and the
-internal-comment fix followed for *Send back*; whether the override comment is internal there now is **not verified
-live**.
+allowed. In a Jira Service Management project the reason was posted as a public comment on 2026-11-09; since the
+fix every Lessonlock comment, the override's included, is sent with the service desk's internal-comment property. That
+the override comment shows as internal there is **not verified live** (it was for *Send back* and the expiry
+comment).
 
 ### Who may approve and send back
 
 Select **Who may approve and send back**: *Anyone who may edit the work item (default)*, or *People with Resolve issues
-/ Close issues / Transition issues / Administer projects on the work item*. With a permission chosen, only people who
+/ Close issues / Transition issues / Administer projects on the work item*. The choice applies as soon as it is
+selected (*Now … may approve and send back.*); there is no Save button. With a permission chosen, only people who
 hold it on the work item (asked of Jira as that person, so each project's permission scheme decides) may approve,
 send back from review and revoke an approval, whether or not they may edit. The assignee still does not approve
 their own work item unless self-approval is allowed. Attesting checks and proposing or deciding lessons still need
@@ -166,23 +172,27 @@ The gate, the expiry job, the panel, the AI answers and the Bitbucket companion 
 
 Toggle **Apply the gate to sub-tasks**. On by default: a sub-task with a component that has lessons needs its own
 checks and approval. Off: no lesson applies to a work item of a type Jira marks as a sub-task, whatever its
-components; it passes with `NO_LESSONS` and its panel says *it is a sub-task, and on this site the gate does not apply
-to sub-tasks*. Its parent is checked as before, so with this off, put the components on the parent.
+components; it passes with `NO_LESSONS` and its panel says *This is a sub-task, and on this site the gate does not
+apply to sub-tasks (a Lessonlock admin setting).* Its parent is checked as before, so with this off, put the components on the parent.
 
 ### Transitions that bypass the gate
 
 Toggle **Detect transitions that bypass the gate**. Off by default. Jira sends Lessonlock an event for every status
 change of a work item on the site whether the switch is on or off, and each event is one function invocation that
 counts against the app's Forge allowance. Off, the detector only counts them: the line *N status changes received
-today, M this month* is the cost you would pay, read it before switching on. On, for a status change into a status of
+today, M this month* is what the detector already costs the app's Forge allowance, on or off; read it before
+switching on, which adds a read of the work item for each status change into a *Done* status. On, for a status change into a status of
 the *Done* category it reads the work item as the gate would; when confirmed lessons apply to it and the gate did
 not run on that transition in that project within a minute, the transition is recorded as **Bypassed** (project,
 transition, work item, time; no account ID). Other status changes are only counted. Nothing is blocked after the
 fact.
 
 What it cannot see: Jira sends no event for a work item under a security level that leaves out the app's role, so a
-status change there is neither counted nor judged. Two work items on the same transition within one minute, one
-through the gate and one past it, hide the second: a missed bypass, never a false one.
+status change there is neither counted nor judged: a missed bypass. The detector matches a status change to the
+gate's run on the same work item, so a run of the gate on another work item on that transition does not hide it. The
+gate's record keeps only the last work item per transition: when a second work item meets the gate on the same
+transition in the seconds before the first one's event arrives, the first can be recorded as *Bypassed* although the
+gate judged it (from the code; not seen live).
 
 ### What counts as an incident
 
@@ -208,6 +218,7 @@ and keep working whatever is set here.
   its place before anything is read, by one conditional update, so requests at the same moment cannot exceed the
   limit; a request the switches refuse takes no place. Above the limit: *Lessonlock's daily limit of N AI requests for
   this site is used up; it resets at 00:00 UTC.* The line *AI requests today: N of M* counts the places taken today.
+  The limit counts requests to Lessonlock; it is not a limit on money or on Rovo credits.
 - A red box **AI requests are refused: a stored AI setting is not valid** names the setting whose stored value could
   not be read; until it is set again every AI request is refused rather than guessed at, each refusal audited as *an
   AI setting is not valid* (**not verified live**: the page writes only valid values, so this rests on unit tests).
@@ -223,7 +234,7 @@ this site (0 = no limit; the day starts at 00:00 UTC)**, 20 by default, with **S
 On, the panel of an incident in an **OPEN** or **FILTERED** project gets a button **Draft with Forge LLM**. A press
 sends the incident's summary, description and comments, as the person who pressed sees them, cut as for the Rovo
 agent and with every secret replaced, to Claude Haiku 4.5 hosted by Atlassian through the Forge LLM API, on a
-queue; the proposals appear in the panel within a minute, with no person as proposer, each marked *Found in the
+queue; the proposals are stored within a minute (reload the work item to see them), with no person as proposer, each marked *Found in the
 postmortem* or *Not in the postmortem*, and a person confirms, edits or rejects them. The text stays on Atlassian's
 platform and is not kept after the call. **SEALED** projects never send it: the button is shown disabled with the
 reason, and a project's AI access adjustments do not widen this.
@@ -266,7 +277,7 @@ hold in the table and in every project's adjustments; the selects offer nothing 
 
 When an answer draws on several projects (a lesson learned in one applies to a work item in another), the client gets
 what every one of them allows. Every request is in the audit log with what it got and from where (*the level's
-defaults* or *the project's adjustments*). **Reset the AI access table to its defaults** appears only when a stored
+defaults* or *adjusted for the project by an admin*). **Reset the AI access table to its defaults** appears only when a stored
 table is not valid; then every AI request is refused until you press it (**not verified live**).
 
 A route an MCP client declares (`host-local`, `org-internal`) counts for nothing on its own: in a test run a model on
@@ -278,7 +289,9 @@ Fields **Name**, **Where it runs** (*On the user's machine* / *Inside your organ
 gateway**. A gateway (`tools/lessonlock-gateway/` in the repository) runs between the user's MCP client and
 Atlassian and signs each request with an Ed25519 private key that never leaves it; Lessonlock stores only the public
 key, so nothing here is secret. A signature covers one tool, one work item and one declaration, for five minutes,
-once; anything else is answered as an external client, never refused for it.
+once; anything else is answered as an external client, never refused for it. A valid signature proves that the request
+passed through a gateway you registered, not where the model runs: *Where it runs* is your statement about that
+gateway, and the route and model in an entry are declared, not verified.
 
 After **Add gateway** a green box headed *Add the ID of "\<name\>" to the gateway's gateway.json* shows the whole
 `gateway.json` to save next to the private key file: `gatewayId`, `privateKeyFile` (a placeholder name to change if
@@ -298,7 +311,8 @@ registered as *Inside your organisation* are **not verified live**; the rest was
 A table of **Model**, **Input $/1M**, **Output $/1M** with **Remove** per row and **Save price** for a new one; empty at
 first, Lessonlock ships no prices. The model name is the one external AI clients declare, letter case ignored. At
 most 50 models, prices from 0 to 10000. A request whose model is not declared or not listed is priced at the highest
-input and the highest output price in the table, so the estimate errs high. The Rovo agent is not priced here:
+input and the highest output price in the table, not at nothing. The prices are the ones you enter, and the estimate
+as a whole stays a lower bound, because the client's own prompts and reasoning are not seen (**AI usage**). The Rovo agent is not priced here:
 Atlassian charges Rovo credits to the organisation.
 
 **Monthly budget in US dollars, for a warning on the AI usage tab from 80 % (0 = none)** with **Save budget**. The budget
@@ -357,7 +371,8 @@ Nothing is ever removed from the log: the code has no deletion path and no reten
 Actions recorded: *Lesson proposed*, *Lesson edited*, *Lesson confirmed*, *Lesson rejected*, *Lesson retired*, *Lesson
 confirmed by another incident*,
 *Lesson not stored: it looked like it held a secret*, *Check attested*, *Attestation not stored: the evidence looked
-like it held a secret*, *Attestation withdrawn*, *Work item approved*, *Approval revoked*, *Approval expired*, *Sent
+like it held a secret*, *Reason not stored: it looked like it held a secret* (a send-back or override reason),
+*Attestation withdrawn*, *Work item approved*, *Approval revoked*, *Approval expired*, *Sent
 back from review*, *Block overridden*, *Override used*, *Override revoked*, *Access for the app requested*, *Setting
 changed*, *Sample data loaded*, *AI client request*, *Forge LLM call*, *Forge LLM call refused*, *Bitbucket companion
 request*, *Data exported*. An entry with no actor is the app's own (an expiry, an override used by the gate) or belongs
@@ -444,8 +459,11 @@ item is not done, posts **one comment as *Lessonlock for Jira***: the gate's mes
 …*), the date and stamp hash of the approval it refers to, the lessons new since the approval with their checks, and a
 note that where the workflow has the gate the release transition stays blocked until the checks pass and someone
 approves again. It names no incident and no person. One comment per approval: a second lesson confirmed before the
-re-review does not comment again. The expired approval is not deleted; the panel and the history show it as what the
-team knew then, and the *Approval expired* audit entry quotes its stamp.
+re-review does not comment again. The comment goes to at most the 500 most recently approved work items on those
+components; the gate blocks every expired approval either way. The expired approval is not deleted. The panel shows
+it, marked *Expired*, until someone approves again; after that the panel shows the new approval, and the earlier one
+stays in the expiry comment, in the audit log (the *Approval expired* entry quotes its stamp) and in the Lesson map's
+counts.
 
 The comment is a notice for people. The gate never reads it: it evaluates every transition live, so a late or lost
 comment changes nothing at the gate. The comment is an ordinary comment, so your notification scheme and *Work item

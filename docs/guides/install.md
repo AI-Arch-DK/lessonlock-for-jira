@@ -16,8 +16,10 @@ main reason this page exists.
   components exist only in company-managed projects. A project whose settings have no *Components* section is
   team-managed — the project a new site creates by its first-run wizard is one of those.
 - **Nothing else is required.** No Rovo, no AI provider, no account anywhere else, no payment. Rovo, MCP clients,
-  Confluence, drafting with Atlassian-hosted Claude and the Bitbucket companion are all optional, and all off or
-  absent until someone turns them on.
+  Confluence, drafting with Atlassian-hosted Claude and the Bitbucket companion are all optional. The MCP tools,
+  Confluence, Atlassian-hosted Claude and the companion are off or absent until someone turns them on; on a site that
+  has Rovo, the Lessonlock agent answers from the first minute within the AI access defaults (the full status and the
+  incident text at `OPEN` and `FILTERED`), which you can switch off on the admin page's **Settings** tab.
 - **What the app will store** is in [PRIVACY.md](../../PRIVACY.md): lessons, checks, attestations, approvals,
   settings and an audit log, with the Atlassian account IDs of the people who acted, in Forge SQL under your site's
   data residency. It stores no names or e-mail addresses from Jira profiles, and it calls nothing outside Atlassian.
@@ -68,8 +70,10 @@ cannot load.
   means *the app is not there yet*, not *the app is broken*.
 - Opened in the minute **after**, the page says **Lessonlock could not load**. That is the database being created.
 
-Wait, then reload. If *Lessonlock could not load* survives several minutes, open the Lessonlock panel on any work
-item once: the panel and the admin page are what queue the app's migrations, and either one will start them.
+Wait, then reload: each load of the admin page queues the app's migrations again. If *Lessonlock could not load*
+survives several minutes, open the Lessonlock panel on any work item once (the apps icon under the title, tooltip
+*View app actions* → **Lessonlock**): the panel and the admin page are what queue the migrations, and either one will
+start them.
 
 ## 4. Find the admin page
 
@@ -89,7 +93,7 @@ The short address, worth a bookmark:
 https://<your-site>.atlassian.net/jira/settings/apps/get-started/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6/5025cf97-9360-4619-ab60-69f08ff25165
 ```
 
-**The sign it worked:** a page headed *Lessonlock for Jira* with six tabs — *Get started*, *Settings*, *Bitbucket*,
+**The sign it worked:** a page headed *Lessonlock* with six tabs — *Get started*, *Settings*, *Bitbucket*,
 *Audit log*, *AI usage*, *Lesson map* — and a checklist with a **Refresh the checklist** button. Keep it open; the
 setup guide works through that checklist.
 
@@ -105,7 +109,8 @@ setup guide works through that checklist.
 
 ## Uninstalling, if you are only trying it
 
-Remove the **Lessonlock gate** from any workflow **before** you uninstall the app. A rule left behind by an app
+Remove the **Lessonlock gate** from any workflow **before** you uninstall the app (Atlassian Administration →
+**Connected apps** → *Lessonlock for Jira* → **View app details** → **Uninstall**). A rule left behind by an app
 that is gone shows as *Unavailable rule* and makes every transition through it fail, which looks like Jira breaking
 rather than a leftover. If that happens anyway, an administrator deletes the rule in the workflow editor —
 reinstalling the app by the same link also revives it by itself, about a minute after the install.

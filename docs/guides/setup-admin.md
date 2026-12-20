@@ -15,7 +15,8 @@ Open the project → the **⋯** menu next to its name → **Space settings** (o
 *Project settings*) → **Components** → create one, for example `payments-db`.
 
 **The sign it worked:** the component is in that list, and the admin page's *Get started* tab offers it in the
-component picker next to the project.
+component picker once you choose the project there — again, if it was already chosen: **Refresh the checklist** does
+not reload the component list.
 
 **No Components section at all?** The project is team-managed, and team-managed projects have none — the picker
 marks such a project *(KAN) — team-managed*, and the foot of the **⋯** menu reads *Software space · Team-managed*.
@@ -41,7 +42,9 @@ afterwards the app can only report where it has *seen* its gate run.
   gated, and a workflow shared by several projects gates all of them.
 - Other validators on the same transition — Jira's own, ScriptRunner, other apps — are evaluated together, and the
   dialog lists every one that fails. Lessonlock's messages are the ones that begin with `Lessonlock:` and a reason
-  code.
+  code. On a transition without a screen, as in the default workflow, Jira shows the refusal as a notice *Transition
+  failed* at the bottom left of the page; it may cut a long message short, and the panel's banner has it whole (seen
+  on a demo site on 2026-12-15).
 
 **The sign it worked:** the rule is listed under that transition in the editor. Then, the first time anybody moves a
 work item through it, the admin page's *Where the gate has been seen* moves that project from **Not observed yet**
@@ -67,8 +70,10 @@ at its cautious value, and each act it allows or refuses is in the audit log; th
 
 - **Allow one person to confirm their own proposals and approve their own work items (single-user sites)** [off].
   Normally the person who proposed a lesson does not confirm it, and the assignee does not approve their own change.
-  Alone on a site you need the first half; the second only matters for a work item assigned to you.
+  Alone on a site you need the first half; the second only matters for a work item assigned to you. A lesson the
+  Rovo agent saved counts as proposed by the person who asked it; a draft through an MCP client names no proposer.
 - **Who may approve and send back** [*Anyone who may edit the work item*]. The same people may revoke an approval.
+  The choice applies as soon as it is selected; there is no Save button.
   The alternative is the holders of one Jira permission on it — *Resolve issues*, *Close issues*, *Transition issues*
   or *Administer projects* — so your permission scheme decides who the reviewers are. Attesting checks and proposing
   or confirming lessons still need permission to edit.
@@ -90,8 +95,8 @@ at its cautious value, and each act it allows or refuses is in the audit log; th
   lessons — never what the gate checks.
 - **Detect transitions that bypass the gate** [off]. While off, the app only counts status changes on the site and
   shows that count, so you can judge the cost before switching it on: it is one function invocation per status
-  change. On, a status change of a work item that lessons apply to, with no run of the gate on that transition,
-  is recorded as **Bypassed**. It blocks nothing after the fact, and it receives no event at all for a work item
+  change. On, a status change into a status of the *Done* category of a work item that lessons apply to, with no run
+  of the gate on that transition within a minute, is recorded as **Bypassed**; other status changes are only counted. It blocks nothing after the fact, and it receives no event at all for a work item
   under an issue security level that leaves out the app's role.
 
 ### What AI clients may be told
@@ -105,13 +110,19 @@ at its cautious value, and each act it allows or refuses is in the audit log; th
   follow the external row until you give them levels of their own, and they answer only requests signed by a gateway
   you registered.
 - **AI assistants may use Lessonlock** [on] and **AI requests per day for this site** [no limit]. The main switch and
-  a daily cap; a refusal names neither data nor the setting and is audited.
+  a daily cap on requests to Lessonlock (not on money or Rovo credits); a refusal names no work item and no data,
+  only that the administrator switched AI off or that the daily limit is used up, and is audited.
 - **Draft lessons with Atlassian-hosted Claude (Forge LLM)** [off] and **Forge LLM calls per day for this site**
   [20]. This is the one model the app calls itself, on Atlassian's platform, for `OPEN` and `FILTERED` projects and
   never for `SEALED`. Each call is billed to the **developer of this app**, not to your organisation and not in Rovo
   credits; each call and each refusal is in the audit log with the tokens it used. Leave it off unless you want it.
 - **Local AI gateways** — register a gateway by its **public** key to have its signed requests answered as a model
-  inside your organisation or on a user's machine. A model or route a client merely *declares* changes nothing.
+  inside your organisation or on a user's machine. A model or route a client merely *declares* changes nothing, and
+  a valid signature proves that the request passed through a gateway you registered, not where the model runs.
+- Two switches are Atlassian's, not on this page. MCP clients reach the app only after Atlassian Administration →
+  **Connected apps** → *Lessonlock for Jira* → **View app details** → **Details** → *Tools: Expose tools to
+  MCP-compatible apps* → **Enable tools** (off on a new installation). *Propose as Lessonlock lesson* appears in
+  Confluence only after **View app details** → **Connections** → the row *Confluence* → **Connect**.
 
 Once these are set, your own AI assistant can **read the result back** rather than ask you: the action
 `get-lessonlock-setup-status` returns what the site is set up with and what is still missing, and Lessonlock answers
@@ -120,9 +131,10 @@ changed by a person — and it needs both the Rovo row and the external row of t
 because the app cannot tell the Rovo agent from an MCP client; it also takes one slot of the daily AI limit. The
 guide for such an assistant is [guide-for-ai-assistants.md](../guide-for-ai-assistants.md).
 
-**The sign for all of these:** the notice on the page, and the matching entry in the audit log. If a stored setting
-cannot be read, the page says so in red and every AI request is refused until you set it again — the app does not
-guess a default.
+**The sign for all of these:** the notice on the page, and the matching entry in the audit log. If a stored AI
+setting cannot be read, the page says so in red and every AI request is refused until you set it again — the app does
+not guess a default. A stored *Who may approve* that cannot be read falls back to the strictest choice (*Administer
+projects*), and an incident rule that cannot be read to the default words, each with a warning on the page.
 
 ## 4. Something to look at: sample data
 

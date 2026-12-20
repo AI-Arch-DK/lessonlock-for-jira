@@ -343,8 +343,10 @@ changelog changes `status`:
 - **Off by default.** Off, the function counts and returns. On, it evaluates the work item as the gate would; no
   applicable lesson, or a work item the app cannot read, records nothing.
 - **The window.** The validator runs during the transition and the event arrives after it, so a gate sighting on the
-  same project and transition within ±60 seconds means the gate judged it. Two work items on the same transition
-  within a minute, one gated and one not, hide the second: a missed bypass, never a false one.
+  same project and transition within ±60 seconds, naming the same work item, means the gate judged it; a run of the
+  gate on another work item does not hide a bypass. The record keeps only the last work item per transition, so when a
+  second work item meets the gate on the same transition before the first one's event arrives, the first can be
+  recorded as bypassed although the gate judged it (from the code; not seen live).
 - **The record** holds project, transition, count, times and the last work item key — no account IDs; who moved the
   work item is in Jira's own history. A bypass is open until the gate runs on that transition again, then stays
   listed as history.
