@@ -91,16 +91,19 @@ In five steps:
 3. **A reviewer approves** a change once every check passes. The approval is stamped with the *knowledge version* of
    each component — the number of lessons ever confirmed for it, shown as `payments-db v3` — and gets a short
    **stamp hash** (`stamp 3f9a1c2b4d5e`). The panel, the gate message, the expiry comment, the audit log and the
-   answers to AI clients all quote it, so anyone can match what they read to the stored approval. A reviewer who would
+   answers to AI clients all quote it, so anyone can match what they read to the stamp it names (the hash identifies
+   the stamp, not the person: approving the same state again after a revoke gives the same hash). A reviewer who would
    rather not approve presses **Send back…** and says why: the reason stays in the panel until the next approval, is
    posted as the reviewer's comment on the work item, and becomes a proposed lesson for its components (another person
    confirms it), so what a review catches is not lost. The gate does not change. When an admin allows it, a project
    admin can **override** a block for one transition with a written reason (`OVERRIDDEN`): it is not an approval, it
    lapses after 24 hours or when the team confirms a new lesson, and a pull request stays blocked.
 4. **The workflow gate** on the release transition re-checks everything live and fails closed with a reason code.
-5. **When the team confirms a new lesson** for a component, every approval stamped with an older version of it
-   expires: Lessonlock comments on the work item, the panel lists what is new since the approval, and the transition
-   is blocked again until the new checks pass and someone re-approves. The comment goes to at most the 500 most
+5. **When the team confirms a new lesson** for a component, every approval that the lesson applies to and that was
+   stamped with an older version of it expires (a lesson does not apply to the work item it was learned from, and with
+   *Lessons apply: only in the incident's project* not outside that project): Lessonlock comments on the work item,
+   the panel lists what is new since the approval, and the transition is blocked again until the new checks pass and
+   someone re-approves. The comment goes to at most the 500 most
    recently approved work items on those components and skips done ones; the gate blocks every expired approval
    either way.
 
@@ -146,8 +149,8 @@ Jira](#fitting-lessonlock-into-an-existing-jira), [Privacy levels](#privacy-leve
 |---|---|---|---|
 | The person who proposed a lesson does not confirm it, and the assignee does not approve their own work item, send it back or revoke its approval. The panel disables the button and says why (*You proposed this lesson, so another person confirms it.*). A proposal nobody is named on — drafted through an MCP client or by Atlassian-hosted Claude — is confirmed by anyone who may edit the incident. | One exception for a site with one person: *Allow one person to confirm their own proposals and approve their own work items (single-user sites)* | off | *Lesson confirmed* marked *self-confirmed by the proposer*, *Work item approved* marked *self-approved by the assignee*; the switch itself is a *Setting changed* entry |
 | Who may approve, send back from review and revoke an approval: anyone who may edit the work item, or only the holders of one Jira permission on it — *Resolve issues*, *Close issues*, *Transition issues* or *Administer projects* — asked of Jira as that person, so the project's permission scheme decides. A stored value that cannot be read falls back to the strictest choice. | *Who may approve and send back* | anyone who may edit the work item | *Work item approved*, *Sent back from review* (with the reason), *Approval revoked*; *Setting changed* |
-| Attesting a check, withdrawing an attestation, proposing, confirming, rejecting and retiring lessons need permission to edit the work item (for a lesson, its incident). An attestation records the evidence the person typed. | Jira's permission scheme | Jira's own | *Check attested* (with the evidence), *Attestation withdrawn*, *Lesson proposed*, *Lesson confirmed*, … |
-| A project administrator may let one work item through **one** gated transition without an approval, with a written reason (10–2000 characters, scanned for secrets). The override lasts 24 hours at most, is used up by the first transition it lets through, is void as soon as a lesson is confirmed for one of the work item's components, never covers `CHECKS_UNVERIFIABLE`, and is posted as the administrator's own comment. A project administrator who is the work item's assignee does not override it, unless self-approval is allowed, as they do not approve it. The checks and the approval do not change, and a pull request stays blocked. | *Allow project admins to override a block* | off | *Block overridden* (the reason word for word), *Override used*, *Override revoked* |
+| Attesting a check, withdrawing an attestation, proposing, confirming, rejecting and retiring lessons need permission to edit the work item (for a lesson, its incident). An attestation records the evidence the person typed. Confirming takes a second person; retiring does not (see *Limitations of this version*). | Jira's permission scheme | Jira's own | *Check attested* (with the evidence), *Attestation withdrawn*, *Lesson proposed*, *Lesson confirmed*, … |
+| A project administrator may let one work item through **one** gated transition without an approval, with a written reason (10–2000 characters, scanned for secrets). The override lasts 24 hours at most, is used up by the first transition it lets through, is void as soon as a lesson is confirmed for one of the work item's components, never covers `CHECKS_UNVERIFIABLE`, and is posted as the administrator's own comment (if Jira refuses that comment, the override still stands, and the panel and the audit entry record that the comment was not posted). A project administrator who is the work item's assignee does not override it, unless self-approval is allowed, as they do not approve it. The checks and the approval do not change, and a pull request stays blocked. | *Allow project admins to override a block* | off | *Block overridden* (the reason word for word), *Override used*, *Override revoked* |
 | The admin page and every setting on it. Jira shows the page to Jira administrators only, and every button on it checks again on the server. | — | Jira administrators | *Setting changed*, naming the person |
 
 **What each AI client may be told**
@@ -521,7 +524,9 @@ carries the mark it was given then.
   `get-lessonlock-setup-status`, a read-only view of what the admin page shows: the *Get started* checklist, *Where
   the gate has been seen* per project (with the page's own words for what Lessonlock cannot know), the settings, the
   privacy levels, how many gateways are registered and whether the Bitbucket companion is paired, and counts of
-  lessons and approvals; no account IDs, no work item or lesson text. It answers Jira administrators only (anyone else
+  lessons and approvals; no account IDs, no work item or lesson text. It lists every project with its name and level
+  whatever the AI access table says for that project, and a *Bypassed* note there names the last work item key. It
+  answers Jira administrators only (anyone else
   gets `NOT_ADMIN` and nothing more), it counts against the AI controls like every AI request, and every change is
   still made on the admin page.
 
@@ -542,7 +547,8 @@ optional and all with a person confirming whatever is drafted:
 Four tools are available to MCP clients: `get-lessonlock-status`, the same evaluation the gate enforces, and, for
 projects where the AI access settings give your kind of client the incident text (by default those at **OPEN**; see
 *Privacy levels*),
-`read-incident-postmortem` and `propose-lessons`: the incident's postmortem and comments as text, and the
+`read-incident-postmortem` and `propose-lessons`: the incident's postmortem and comments as text (the tool reads any
+work item you can see in such a project and says whether it counts as an incident), and the
 lessons your assistant drafts from them, stored as proposals for a person to confirm; and, for Jira administrators,
 `get-lessonlock-setup-status` (below).
 
@@ -708,7 +714,9 @@ person to confirm, exactly like a draft of the Rovo agent.
   button can see them, cut to the same lengths as for the Rovo agent, with every secret replaced by *[secret
   removed]*, and its component names. Nothing else: no lessons of other incidents, no account IDs, no names from Jira
   profiles. **SEALED** projects never send it, and the button says why; a project's AI access adjustments do not
-  widen this.
+  widen this, nor narrow it: drafting with Forge LLM follows the privacy level and the AI switches, not the AI access
+  table. The level is read when the button is pressed: a project set to SEALED in the seconds before the queued call
+  runs does not stop that one call.
 - **What comes back:** the press answers at once, and the job runs on a queue: the proposals appear in the panel
   within a minute (reload the work item). They go through the same scan as everything else (a lesson with a secret is
   not stored, personal data is flagged), each is marked **Found in the postmortem** or **Not in the postmortem**, and
@@ -759,8 +767,10 @@ reads nothing of the page but the selection, needs no extra permission, and no A
 **Lessonlock for Bitbucket** is a companion Forge app for Bitbucket Cloud with its own [installation link][install-bitbucket].
 It brings the same gate to pull requests and learns from Jira only the **reason code** of a work item, never lesson,
 check or component names, at every privacy level, and shows that code to everyone who can see the pull request, whether
-or not they may see the work item in Jira; every request Jira answers is in the Jira audit log, except one whose
-evaluation failed outright — that one is answered `CHECKS_UNVERIFIABLE` and leaves no entry.
+or not they may see the work item in Jira; every request Jira answers with a code is in the Jira audit log, except one
+whose evaluation failed outright — that one is answered `CHECKS_UNVERIFIABLE` and leaves no entry. A request Jira
+refuses (an unknown or removed key, a bad signature, a stale time, a nonce used before) is answered 401 or 400 and
+appears only in the app's function log, not on the admin page.
 
 1. **Install it.** Open the companion's [installation link][install-bitbucket], choose your Bitbucket workspace and
    install it. The installation page lists the app's scopes and one domain outside Atlassian it shares data with: the
@@ -1018,13 +1028,16 @@ grounds, and it keeps that record honest over time.
 A Jira administrator sets a level per project on the admin page (**Settings** tab). A project without a level of its
 own follows **Projects without a level**, which is `FILTERED` until the administrator changes it; the table marks
 those projects *Follows the default*, and a change of the default is an audit log entry. The level of an answer is the
-most restrictive of the work item's project and the projects of the incidents its lessons came from.
+most restrictive of the work item's project and the projects of the incidents its lessons came from — the project an
+incident was in when its lesson was stored: a lesson whose incident is moved to another project later keeps the
+earlier project's level.
 
 What an AI assistant gets from a project is set on the same tab, in two places. The **AI access** table gives each
 level its defaults: one row per kind of client, one column per level, and in each cell one of *Off*, *Code only* (a
 summary without names), *Code + names* (the full status: lessons, checks, components, approval), *Code + text* (the
 summary, and the incident text to draft lessons a person confirms) or *Code + names + text*. Names and text are
-granted separately, and both need access. On a fresh installation it reads:
+granted separately, and both need access; the incident text comes with the incident's component names. On a fresh
+installation it reads:
 
 | AI client | `OPEN` | `FILTERED` | `SEALED` |
 |---|---|---|---|
@@ -1236,3 +1249,50 @@ License: [Apache License 2.0](LICENSE).
   Standard workspaces its merge check can only warn, and the gate comes from branch restrictions plus *Merge with
   Lessonlock*. It checks at most 20 work items and reads at most 50 commits per pull request, and beyond that reports
   *Not cleared*. A knowledge change in Jira reaches an open pull request at the next push or merge attempt.
+
+**Found by a review of the code on 2026-12-21, not changed in this version.** We read the code against its own
+rules, looking for ways around them, the day before the submission deadline, and chose to write the results down
+rather than change the judged build at the last moment. None of them lets a transition through the gate while a
+check is open or an approval is out of date; they are about who may do what, what is recorded, and what reaches AI.
+
+- **The two-person rules are checked at the moment of the act.** The proposer does not confirm their own lesson, but
+  another person may edit a proposal — its wording, components and checks — and then confirm it, so the final text
+  may have been seen by one person only; the card still names the first proposer. The assignee does not approve
+  their own work item, but one who unassigns themselves, approves and assigns themselves again keeps that approval;
+  the same holds for overriding, sending back and revoking. A confirmation does not carry the version of the
+  proposal it was given for, so an edit made after the confirmer opened the panel is confirmed with it.
+- **Retiring a lesson is one person's act.** Anyone who may edit the incident may retire its lesson, the assignee of
+  a change that lesson blocks included; its checks then stop applying everywhere, and an approval it had expired
+  counts again. Confirming takes two people; retiring does not. Every retirement is in the audit log.
+- **Sending back** does not end an approval that has already expired, and the lesson it proposes takes the work item
+  itself as its source — a lesson never applies to the work item it was learned from, so once confirmed it applies
+  to the other work items on those components, not to the one sent back. A person allowed to send back by *Who may
+  approve* proposes that lesson even without permission to edit the work item.
+- **Lesson and check titles in Jira comments.** The expiry comment names the new lesson and its open checks in an
+  ordinary Jira comment, on `SEALED` projects too. Lessonlock's privacy levels govern what its own agent and its MCP
+  tools tell an AI client; Atlassian's own AI that reads Jira comments (the general Rovo chat, Atlassian's Rovo MCP
+  server) reads that comment like any other.
+- **Privacy level at the time of the act.** A lesson keeps the level of the project its incident was in when the
+  lesson was stored, also after the incident is moved. A Forge LLM draft reads the level when the button is pressed,
+  so a project set to `SEALED` in the seconds before the queued call runs does not stop that call.
+- **The bypass detector (off by default) can be wrong both ways.** A status change between two statuses of the done
+  category (*Resolved → Closed*, common in Jira Service Management) is recorded as *Bypassed*. A transition without
+  the gate made within 60 seconds after a refused run of the gate between the same two statuses is not recorded, and
+  a later run of the gate on that pair marks a recorded bypass as seen. An event that reaches the app more than 60
+  seconds after the gate ran is recorded as *Bypassed*, and an event the detector could not process is not retried.
+- **Values set through the REST API.** A transition screen's components given by ID only, or a field given in an
+  edit-style `set` shape, may not be read by the gate the way the screen's own values are; this was found in the code
+  and not tried against Jira. Removing a component before the transition and adding it back afterwards is the
+  plainer way to the same result for anyone who may edit the work item; the gate's decisions are in the app's log and
+  in *Where the gate has been seen*, not in the audit log.
+- **Bitbucket keys.** A key joined to a word in front of it by an underscore (`feature_PAY-48`) is read as another
+  key; a pull request that then names no work item passes unless the companion's settings say *Fail*.
+- **Linking an existing lesson** with *Lessons apply: only in the incident's project* makes it apply in the linker's
+  project and expires approvals there without an expiry comment and without voiding an override; the server does not
+  check that the person can see the incident the lesson came from.
+- **Audit gaps.** No *Approval expired* entry is written when no comment is posted (a done work item, beyond 500
+  work items, or when the job could not be queued); a drafting call with no lessons in it, or one that failed with
+  an error, leaves no entry; a failed audit write does not undo the act it records.
+- **Two dead ends.** A lesson whose incident was deleted, or is visible to nobody, cannot be retired or replaced from
+  the app, so its checks keep applying (it fails closed). The admin page's audit log and exports show the quotes and
+  evidence of work items the administrator may not be able to browse.
