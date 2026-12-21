@@ -517,9 +517,10 @@ the project scope; the override race, its 24-hour lapse, and the companion's wor
 signature replayed, expired or revoked, and a gateway registered as *Inside your organisation*; an AI answer drawing
 on two projects, and the AI access table in its current form; the daily cap under real concurrency (the parallel test
 uses a stub); the Rovo agent drafting from an incident's comments; the license-key pattern of the secret scan; and
-what the review of the code on 2026-12-21 changed: a confirmation refused for an edit saved after the panel loaded,
-the last editor's refusal, **Retire** for project administrators only, the expiry comment at `SEALED`, the Forge LLM
-job reading the level again, and a send-back that proposes no lesson or ends an expired approval.
+of what the review of the code on 2026-12-21 changed, **Retire** disabled for a person without *Administer Projects*,
+a proposer confirming another person's edit, the Forge LLM job refusing because the level changed after the press,
+and a send-back that proposes no lesson (the rest of it was seen on the development site the same day; see the
+design record).
 
 Update 2026-12-02, on the AI access table: it was exercised live on the development site on 2026-11-08, in two runs
 that afternoon, the second after the signed gateway was added, with a local model behind an MCP client — external

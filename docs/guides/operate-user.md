@@ -321,10 +321,10 @@ and the records in `docs/design/core-loop.md` say so:
   An editor without the chosen permission was seen on 2026-12-15: the buttons are disabled with the sentence above;
   the server's own refusal behind them is covered by unit tests only, and so is the send-back of such a person, which
   proposes no lesson.
-- What this version changed: **Confirm** refused after an edit saved since the panel loaded, the last editor's note,
-  the card of a proposal whose last edit is not in the audit log, **Retire** disabled for a person without
-  *Administer Projects*, a send-back ending an expired approval, and the expiry comment at SEALED (covered by unit
-  tests).
+- What this version changed, covered by unit tests: the card of a proposal whose last edit is not in the audit log,
+  **Retire** disabled for a person without *Administer Projects*, and a proposer confirming another person's edit.
+  **Confirm** refused after an edit saved since the panel loaded, the last editor's note, a send-back ending an
+  expired approval and the expiry comment at SEALED were seen on the development site on 2026-12-21.
 - An override lapsing after 24 hours (its revocation and its use by a transition were seen).
 - The Rovo agent drafting from an incident's comments (drafting from the description was seen; the comments are
   covered by unit tests).

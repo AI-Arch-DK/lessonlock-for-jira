@@ -175,9 +175,11 @@ What has been seen on a site, and what only unit tests cover, is listed in
 [How it works](docs/pitch/how-it-works.md) and dated in [the design record](docs/design/core-loop.md). Among these
 rules, unit tests alone cover an override lapsing after 24 hours, two transitions racing for one override, the server's
 own refusal of a person outside *Who may approve and send back* (the panel disables the buttons first, so a live run
-sends no request) and a stored *Who may approve* value that cannot be read; so do the rules this version changed: a
-confirmation refused for an edit saved after the panel loaded, the last editor's refusal, **Retire** for project
-administrators only, and a send-back that proposes no lesson or ends an expired approval.
+sends no request) and a stored *Who may approve* value that cannot be read. Of the rules this version changed, unit
+tests alone cover **Retire** disabled for a person without *Administer Projects*, a proposer confirming another
+person's edit, a send-back that proposes no lesson and the Forge LLM job refusing because the level changed after the
+press; a confirmation refused for an edit saved after the panel loaded, the last editor's refusal, a send-back ending
+an expired approval and the expiry comment at `SEALED` were seen on the development site on 2026-12-21.
 
 ## No postmortem process? One sentence is enough
 

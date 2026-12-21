@@ -117,11 +117,16 @@ edited it last*), and a self-approval in the approval itself. Needed on a single
 work. A lesson the Rovo agent saved counts as proposed by the person who asked the agent, so that person does not
 confirm it while this is off, unless someone else edited it last; a draft through an MCP client or by
 Atlassian-hosted Claude names no proposer, and anyone who may edit the incident, except the person who edited it
-last, confirms it. Who edited last is read from the audit log (*Lesson edited*). The last editor's rule is **not
-verified live**.
+last, confirms it. Who edited last is read from the audit log (*Lesson edited*). The last editor's rule was seen on the
+development site on 2026-12-21 (a Forge LLM draft its editor could not confirm with this switch off, and, with it on,
+*self-confirmed by the person who edited it last*); a proposer confirming another person's edit is covered by unit
+tests (**not verified live**).
 
 The switch does not let anyone retire a lesson: **Retire** needs *Administer Projects* on the project of the lesson's
-incident, asked of Jira as the person, whatever this says (**not verified live**). Anyone else who may edit the
+incident, asked of Jira as the person, whatever this says. A Jira administrator who is not in that project's
+*Administrators* role does not hold it (asked of Jira on the development site on 2026-12-21), so they do not retire
+there either, as they do not override; a project administrator's **Retire** was seen the same day, the disabled
+button for anyone else is covered by unit tests (**not verified live**). Anyone else who may edit the
 incident proposes a replacement with **Replace…**; another person confirms it, and that retires the old lesson.
 
 ### Overrides by project admins
@@ -158,7 +163,9 @@ hold it on the work item (asked of Jira as that person, so each project's permis
 send back from review and revoke an approval, whether or not they may edit. The assignee still does not approve
 their own work item unless self-approval is allowed. Attesting checks and proposing or deciding lessons still need
 *Edit issues*: a send-back by a person without it proposes no lesson, and the panel says so. A send-back on a work
-item whose approval has expired ends that approval (both **not verified live**). The panel tells a person which rule
+item whose approval has expired ends that approval (seen on the development site on 2026-12-21: retiring the lesson
+that expired it afterwards left the work item *Blocked: waiting for approval*; the send-back without *Edit issues* is
+**not verified live**). The panel tells a person which rule
 applies to them and disables **Approve** and **Send back…** when it does not.
 
 A stored choice that cannot be read falls back to the strictest option, *Administer projects*, and the section shows
@@ -261,7 +268,8 @@ limit the panel's button is disabled with the reason and no request is made, so 
 switch-off, or a project set to **SEALED**, while a job is queued makes the job refuse before calling the model
 (*refused when the queued job ran*): the job reads the switches and the level of the incident's project again, as the
 app, and the stricter of the project it is in then and the one it was queued from decides. An incident the app cannot
-read then counts as SEALED (the level read again is **not verified live**). The places the press took in the daily
+read then counts as SEALED (a call that went through after the level was read again was seen on 2026-12-21; the
+refusal itself is **not verified live**). The places the press took in the daily
 limits are not given back.
 
 Switching it on is a *Setting changed* entry that says *billed to the app developer*. Adding this feature to an
@@ -479,7 +487,7 @@ approves again. It names no incident and no person. Where the answer about the w
 level, or that of a project one of its lessons was learned in — it names no lesson and no check either: its first
 paragraph still begins *Lessonlock: KNOWLEDGE_CHANGED.* but says *a new lesson was confirmed for payments-db after it
 (payments-db v2 → v3, stamp …)* instead of the lesson's title, the list is left out, and a line sends readers to the
-panel (**not verified live**). Lessonlock does the same when it cannot read the levels. The level changes only how
+panel (seen on the development site on 2026-12-21, with the Automation template's rule acting on it). Lessonlock does the same when it cannot read the levels. The level changes only how
 the comment is worded, never whether it is posted; a comment posted before this version keeps its words. One comment
 per approval: a second lesson confirmed before the re-review does not comment again. The comment goes to at most the
 500 most recently approved work items on those components; the gate blocks every expired approval either way. The
