@@ -25,8 +25,10 @@ settings allow it, and store drafted lessons as proposals. Nothing an AI client 
 
 ## The order, with the sign it worked
 
-1. **Install.** The link is in the repository's README. The permission screen asks for *View Jira issue data*,
-   *Create and manage issues* and *Personal data reporting API*.
+1. **Install.** The link is in the repository's README. The installation page itself lists the permissions, before
+   *Get app*: *View Jira issue data*, *Create and manage issues* and *Personal data reporting API*. Its site picker
+   lists only the sites where the account signed in to that page is an administrator; if the site is missing, the
+   person opens the link in a private window with the account that administers the site.
    **Sign:** "Installation successful", then the admin page opens. Before the install finishes its short address is a
    plain Jira 404; for about a minute after it, the page says *Lessonlock could not load* while the database is
    created. Both are normal.
@@ -39,10 +41,13 @@ settings allow it, and store drafted lessons as proposals. Nothing an AI client 
    *Components* → create one, for example `payments-db`.
    **Sign:** the component is in the list and in the component picker on the admin page's *Get started* tab. **No
    Components section at all** means the project is team-managed, which has no components; Lessonlock cannot scope
-   lessons there, so a company-managed project is needed.
+   lessons there, so a company-managed project is needed. On a site with only Jira Service Management, the first
+   software space asks the person to accept the Atlassian Customer Agreement to add Jira Software, then sets up a
+   team-managed first project in about two to three minutes; accepting the agreement is theirs.
 4. **The gate in the workflow**, by hand — Jira offers an app no API for this. *Space settings* → *Workflows* → edit
    the workflow → *Text* view → the transition that ships a change → *Rules* → *Validate details* → **+** →
-   *Lessonlock gate* → *Select* → *Add* → *Update workflow*.
+   *Lessonlock gate* → *Select* → *Add* → *Update workflow*. The editor opens in *Diagram* view, and *Update
+   workflow* is the button itself, not the arrow beside it (*Save as new workflow*).
    **Sign:** the rule is listed under that transition. Later, the admin page's *Where the gate has been seen* moves
    the project from *Not observed yet* to *Gate seen* the first time the gate runs. Neither the app nor you can read
    which workflows carry the rule; the app reports only what it has seen.
@@ -68,7 +73,8 @@ settings allow it, and store drafted lessons as proposals. Nothing an AI client 
    **Sign:** an incident with a short postmortem and a change, both labelled `lessonlock-sample`. No lessons are
    written — proposing and confirming them is the person's part.
 7. **The panel.** Jira shows an app's panel only where someone put it: on the work item, the apps icon under the
-   title — the middle of three unlabelled icons, tooltip *View app actions* — → *Lessonlock*. The panel then appears
+   title — the unlabelled one whose tooltip reads *View app actions*; two or three icons sit there depending on the
+   site, so go by the tooltip — → *Lessonlock*. The panel then appears
    at the bottom of the work item. A Jira administrator can give it to the whole project from the panel's ⋯ menu →
    *Show for all work items*.
    **Sign:** nothing is announced; the menu now offers *Hide from all work items*.
