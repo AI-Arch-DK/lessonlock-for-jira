@@ -43,7 +43,6 @@ confirm a lesson, attest a check or approve a work item.
   to a team, and the mechanics end to end, with what has been exercised live and what has not.
 - [Fitting into an existing Jira](docs/design/fit-into-existing-setups.md): what was measured on real projects and
   what did not reproduce.
-- [Scope](docs/SCOPE.md): what the judged build contains, what was deferred and why.
 - [Privacy](PRIVACY.md) and [Terms](TERMS.md).
 
 ## Optional

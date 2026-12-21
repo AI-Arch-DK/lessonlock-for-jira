@@ -1,9 +1,9 @@
 # Core loop — data model and rules
 
-Status: the design record of the judged build, started 2026-11-06 and updated with each feature since; the dated
-*Verified …* sections at the end are the log of live checks, the newest last. Implements SCOPE items 1–7
-(incident intake, lesson review, checks, knowledge version, clearance, enforcement, expiry notice). The admin page and
-the Rovo agent's actions (SCOPE item 8) build on the same tables.
+Status: the design record of the judged build, started 2026-11-06 and updated with each feature since; the table
+*What was checked live* at the end lists the live checks, in date order. It covers incident intake, lesson review,
+checks, the knowledge version, clearance, enforcement and the expiry notice. The admin page and the Rovo agent's
+actions build on the same tables.
 
 ## Words
 
@@ -13,13 +13,16 @@ the Rovo agent's actions (SCOPE item 8) build on the same tables.
 | Lesson | A statement learned from an incident, scoped to one or more components. States: `PROPOSED → CONFIRMED → RETIRED`, or `PROPOSED → REJECTED`. |
 | Check | A concrete condition that a confirmed lesson puts on every work item with one of its components. `ATTESTATION`: a person states it is done and gives evidence — any person who may edit the work item (`EDIT_ISSUES`, checked as that person), not only its assignee; the attestation records who did it and when (`attested_by`, `attested_at`), and a withdrawal records who and when too. `FIELD_RULE`: a label is present, a field is not empty, or a link of a given type to a work item of a given type exists (`core/linkrule.js`, see "Link rules") — read live from Jira (`core/fieldrule.js`: what counts as empty per field type; a field the work item does not have, by its absence from the work item or from its edit metadata, is `FIELD_UNAVAILABLE`, still `CHECKS_OPEN`, with its own message). The gate reads the work item as the transition leaves it: the event's `modifiedFields` over the stored fields, labels and components (`modifiedFieldsOf`, `applyTransition`; Jira sends them at the top of the event, while the module's documentation puts them inside `transition`, so both are read); a field set on the transition screen counts as available, and a lesson that applies only through a component set there says so in the gate message. |
 | Knowledge version | Per component: the number of lessons ever confirmed for it. Shown as `payments-db v3`. It only grows. |
+| Clearance | A reviewer's approval of a work item, stamped with what was known and attested at that moment. The reviewer is anyone who may edit the work item (`EDIT_ISSUES`), or, when a Jira admin chose a permission on the admin page (decision S3, `core/approver.js`), anyone who holds that permission on it (`RESOLVE_ISSUES`, `CLOSE_ISSUES`, `TRANSITION_ISSUES` or `ADMINISTER_PROJECTS`, checked as the person through `mypermissions`), edit or not; a stored choice that cannot be read falls back to `ADMINISTER_PROJECTS`. Not the assignee unless self-approval is allowed (decision O). The same people revoke it (**Revoke approval**, `revokeDecision`; until 2026-11-22, revoking needed `EDIT_ISSUES`). |
 
 ## Rules
 
 1. Only a person confirms a lesson. Nothing becomes a check while a lesson is `PROPOSED`, whatever proposed it
+   (rules, Rovo, a provider). The person who proposed it may not confirm it — the one who
    pressed **Propose**, **Write a lesson** or **Propose replacement**, or asked the Rovo agent to draft it — just as an
-   assignee does not approve their own work item (`confirmationDecision`, checked in `decideLesson` before the state
-   code):* the person who does not confirm is the one who wrote the proposal as it stands — the one who edited it last
+   assignee does not approve their own work item (decision O; `confirmationDecision`, checked in `decideLesson` before
+   the state changes; the panel greys **Confirm** out with the reason). *Since 4.6.0:* the person who does not confirm
+   is the one who wrote the proposal as it stands — the one who edited it last
    or, if nobody else edited it, the one who proposed it (`confirmDecision`, `core/lessondecision.js`). After B edits
    A's proposal, A may confirm it and B may not, so two people have read the text that is confirmed. Who edited last
    is the actor of the `LESSON_EDITED` entry with the highest revision (the entry records the revision it saved since
@@ -59,6 +62,7 @@ the Rovo agent's actions (SCOPE item 8) build on the same tables.
    the stored approval and recompute it from `stamp_json`. It is not a column of its own: it is computed when needed,
    and it exists outside that computation only in the texts that quote it.
 7. Retiring a lesson does **not** expire clearances: it removes a check, so an approval given under the stricter
+   rule is still sound.
    *Added 2026-12-21:* retiring is a project administrator's act: *Administer Projects* on the project of the
    lesson's incident, asked of Jira as the person, as for an override (`retireDecision`, `RETIRE_NOT_PROJECT_ADMIN`;
    the panel disables **Retire** with the reason). The self-approval switch does not open it. Anyone else who may
@@ -168,7 +172,7 @@ page. Six tabs (the Bitbucket tab is described in `docs/design/bitbucket-compani
   not let an app do, self-approval, sample data, propose and confirm, the blocked transition, the expiry), each with a
   live status where the app can know it (counts of confirmed lessons, approvals and notices; sample work items found
   by the label `lessonlock-sample`).
-- **Settings**: self-confirmation and self-approval (one switch, D1); AI controls (below); privacy level per project (`settings` rows `privacy.project.<projectId>`,
+- **Settings**: self-confirmation and self-approval (one switch, decision O); AI controls (below); privacy level per project (`settings` rows `privacy.project.<projectId>`,
   the most restrictive level wins where projects meet). Projects without a row follow the setting
   `defaultPrivacyLevel` (decision M, A3, added 2026-11-07; resolver `setDefaultPrivacyLevel`, audited as
   `SETTING_CHANGED`), `FILTERED` while none is stored; an unknown stored value reads as `SEALED`, like a project's. The page says that
@@ -233,14 +237,12 @@ project the sightings or the activity name), the transitions the gate ran on wit
 /rest/api/3/status`, as the admin), the runs, the last outcome and the last work item; three states, warnings first:
 **Gate seen**; **Gate not seen**, when Lessonlock is used in the project (approvals or attestations) but the gate never
 ran there, or when people approved or attested more than `STALE_DAYS` (7) after the gate last ran; **Not observed yet**,
-`docs/pitch/`) the block also says that both tables start empty on the version that added them, so a project the gate
-ran in before that upgrade appears only after its next gated transition: an installation from scratch never meets the
-case, a customer who upgrades does, and until then the honest explanation lived in these records rather than in the
-product. It reaches production with the deploy before the tag. The panel adds one line on a work item that lessons
-apply to while the gate has never run in its project: the checks are advice until the workflow has the gate. The
-method, taken
-from the owner's other tooling: do not read the configuration, watch the work; a comforting "OK" is never printed from
-zero observations. Reading the workflows themselves stays a major version for after the judging.
+when nothing happened, which is never shown as covered. Since 2026-11-16 the block also says that both tables start
+empty on the version that added them, so a project the gate ran in before that upgrade appears only after its next
+gated transition: an installation from scratch never meets the case, a customer who upgrades does. The panel adds one
+line on a work item that lessons apply to while the gate has never run in its project: the checks are advice until
+the workflow has the gate. The rule behind it: do not read the configuration, watch the work; a comforting "OK" is
+never printed from zero observations. Reading the workflows themselves stays a major version for after the judging.
 
 ### Transitions that bypass the gate (decision S8, 2026-11-09)
 
@@ -278,8 +280,8 @@ that fails delivers the event and the function decides). The new module is a min
   work item per project and transition: when a second work item met the gate on the same transition before the first
   one's event arrived, the first was not matched and was recorded as bypassed although the gate judged it. Found by
   reading the code (`store/sightings.js`, `core/bypass.js`), reproduced by a test and fixed with `gate_runs`; the
-  false record was never seen on a live site, the fix was run on the development site on 2026-12-20 ("Verified on the
-  development site: the gate's run by work item" below), and the detector is off by default. A run older than the
+  false record was never seen on a live site, the fix was run on the development site on 2026-12-20 (*What was
+  checked live*, below), and the detector is off by default. A run older than the
   window says nothing about this change, so an event delivered later than the window is still recorded as bypassed.
   Neither write can fail the gate: a run that cannot be written is logged (`gate-run-write-failed`). When the runs
   cannot be read (after an upgrade, until v031 is applied) the detector logs `detector-error` and records nothing
@@ -329,14 +331,13 @@ migration, about an hour).
   (superseded by a newer approval, whether or not it had expired by then, or revoked; `clearances`, since v006), named
   *as they stand now* on the page. "Expired" is knowledge only: an approval the gate blocks with `EVIDENCE_CHANGED` or
   `SCOPE_CHANGED` is judged live on the work item, nothing is written to `clearances` for it, so the map counts it as
-  current until a new approval ends it as superseded (the page says so; a rehearsal on 2026-11-22 read the superseded
-  count after such a re-approval as a misfiled expiry). `approvalState` also files an end reason of
+  current until a new approval ends it as superseded (the page says so, since the superseded count after such a
+  re-approval otherwise reads as a misfiled expiry). `approvalState` also files an end reason of
   `KNOWLEDGE_CHANGED`, `SCOPE_CHANGED` or `EVIDENCE_CHANGED` under expired, should a writer ever add one.
   **expiry notices sent**,
   the times an approval on the component expired because a lesson was confirmed (`expiry_notices`, since v010), named
   as events, since an approval given again after it expired still counts there while it no longer counts as expired
-  now (a judge's site showed *0 expired* next to *1* under the old names, both right and read as a contradiction,
-  2026-11-17); overrides granted while the component had lessons (`review_overrides.versions_json`, since v025).
+  now (under the old names a site showed *0 expired* next to *1*, both right and read as a contradiction); overrides granted while the component had lessons (`review_overrides.versions_json`, since v025).
 - **Not exercised for 180 days** (`STALE_DAYS`): a confirmed lesson is never edited (it is replaced or retired), so
   "old" is defined by use and the definition is printed next to the list: confirmed at least 180 days ago, none of
   its checks attested in 180 days (`attestations` joined through `checks`, withdrawn ones included), no approval in
@@ -439,6 +440,7 @@ client gets is decided by a level table and by adjustments per project, set by a
 Drafting refusals name the level, never a route to declare or the project's adjustments; the status texts say the
 details are withheld, or nothing is shared, "by the AI access settings for the work item's data (privacy level L)".
 
+### Setup status for administrators
 
 An administrator's AI assistant can read how Lessonlock is set up instead of guessing: the action
 `get-lessonlock-setup-status` (function `rovo-get-setup-status`, handler `src/setup.js`, the answer built by the pure
@@ -490,7 +492,7 @@ the answer says the gate was not observed.
   `MAJOR_VERSION_RULE`: "This deployment triggers a minor version upgrade in the default environment." (changes listed:
   `extensions` removed `core:compatibility`, the known false alarm; `requiresLicense`); `SYSTEM_USER_CHANGE_RULE`: "No
   system user changes detected"; `MANIFEST_INVALID_RULE`: "Manifest is valid"; "No issues found." A minor version, no
-  new scope. Not deployed; not yet seen on a site.
+  new scope. Seen live on 2026-11-23 and 2026-12-10 (*What was checked live*, below).
 
 ### Local AI gateways (decision Q)
 
@@ -577,8 +579,8 @@ counting per project would need a schema change.
 
 ### Drafting lessons with an AI client
 
-Added 2026-11-06 (`core/draft.js`, `rovo.js`); unit-tested and run live on the demo site the same day (see "Verified …
-5.4.0" below). The agent reads the incident through
+Added 2026-11-06 (`core/draft.js`, `rovo.js`); unit-tested and run live on the demo site the same day (see *What was
+checked live*, below). The agent reads the incident through
 `get-incident-postmortem`, writes the lessons itself and hands them to `draft-lessons`. From there they are ordinary
 proposals, and rule 1 applies as to any other.
 
@@ -692,7 +694,7 @@ and the panel must not claim the one it does not know; a failed check is never s
   *(… · model not declared)*; the Rovo agent's lessons say *(drafted by the Lessonlock agent in Rovo, Atlassian-hosted
   model)*. Nothing about what a client receives changes in N1.
 
-## Sending a work item back from review (SCOPE stretch 7)
+## Sending a work item back from review
 
 Added 2026-11-09 (`core/review.js`, `store/sendbacks.js`, the `sendBack` resolver, the panel's approval block). A
 reviewer who would rather not approve presses **Send back…** next to **Approve** and says why.
@@ -727,7 +729,7 @@ reviewer who would rather not approve presses **Send back…** next to **Approve
   the expired approval it ended by its stamp hash and versions, whether the comment was posted, and personal data
   found; *Lesson proposed — from a review* for the lesson.
 
-## Overriding a block (SCOPE stretch 8)
+## Overriding a block (decision T)
 
 Added 2026-11-09 (`core/override.js`, `store/overrides.js`, the `overrideBlock` and `revokeOverride` resolvers, the
 gate, the panel's approval block). A project admin lets one work item through its next transition despite a block.
@@ -747,6 +749,7 @@ gate, the panel's approval block). A project admin lets one work item through it
   agent, the MCP tool and the companion see `OVERRIDDEN`; only the gate uses it up, with one conditional `UPDATE`
   (`consumed_at IS NULL`), so two transitions at once cannot both pass; the one that loses is blocked with the code it
   overrode. An override that cannot be read (the table not created yet, right after an upgrade) counts as none.
+- **Bitbucket**: the static output `overridden` answers `pass: false`, so a pull request stays
   blocked until the work item is approved; the companion says the block was overridden in Jira for one transition.
 - **Stored**: v025 `review_overrides` (work item, admin, reason, the code and knowledge versions at the time, granted,
   expires, used with the transition's statuses, revoked and by whom); `granted_by` and `revoked_by` are in the
@@ -826,7 +829,8 @@ budget.
   stay with the work item it was learned from.
 - **Replace.** A confirmed lesson card has **Replace…**: the edit form, filled with the lesson, proposes the new
   wording as a `PROPOSED` lesson with `supersedes_lesson_id` = the old lesson, the same source (work item, field,
-  without the check). One pending replacement per lesson, checked before the insert (two people replacing the same
+  excerpt) and rationale, extractor `manual`. The old lesson keeps applying meanwhile (no window without
+  the check). One pending replacement per lesson, checked before the insert (two people replacing the same
   lesson at the same moment can both succeed; confirming the second then retires nothing more); its dedupe key is the
   old lesson's ID plus the new statement, because both quote the same excerpt, so a rejected wording cannot be proposed
   again as is. **Confirming** the replacement is an ordinary confirmation — the knowledge
@@ -897,7 +901,7 @@ lesson**, **Edit**, **Replace…**, the quote of **Link an existing lesson…**,
 - **What it is not.** It is a guard against the common accident — a key pasted into a postmortem — not a data loss
   prevention system. It reads only what Lessonlock is about to store; the work item itself is Jira's.
 
-## Link rules (SCOPE stretch 5)
+## Link rules
 
 Added 2026-11-09 (`core/linkrule.js`). A link rule is a `FIELD_RULE` with `rule.type` `link`, like label and field
 rules, so the checks table, the stamp and the export do not change: `rule_json` is `{ type: 'link', linkTypeId,
@@ -923,6 +927,7 @@ linkTypeName, direction, linkLabel, targetTypeId, targetTypeName }`.
 
 ## Incident intake (rule-based)
 
+**What counts as an incident** (`core/incident.js`). By default a work item whose type or one of whose
 labels contains *incident*, *postmortem*, *post-mortem* or *post-incident* (in any case), as before. An admin may list
 work item types (from the site's types) and labels under **Settings** → *What counts as an incident*; then a work
 item is one only if its type or a label is listed (whole names, in any case), and the default words no longer count.
@@ -1009,7 +1014,7 @@ keep the records (`docs/personal-data.md`). Account IDs are never logged.
 | Scope | Why |
 |---|---|
 | `read:jira-work` | Description, components, labels, fields, assignee; the user-visibility check. |
-| `write:jira-work` | Expiry comments (SCOPE item 7). |
+| `write:jira-work` | Expiry comments, the sample data, and the comments a person posts through the panel (a send-back, an override, a request for access). |
 | `report:personal-data` | Personal data reporting: a daily job, each account once every 7 days. |
 
 Adding a scope later is a major version that every admin has to approve, so all three go into the first
@@ -1024,3 +1029,69 @@ the submission.
   `postmortem.js`, `lessonmap.js`, `setupstatus.js` (`input.js` also holds the secret
   and personal data scan).
 - Store, resolvers, validator and Rovo actions call `core/` and only add I/O.
+
+## What was checked live
+
+Each row is one live check on a Jira Cloud site: the development site, a demo site with Rovo (`forge site
+provision`), the site of a second Atlassian account where the app was installed by the sharing link as a judge
+installs it, or a new site made for the check. *Development* and *production* are the app's two Forge environments,
+each with its own version numbers. Behaviour not listed here is covered by the unit tests (`npm test` in `jira-app/`),
+as the README and `docs/pitch/how-it-works.md` say. A row describes the build of its day; where it differs from a rule
+above, the rule above is current.
+
+| Date | Version and site | What was checked | Result |
+|---|---|---|---|
+| 2026-11-06 | development 4.1.0, development site (no Rovo) | The core loop end to end: a minor deploy's migrations, lessons proposed by rules from a postmortem, edit and confirm, the gate on *Done*, an approval, a new lesson that expires it, a second approval. | Migrations v002–v009 applied 7 s after the first `SCHEMA_PENDING`. Two proposals with the root cause as rationale, confirmed → `payments-db v2`. *Done* blocked with `CHECKS_OPEN`, then `APPROVAL_MISSING`; approved → `CLEARED`. A third lesson → `payments-db v3`, the approval *Expired*, *Done* blocked with `KNOWLEDGE_CHANGED … (payments-db v2 → v3)`; approved again → *Done*. Found and fixed: an incident's own lessons applied to it (now rule 4). |
+| 2026-11-06 | development 5.0.0–5.2.0 (a major version: the scopes `write:jira-work` and `report:personal-data`), development site and demo site with Rovo | The admin page, sample data, the expiry notice, privacy levels, the audit log, the personal data job, the answers to MCP clients and the Rovo agent by level. | Migrations v010–v012 about a minute after the upgrade. The expiry comment 3 s after a confirmation; a work item already done skipped (`ITEM_DONE`), a second lesson commented no more (`ALREADY_NOTIFIED`). A closed test account's ID erased everywhere, an active one recorded as reported. MCP: SEALED denied, FILTERED code and counts, OPEN the full evaluation. Rovo at SEALED: code and counts, names withheld. Fixed: a bound `LIMIT` parameter fails in Forge SQL; the log is ordered by time. |
+| 2026-11-06 | development 5.4.0, demo site with Rovo | Drafting lessons with the Rovo agent at SEALED and FILTERED; Rovo's confirmation of the `CREATE` action; the proposal in the panel and the audit log. | SEALED: refused, and the agent pointed to *Propose lessons from description*. FILTERED: the postmortem sent (948 characters), two lessons drafted; Rovo's *Please review* card with *Confirm selected* / *Cancel*; one lesson counted as already there, one stored as *Proposed · not verified*, *Source: … (drafted by the Rovo agent)*; the audit entries name the user as actor. |
+| 2026-11-07 | development 5.7.0–5.9.0, development site and demo site with Rovo | The stamp hash in the panel, the gate message, the expiry comment, the audit log and the answers to Rovo and MCP clients at each level. | One hash per approval in every place (`e3859542b85f`, `088e7fd01363`). MCP: FILTERED the minimized answer with the hash, SEALED denied without it, OPEN the full answer. At SEALED the agent withheld a hash its answer carried; since 5.9.0 the answer says the hash names nothing, and the agent quoted it. Not said by the agent: that an expired approval stays in the history (in its prompt since 5.14.0). |
+| 2026-11-07 | development 5.10.0, development site and demo site with Rovo | Migrations v013 and v014; *Link an existing lesson* with a quote; *Replace* and confirming the replacement. | Migrations 3 s after `SCHEMA_PENDING`. A quote not in the description refused (`QUOTE_NOT_FOUND`); one typed in other case and spacing stored as the description has it; *Confirmed by 2 incidents*, the knowledge version unchanged. Replacing: *A replacement is proposed*; confirmed → `payments-db v7`, the old lesson retired, *Previously: …*; the change blocked with `KNOWLEDGE_CHANGED … (payments-db v5 → v7, stamp e3859542b85f)`, no second comment. |
+| 2026-11-07 | development 5.11.0–5.13.0, development site | The scan for secrets and personal data; proposals as a hint on a change. | An `example.com` address stored and flagged *Possible personal data*. *1 proposed lesson for payments-db awaits confirmation* on a change, the gate unchanged. AWS access key IDs refused (`LESSON_BLOCKED`, the kind only). A license key (5.11.0) and an AWS-style ID one character too long (5.12.0) were stored; a pattern was added and one widened, and on 5.13.0 IDs cut short or run on were refused. Not run live: the agent reading comments (P5), the license key pattern on 5.13.0 (unit tests). |
+| 2026-11-07 | production 3.9.0, a second account's site | The first panel after a deploy that carries migrations v013 and v014. | *Lessonlock is setting up or updating its database*; a minute later the state as before (*Ready*, `CLEARED (stamp 29a51a880a73)`) and the new line *Learned from …*. Nothing was written there. |
+| 2026-11-07 | development 5.14.0, demo site with Rovo | The agent's words for `NO_LESSONS` and for an expired approval at SEALED. | `NO_LESSONS`: *this is not a formal approval*. SEALED, `KNOWLEDGE_CHANGED`: the counts and the stamp `088e7fd01363`, no names, and *The earlier approval is not deleted; it remains in the history …*. |
+| 2026-11-07 | development (build of the day), development site | The *AI usage* tab against the audit log, row by row. | Every figure matched: today 6 requests (3 full, 1 code and counts, 2 denied; 4,342 characters), 9 in 30 days; by day, client, project and purpose; the denials under *privacy level*. Drafted lessons count 0 characters, since a draft entry records no size. |
+| 2026-11-07 | development (build of the day), development site | The AI controls, called by a local model behind an MCP client: MCP clients off, the main switch off, a daily limit of 7, the limit removed. | The refusal texts as designed (`DISABLED`, `CAP`); a refused request takes no slot; each change a *Setting changed* entry; *AI usage* lists the refusals by reason. Found: the model sent the key wrapped as `{ value }`; the AI actions now accept text inputs in that form. |
+| 2026-11-07 | development (build of the day), development site and demo site with Rovo | The export of the audit log (CSV) and of the lessons (JSON); the default privacy level. | CSV: 103 entries, roles only, no account ID. JSON: 14 lessons in all four states; `grounded` was missing, was added the same evening and read `null` for all (they predate v015). Each export is a *Data exported* entry. The default level SEALED, then FILTERED, audited; a project with a level of its own unchanged; *Follows the default* on 26 projects of the demo site. Not checked: what an AI client is told at the default level. |
+| 2026-11-08 | development, development site | Grounding of AI drafts (A7): a local model (qwen2.5:7b) behind an MCP client, an OPEN project, five given lessons, two restating the postmortem and three invented. | `read-incident-postmortem` `SENT`, 1,112 characters, `injection: false`. `propose-lessons`: 5 stored, 2 found, 3 not. The panel quotes the postmortem's sentence for the two (*Found in the postmortem: "…"*) and shows **Not in the postmortem** for the three; drafts stored before v015 carry no mark. The audit log and *AI usage* agree. |
+| 2026-11-08 | development, development site | The declared model and route of an MCP call (decision N, N1–N3) with a local model, and N2's per-project trust switches (since replaced by decisions P and Q). | Asked without a route, the model declared OpenRouter for a model running locally: the reason a declaration widens nothing by itself. The audit log and the panel name model and route as *declared, not verified*. The cost estimate priced the declared model at the table's price and undeclared requests at its highest, as a lower bound. The N2 switches widened what a declared internal or local model got. A proposal with no known proposer may be confirmed by anyone who may edit the incident. |
+| 2026-11-08 | production (a minor version after 3.11.0), a second account's site, uninstalled and installed again by the sharing link | The README walkthrough on a fresh installation. | One `migrations-applied` with v001–v017; self-confirmation *Not allowed* by default; the gate left in the workflow worked again after the reinstall. Steps 5–10: `payments-db v2`; `CHECKS_OPEN … (and 2 more)`; approved with stamp `ac577a86ab4c`; a new lesson → the expiry comment and `KNOWLEDGE_CHANGED … (payments-db v2 → v3, stamp ac577a86ab4c)`; approved again → *Done*. Changed afterwards: the *Approval expired* audit entry names the stamp. |
+| 2026-11-08 | development, development site | The AI access table (decision P): the row for models on the user's machine with levels of its own. | At FILTERED a declared `host-local` model got the full status and the incident text, marked as more than an external client; `vendor-api` got code and counts, and the refusal of the text names the level, not a route. *AI usage* counted the two widened requests. Changed afterwards: **Set its own levels** is audited as itself, not as a cell change that changed nothing; the entries of the N2 run are counted apart. |
+| 2026-11-08 | development, development site | AI access per project (decision P revised): adjustments, and their reset when the project's level changes. | External clients Off for an OPEN project → denied, *switched off for the project by an admin*. The level set to SEALED reset the adjustments in the same second, audited. *Code + names + text* for models on the user's machine at SEALED → the full status and the text, marked as beyond the level's defaults. Back to OPEN reset them again. Token estimates = characters ÷ 4. Not exercised: a change of the level table, an answer spanning two projects, Rovo, invalid adjustments (unit tests). |
+| 2026-11-08 | development, development site | Local AI gateways (decision Q): a gateway registered by its public key; the same local model with and without it. | Migrations v018 and v019 applied. Without the gateway, a declared `host-local` was decided as an external client (*attestation missing*) and denied, three times. Through the gateway: *signed by gateway "…" (on the user's machine)*, the full status and the incident text; *Last signed request* updated. Not exercised: a replayed or an expired signature, a revoked gateway, a gateway *Inside your organisation* (unit tests). |
+| 2026-11-08 | development, development site | Field rules: an empty field, and a field the work item does not have. | The form offers *Required field* with each field's type. An empty *Due date*: open, *Fill in the field Due date; the check reads it live.*, done once set. A field not on the work item's screens: open, *The field … is not available on this work item …*. Not exercised: an empty paragraph, 0 in a number field, a field no work item of the site has (unit tests). |
+| 2026-11-08 | development, development site | Fields set on the transition screen (a screen with *Start date*, *Labels* and *Components* on *Done*). | The first build did not see the screen: Jira sends `modifiedFields` at the top of the event, not inside `transition` as the module's documentation says; the gate now reads both. Then a field set only on the screen → `APPROVAL_MISSING`; a label removed there → `CHECKS_OPEN`; a field cleared there → empty, not unavailable; a component set there → its lesson applies and the message says so. Not exercised: *Summary*, *Due date*, *Environment* on a screen. |
+| 2026-11-08 | development, development site | A check attested again after the approval, **Revoke approval**, a component added and removed, **Retire**, a gateway revoked. | Re-attested → `EVIDENCE_CHANGED`, the approval *Expired*; approved again → stamp `8d6e9d478496`. Revoked → `APPROVAL_MISSING`; approved again → the same stamp, as nothing it covers changed. A component with its own lessons added → `SCOPE_CHANGED`; removed → `CLEARED` with the earlier approval current. Retired → no expiry, the version unchanged, `NO_LESSONS` (rule 7). The revoked gateway: *its signatures no longer count*; a signed request through it was not tried (unit tests). |
+| 2026-11-08 | development, development site | *What counts as an incident* on the admin page. | The default words shown; the preview warned that the sample incident would stop counting; saving labels and going back to the default both audited. Not live: work item types, the `incident` flag in the AI answers and the Confluence dialog (unit tests). |
+| 2026-11-09 | development, development site | The Jira Automation template of `docs/automation/`: its condition on the comment's author, and its import. | A lesson from the work item itself expired nothing (rule 4). `{{comment.author.accountType}}` is empty in a rule; with *display name contains Lessonlock* the rule added `lessonlock-expired` and mentioned the assignee 3 s after the expiry comment. An import needs `id`, `created` and `updated` (any values) and is under global automation, not a project's *Automation* settings. |
+| 2026-11-09 | development, development site | Link rules, in the panel and on the transition screen. | The form offers each direction of the site's link types and the site's work item types. No link → open, *Link a work item of type Task to this one (blocks) …*. The wrong direction set on the screen → `CHECKS_OPEN`; the right one → `APPROVAL_MISSING`; a stored link → done. Not exercised: a link to a work item the reader cannot see, *relates to* (unit tests). |
+| 2026-11-09 | development, development site | Sending a work item back from review (migration v024). | The reason proposed as a lesson *(from a review)* and posted as the reviewer's own comment; the same reason again, no second lesson; unticked, no lesson. A reason holding AWS's documentation example key ID refused, nothing stored (`LESSON_BLOCKED`). A later approval → `CLEARED`, stamp `e379e5032f6f`, the *Sent back* line gone. On another change the proposal is a hint, not a check. Not exercised: confirming that proposal, a refused comment, personal data in a reason (unit tests). |
+| 2026-11-09 | development, development site (a Jira Service Management project) | Overriding a block (migration v025), the switch on. | *Override this block…* for a project administrator → *Passes once*, the reason posted as their comment; *Mark as done* passed (`OVERRIDDEN`, *Override used*); the next try `CHECKS_OPEN`. Revoked → the block applies. A lesson confirmed after an override voided it. Found: in a Jira Service Management project the comment was public (`jsdPublic: true`); fixed the same day (next row). Not exercised: two transitions at once, the 24-hour lapse (unit tests). |
+| 2026-11-09 | development, development site (a Jira Service Management and a software project) | *Who may approve* with a chosen permission (S3); *Apply the gate to sub-tasks* (S4); internal comments in Jira Service Management. | A sub-task gated by default; switched off → *No lessons apply … This is a sub-task …*; both changes audited. With *Close issues* chosen and a copy of the permission scheme without it, **Approve** and **Send back…** disabled with the rule's sentence for a person who may edit. The send-back comment is an internal note there (`sd.public.comment` internal). Not live: the server's refusal `NOT_APPROVER` (unit tests), the customer portal. |
+| 2026-11-09 | development, development site (MCP clients) and demo site with Rovo | *AI usage*, the daily limit, the monthly budget and the cost estimate; the Rovo agent at SEALED. | MCP: undeclared requests priced at the table's highest price, signed ones at their model's price; a budget of $0.002 → *Over the monthly budget … (103 %)*, no refusal; a limit of 8 → the 9th refused. Rovo: the expired approval explained with stamp `088e7fd01363`, names withheld; drafting refused at SEALED; a question about a source incident answered without asking the app. Rovo's credit meter lagged by more than a day. |
+| 2026-11-16, 2026-11-17 | development, development site (a Jira Service Management and a software project) | *Lessons apply only in the project of the incident they came from* (S2), and a lesson of another project linked to an incident. | The setting audited both ways. The incident's panel says why no lesson applies and offers *Link an existing lesson…* with lessons marked *(another project)*. Linked with a quote: *Confirmed by 2 incidents*, `LESSON_SOURCE_ADDED`; a change in that project then got `CHECKS_OPEN` through that one lesson, and *Mark as done* was refused; its checks done → `APPROVAL_MISSING`. A run on 2026-11-09 had found the panel's wrong sentence at this scope, fixed here. |
+| 2026-11-17 | development, development site | The *Lesson map* tab against *Get started* and the tables; the panel's hint where the gate was not seen. | The figures agree: approvals 3 + 3 + 5 = the 11 approved; expiries by a lesson 2 + 2 = the 4 notices; each version = the lessons ever confirmed; each count dated by its table's migration; *Not counted: how often the gate refused*; *No lesson can qualify before 5/5/2027*. The hint *The gate has not run in this project yet*, with one body text. |
+| 2026-11-17 | development, development site (a Jira Service Management project) | The invitation to write a postmortem, on an incident closed with no lesson. | Open: the usual sentence, no questions. Resolved to *Completed*: the three questions under their lead, with the note on a missing component, which went once a component was set; a proposal removed the invitation, and rejecting it did not bring it back. That project's incident type has no status named *Done*, only statuses of the done category: the category decides, not the name. |
+| 2026-11-21 | development, development site | The texts of a package of README-reading fixes, on screen. | A heading with an empty list → a yellow warning, *… but no lesson lines under them …*; no headings → *No lesson sections found …*; nothing stored or audited. The sample loader shown next to existing samples. Not seen on screen: *Not checked against the postmortem* and the warning on a work item the app cannot read (no such lesson or work item on the site; the texts are in the deployed bundle); grounding against the whole sentence (it needs an AI draft; unit tests). |
+| 2026-11-21 | development 5.55.0–5.57.0 and companion 4.7.0–4.9.0, development site and workspace | A sweep of fixes: the admin page's counts, the companion, the bypass detector, a code block as a filled field, the Confluence quote minimum, a word that looks like a key. | *1 run*, *none yet*. A pull request naming a missing work item blocks (`NOT_FOUND`). Detector on: the event carries the status category; a closing transition without the gate → **Bypassed**; through the gate → `gate-seen`; off → only counted. A description of one code block is filled. Confluence: 11 characters refused by the dialog, 12 proposed, 12 zero-width spaces refused by the server (`INVALID_INPUT`). *SHA-256* is not a key (`UNKNOWN_PROJECT`) and blocks nothing. Not run: Rovo, MCP. |
+| 2026-11-22 | development 5.59.0, development site | Migration v030 (the proposal's revision); two people editing one proposal; the texts of the revoke rule. | v030 applied after one `SCHEMA_PENDING`. Two tabs: the first save kept; the second refused, *Someone edited this proposal while you were editing it …* (`EDITED_MEANWHILE`), nothing of it stored, one audit entry. The revoke rule's sentence on *Settings*; under the default rule **Revoke approval** enabled with no hint. Not run: revoking under a chosen permission (one account on the site). |
+| 2026-11-22 | development 5.60.0, development site | The box after **Add gateway**; refused requests on *AI usage*; the AI access table. | The box gives the whole `gateway.json`: four fields, the route from the chosen kind, a placeholder model, no key material; the test gateway was revoked. *AI usage*: 48 priced + 29 refused = 77 MCP requests; a refusal adds no tokens and no cost. The table renders as before; its two fixes (a project listed twice, a malformed level) cannot be produced from the page (unit tests). |
+| 2026-11-22 | development 6.0.0 (a major version: the `llm` module), development site | Drafting with Atlassian-hosted Claude through Forge LLM: the switch, two calls, the refusals in the panel. | Off by default; switched on, audited *billed to the app developer*. Two presses on an OPEN incident: answered (397 tokens in, 71 out), one lesson stored, then *1 already there*; the proposal names Forge LLM, no person as proposer, **Not in the postmortem**. *AI usage*: 2 calls, $0.0015. SEALED, the daily cap and the switch off each disable or hide the button. Not seen: the major upgrade's consent screen (upgraded from the CLI), a failed or moderated call. |
+| 2026-11-23 | development 6.5.0, demo site with Rovo | The setup status for an administrator, from Rovo's general chat and from the Lessonlock agent. | The general chat guessed a wrong scheme and listed none of the app's skills: they reach the agent only. The agent answered from `get-lessonlock-setup-status`: the checklist, the settings, the gate *not observed* in three projects, no coverage claimed, the admin page for changes. Audit *setup status sent; 11779 characters*; *AI usage* filed it under the project *Unknown*. Not checked: `NOT_ADMIN`, the tool through MCP. |
+| 2026-11-24 | development, development site (a Jira Service Management project) | README *More to try* on `SCOPE_CHANGED`: components added to an approved change. | A component whose only lesson the stamp lists, or one with no lessons: still `CLEARED`, stamp `2a9d7babb2cd`. A component with ten lessons outside the stamp: `SCOPE_CHANGED`, *Mark as done* refused. Removed again: the transition passed with `CLEARED` and the same stamp. The panel stayed stale until a reload, both ways; the gate judged the live state each time. |
+| 2026-12-02 | development 6.7.0, development site | The check to attest in *Replace…* and *Edit*. | A check made from the lesson follows the rewritten Lesson (*Follows the Lesson text until you edit this field.*); a check typed by hand stays as typed; a check written by hand earlier carries over, with a hint of its own. Seen in passing: a rejected replacement still read *Replaces "…" once confirmed* (next row). |
+| 2026-12-03 | development 6.9.0, development site | The card of a rejected replacement. | Rejected: no *Replaces …* line, the source line unchanged; a confirmed replacement keeps *Previously: …*; a new replacement reads *Replaces … once confirmed*, and after *Reject* that line and *A replacement is proposed* are gone and **Replace…** is enabled again. 6.8.0 had dropped the link instead, which changed the source line. Not seen: a confirmed replacement whose old lesson failed to retire. |
+| 2026-12-09 | development 6.10.0, demo site with Rovo | The `app.rovo` block of the manifest (Forge CLI 16). | `forge lint`: a minor version, no issues; eligible for Runs on Atlassian. The agent's card unchanged: name, skills (*Lessonlock for Jira: Lessonlock (Development)* and two more), tools. The tag `lsnlock` appears nowhere on screen. Not seen: where the tag does appear (it needs a message to the agent). |
+| 2026-12-09 | production 4.1.0, demo site with Rovo, installed by the sharing link | README *Try it in ten minutes* word for word; MCP from scratch; a signed gateway at SEALED. | Steps 1 and 4–10 as written: stamp `46e22ae9ab60`, the expiry comment, the second approval `e2165f102d99`, *Done*. Step 2 not as written: *Get Started* is under the app's *Connections* → *Jira* → ⋯ (the README follows). MCP sign-in listed the site only after *Expose tools to MCP-compatible apps* was enabled; then four tools, `NO_LESSONS`. The audit log the same evening: through the gateway *signed by gateway …; SEALED; text sent*, without it *attestation missing … refused*. Not checked: the agent on a production installation. |
+| 2026-12-09 | production 4.1.0, a new site of a new Atlassian account (a Standard trial), installed by the sharing link | README *Try it in ten minutes* word for word; MCP from scratch. | The first-run space was team-managed, as step 3 warns; *Get Started* under *Connections*; the space wizard had three steps. Steps 4–10 as written: `CHECKS_OPEN … (and 2 more)`, stamp `3aa6e6ced5b5`, `KNOWLEDGE_CHANGED … (payments-db v2 → v3, stamp 3aa6e6ced5b5)`, the second approval `a9b554b68712`, *Done*. MCP after *Enable tools*: four tools; `CLEARED`, stamp `a9b554b68712`. |
+| 2026-12-09 | development 6.12.0–6.15.0, development site | The gate's status in Jira's right-hand column (`jira:issueContext`). | 6.12.0 showed a broken icon and a cut title; 6.15.0 one word: `[Expired]` red, `[Ready]` green, none where no lesson applies. Expanded: the code, a sentence, the counts and the stamp, no names. Under *Apps* in a software project, at the column's foot in Jira Service Management. Each version a minor one. Not seen: *Blocked*, *Passes once*, a work item the app cannot read. |
+| 2026-12-10 | development 6.15.0, development site | *Blocked* and *Passes once* in the right-hand column. | `[Blocked]` red, `CHECKS_OPEN` when expanded. After an override the expanded column read `OVERRIDDEN`, *Passes once*, without a reload; collapsed, `[Passes once]` yellow. Found, not fixed: after **Revoke override** the collapsed word kept *Passes once* until the entry was expanded or the page reloaded. Not checked: a work item the app cannot read (none on the site), a change of the work item's fields. |
+| 2026-12-10 | development 6.15.0, development site | Grounding against the whole sentence (K7): five drafts written by hand and sent through MCP. | Verbatim → found. *Never* dropped → **Not in the postmortem**, though a root-cause sentence had the same words. A number changed → not found. Invented → not found. *every* for *each* → found. The postmortem's read flagged *incident: false* for a Bug, with a note. Not checked: a draft written by a model. |
+| 2026-12-10 | production 4.1.0, a second account's site, with a second user | `NOT_ADMIN` for a user who is not a Jira administrator; **Revoke approval** by another person; the assignee and *Administer projects* rules. | The MCP sign-in offered the site only after *Enable tools*. `get-lessonlock-setup-status` → `{"code":"NOT_ADMIN"}`, audited *refused; not a Jira administrator*. The second user revoked the approval → `APPROVAL_MISSING`, *Done* refused, the audit entry with stamp `18f46a58a176`. As assignee: **Revoke approval** disabled, *You are the assignee …*; under *Administer projects*: disabled with the rule. Not checked: the server's refusals behind disabled buttons. |
+| 2026-12-11 | production 4.1.0, a second account's site, two people | People: proposer, assignee, *Administer projects*, overrides. MCP: the switches, access per project, the default level, the daily limit, prices and budget. README *More to try* (*Override a block*, *Who may approve*, *With a second person*) word for word. | The proposer's **Confirm** disabled, the other person's worked; an override used up by *Done*, and one voided by a new lesson (no audit entry of its own); the other person approved, stamp `07ad04a56cb0`. MCP: code only at FILTERED; refusals by the switch, by the project's Off and over a limit of 7; SEALED reset the project's adjustments (audited); a budget warning at 149 %. Found: the site's administrator, the project lead, lacked *Administer Projects* (an empty *Administrators* role), so **Override this block…** was missing; the README now starts there. Not checked: the server's refusals behind disabled buttons, a 24-hour lapse. |
+| 2026-12-11 | production 4.1.0, a second account's site | MCP clients through `mcp-remote` 0.18.1, which Atlassian's endpoint began refusing between 2026-12-10 and 2026-12-11. | The endpoint answers 400 *Protocol or method header mismatch* to an `Mcp-Method` header without `MCP-Protocol-Version` (or with `2026-07-28`); with `2025-03-26`, `2025-06-18` or `2025-11-25` it answers. With `--header MCP-Protocol-Version:2025-03-26`: four tools, `NO_LESSONS` with stamp `07ad04a56cb0`, and the same through the gateway. A client with its own HTTP transport fell back and worked. Not checked: connectors run from their vendors' servers. |
+| 2026-12-11 | development 6.16.0, development site | The panel's notices after a button; Jira's change event; the sentence of a current approval. | A notice now shows with the reloaded panel (a new card at 3069 ms, its notice at 3184 ms); no earlier state came back. Jira's new work item view sends the panel no change event (also reported on the developer community); in the older view, in a Jira Service Management project, the panel reloaded after an internal note. A current approval reads *The approval is current, so there is nothing to approve; revoke it first …*. |
+| 2026-12-11 | development 6.17.0, development site | `view.refresh()` after a button; the second difference on *Get started*; an empty field value. | `view.refresh()` left the collapsed word as it was and lost the panel's notice, so it was dropped before release. *Get started* ends *You decide who may approve and what each AI may be told …*. A description holding only U+200B → *Description is filled in* open; restored → done. An empty label or link value: unit tests only. |
+| 2026-12-15, 2026-12-16 | production 4.3.0, demo site with Rovo, two people | The whole story with two people: the proposer and assignee rules, expiry, the Rovo agent (status, drafting, SEALED), an override, a signed gateway, the Bitbucket companion, Confluence, the MCP sign-in. | The other person confirmed (v1, v2) and approved (stamp `6ddf108967f0`); a new lesson expired it and *Done* was refused with `KNOWLEDGE_CHANGED`; approved again (`da79f9da34b4`), *Done*. The agent drafted two lessons after Rovo's review card, both found in the postmortem; at SEALED it withheld names. A local model drafted five lessons through the gateway: signed, one found, four not. The companion blocked, then merged once approved. Failed: the MCP sign-in asking for the endpoint's full scope list (the consent named *MCP CLI Proxy*, no token stored); a short scope list worked; cause not established. Not checked: *Done* after an override. |
+| 2026-12-20 | development (version 6) and production 4.4.0, development site and one production installation | Migration v031; the gate's run per work item (`gate_runs`) and the bypass detector. | v031 after one `SCHEMA_PENDING`. One work item through the gate → `gate-seen`; two in one bulk transition → both `gate-seen`, each matched by its own run while the sighting named the other; a transition without the gate → `bypassed`, **Bypassed** on the admin page. No `gate-run-write-failed`, no `detector-error`. Production 4.4.0 eligible for Runs on Atlassian; v031 applied on one installation when its admin page first opened. Not checked: the daily pruning, the false record on the build before. |
+| 2026-12-21 | production 4.4.0, a new site (Jira Service Management only, Free plan), installed by the sharing link | README *Try it in ten minutes*, steps 1–10. | All 31 migrations applied. Passed: `CHECKS_OPEN`, then `KNOWLEDGE_CHANGED … (payments-db v2 → v3, stamp ebda156f3e38)`, the approval `f614f045bfa4`, *Done*; the audit log showed the chain. Differences, now in the README: the permissions are on the installation page; the site picker lists the signed-in account's sites; a site without Jira Software adds it and a team-managed first project; the workflow editor opens in *Diagram*; *Done* shows for about 3 s before Jira refuses. Not checked: Rovo, MCP, the companion, *With a second person*. |
+| 2026-12-21 | development 6.21.0, development site; production 4.6.0, a second account's site | The fixes of the review of the code: Forge LLM's job reading the level again, the last editor, confirming the version shown, the expiry comment at SEALED, a send-back ending an expired approval, **Retire** for project administrators. | Forge LLM answered (478 tokens in, 92 out). The last editor's **Confirm** disabled. A version edited in another tab refused (*Someone edited this proposal after the panel showed it to you …*), then confirmed (`payments-db v13`). At SEALED the expiry comment names no lesson or check; the Automation rule still acted. The send-back ended the expired approval (stamp `90c1b3b5f159`); retiring the lesson did not revive it. On production 4.6.0 **Retire** disabled, *Only a person who administers this project (Administer Projects) can retire a lesson. …*, for the site's administrator outside the project's empty *Administrators* role. Not seen: a proposer confirming another person's edit, a send-back by a person without *Edit issues*, the Forge LLM refusal at the job. |

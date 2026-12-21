@@ -1573,7 +1573,7 @@ test('the person who edited a proposal last does not confirm it, may still rejec
   const rejected = await call('decideLesson', { as: DEV, item: OPS12, payload: { lessonId: 'LP', action: 'reject' } });
   assert.equal(rejected.ok, true, JSON.stringify(rejected));
   // The proposer did not write the version shown (DEV did), so the proposer
-  // may confirm it, and nothing is marked.
+  // may confirm it (since 2026-12-21), and nothing is marked.
   const byProposer = await confirmLP(PROPOSER, 2);
   assert.equal(byProposer.ok, true, JSON.stringify(byProposer));
   assert.equal('selfConfirmed' in world.audits.at(-1).detail, false);

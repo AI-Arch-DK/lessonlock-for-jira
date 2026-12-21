@@ -1,15 +1,10 @@
 # Lessonlock for Jira — product value
 
-Draft 2, 2026-11-16 (draft 1 the same day, corrected after an evidence audit of every claim against the code and the
-live records). Update 2026-12-02: kept in step with the code and the live records since, most recently on this date.
-Update 2026-12-11: in *What is actually different*, control over people and AI is the second difference, points 4
-to 6, ahead of provenance; the points were renumbered.
-Sources: `docs/design/core-loop.md` (the rules and the dated *Verified …* runs),
-`docs/design/fit-into-existing-setups.md` (including what did **not** reproduce), `README.md`, the manifest and the
-unit tests. English, for judges and for the Devpost fields.
-
-submission itself. A claim that is not backed by the code or by a dated live record is a defect of this
-document; where the record says "unit tests only", so does this document.
+What Lessonlock is worth, and why; every claim is backed by the code or a dated live check. Sources: the rules and
+the table *What was checked live* in [the design record](../design/core-loop.md#what-was-checked-live),
+[Fitting into an existing Jira](../design/fit-into-existing-setups.md) (including what did **not** reproduce), the
+[README](../../README.md), the manifest and the unit tests. Where the record says "unit tests only", so does this
+document.
 
 ---
 
@@ -163,6 +158,7 @@ the team learned something. The rest holds those two up:
 8. **AI proposes; a person confirms — and the app says which drafts it could find in the postmortem.** Rules, the
    Rovo agent, an MCP client (including a model on the user's own machine) or a sentence selected on a Confluence
    page can all propose a lesson — the Confluence path seen live inside Lessonlock on the development site on
+   2026-11-21 and on the production build on 2026-12-15 and 2026-12-16. None of them can
    confirm, attest or approve anything: the app exposes seven actions and not one of them writes an approval or a
    check. Each AI-drafted lesson is matched back against the incident's
    own text and marked **Found in the postmortem** with the quote, **Not in the postmortem**, or **Not checked
@@ -215,7 +211,7 @@ scoped by component **name**, renaming a component in Jira detaches it from its 
 `NO_LESSONS` — truthfully, since no lesson applies any more, but silently. It is the one way the checks stop applying
 without anyone deciding so. The cost was accepted knowingly: names, not IDs, are what let a lesson learned in the
 incident's project apply to a change in another one, where the same component has a different ID. Taking component
-IDs as a second key is written down for after the judging.
+IDs as a second key is planned for after the judging.
 
 The detector behind *Bypassed* is off by default, because it costs one function invocation per status change on the
 site; while it is off it only counts those invocations, and the admin page shows the count for today and the month so

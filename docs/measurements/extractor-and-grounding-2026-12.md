@@ -1,6 +1,6 @@
 # The lesson extractor and the grounding check on 30 public postmortems
 
-Measured 2026-12-10 on `main` at **08d7087**, offline: no AI call, no Forge call, no Jira. Script:
+Measured 2026-12-10 on the code of that day, offline: no AI call, no Forge call, no Jira. Script:
 `scripts/measure-extractor.mjs`. Corpus (addresses only): `postmortem-corpus-2026-12.json`. Grounding candidates:
 `grounding-candidates-2026-12.json`. The postmortems themselves are not in this repository.
 

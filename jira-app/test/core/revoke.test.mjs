@@ -27,7 +27,7 @@ test('a revocation names the approval it ended: its stamp and knowledge versions
 test('the revoke resolver records the approval it read before ending it', () => {
   const source = readFileSync(new URL('../../src/resolvers/index.js', import.meta.url), 'utf8');
   const revoke = source.slice(source.indexOf("define('revoke'"), source.indexOf('export const handler'));
-  // Whoever may approve may revoke: the approver rule, not Edit issues.
+  // Whoever may approve may revoke (since 2026-11-22): the approver rule, not Edit issues.
   assert.match(revoke, /const \{ item, clearance \} = await reviewed\(context\)/);
   assert.match(revoke, /stamp: stampHash\(clearance\.stamp\), versions: clearance\.stamp\?\.components/);
   assert.ok(revoke.indexOf('reviewed(context)') < revoke.indexOf('endClearance('));

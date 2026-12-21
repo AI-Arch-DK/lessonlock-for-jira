@@ -55,8 +55,9 @@ is on, Atlassian's sign-in for the MCP endpoint does not offer the site):
   switched on; and it takes one slot of the daily AI limit like any other request. It carries no account IDs, no
   work item text and no lesson text — project keys and names, status names and counts.
 
-**A note of 2026-12-16, seen once and not re-checked.** Signing in to these tools through `mcp-remote` did not complete
-on one demo site that day: Atlassian's consent screen read *MCP CLI Proxy is requesting access to your Atlassian
+**A note of 2026-12-16, re-checked on 2026-12-21.** On 2026-12-21 the sign-in through `mcp-remote` completed: the
+consent screen named *Lessonlock for Jira* and the tools answered. On 2026-12-16 it had not completed on one demo
+site: Atlassian's consent screen read *MCP CLI Proxy is requesting access to your Atlassian
 account* instead of naming Lessonlock, and the client kept no token. A client that asked only for the scopes
 `read:me read:account offline_access email read:jira-work write:jira-work` got a consent screen that named
 Lessonlock for Jira, and its calls were answered. The cause is not established and it is on Atlassian's side of the
@@ -200,7 +201,7 @@ rather than pressing on.
 | **Confirm** is disabled with *You edited this proposal last, so another person confirms it.* | The person made the last edit of the proposal, so they wrote the version shown; its proposer, or anyone else who may edit the incident, may confirm it | Another person confirms it, or an admin allows self-confirmation on a single-user site |
 | **Confirm** is refused with *Someone edited this proposal after the panel showed it to you, so it was not confirmed.* | Another person saved an edit after the person's panel loaded; a confirmation is for the version on screen | Read the version the panel now shows, and confirm it if it is right |
 | **Retire** is disabled with *Only a person who administers this project (Administer Projects) can retire a lesson.* | Retiring takes *Administer Projects* on the project of the lesson's incident, whatever the single-user switch says | A project administrator retires it, or the person proposes a replacement with **Replace…**, which another person confirms |
-| The MCP endpoint answers *… is not allowed to expose its tools over the external MCP endpoint on this site* | Confluence is connected to the app; an issue Atlassian acknowledged on 2026-11-05 | The site admin switches *Expose tools to MCP-compatible apps* off and on again (README, *From a Confluence postmortem*) |
+| The MCP endpoint answers *… is not allowed to expose its tools over the external MCP endpoint on this site* | Confluence is connected to the app; an issue Atlassian acknowledged on 2026-11-05 (not re-checked since) | The site admin switches *Expose tools to MCP-compatible apps* off and on again (README, *From a Confluence postmortem*) |
 | The panel still says `CLEARED` after a Jira field changed | The panel reads the work item when it opens and after its own buttons | Reload the work item; the gate evaluates live either way |
 
 ## Facts not to get wrong
@@ -208,6 +209,7 @@ rather than pressing on.
 - **The privacy level is this app's setting**, per project, on its admin page. It is not Jira's issue security level
   and not Jira's data classification.
 - **The level decides what AI clients are told**, not what the app sends anywhere: see [*How Lessonlock decides*][skill].
+  It also decides whether the expiry comment names the lesson and its checks: at SEALED it names neither.
 - **Secrets are replaced before any incident text leaves the app**, at every level — the ones its scanner recognises,
   which is a guard against the common accident, not a data-loss-prevention system.
 - **A declared model or route is declared, not verified.** Saying `host-local` buys nothing; only a request signed by

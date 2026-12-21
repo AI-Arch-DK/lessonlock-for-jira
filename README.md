@@ -44,7 +44,7 @@ Where to look, criterion by criterion:
 **Numbers**, measured on 2026-12-21 on the code of the release tagged `codegeist-2026` (`npm test` in each app; the
 rest read from the code):
 
-- Tests: the Jira app 1483, of them 1475 pass, 0 fail and 8 *todo* (known defects written down as tests and not yet
+- Tests: the Jira app 1393, of them 1385 pass, 0 fail and 8 *todo* (known defects written down as tests and not yet
   fixed); the Bitbucket companion 89 pass, 0 fail; the gateway in `tools/lessonlock-gateway/` 39 pass, 0 fail.
 - Forge SQL migrations: 31 (`v001`–`v031`, `jira-app/src/store/schema.js`).
 - Scopes of the Jira app: 3 — `read:jira-work`, `write:jira-work`, `report:personal-data`. External egress: none (no
@@ -137,14 +137,16 @@ What makes it different from decision logs and release gates:
   found in the postmortem, and nothing becomes a check until a person confirms it. On a change, proposals for its
   components show only as a hint — *2 proposed lessons for payments-db await confirmation* — and never block it.
   Nothing with a secret in it becomes a lesson: every save — by hand, by rules or by an AI client — is scanned
-  for keys, tokens, passwords and card numbers and refused if it holds one; personal data such as an email address is
-  flagged on the lesson for the person who confirms it.
+  for keys, tokens, passwords and card numbers in the forms its rules recognise and refused if it holds one (the forms
+  it misses are listed under *Limitations of this version*); personal data such as an email address is flagged on the
+  lesson for the person who confirms it.
 
 ## Who may do what, and what AI may be told
 
 A release gate is only as good as the rules about who may get past it. Lessonlock sets two kinds: what each **person**
 may do on a lesson or a change, and what each **AI client** may be told about a project. A Jira administrator sets both
-on the admin page (**Settings** tab), each starts at the cautious value, and the audit log records both the changes
+on the admin page (**Settings** tab), most start at the cautious value (the main switch for AI starts on, with no daily
+limit until an administrator sets one), and the audit log records both the changes
 and the acts they allow or refuse. This is the map; the details are in [What the gate checks, and what it does
 not](#what-the-gate-checks-and-what-it-does-not), [Fitting Lessonlock into an existing
 Jira](#fitting-lessonlock-into-an-existing-jira), [Privacy levels](#privacy-levels) and [AI controls](#ai-controls).
@@ -172,8 +174,8 @@ Jira](#fitting-lessonlock-into-an-existing-jira), [Privacy levels](#privacy-leve
 | What it all came to: requests by day, client, project and purpose, denials by reason, and an estimate of tokens and cost for MCP clients — a lower bound, against prices the admin enters. | the **AI usage** tab; prices under *AI cost estimate* | no prices | it reads the audit log and adds nothing |
 
 Every request from an AI client about a work item the asker can see is an audit log entry with the client, the level,
-what was sent and its size, never the text; **Export** on the **Audit log** tab gives it as CSV, without account IDs.
-If a stored AI setting cannot be read, every AI request is refused until an administrator sets it again: Lessonlock
+what was sent and its size, never the text (the exceptions are under *Audit gaps* in *Limitations of this version*); **Export** on the **Audit log** tab gives it as CSV, without account IDs.
+If a stored site-wide AI setting cannot be read, every AI request is refused until an administrator sets it again: Lessonlock
 does not guess. The panel, the rules and the gate never use AI, so none of these controls can stop a team's own work.
 
 What has been seen on a site, and what only unit tests cover, is listed in
@@ -181,10 +183,11 @@ What has been seen on a site, and what only unit tests cover, is listed in
 rules, unit tests alone cover an override lapsing after 24 hours, two transitions racing for one override, the server's
 own refusal of a person outside *Who may approve and send back* (the panel disables the buttons first, so a live run
 sends no request) and a stored *Who may approve* value that cannot be read. Of the rules this version changed, unit
-tests alone cover **Retire** disabled for a person without *Administer Projects*, a proposer confirming another
-person's edit, a send-back that proposes no lesson and the Forge LLM job refusing because the level changed after the
-press; a confirmation refused for an edit saved after the panel loaded, the last editor's refusal, a send-back ending
-an expired approval and the expiry comment at `SEALED` were seen on the development site on 2026-12-21.
+tests alone cover a proposer confirming another person's edit, a send-back that proposes no lesson and the Forge LLM
+job refusing because the level changed after the press; a confirmation refused for an edit saved after the panel
+loaded, the last editor's refusal, a send-back ending an expired approval and the expiry comment at `SEALED` were seen
+on the development site on 2026-12-21, and **Retire** disabled for a Jira administrator outside the project's
+*Administrators* role on production 4.6.0 the same day.
 
 ## No postmortem process? One sentence is enough
 
@@ -526,10 +529,11 @@ there. The sentence has to keep the lesson's negations, its numbers, versions an
 direction: *never* against *always*, *30 seconds* against *5 seconds*, *after the deploy* against *before the
 deploy*, are each another lesson, and *"Run migrations without lock_timeout"* is not found inside *"Never run
 migrations without lock_timeout."* Beyond those, Lessonlock compares words and not meaning, so a paraphrase that
-reverses the sense some other way can still pass. When Lessonlock could not read the incident's text, the lesson
+reverses the sense some other way can still pass, and a sentence that agrees but adds a negation of its own (*before
+the deploy, not after*) is marked *Not in the postmortem*. When Lessonlock could not read the incident's text, the lesson
 shows **Not checked against the postmortem** instead: a check that did not run is never reported as "not found". A
-mark is given once, when the draft is stored, and is not recomputed later — a lesson confirmed before this version
-carries the mark it was given then.
+mark is given once, when the draft is stored, and is not recomputed later — a lesson stored before this sentence rule
+(2026-11-17) carries the mark it was given then.
 
 - **For Jira administrators:** ask the Lessonlock agent *"What is still missing in my Lessonlock setup?"*. It calls
   `get-lessonlock-setup-status`, a read-only view of what the admin page shows: the *Get started* checklist, *Where
@@ -709,7 +713,7 @@ Atlassian and reached through the Forge LLM API, to draft lessons from the incid
 person to confirm, exactly like a draft of the Rovo agent.
 
 - **Switch it on:** admin page → **Settings** → **Draft lessons with Atlassian-hosted Claude (Forge LLM)** → the
-  toggle. **Forge LLM calls per day for this site** limits the calls (20 by default, `0` for none); each call also
+  toggle. **Forge LLM calls per day for this site** limits the calls (20 by default, `0` for no limit); each call also
   counts against **AI requests per day** in *AI controls*, and the main switch **AI assistants may use Lessonlock**
   off stops it too.
 - **What it costs, and whom:** each call is billed to the developer of this app, per token (Atlassian lists $1 per
@@ -770,7 +774,7 @@ reads nothing of the page but the selection, needs no extra permission, and no A
   all of this next to the button.
 - **With MCP clients on the same site:** while Confluence is connected, Atlassian's MCP endpoint may refuse Lessonlock's
   tools (*"… is not allowed to expose its tools over the external MCP endpoint on this site"*), an issue Atlassian
-  acknowledged on 2026-11-05 and is fixing. Enable the tools before connecting Confluence, or, after connecting, switch
+  acknowledged on 2026-11-05 (not re-checked since). Enable the tools before connecting Confluence, or, after connecting, switch
   *Expose tools to MCP-compatible apps* off and on again.
 - **For judges:** Confluence is optional. Nothing in *Try it in ten minutes* needs it, and the app works the same on a
   site without Confluence.
@@ -807,7 +811,8 @@ appears only in the app's function log, not on the admin page.
    blocked item and says why in words — *PAY-5: checks are open* — while the reason codes themselves are on the
    **Lessonlock** card and in the dry run. It fails closed when it cannot see the whole pull request: more than 50
    commits, or commits it could not read, give *Not cleared* with the reason, and beyond 20 work items it checks the
-   first 20 and says so, blocking if any of them is blocked, because an unchecked work item could hide there. A pull request that names no work item passes, unless the companion's
+   first 20, says so, and does not clear the pull request even when those 20 are cleared, because an unchecked work
+   item could hide there. A pull request that names no work item passes, unless the companion's
    settings page says *When a pull request names no Jira work item* → *Fail: every pull request must name a Jira work
    item*. A word that only looks like a key — `SHA-256` in a title, `CVE-2024-1234` in the description, a branch
    `release-1` — is asked about like any key, and when your Jira has no project of that key the Jira app answers
@@ -830,6 +835,7 @@ appears only in the app's function log, not on the admin page.
    the production apps on 2026-11-07 (`docs/spikes/06-companion-channel.md`), but under the shared-code pairing that
    step 2 has since replaced. On the current protocol, pairing by public key, the check and the card on a blocked
    work item and *Merge with Lessonlock* once it was cleared were seen with the production apps on a Free workspace
+   on 2026-12-16 (the table *What was checked live* in [the design record](docs/design/core-loop.md#what-was-checked-live)); the dry run was exercised
    on a development workspace on 2026-11-08
    ([docs/design/bitbucket-companion.md](docs/design/bitbucket-companion.md)).
 
@@ -1103,7 +1109,8 @@ the workspace, repository and pull request it named.
 
 Every request from an AI client about a work item the asker can see is an audit log entry with the client, the level,
 what was sent and its size — for a draft, how many lessons were stored, how many were already there and how many were
-found in the postmortem. The app itself makes no call outside Atlassian, and calls no AI model unless an administrator
+found in the postmortem (the exceptions are under *Audit gaps* in *Limitations of this version*). The app itself makes
+no call outside Atlassian, and calls no AI model unless an administrator
 switches on drafting with Atlassian-hosted Claude (off by default; OPEN and FILTERED projects only, see *Optional:
 draft with Atlassian-hosted Claude*): lessons are proposed by rules from the postmortem text, or drafted by the
 Lessonlock agent in Rovo, by an MCP client or by that hosted model at a person's request.
@@ -1148,7 +1155,7 @@ and **Local AI gateways** stand separately:
   organisation: **Add gateway** registers a gateway's public key (the gateway keeps its private key; Lessonlock stores
   no secret) and gives its ID, **Revoke** stops its signatures at once; the list shows each gateway's ID, public key
   and when it last signed a request. Adding and revoking are *Setting changed* entries.
-- **AI requests per day for this site** — a limit per UTC day, `0` for none. A request takes its place before
+- **AI requests per day for this site** — a limit per UTC day, `0` for no limit. A request takes its place before
   Lessonlock reads anything, and the place is taken by a single conditional update, so requests arriving at the same
   moment cannot exceed the limit; a
   request the main switch or a client switched off everywhere refuses takes no place. The page shows how many places were taken today (requests that then
@@ -1188,13 +1195,17 @@ proposals that come back are stored. The Bitbucket companion keeps its pairing a
 jira-app/               the Forge app (manifest, source, tests)
   src/core/             pure logic, no Forge imports: extraction, drafting, evaluation, notices, privacy, personal data
   src/store/            Forge SQL: migrations and queries
-  src/resolvers/        issue panel and admin page resolvers
-  src/frontend/         UI Kit: the issue panel, the gate's status in the right-hand column and the admin page
+  src/resolvers/        issue panel, admin page and Confluence dialog resolvers
+  src/frontend/         UI Kit: the issue panel, the gate's status in the right-hand column, the admin page and the
+                        Confluence dialog
   src/service.js        one evaluation for every surface, and the reads it needs from Jira (src/jira.js)
   src/gate.js           the workflow validator
   src/contextstatus.js  the one word beside the right-hand column's Lessonlock entry, as the gate would answer
   src/rovo.js           the actions behind the Rovo agent and the MCP tools: status, incident postmortem, draft lessons
   src/answerlevel.js    the privacy level of an answer about a work item, for the AI answers and the expiry comment
+  src/setup.js          the setup status for the Rovo agent and the MCP tool, read-only
+  src/forgellm.js       drafting with Atlassian-hosted Claude, and its queue consumer (src/forgellmjob.js)
+  src/lifecycle.js      the migrations, run on install and upgrade
   src/companion.js      the static web trigger the Bitbucket companion asks for a reason code
   src/detector.js       the trigger that counts status changes and finds the ones that bypassed the gate
   src/expiry.js         the expiry notice job
@@ -1204,20 +1215,26 @@ jira-app/               the Forge app (manifest, source, tests)
     lessonlock-setup/   setting the app up after installing it, or finding why a setup does not work
     lessonlock-admin/   where each admin setting is and what it changes (reads the setup, changes nothing)
   test/                 unit tests (node --test)
+docs/guides/            install, set up, and use Lessonlock: for an administrator and for the team
+docs/guide-for-ai-assistants.md  the boundary between an assistant and the person, the setup order, diagnosis by symptom
+docs/judge-checklist.md  an optional checklist of every part to test, with the sign that it worked
 docs/support.md          the support page: contact, where to look, what to include in a report
-docs/SCOPE.md           what the judged build contains and what was cut
 docs/pitch/product-value.md  what the app is worth to a team, and the limits that are part of it
 docs/pitch/how-it-works.md   the mechanics end to end, with what has been exercised live and what has not
-docs/design/core-loop.md  data model, gate rules, what was verified live
+docs/design/core-loop.md  data model, gate rules, and the table of what was checked live
+docs/design/            further designs: fitting into existing setups, Forge LLM drafting, the companion and its keys
 docs/spikes/            platform experiments with their results
+docs/measurements/      measurements of the rule-based extractor and of grounding (scripts/measure-extractor.mjs)
 docs/personal-data.md   what Atlassian requires from an app that stores account IDs
-docs/design/bitbucket-companion.md  the companion app and its channel to the Jira app
 docs/automation/        optional Jira Automation rules: an expiry, a send-back, an override, a postmortem ask
 bitbucket-app/          Lessonlock for Bitbucket: merge check, pull request card, "Merge with Lessonlock", pairing page
 tools/lessonlock-gateway/  the local MCP gateway that signs a self-hosted model's calls (Ed25519; Node 24, no dependencies)
+PRIVACY.md, TERMS.md    the privacy policy and the end user terms
+llms.txt                a map of these documents for an AI assistant
 ```
 
-rewrites their links to resolve on the site. The links on the app's installation page point to it.
+The site with the privacy policy, terms, support page, guides and `llms.txt` is built from these files; the links on
+the app's installation page point to it.
 
 Development: Node 24 and the Forge CLI; `cd jira-app && npm ci && npm test && npm run lint && forge lint`, the same in
 `bitbucket-app`; `cd tools/lessonlock-gateway && npm test` for the gateway. See [jira-app/README.md](jira-app/README.md) and [bitbucket-app/README.md](bitbucket-app/README.md).
@@ -1232,9 +1249,8 @@ License: [Apache License 2.0](LICENSE).
   `docs/spikes/07-team-managed.md`.
 - Lessons are scoped by Jira component *names*; renaming a component in Jira detaches it from its lessons.
 - Two kinds of check: attestation with evidence, and a field rule (a label is present, a field is not empty, or a link
-  to a work item of a given type exists). Field types such as checkboxes and the change management fields of Jira
-  Service Management come in a later version; a field that holds several options is offered as *multiple choice*,
-  which covers checkboxes. A link rule checks that the link exists, not the state of the work item
+  to a work item of a given type exists). Field types such as the change management fields of Jira Service Management come in
+  a later version; checkboxes and other fields that hold several options are offered as *multiple choice*. A link rule checks that the link exists, not the state of the work item
   it points to; removing the link after the transition is not prevented. The panel shows only the links its reader may
   see, while the gate sees them all, so the panel may show a link check as open that the gate counts as done.
 - The validator must be added to the workflow by hand; Jira offers no API for it, and reading where it is attached
@@ -1246,8 +1262,8 @@ License: [Apache License 2.0](LICENSE).
   role.
 - In Jira Service Management projects Lessonlock's comments (reasons, expiry notices) are internal: customers do not
   see them on the portal.
-- An override is used up when the gate lets the transition through; if another validator or a condition then stops the
-  transition, the override is gone and a new one is needed.
+- An override is used up when the gate lets the transition through; if another validator on the same transition then
+  refuses it, the override is gone and a new one is needed.
 - Jira does not pass every field of a transition screen to the validator: Summary, Due date and Environment, and the
   Affected services and Approver groups of Jira Service Management, set on the transition screen are not seen by the
   gate, which then reads the value stored before the transition. The gate checks the transition only: clearing a
@@ -1257,10 +1273,11 @@ License: [Apache License 2.0](LICENSE).
   sign-in is Atlassian's and the cause of the earlier failure is not established; the details are in *From ChatGPT,
   Claude or another MCP client*. The gate, the panel, the admin page and the Lessonlock agent in Rovo do not depend on
   it.
-- Lessons are proposed by rules from postmortem headings, by a person from a sentence selected on a Confluence page, or
+- Lessons are proposed by rules from postmortem headings, typed by a person, proposed from a send-back's reason, by a
+  person from a sentence selected on a Confluence page, or
   drafted by the Rovo agent on a site with Rovo or by an MCP client where the AI access settings allow it (by default
   OPEN projects); a whole Confluence page is not imported. Lessonlock calls no external AI provider, and that is a
-  decision rather than an omission (2026-11-22): a team brings its own model instead, through an MCP client or the
+  decision rather than an omission: a team brings its own model instead, through an MCP client or the
   signed local gateway, and nothing the app asks for leaves Atlassian. The only model the app can call itself is Claude
   hosted by Atlassian through Forge LLM, optional and off by default, billed to the developer of the app; an external
   provider or the customer's own model server would mean outbound requests, so that design stays on the shelf.
@@ -1268,12 +1285,20 @@ License: [Apache License 2.0](LICENSE).
   Standard workspaces its merge check can only warn, and the gate comes from branch restrictions plus *Merge with
   Lessonlock*. It checks at most 20 work items and reads at most 50 commits per pull request, and beyond that reports
   *Not cleared*. A knowledge change in Jira reaches an open pull request at the next push or merge attempt.
+- **Known gaps of the scans, written down as tests** (the eight *todo* tests). The secret scan misses a key wrapped
+  onto a second line within its first 12 characters, a private key's body pasted without its `BEGIN` line, a password
+  in a URL that itself contains `@`, and a card number with double spaces or dots between its groups. The personal
+  data flag misses phone numbers written as `555-123-4567`, `555.123.4567` or `8 (800) 555-35-35`, and flags an SSH
+  remote (`git@bitbucket.org:…`) as an email address. Grounding marks a sentence that agrees but adds a negation of its
+  own (*before the deploy, not after*) as *Not in the postmortem*. A gateway's signed route is not compared with the
+  kind of gateway it was registered as, so the audit entry can show a route that differs from the row that decided
+  the request (the row is always the registered kind's).
 
 **Found by a review of the code on 2026-12-21.** We read the code against its own rules, looking for ways around
-them, the day before the submission deadline. Five of the findings were fixed in this version (who confirms an edited
+them. Five of the findings were fixed in this version (who confirms an edited
 proposal and which version, retiring, the expiry comment at `SEALED`, the Forge LLM level, sending back); what those
-fixes leave, and the rest, are written down here rather than changed at the last moment. None of them lets a
-transition through the gate while a check is open or an approval is out of date; they are about who may do what, what
+fixes leave, and the rest, are written down here rather than changed at the last moment. Apart from the cases under *Values set through the REST API* and *Linking an existing lesson*, none of
+them lets a transition through the gate while a check is open or an approval is out of date; they are about who may do what, what
 is recorded, and what reaches AI.
 
 - **The two-person rules are checked at the moment of the act.** The assignee does not approve their own work item,
@@ -1308,7 +1333,7 @@ is recorded, and what reaches AI.
   plainer way to the same result for anyone who may edit the work item; the gate's decisions are in the app's log and
   in *Where the gate has been seen*, not in the audit log.
 - **Bitbucket keys.** A key joined to a word in front of it by an underscore (`feature_PAY-48`) is read as another
-  key; a pull request that then names no work item passes unless the companion's settings say *Fail*.
+  key in the branch name, and not at all in a title or description; a pull request that then names no work item passes unless the companion's settings say *Fail*.
 - **Linking an existing lesson** with *Lessons apply: only in the incident's project* makes it apply in the linker's
   project and expires approvals there without an expiry comment and without voiding an override; the server does not
   check that the person can see the incident the lesson came from.

@@ -148,7 +148,7 @@ test('the expiry comment does not promise a block where the workflow has no gate
 
 test('README, the admin page, the panel and the resolver agree on who may revoke an approval', () => {
   // Was a defect: README said anyone who may approve can press Revoke approval, while the resolver and the admin page
-  // required Edit issues. Owner, 2026-11-22: whoever may approve may revoke, the assignee rule included.
+  // required Edit issues. Since 2026-11-22: whoever may approve may revoke, the assignee rule included.
   assert.match(flat(README), /Revoke approval\*\* in the panel, which anyone who may approve can press/);
   assert.match(flat(README), /Who may approve, send a work item back from review and revoke its approval is an admin setting/);
   assert.match(flat(README), /The assignee does not approve their own work item, or revoke its approval, either way, unless self-approval is allowed/);

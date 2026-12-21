@@ -28,7 +28,7 @@ developer site; company-managed Kanban space, one work item. Code: `jira-app/src
 
 ## Consequences for the build
 
-- Keep the live re-check at transition time and the fail-closed path (SCOPE item 6): it is fast enough.
+- Keep the live re-check at transition time and the fail-closed path: it is fast enough.
 - Idempotent writes: rely on UNIQUE keys and treat `context.debug.code === 'ER_DUP_ENTRY'` as "already recorded".
 - Adopt the install/upgrade trigger → queue → consumer pattern for migrations.
 - README for judges: company-managed project, then add "Lessonlock gate" to the release transition by hand.

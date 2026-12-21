@@ -23,7 +23,7 @@ import { DEFAULT_PRIVACY_LEVEL } from '../../src/core/privacy.js';
 // skill (skills/lessonlock-admin/SKILL.md) name tabs, settings, lozenges,
 // codes and limits. The code owns every one of those names; this test keeps
 // the two texts from drifting away from it, as adminpage.test.mjs does for
-// the page and the README. Owner's rule, 2026-11-22: one fact, one place;
+// the page and the README. The rule since 2026-11-22: one fact, one place;
 // tests hold the names in the code.
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const page = read('../../src/frontend/admin.jsx');
@@ -234,8 +234,8 @@ test('the admin skill is a rovo:skill attached to the agent, named after its fol
   const module = manifest.modules['rovo:skill'].find((skillModule) => skillModule.key === 'lessonlock-admin-skill');
   assert.ok(module, 'the manifest declares lessonlock-admin-skill');
   assert.equal(module.source.dir, 'skills/lessonlock-admin');
-  // Its one tool, get-lessonlock-setup-status (read-only; owner, 2026-11-23), is built on its own branch; until the
-  // action is in the manifest the skill names it but the module cannot depend on it (lint refuses an unknown tool).
+  // Its one tool is get-lessonlock-setup-status (read-only, since 2026-11-23). The module can depend on it only while
+  // the action is in the manifest (lint refuses an unknown tool), so the dependency is checked when it is declared.
   const SETUP_STATUS = 'get-lessonlock-setup-status';
   if (module.dependencies !== undefined) {
     assert.deepEqual(module.dependencies, { tools: [SETUP_STATUS] }, 'the only tool it may depend on is the read-only setup status');

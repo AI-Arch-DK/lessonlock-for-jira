@@ -65,7 +65,7 @@ test('grounding: the opposite polarity is not the same lesson', () => {
 });
 
 test('grounding: word for word inside a longer sentence counts only if the whole sentence agrees', () => {
-  // The case of the README review (2026-11-17): the lesson stands word for word in the source, but "Never" in front
+  // A case found on 2026-11-17: the lesson stands word for word in the source, but "Never" in front
   // of it turns it around. Found before this check, with the green "Found in the postmortem".
   const never = sourceOf('Never run migrations without lock_timeout.');
   assert.deepEqual(groundLesson('Run migrations without lock_timeout', never), NOT_FOUND);
@@ -78,7 +78,7 @@ test('grounding: word for word inside a longer sentence counts only if the whole
 });
 
 test('grounding: a word of direction the source turns around is another lesson', () => {
-  // The second case of the README review: "before" and "after" are stopwords for matching, and the check used to
+  // The second case found that day: "before" and "after" are stopwords for matching, and the check used to
   // compare only negations and numbers, so "after the deploy" was found in "before the deploy".
   const before = sourceOf('Run smoke tests before the deploy.');
   assert.deepEqual(groundLesson('Run smoke tests after the deploy.', before), NOT_FOUND);

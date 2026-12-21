@@ -3,9 +3,10 @@
 Checked 2026-11-06 at the source: developer.atlassian.com (each page's "Last updated" date is given), the Developer
 Console of the app, and the Codegeist 2026 rules (read through Devpost). Re-check before relying on it.
 
-## What the app stored and logged at the time of this check (code at `b70cd6c`)
+## What the app stored and logged at the time of this check
 
-The core loop replaced this schema; what it stores now is in `PRIVACY.md` and `docs/design/core-loop.md`.
+The core loop replaced this schema; what it stores now is in [PRIVACY.md](../PRIVACY.md) and
+[the design record](design/core-loop.md).
 
 - **Forge SQL**, table `spike_attestations`: work item key, check key, `attested_by` = the Atlassian account ID of the
   person who pressed **Attest** (taken from the resolver context, never from the browser), `attested_at`. One row per
@@ -27,7 +28,7 @@ The core loop replaced this schema; what it stores now is in `PRIVACY.md` and `d
 | [Atlassian Developer Terms](https://developer.atlassian.com/platform/marketplace/atlassian-developer-terms/) §9.4–9.5 (effective 2025-12-01) | §9.5: a clear, complete and conspicuous end-user privacy policy that says the developer, not Atlassian, is responsible for the data; what End User Data is accessed, collected and processed; with whom it is shared; in which country or countries it is stored; material changes must be notified. §9.4: end users must agree to the developer's End User Terms. | **Yes.** Codegeist rules §4: use of the developer tools is subject to these terms. "End User Data" is any end-user data the app processes, so this holds whatever we decide about account IDs. |
 | [Forge user privacy guide](https://developer.atlassian.com/platform/forge/user-privacy-guidelines/) (2024-10-30) and the [Jira Cloud version](https://developer.atlassian.com/cloud/jira/platform/user-privacy-developer-guide/) (2026-11-06) | Atlassian recommends not storing personal data. An app that does must report every stored account ID through the **Personal data reporting API** once per cycle (7 days by default, or the `Cycle-Period` header, and not more often), then erase data of `closed` accounts and erase or refresh data of `updated` ones. It must send the age of the data (`updatedAt` = the oldest time it was retrieved), keep a single copy that can be queried by account ID, not use entity properties for it, erase it on uninstall, and never report the account `unknown`. Test IDs: active `5be24ad8b1653240376955d2`, closed `5be24ba3f91c106033269289`; Atlassian watches for apps that keep reporting closed accounts. | **Yes, if our rows are personal data** (see below). |
 | [Forge Privacy API](https://developer.atlassian.com/platform/forge/runtime-reference/privacy-api/) (2024-11-08), [Forge scopes](https://developer.atlassian.com/platform/forge/manifest-reference/scopes-forge/) (2025-10-20) | `privacy.reportPersonalData([{ accountId, updatedAt }])` from `@forge/api` returns `[{ accountId, status: 'closed' \| 'updated' }]`. Needs the scope `report:personal-data`. Our `@forge/api` 8.4.0 has it: it POSTs to `/app/report-accounts` through the Forge runtime in batches of 90; 204 means nothing to do. | The tool to use. |
-| [App versions](https://developer.atlassian.com/platform/forge/versions/) (2026-10-06) | Adding a scope is a **major version** upgrade: admins must consent. | The scope must be in before the scope freeze. |
+| [App versions](https://developer.atlassian.com/platform/forge/versions/) (2026-10-06) | Adding a scope is a **major version** upgrade: admins must consent. | The scope is one of the three the app has held since 2026-11-06. |
 | [Scheduled trigger](https://developer.atlassian.com/platform/forge/manifest-reference/modules/scheduled-trigger/) (2026-06-17) | Intervals `fiveMinute`, `hour`, `day`, `week`; first run about 5 minutes after deployment. | `week` fits the 7-day cycle (superseded below: the trigger runs daily and keeps the 7 days per account). |
 | Developer Console → Distribution (seen 2026-11-06) | Sharing needs Company, a support contact (email or URL), a privacy policy URL and the personal data declaration; Terms of service is optional. The declaration help text says to select Yes when you copy and store personal data associated with user references, naming AccountID as the example, or cache data for more than 24 hours. | We declared **Yes**. |
 | [Logging guidelines](https://developer.atlassian.com/platform/forge/logging-guidelines/) (2026-05-22) | Lists the Atlassian account ID as an **indirect identifier** ("log with caution"). The privacy policy should explain logging data. | Keep account IDs out of logs; describe logs in the policy. |
@@ -53,18 +54,11 @@ The documentation never says so directly.
   AccountID as its example.
 - Our row is more than an ID: it records that a person attested a given check on a given work item at a given time.
 
-**Decision proposed:** keep the declaration at **Yes** and implement the reporting. It is a small job, it makes the
-declaration and the privacy policy true, and it does not depend on how the question above is settled.
+The app declares **Yes** and reports the account IDs it stores (below). That makes the declaration and the privacy
+policy true, whichever way the question above is settled. The privacy policy ([PRIVACY.md](../PRIVACY.md)) and the
+end-user terms ([TERMS.md](../TERMS.md)) are published on the app's support site.
 
-## What to do before the submission
-
-| # | Item | Why | When |
-|---|---|---|---|
-| 2 | A real support contact in Distribution. | Sharing requires the field. | Done 2026-11-06: an email address; the installation link did not change. |
-| 4 | Personal data reporting (design below), then update the "Account closure" section of `PRIVACY.md`. | Declared Yes; the guide says every app that stores personal data must report. | Code and policy done 2026-11-06 (`src/personal.js`, migration v011); live test in development pending. Update 2026-12-02: the live test ran the same day on the development site, versions 5.0.0–5.2.0: Atlassian's closed test account was erased everywhere and the active one recorded as reported (`docs/design/core-loop.md`, "Verified on the development site (2026-11-06, versions 5.0.0–5.2.0)"). |
-| 5 | Keep account IDs, names and emails out of logs. | Logging guidelines. | Already true; a rule for new code. Update 2026-12-02: still true, and unit tests now hold it for account IDs on a review, a request for access, a refusal and the personal data job. |
-
-Design for item 4 (implemented 2026-11-06):
+## How the app reports and erases account IDs (since 2026-11-06)
 
 - Manifest: scope `report:personal-data`, a `scheduledTrigger` with `interval: day`, and a function for it (900 s).
   Daily, not weekly: every change to a scheduled trigger module resets its start time, invocations are spread over
@@ -89,10 +83,12 @@ Design for item 4 (implemented 2026-11-06):
   account, when it was last reported and when Atlassian last said "updated"; the next report sends that time as
   `updatedAt`, so the same answer does not come back every cycle. A closed account's row is deleted after its ID is
   erased from every column; if erasing stops halfway, the account is reported again and erased on the next run.
-- Test in development with the closed test account `5be24ba3f91c106033269289`: insert a row for it and check that the
-  job erases the ID. Do not repeat the test with real closed accounts.
-- The new scope makes a major version. Ship it before the last production deploy that the judges will install; the
-  existing test installation then needs its admin's consent to upgrade.
-- The call goes to Atlassian's own API through the Forge runtime, without an egress permission, so it should not change
-  Runs on Atlassian eligibility. Check with `forge eligibility` after adding it.
+- Seen live on the development site on 2026-11-06 (versions 5.0.0–5.2.0): Atlassian's closed test account
+  `5be24ba3f91c106033269289` was erased everywhere, and the active test account was recorded as reported (the table
+  *What was checked live* in [the design record](design/core-loop.md#what-was-checked-live)). Only Atlassian's test
+  accounts are used for such a test, never real closed accounts.
+- Account IDs, names and email addresses are kept out of the logs; unit tests hold it for account IDs on a review, a
+  request for access, a refusal and the personal data job.
+- The call goes to Atlassian's own API through the Forge runtime and needs no egress permission; the Runs on Atlassian
+  criteria (table above) say nothing about personal data reporting.
 - Cost: one invocation per installation per day, inside the free allowance.

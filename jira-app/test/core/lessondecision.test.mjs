@@ -59,7 +59,7 @@ test('the person who wrote the version shown does not confirm it; anyone else do
   // Never edited: the proposer wrote it.
   assert.deepEqual(confirmDecision({ proposer: P, lastEdit: null, revision: 0, confirmer: P, allowSelfApproval: false }), { ok: false, code: 'SELF_CONFIRMATION_NOT_ALLOWED', editedLast: false });
   assert.equal(confirmDecision({ proposer: P, lastEdit: null, revision: 0, confirmer: A, allowSelfApproval: false }).ok, true);
-  // A edited P's proposal: A wrote the version shown, so P may confirm it.
+  // A edited P's proposal: A wrote the version shown, so P may confirm it (since 2026-12-21).
   const lastEdit = { editor: A, revision: 1 };
   assert.deepEqual(confirmDecision({ proposer: P, lastEdit, revision: 1, confirmer: A, allowSelfApproval: false }), { ok: false, code: 'EDITOR_CONFIRMATION_NOT_ALLOWED' });
   assert.deepEqual(confirmDecision({ proposer: P, lastEdit, revision: 1, confirmer: P, allowSelfApproval: false }), { ok: true, code: null, selfConfirmed: false, editedLast: false });

@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { collectKeys } from '../src/core/keys.js';
 import { verdictFor } from '../src/core/verdict.js';
 
-// Words that look like Jira keys but name no work item (finding K1 of the
-// README review, 2026-11-17; the options are in docs/design/companion-key-false-positives.md).
+// Words that look like Jira keys but name no work item (found on 2026-11-17;
+// the options are in docs/design/companion-key-false-positives.md).
 // Until 2026-11-21 Jira answered NOT_FOUND for them and NOT_FOUND blocks, so a
 // pull request about SHA-256 was blocked by a work item that does not exist,
-// while the README says that a pull request naming no work item passes. The
-// owner chose option (d): the Jira app tells a key whose project does not
+// while the README says that a pull request naming no work item passes.
+// Option (d) was chosen: the Jira app tells a key whose project does not
 // exist (UNKNOWN_PROJECT, passes) from a key it cannot read in a project that
 // does (NOT_FOUND, still blocks).
 

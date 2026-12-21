@@ -1,6 +1,6 @@
 # Jira Automation templates
 
-Optional, no-code complements to Lessonlock (decision K). Lessonlock needs no Automation: the gate checks every
+Optional, no-code complements to Lessonlock. Lessonlock needs no Automation: the gate checks every
 transition live, and Lessonlock comments on a work item when something happens that people should see. These
 templates let a team react to those comments. Change them as you like; nothing in Lessonlock depends on them.
 

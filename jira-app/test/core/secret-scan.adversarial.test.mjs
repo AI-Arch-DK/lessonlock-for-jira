@@ -1,9 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
-import { fileURLToPath } from 'node:url';
 import {
   PERSONAL_PATTERNS,
   REDACTED,
@@ -17,7 +15,7 @@ import {
 // Adversarial tests of the secret and personal data scan (decision J): values
 // the scan must find although they are bent out of shape, values it must leave
 // alone although they look like secrets, long inputs built to make the
-// expressions backtrack, and the pattern list it shares with the git hooks.
+// expressions backtrack.
 // A test marked todo with "DEFECT" fails on the current code and says what is
 // wrong; the rest pin what holds today.
 //
@@ -27,8 +25,6 @@ import {
 // Luhn digit here; domains are reserved or not delegated (.corp, .invalid).
 
 const join = (...parts) => parts.join('');
-const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-const PATTERN_FILE = readFileSync(new URL('../../../scripts/hooks/secret-patterns.txt', import.meta.url), 'utf8');
 
 const secretKinds = (text) => scanText(text).secrets.map((hit) => hit.kind);
 const personalKinds = (text) => scanText(text).personal.map((hit) => hit.kind);
@@ -573,83 +569,3 @@ for (const size of [80_000, 200_000]) {
     }
   });
 }
-
-// --- The pattern list shared with the git hooks -------------------------------
-
-const hookRules = PATTERN_FILE.split('\n')
-  .filter((line) => line && !line.startsWith('#'))
-  .map((line) => {
-    const [kind, regex, also] = line.split('\t');
-    return { kind, regex, also };
-  });
-
-// What secret_hits of scripts/hooks/lib.sh counts, rule by rule, on a text.
-const hookKinds = (text) => {
-  const script =
-    '. scripts/hooks/lib.sh; f="$(mktemp)"; cat > "$f"; ' +
-    'grep -v "^#" scripts/hooks/secret-patterns.txt | cut -f1 | while read -r k; do [ -n "$k" ] && printf "%s=%s\\n" "$k" "$(secret_hits "$f" "$k")"; done; rm -f "$f"';
-  const run = spawnSync('bash', ['-c', script], { cwd: ROOT, input: text, encoding: 'utf8' });
-  assert.equal(run.status, 0, run.stderr);
-  return run.stdout
-    .trim()
-    .split('\n')
-    .map((line) => line.split('='))
-    .filter(([, count]) => Number(count) > 0)
-    .map(([kind]) => kind);
-};
-
-test('every line of the hook pattern list has a kind, a tab-separated expression that grep -E accepts, and at most one extra expression', () => {
-  assert.ok(hookRules.length >= 20, `only ${hookRules.length} rules`);
-  for (const { kind, regex, also } of hookRules) {
-    assert.match(kind, /^[A-Z][A-Z0-9_]+$/, kind);
-    for (const expression of [regex, also].filter(Boolean)) {
-      const run = spawnSync('grep', ['-c', '-E', '--', expression, '/dev/null'], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
-      assert.equal(run.status, 1, `${kind}: grep -E refused ${expression}: ${run.stderr}`);
-    }
-  }
-  for (const line of PATTERN_FILE.split('\n').filter((row) => row && !row.startsWith('#'))) {
-    assert.ok(line.split('\t').length <= 3, `more than three fields: ${line.split('\t')[0]}`);
-    assert.doesNotMatch(line, /\s$/, `trailing white space would become part of ${line.split('\t')[0]}`);
-  }
-});
-
-test('the hook rules scan 50 KB of crafted near matches in under 2 s each', () => {
-  const size = 50_000;
-  for (const unit of ['AKIA', 'ABCD-1234-', 'sk-', 'eyJaaaaaaaa.', 'Bearer ', '123456789:', 'ghp_', 'a'.repeat(40) + '/', ' -ABCD']) {
-    const started = performance.now();
-    hookKinds(fill(unit, size));
-    const ms = performance.now() - started;
-    assert.ok(ms < 2000, `${Math.round(ms)} ms on ${JSON.stringify(unit)}`);
-  }
-});
-
-test('the app and the hooks refuse the same bent values of the kinds they share', () => {
-  const shared = new Set(hookRules.map((rule) => rule.kind));
-  for (const value of [
-    awsKey(AWS_BODY.slice(0, 12)),
-    `${awsKey()}${AWS_BODY.slice(0, 3)}`,
-    join('github', '_pat_', '11ABCDEFG0', 'a'.repeat(70)),
-    join('sk', '-proj-', 'Ab1'.repeat(20)),
-    join('sk', '-ant-', 'x'.repeat(24)),
-    `${join('Account', 'Key=', 'Zm9vYmFy'.repeat(6))}==`,
-    join('ABCDE-', '12345-', 'FGH6J-', 'K7LMN-', 'PQ8R5', ' and ', 'ZXCVB-', '2ASDF-', 'QWE9R-', 'TY5UI'),
-    join('12345678', '9:', 'AA', 'k3Lm9P'.repeat(5), 'Zq1'),
-    join('-----BEGIN ', 'PGP PRIVATE', ' KEY BLOCK-----'),
-  ]) {
-    const app = secretKinds(value).filter((kind) => shared.has(kind)).sort();
-    assert.deepEqual(hookKinds(value).filter((kind) => app.includes(kind)).sort(), app, value.slice(0, 16));
-  }
-});
-
-test('the app refuses a GitHub token that runs on past 255 characters, as the hooks do', () => {
-  const longToken = join('gh', 'p_', 'a'.repeat(300));
-  assert.deepEqual([secretKinds(longToken), hookKinds(longToken)], [['GITHUB_TOKEN'], ['GITHUB_TOKEN']]);
-});
-
-test(
-  'the hooks refuse a bearer token after a no-break space, as the app does',
-  () => {
-    const bearer = join('Bea', 'rer\u00a0', 'abc123DEF456ghi789JKL0');
-    assert.deepEqual([secretKinds(bearer), hookKinds(bearer)], [['BEARER_TOKEN'], ['BEARER_TOKEN']]);
-  },
-);

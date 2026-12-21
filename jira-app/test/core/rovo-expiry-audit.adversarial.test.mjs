@@ -761,7 +761,7 @@ test('expiry: the comment quotes the stamp hash, is posted by the app as an inte
   });
 });
 
-// The expiry comment at each privacy level. A comment is
+// The expiry comment at each privacy level (2026-12-21). A comment is
 // read by Atlassian's own AI like any other, so where an answer about the work
 // item is SEALED it names no lesson and no check. The level is the one the AI
 // answers get (src/answerlevel.js), and SEALED when it cannot be read.

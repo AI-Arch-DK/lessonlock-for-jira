@@ -55,7 +55,7 @@ const skillModule = manifest.modules['rovo:skill'][0];
 const mcpTools = manifest.modules['rovo:mcp'][0].tools;
 const functionByKey = new Map(manifest.modules.function.map((fn) => [fn.key, fn]));
 
-// The setup status for an administrator's AI assistant:
+// The setup status for an administrator's AI assistant (2026-11-23):
 // one action, handled by src/setup.js, listed both by the agent and by the MCP
 // module, with no inputs, so a gateway signs nothing for it (core/setupstatus.js).
 const SETUP = 'get-lessonlock-setup-status';
@@ -619,7 +619,7 @@ test('every reason code the skill explains is one the tools can return: the skil
   assert.match(skillSource, new RegExp(`An answer in words with no reason code \\(\\*${failedRead}\\*\\)`));
 });
 
-// --- 6b. The setup status for administrators ------------
+// --- 6b. The setup status for administrators (2026-11-23) -------------------
 
 test('the setup status: one GET action with no inputs, listed by the agent and by the MCP module, under the name the admin skill will use', () => {
   const action = actionByKey.get(SETUP);

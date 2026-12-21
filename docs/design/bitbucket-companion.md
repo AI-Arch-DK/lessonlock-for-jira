@@ -1,5 +1,8 @@
 # Lessonlock for Bitbucket — the companion app and its channel to Jira
 
+Status: design, 2026-11-06; the companion ships with the Jira app (decision B). Platform facts checked the same day
+are in [the platform facts](../public-guide.md#platform-facts-worth-knowing-before-you-change-something),
+`docs/spikes/04-bitbucket-free.md` and `docs/spikes/06-companion-channel.md`.
 
 ## Why two apps
 
@@ -19,7 +22,7 @@ admin after installation.
 | 4 | **Merge with Lessonlock.** On Free, branch restrictions can give merge access to the companion alone (spike 04). The menu item re-evaluates and, when every item is cleared, merges as the app. | `bitbucket:repoPullRequestAction` |
 | 5 | Later: re-evaluate open pull requests on a schedule after a knowledge change and post a build status on the head commit. | `scheduledTrigger` |
 
-Out of scope (SCOPE cut list): diff or code analysis, pipelines, anything from Bitbucket back into Jira.
+Out of scope: diff or code analysis, pipelines, anything from Bitbucket back into Jira.
 
 ## The channel: a static web trigger
 
@@ -67,6 +70,7 @@ The Jira side (`core/companion.js`) checks, in this order, the shape, a known ke
 minutes either way), the signature over the whole body, and the nonce (once; table `companion_nonces`, kept 15 minutes),
 and only then reads the body; every refusal is the same `unauthorized` output. It reads the work item as the app (web
 triggers carry no user). Version 1, an HMAC with a shared pairing code, is not accepted any more: the change was a hard
+switch, and every paired workspace was paired again (2026-11-08). `workspace`, `repository` and `pullRequest` are the companion's own words for the audit log, shortened to 64
 characters; they are never used for anything else.
 
 ### Pairing
@@ -104,7 +108,7 @@ function log, with the reason (`unsigned`, `stale`, `signature`, …) and never 
 
 ## Verified on the development site: pairing by public key (2026-11-08)
 
-Both apps deployed to development from main `a714f90` (about 18:07 UTC); the development workspace was paired again,
+Both apps deployed to development (about 18:07 UTC); the development workspace was paired again,
 as the hard switch requires. Times UTC.
 
 | Time | Step | Result |
@@ -129,9 +133,10 @@ the key it was made with, and the page reads *Not paired* → *Key pair ready* (
 ## Verified on the development site: the merge check and Merge with Lessonlock on protocol v2 (2026-11-08)
 
 The companion's development installation on the development workspace, paired by public key (protocol v2); the Jira
-app on development with the work items of the night run (`docs/design/core-loop.md`, *revoke, retire, scope and
-evidence changes*). The demo repository has a branching model with the development branch `main`, and a branch
-the companion's function log read back. Times UTC.
+app on development with the work items of the live check of revoke, retire, scope and evidence changes the same day
+(the table *What was checked live* in [the design record](core-loop.md#what-was-checked-live), 2026-11-08). The demo
+repository has a branching model with the development branch `main`, and a branch restriction on `main` that lets only
+*Lessonlock for Bitbucket* merge or push. The companion's function log was read back. Times UTC.
 
 | Step | Result |
 |---|---|
@@ -149,6 +154,7 @@ the merge; pull request #2 unchanged.
 The production apps (Jira 4.1.0 on a demo site, the companion as installed by its sharing link from the README) and a
 **new Bitbucket Cloud Free workspace** created for this run. The last walkthrough of the companion on production
 (2026-11-07, spike 06) used the shared pairing code of protocol v1; this one is protocol v2, and the first on
+production since the companion's fixes of 2026-12-03. About 20:30–20:45 UTC.
 
 | Step | Result |
 |---|---|
@@ -161,4 +167,5 @@ The production apps (Jira 4.1.0 on a demo site, the companion as installed by it
 
 Seen on the same pull request page and worth knowing: Bitbucket's own banner reads *This pull request is ready to merge —
 All of the required pre-merge checks have passed* even while Lessonlock blocks, because on Free the check cannot be
-pull request #2, which names the change of the demo's scenes.
+required; the card, the checks panel and the companion's dialog say what Lessonlock decided. Left in place: pull
+request #2.

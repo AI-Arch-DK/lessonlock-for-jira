@@ -124,10 +124,10 @@ tests (**not verified live**).
 
 The switch does not let anyone retire a lesson: **Retire** needs *Administer Projects* on the project of the lesson's
 incident, asked of Jira as the person, whatever this says. A Jira administrator who is not in that project's
-*Administrators* role does not hold it (asked of Jira on the development site on 2026-12-21; on the judge's site
-the same day the role of the sample's project was empty, its lead and Jira administrator included), so they do not retire
-there either, as they do not override; a project administrator's **Retire** was seen the same day, the disabled
-button for anyone else is covered by unit tests (**not verified live**). Anyone else who may edit the
+*Administrators* role does not hold it (asked of Jira on the development site on 2026-12-21; on a fresh site the
+same day the role of the sample's project was empty, its lead and Jira administrator included), so they do not retire
+there either, as they do not override. Both were seen on 2026-12-21: a project administrator's **Retire**, and
+**Retire** disabled with its note for the Jira administrator outside the role. Anyone else who may edit the
 incident proposes a replacement with **Replace…**; another person confirms it, and that retires the old lesson.
 
 ### Overrides by project admins

@@ -1,4 +1,4 @@
-// Shared test data: the demo world from docs/SCOPE.md. Incident OPS-12 broke
+// Shared test data: a demo world. Incident OPS-12 broke
 // checkout because a migration locked the orders table; PAY-48 is a change to
 // the same component on its way to release.
 

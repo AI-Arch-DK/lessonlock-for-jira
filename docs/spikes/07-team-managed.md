@@ -4,8 +4,8 @@ Date: 2026-11-07. Question: can judges run Lessonlock in a **team-managed** proj
 send them to create a company-managed one? Two parts: what declaring `projectTypes: team-managed` on the workflow
 validator costs (version, editor), and what Lessonlock would actually do in such a project.
 
-states the real reason. No manifest change ships and no live run is needed; the prepared `projectTypes` change was
-dropped from this branch.
+Status: sources read, code traced. **Option A was chosen** (2026-11-07): company-managed only, and the README states
+the real reason. No manifest change ships and no live run is needed; the prepared `projectTypes` change was not kept.
 
 ## Sources (read 2026-11-07)
 
@@ -42,23 +42,23 @@ there and expects a block.
 
 | | Option | Cost | Note |
 |---|---|---|---|
+| A | **Keep company-managed only** and state the real reason in the README: lessons are scoped by Jira component, and Jira components exist only in company-managed projects (the earlier wording blamed the validator preview, which is out of date since 2025-12-08) | text only | **chosen** (2026-11-07) |
 | B | Declare `projectTypes: [company-managed, team-managed]` (was prepared, dropped under option A) | minor version | pointless without C; harmless (fail-open only where no lesson applies, by rule 4), but misleading |
+| C | A second scope key that exists in both project types: **labels** (already read into `item.labels`; the `label` field rule already exists). Lessons would name components and/or labels; knowledge versions per scope; panel pickers; sample data with labelled items; README path for team-managed | ~10–16 h, minor version, no new scope: migration (lesson scopes), `evaluate.js`, `expiry.js`, panel, admin page, sample data, Rovo/MCP answers, tests, README | only to drop the company-managed requirement; deferred to after the judging as C1 |
 | D | Compass components as the scope | — | not available in team-managed spaces |
 
-## README lines changed (option A, this branch)
+## README lines changed (option A)
 
 - "Try it in ten minutes": the requirement now reads "(Lessonlock scopes lessons by Jira component, and Jira components
   exist only in company-managed projects)" instead of blaming the validator preview.
 - "Limitations of this version": the same reason, plus the note that the Forge validator itself can be enabled for
   team-managed workflows (JRACLOUD-85534, fixed 2025-12-08), so this is a product choice, with a pointer to this spike.
-- Still to do elsewhere: `docs/SCOPE.md` stretch item 9 ("Validator in team-managed projects (opt-in)") belongs in the cut
-  list unless option C is ever chosen; `docs/spikes/01-core-jira.md` "Not covered yet" can point here.
 
 ## Live run (not needed under option A; kept as the plan if option C is ever chosen)
 
 Steps:
 
-1. `forge deploy -e development` from this branch: note the version the CLI prints (expected: next **minor**).
+1. `forge deploy -e development` with the `projectTypes` change: note the version the CLI prints (expected: next **minor**).
 2. On the development site, a **team-managed** Kanban space: Project settings → Workflows → edit → the transition to
    Done → *Validate details*: does **Lessonlock gate** appear (new editor), and can a project admin add it?
 3. Move a work item of that space to Done: expected allowed; the gate log line shows `code: NO_LESSONS`.
@@ -68,7 +68,7 @@ Steps:
 
 ## Verified
 
-- `forge lint` accepted `projectTypes: [company-managed, team-managed]` while the change was on this branch; `eslint`
+- `forge lint` accepted `projectTypes: [company-managed, team-managed]` while the change was in place; `eslint`
   and the 81 unit tests pass (nothing in the code depends on the project type).
 
 ## Not covered

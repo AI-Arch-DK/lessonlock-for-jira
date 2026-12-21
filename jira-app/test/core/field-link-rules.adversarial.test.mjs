@@ -239,7 +239,7 @@ test('an option whose value is only invisible characters is empty, like a blank 
   assert.equal(isEmptyValue({ value: '​' }), true);
 });
 
-test('through the gate: an empty list, an invisible text and a nameless option keep the field check open', () => {
+test('empty values through the gate: an empty list, an invisible text and a nameless option keep the field check open', () => {
   for (const value of [[null], [''], [{ value: '' }], [{ id: '10100', name: '' }], '\u200b\u00ad', { value: '\u2060' }]) {
     const verdict = check(fieldRule(), workItem({ customfield_10050: value }));
     assert.equal(verdict.passed, false, JSON.stringify(value));

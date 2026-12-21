@@ -1,7 +1,10 @@
 # Drafting lessons with Atlassian-hosted Claude (Forge LLM)
 
-build option 4 of that material **as the reserve** — drafting lessons with Atlassian-hosted Claude through the Forge
-LLM API, **off by default**, billed to the app developer, keeping Runs on Atlassian. Option 1 still holds for external
+Status: **shipped in production 4.0.0 (2026-12-03), off by default** (section 7).
+
+Drafting lessons with Atlassian-hosted Claude through the Forge LLM API, billed to the app developer, keeping Runs on
+Atlassian (decision H). The app still calls no external AI provider. The `llm` module makes the version that carries it
+a **major version** (measured below).
 
 ## 1. What the platform says (read 2026-11-22)
 
@@ -173,7 +176,7 @@ the list price one call costs at most about $0.008.
 
 ## 3. `forge lint` (2026-11-22, Forge CLI 15.0.0)
 
-Run from `jira-app` on this branch (the `llm` module, the consumer and its function added):
+Run from `jira-app` with the `llm` module, the consumer and its function added:
 
 ```
 NODE_OPTIONS=--dns-result-order=ipv4first forge lint -e development --verbose
@@ -191,17 +194,18 @@ For more information, see: https://go.atlassian.com/forge-major-app-version-upgr
 
 The rule details: `MAJOR_VERSION_RULE` value `true`, changes `extensions` added `["core:llm"]`, removed
 `["core:compatibility"]`; `SYSTEM_USER_CHANGE_RULE` false ("No system user changes detected"); `MANIFEST_INVALID_RULE`
-false ("Manifest is valid"). The `core:compatibility` removal is not caused by this branch: the same lint with main's
-manifest (`origin/main` 219946c) put back for one run reports it too, with `MAJOR_VERSION_RULE` false ("This
-deployment triggers a minor version upgrade in the default environment."), and warns, since the code of this branch
-was still in place, "LLM package is used but 'llm' module is not defined in the manifest". So the major version comes
+false ("Manifest is valid"). The `core:compatibility` removal is not caused by the `llm` module: the same lint with
+the previous manifest put back for one run reports it too, with `MAJOR_VERSION_RULE` false ("This deployment triggers
+a minor version upgrade in the default environment."), and warns, since the new code was still in place, "LLM package
+is used but 'llm' module is not defined in the manifest". So the major version comes
 from the `llm` module alone. Expected and accepted. Not run against production.
 
 ## 4. What could not be verified without a deploy
 
 - That the call succeeds from the development environment, the real latency of a call, and the shape of a real
   answer (string content or text parts; both are read).
-- What the install and upgrade screens show for Forge LLM (documented, not observed), and how the judge's and the
+- What the install and upgrade screens show for Forge LLM (documented, not observed), and how existing installations
+  behave on the major upgrade. The upgrade was answered on 2026-12-03 (section 7); the screens were still not seen.
 - Which error a moderation block produces (the docs name no error shape); it ends as `ERROR` with the status.
 - Whether usage tokens are always present in the answer (`usage` is optional in the type; a missing count is 0).
 - Whether a queue redelivery ever happens after a successful call; the consumer never throws for the call, so the
@@ -210,16 +214,15 @@ from the `llm` module alone. Expected and accepted. Not run against production.
 
 ## 5. Texts changed
 
-README (*Optional: draft with Atlassian-hosted Claude*; "no external AI provider" in the opening, the MCP section,
-*Privacy levels* and *Limitations*; *What the app stores*), PRIVACY.md (a section of its own, the audit entries, the
-settings, *Who receives the data*), the admin page (the switch's note and the privacy note), the header of
-`core/privacy.js`, a dated line in `docs/design/ai-provider-decision.md`, and the admin page's line in
-`docs/design/core-loop.md`. `docs/SCOPE.md` notes that "no built-in
-AI provider ships" are left as they were: they describe decision H's option 1, which this reserve does not undo while
-it is off.
+README ([*Optional: draft with Atlassian-hosted Claude*](../../README.md#optional-draft-with-atlassian-hosted-claude);
+"no external AI provider" in the opening, the MCP section, *Privacy levels* and *Limitations*; *What the app stores*),
+PRIVACY.md (a section of its own, the audit entries, the settings, *Who receives the data*), the admin page (the
+switch's note and the privacy note), the header of `core/privacy.js`, and the admin page's line in
+`docs/design/core-loop.md`.
 
 ## 6. Fallback model (2026-11-22)
 
+The primary model stays `claude-haiku-4-5-20251001` (`MODEL`). Its tentative
 retirement date on the models page ("Not sooner than October 15, 2026") has passed while the status is still ACTIVE
 (section 1), so a **fallback model**, `claude-sonnet-4-6` (`FALLBACK_MODEL`), is used **only** when the platform answers
 that the primary model is not available.
@@ -267,7 +270,7 @@ that the primary model is not available.
 
 ## 7. Production 4.0.0 (2026-12-03)
 
-- **Deploy.** Main `919ecea` went to production as 4.0.0 with `--approve MAJOR_VERSION_RULE`. Before it,
+- **Deploy.** The code went to production as 4.0.0 with `--approve MAJOR_VERSION_RULE`. Before it,
   `forge lint -e production --verbose` said major, *"Change due to usage of core:llm module"*, with no scope added
   (still `read:jira-work`, `write:jira-work`, `report:personal-data`). `forge eligibility -e production`: 4.0.0 is
   **eligible** for Runs on Atlassian.

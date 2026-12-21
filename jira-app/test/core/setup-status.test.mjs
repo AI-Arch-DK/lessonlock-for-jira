@@ -9,7 +9,7 @@ import { decideSetupRequest, observedClient, SETUP_CODES, setupStatus } from '..
 import { aiSettingsState } from '../../src/core/aicontrols.js';
 import { forgeLlmState } from '../../src/core/forgellm.js';
 
-// The setup status for an administrator's AI assistant:
+// The setup status for an administrator's AI assistant (2026-11-23):
 // src/setup.js driven for real, as rovo-expiry-audit.adversarial.test.mjs
 // drives src/rovo.js. The Forge packages are replaced by small fakes through
 // Node's in-thread module hooks; the settings and the audit log are the real

@@ -1,7 +1,8 @@
 # Words that look like Jira keys block pull requests (K1)
 
-pinned by `bitbucket-app/test/falsekeys.test.mjs`: four cases marked `todo` (DEFECT K1) that fail today and keep the
-suite green until the fix lands.
+Status: options considered on 2026-11-21; option (d) was built the same day ("Chosen and built", below). Before the
+fix the defect was pinned by `bitbucket-app/test/falsekeys.test.mjs`: four cases marked `todo` (DEFECT K1) that
+failed and kept the suite green; they are ordinary tests now.
 
 ## What happens
 
@@ -68,6 +69,7 @@ names no Jira work item*.
   - a work item the app cannot see;
   - a key from another Jira site.
   Bitbucket then becomes laxer than the Jira gate.
+- Which default ships is a choice this option leaves open.
 - Size: about 30 lines across the companion's settings, resolver, verdict, settings page and tests, and a README line.
   Companion only.
 
@@ -85,6 +87,7 @@ the key's project exists (`GET /rest/api/3/project/{projectKey}`). If it does no
   - deploy the Jira app first;
   - companions that are not updated already honour `pass` and show the code until they learn its words.
 
+## Recommendation
 
 (d) is the only option that clears all four examples without a word list and without passing unknown keys of existing
 projects. Its open question, a project hidden from apps, can be measured on the development site before production.
@@ -95,6 +98,7 @@ branch keys.
 
 ## Chosen and built: option (d), 2026-11-21
 
+Option **(d)** was chosen on 2026-11-21 and is built in both apps. When the companion asks about a key and the Jira
 app cannot read the work item, the Jira app asks Jira as the app whether the key's project exists
 (`GET /rest/api/3/project/{projectKey}`, the part of the key before the last dash; `jira.js` `appProjectExists`). Jira's
 404 → the new static output `unknown-project`, `{"code":"UNKNOWN_PROJECT","pass":true}`; 200 → `NOT_FOUND` as before,
@@ -148,15 +152,16 @@ on 2026-11-22; the record of the measurement follows it.*
 3. **What a live measurement needs.** A production installation of the Jira app (the control does not reach a
    development one), a throwaway project on that site, and an override of the *Marketplace and custom app access*
    control that blocks Lessonlock in that project alone; then one companion request for a key of that project,
-   version there must log the project read, which production 3.x does not.
+   read in the Jira app's log. The Jira app version there must log the project read, which production 3.x does
+   not.
 
 ## The hidden-project question, measured (2026-12-09, production 4.1.0)
 
 The measurement that fact 3 above asks for, made on 2026-12-09 between 20:34 and 20:43 UTC.
 
-**Where.** A production installation of the Jira app, 4.1.0 (`fa20ed3`), installed by the sharing link on the site that
-was created that day by an Atlassian account with no history (the second clean test site of `core-loop.md`, "Verified
-from scratch with a new Atlassian account"): Jira on a Standard trial, no Atlassian Guard, Lessonlock the only app
+**Where.** A production installation of the Jira app, 4.1.0, installed by the sharing link on the site that was
+created that day by an Atlassian account with no history (the second clean test site, 2026-12-09, in the table *What
+was checked live* in [the design record](core-loop.md#what-was-checked-live)): Jira on a Standard trial, no Atlassian Guard, Lessonlock the only app
 installed. One company-managed project with the sample data; its sample change (component `payments-db`) was cleared
 with a current approval and stood in *Done*. No Bitbucket companion is paired with that site, so the companion's
 requests were made from a host with the companion's own protocol code (`bitbucket-app/src/core/protocol.js`,
@@ -217,10 +222,12 @@ security policy as the first cause of that message describe the message correctl
 README says what was seen since this record; the gate's message, the panel's warning, the guides
 (`docs/guides/setup-admin.md`, `operate-admin.md`, `install.md`, `docs/guide-for-ai-assistants.md`,
 `docs/automation/README.md`) and the two skills (`lessonlock-setup`, `lessonlock-admin`) still put the policy first
+at the time of this record; the app's texts ship with a deploy.
 With this, no case is known in which the gate's own `CHECKS_UNVERIFIABLE` for an unreadable work item is reached on a
 live site: neither a permission scheme nor an issue security level hid a work item from the app (decision S1), and a
 data security policy is answered by Jira first.
 
+*Later the same day:* the gate's message, the panel's warning, the request for access
 (`core/appaccess.js`), those guides and the two skills were reworded. They name the permission scheme and the
 security level as what to check and say that a data security policy is not the cause, and the guides give Jira's own
 sentence for that case. The app's texts reach users with the next deploy.

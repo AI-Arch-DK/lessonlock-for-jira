@@ -7,8 +7,9 @@ its provenance (decision J) and be grounded by construction (A7: the quote is wh
 personal data scan runs as for any lesson, and a person confirms it in the panel as before. Whether the feature ships
 is decided on this spike's result.
 
-environment was not deployed with Confluence, because of the reversibility question (1) and the `rovo:mcp` issue (5).
-deleted afterwards.
+Status: **done 2026-11-08.** The live run used a separate throwaway Forge app: Lessonlock's development environment
+was not deployed with Confluence, because of the reversibility question (1) and the `rovo:mcp` issue (5). The
+throwaway app was built outside this repository, registered, deployed, installed and deleted afterwards.
 
 **Result in short:** feasible without a new scope and as a minor version. A Confluence context-menu module of the Jira
 app gets the selection and reaches the Jira installation's own Forge SQL database and Jira's REST API as the user;
@@ -48,9 +49,10 @@ as a paid app (decision F: no listing before the judging ends).
 
    "Any changes to the required Atlassian app is a minor version change unless elevated permissions or egress are
    added"; adding an optional app is minor "as long as no new scopes are added". `forge lint -e production --verbose`
-   on the spike branch (2026-11-08): `MAJOR_VERSION_RULE` → *minor*, change `extensions` added `confluence:contextMenu`;
+   on Lessonlock's manifest with Confluence added (2026-11-08): `MAJOR_VERSION_RULE` → *minor*, change `extensions` added `confluence:contextMenu`;
    no system user change; manifest valid. A function key of 25 characters was refused as *Function key too long*; the
-   probe uses `cf-probe`. A development deploy does not change the production manifest (the same lint, run on a
+   probe uses `cf-probe`. A development deploy does not change the production manifest (the same lint, run on
+   Lessonlock's own manifest).
    **Reversibility is unclear.** The migration guide says "Once an app supports more than one Atlassian app, it cannot
    be migrated back to only supporting a single Atlassian app whilst there are existing installations", while its own
    table lists "Remove an optional Atlassian app" as a minor change without that condition; whether this holds per
@@ -98,17 +100,19 @@ the spike. `nodejs24.x`, the same pinned `@forge` packages as Lessonlock; scopes
   on the incident as the user: the fallback if the databases are apart (Jira checks the edit permission; the Jira side
   would import the proposal with the scan and the quote).
 
+## Live run (plan)
 
-1. Owner: register the app, deploy development, install it on the demo site (Jira and Confluence), then into
+1. Register the app, deploy development, install it on the demo site (Jira and Confluence), then into
    Confluence (`forge install -e development -p confluence`).
 2. Jira: **Write a row** on an incident → 1 row, `v001_probe_rows` applied.
 3. Confluence: select a sentence on a page → the menu entry → the incident key → **Probe**: the context keys, the
    selection length (also a passage of several thousand characters, for the limit), the installation's contexts, the
    row count and the four Jira statuses; again with a key the person cannot see (404 expected as the user).
 4. **Probe and write a property**, then **Write a row** in Jira: the property shows there.
+5. Reversibility: (a) `forge deploy -e production` of the same app without Confluence in the manifest, with no
    production installations — does the multi-app state belong to the environment or to the app? (b) `forge deploy -e
    development` without Confluence while the development installation exists — refused, or a minor version?
-6. Owner: uninstall (Confluence first, then Jira) and delete the app.
+6. Uninstall (Confluence first, then Jira) and delete the app.
 7. Not on the probe: Lessonlock's MCP tools with Confluence connected (issue 5) — only after Atlassian's fix, if the
    feature ships.
 
@@ -121,6 +125,7 @@ install list` shows one installation, *Jira (required)*; at run time its `contex
 | Step | Result |
 |---|---|
 | Jira panel, **Write a row** (18:52:05) | migrations `[v001_probe_rows]`, row written, rows 1; entity property 404 (none yet). |
+| Confluence, the menu entry | Appears as *Lessonlock Confluence probe (Development)* in the ⋯ menu of the toolbar that pops up over a selection. The toolbar appeared when the text was selected by dragging the mouse; a triple click did not bring it up. The dialog showed *Selected: 161 characters*. |
 | **Probe and write a property** on an incident (18:53:36) | Context keys: `accountId, accountType, appVersion, cloudId, content, contentId, environmentId, environmentType, extension, installContext, installation, jobId, license, localId, moduleKey, siteUrl, space, spaceKey, type, userAccess`. Extension keys: `content, selectedText, space, type`; `type` `confluence:contextMenu`; selection 161 characters; content type `page`; content ID and space key present; **no `location`**. |
 | The database | From the Confluence module: migrations `[v001_probe_rows]`, rows 1 — **the Jira installation's database**. |
 | Jira from the Confluence resolver | `asUser().requestJira` 200, `asApp().requestJira` 200, and both through `withContext(<the Jira context>)` 200: no `withContext` is needed. |
@@ -164,5 +169,6 @@ lesson's quote with the page's ID, space key and address, and nothing else is re
 proposed it is recorded as for any lesson. The Jira app keeps working the same on a site without Confluence or without
 the connection; the installation link does not change.
 
+Open before shipping: Atlassian's fix for `rovo:mcp` with Confluence connected (or the workaround
 in the judges' instructions); whether the judges' instructions should mention Confluence at all, since their site may
 not have it.

@@ -1,8 +1,8 @@
-# Working on Lessonlock for Jira — a guide for contributors and AI assistants
+# Working on Lessonlock for Jira — a guide for contributors
 
-This page is for a person, or an AI coding assistant, who opens this repository to read, build, test or change the
-code. How to *use* the app is in the [README](../README.md); how an AI assistant helps someone install and set it up is
-in [guide-for-ai-assistants.md](guide-for-ai-assistants.md). This page is about the code and the way it was built.
+This page is for a person who opens this repository to read, build, test or change the code. How to *use* the app is
+in the [README](../README.md); how an AI assistant helps someone install and set it up is in
+[guide-for-ai-assistants.md](guide-for-ai-assistants.md). This page is about the code.
 
 ## What the app is
 
@@ -58,12 +58,13 @@ jira-app/                  the Forge app for Jira (manifest, source, tests); sta
   test/                    node --test; *.adversarial.test.mjs files try to break a rule on purpose
 bitbucket-app/             Lessonlock for Bitbucket: merge check, pull request card, "Merge with Lessonlock"
 tools/lessonlock-gateway/  a local MCP proxy that signs a self-hosted model's calls with an Ed25519 key
-docs/design/               design records; core-loop.md is the main one and ends with dated live checks
+docs/design/               design records; core-loop.md is the main one and ends with what was checked live
 docs/spikes/               platform experiments, each with its question and its result
 docs/guides/               install, set-up and day-to-day guides for administrators and teams
 docs/automation/           optional Jira Automation rule templates
-docs/SCOPE.md              what the judged build contains, what was deferred and why
 docs/pitch/                what the app is worth (product-value.md) and how it works end to end (how-it-works.md)
+docs/measurements/         the rule-based extractor and the grounding check measured on public postmortems
+scripts/                   measure-extractor.mjs, which makes that measurement
 PRIVACY.md, TERMS.md       the privacy policy and end-user terms
 ```
 
@@ -79,7 +80,7 @@ You need Node.js 24 (24.22.1 or later) and, to lint a manifest and deploy, the F
 ```
 
 `npm test` runs `node --test` over `test/**/*.test.mjs`. A test marked `todo` is a known defect pinned on purpose;
-it does not fail the run. CI (`.github/workflows/ci.yml`) runs the lint and the tests, not `forge lint` (run that
+it does not fail the run. The tests do not run `forge lint`: run it yourself whenever you touch a manifest.
 
 Many tests read the texts as well as the code: the README, the guides and the skills are checked against the labels
 on the admin page, the controls in the panel and the reason codes. When you rename something on screen, the tests
@@ -105,40 +106,29 @@ developer); Rovo agent calls (Rovo credits of the site's organisation). The Forg
 environment and every installation of an app, and an unpaid Forge invoice eventually blocks every app of a Developer
 Space.
 
-## How changes are made
+## Migrations and versions
 
-- **`main` is linear.** One branch per piece of work, a pull request, and `main` moves only by fast-forward
-  (`git merge --ff-only <branch>`). No merge commits, no squash or rebase buttons on GitHub: they write the merging
-  hooks refuse secrets (`scripts/hooks/secret-patterns.txt`, the same kinds as the app's own scanner) and identifiers
-  commit rather than passing it, so a contributor creates one with identifiers of their own (a user name, a host
-  name, an internal domain) before installing the hooks.
-- **Contributions.** Issues and pull requests are welcome. Because the trunk check accepts only the project's
-  identity on `main`, an accepted pull request is landed by a maintainer as commits under that identity, and the pull
-  request says which commit carries it.
 - **Migrations.** Never edit a migration that has been deployed (`jira-app/src/store/schema.js`); add a new one.
   Forge SQL has no transactions: one statement per call, idempotency through UNIQUE keys.
 - **Versions.** Adding a scope, an egress permission or certain modules makes a **major** version that every site
   administrator must accept. `forge lint -e production --verbose` says before a deploy whether it will be major or
   minor; it is not a local check (it compares with the deployed version). The scopes are frozen at `read:jira-work`,
   `write:jira-work` and `report:personal-data` for the judged build.
-- **Texts.** Everything a user sees, and every commit message, is in English. A fact about the platform is checked at
-  the source (developer.atlassian.com) and dated where it is written down.
 
 ## Decisions
 
-The design records cite decisions by letter. The working notes that held them were not published; this is what each
-letter means. Dates are 2026.
+The design records and the code cite decisions by letter; this is what each letter means. Dates are 2026.
 
 | # | Decision |
 |---|---|
 | A | No local agent or tunnel in the judged build. |
 | B | Bitbucket is a separate companion app (Jira and Bitbucket cannot share one Forge app). Its merge check is advisory on Free and Standard workspaces; the hard gate is a branch restriction where only the app may merge, plus *Merge with Lessonlock*. Pairing by an Ed25519 public key; the Jira app answers on a static web trigger with a reason code only. [Design](design/bitbucket-companion.md), [spike 06](spikes/06-companion-channel.md). |
 | C | Analysis is rule-based: confirmed lessons become checks. A Rovo agent explains and may draft lessons as proposals; a person confirms. Optional drafting with Atlassian-hosted Claude through Forge LLM, off by default, never for SEALED projects. |
-| D | Name *Lessonlock for Jira*; developed in a private repository and published at the submission. |
+| D | Name *Lessonlock for Jira*. |
 | E | Node 24 and the Forge CLI: 15 when decided, 16 or later since the manifest gained its `app.rovo` block on 2026-12-09. |
 | F | No Marketplace listing before judging ends. |
 | G | The Lessonlock actions are exposed as MCP tools (`rovo:mcp`) for ChatGPT, Claude and other clients. [Spike 05](spikes/05-rovo-mcp.md). |
-| H | No outbound AI provider in the app: a team brings its own model through an MCP client or the signed gateway, and nothing the app asks for leaves Atlassian. The only model the app calls itself is Forge LLM, optional. [Decision material](design/ai-provider-decision.md), [Forge LLM](design/forge-llm.md). |
+| H | No outbound AI provider in the app: a team brings its own model through an MCP client or the signed gateway, and nothing the app asks for leaves Atlassian. The only model the app calls itself is Forge LLM, optional. [Forge LLM](design/forge-llm.md). |
 | I | License Apache-2.0. |
 | J | Lessons have provenance and history: the source quoted verbatim, "confirmed by N incidents", *Replace* that links the new lesson to the retired one (the old one keeps applying until the replacement is confirmed), and a scan for secrets and personal data before a lesson is stored. Retiring a lesson does not expire approvals. |
 | K | One Devpost submission: the Jira app; the companion is linked from the README. Jira Automation templates are an optional, no-code complement ([docs/automation](automation/README.md)). |
@@ -154,14 +144,6 @@ letter means. Dates are 2026.
 
 The rules behind each decision, and every live check made of it, are in
 [docs/design/core-loop.md](design/core-loop.md).
-
-## Reading the history
-
-  published; the decisions they recorded are summarised above under the same letters.
-- Commit hashes cited in the documents (for example "main 1a2b3c4" in a *Verified* record) and pull request numbers
-  entries of the authors' own task list; the comment beside each one says what it is about.
-- "The owner" in the documents is the project's maintainer. "Development site", "demo site" and "judge's site" are
-  the authors' test sites; a *Verified* record says what was checked there and when.
 
 ## Platform facts worth knowing before you change something
 

@@ -1,14 +1,9 @@
 # Lessonlock for Jira — how it works
 
-Draft 2, 2026-11-16 (draft 1 the same day, corrected after an evidence audit of every claim against the code and the
-live records). Update 2026-12-02: kept in step with the code and the live records since, most recently on this date.
-Mechanics only. Sources: `docs/design/core-loop.md`, `docs/design/fit-into-existing-setups.md`,
-`docs/design/bitbucket-companion.md`, the spikes, `README.md`, the manifest and the unit tests. English, for judges
-and for the Devpost fields ("how the project meets the technology requirement", the testing instructions, the About
-text).
-
-submission itself. A claim that is not backed by the code or by a dated live record is a defect of this
-document; where the record says "unit tests only", so does this document.
+How the app works; every claim is backed by the code or a dated live check. Mechanics only. Sources: [the design
+record](../design/core-loop.md), [Fitting into an existing Jira](../design/fit-into-existing-setups.md), [the
+Bitbucket companion](../design/bitbucket-companion.md), the spikes, the [README](../../README.md), the manifest and
+the unit tests. Where the record says "unit tests only", so does this document.
 
 ---
 
@@ -63,7 +58,7 @@ Further paths can propose a lesson, and all of them land in the same `PROPOSED` 
   content ID, type and space key, which the module gives the server directly. (Note on the record: the spike for this
   path ran on a separate throwaway Forge app; the module inside Lessonlock itself ran live on the development site on
   2026-11-21 — a selection proposed on an incident and audited, a selection too short and one of invisible characters
-  refused — and has not been run on the production build. Also, while Confluence is connected, Atlassian's external
+  refused — and a selection was proposed on an incident on the production build on 2026-12-16. Also, while Confluence is connected, Atlassian's external
   MCP endpoint may refuse the app's tools until they are switched off and on again — an Atlassian-side issue the
   README documents.)
 
@@ -483,8 +478,9 @@ its own, because a resolver can be called without the page.
 
 ## What has been exercised live
 
-The design document records each run with its date, version and UTC times, and also what each run did **not** cover.
-A sample, in the order of the loop:
+The table *What was checked live* in [the design record](../design/core-loop.md#what-was-checked-live) records each
+run with its date, version and UTC times, and also what each run did **not** cover. A sample, in the order of the
+loop:
 
 | What | When, where | Result |
 |---|---|---|
@@ -503,24 +499,27 @@ A sample, in the order of the loop:
 | Who may approve, sub-tasks, internal comments | 2026-11-09, development site | A one-off permission scheme without *Close issues* disabled **Approve** and **Send back…** for a person who could still edit; the gate off for sub-tasks; a send-back comment posted internal in the service project (the expiry comment there was not checked, and the customer portal was not opened) |
 | Jira Automation template | 2026-11-09, development site | The rule fired on the expiry comment, labelled the work item and mentioned the assignee; the import path and its requirements established |
 | Transitions that bypass the gate | 2026-11-16, development site | Off, only counted; on, an ungated *Start progress* recorded as **Bypassed**, a gated pass not; the gate added to that transition closed the bypass; no event at all for a work item under a security level without the app's role |
-| A judge's path, end to end | 2026-11-08, a plain free site of a second account | Uninstall, install by the sharing link, migrations applied in one event, the README steps including the expiry and the re-approval. That walkthrough has not been re-run end to end since, and the steps added later (*Where lessons apply*, the current way the panel is added) have run on the development site |
-| The coverage features on the installed build | 2026-11-16, the production deploy and the same plain free site | *Where the gate has been seen*, the bypass detector, *Where lessons apply* and the README section for an existing Jira went to production at 11:26 UTC as a minor version; the four migrations behind the coverage and bypass tables applied there a minute later, and the detector's own invocation counter was seen rising on two status changes with the gate not involved |
+| The README walkthrough, end to end | 2026-11-08, a fresh site | Uninstall, install by the sharing link, migrations applied in one event, the README steps including the expiry and the re-approval. That walkthrough has not been re-run end to end since, and the steps added later (*Where lessons apply*, the current way the panel is added) have run on the development site |
+| The coverage features on the installed build | 2026-11-16, the production deploy and the same site | *Where the gate has been seen*, the bypass detector, *Where lessons apply* and the README section for an existing Jira went to production at 11:26 UTC as a minor version; the four migrations behind the coverage and bypass tables applied there a minute later, and the detector's own invocation counter was seen rising on two status changes with the gate not involved |
 | Bitbucket companion | 2026-11-07 on a fresh Free workspace, 2026-11-08 and again 2026-11-21/22 on the development workspace | The Free-workspace walkthrough (pairing, check, card, *Merge with Lessonlock* under a branch restriction) used the shared-code pairing protocol that has since been replaced; the current public-key protocol was exercised on the development workspace: a blocked check and card for `KNOWLEDGE_CHANGED`, *Merge with Lessonlock* disabled while blocked, and a merge by the app at `NO_LESSONS`. On the later runs a word that only looks like a key, `SHA-256`, was answered as naming no Jira project and blocked nothing — the pull request that also named a real key stayed blocked by it, the one that named only the word passed as naming no work item, and the audit log said why. Update 2026-12-20: on 2026-12-16 the production apps, paired by public key on a Free workspace, showed the check and the card *Blocked* with `CHECKS_OPEN` and *Merge with Lessonlock* refused; after the work item was approved in Jira the dialog read *Cleared* and the app merged the pull request |
-| Who may do what, on the installed build | 2026-12-11, the judge's site (production 4.1.0), two people | With self-approval off, the person who proposed a lesson could not confirm it and the assignee could not approve; the other person did both. *Who may approve* set to *Administer projects* disabled **Approve** and **Send back…** for anyone without it — on that site the administrator too, until added to the project's *Administrators* role, which was empty. An override let one transition through (`OVERRIDDEN`) and the next was refused; a second override was voided by a newly confirmed lesson; a send-back posted its reason |
-| AI access, on the installed build | 2026-12-11, the judge's site (production 4.1.0), an MCP client with no model | The main switch and one project's *External AI clients: Off* refused with their own reasons; at `SEALED` the client was denied by default, and given *Code only* got the code, the counts and the stamp without a name; each change of the default level reset the adjustments of the project that follows it; a daily limit of 7 refused the 8th request; a price and a $0.001 budget gave an estimate and an over-budget warning without refusing anything; *AI usage* counted each refusal by its reason. The signed gateway on production was set up on the demo site on 2026-12-09 and is recorded from that day's notes |
+| Who may do what, on the installed build | 2026-12-11, a fresh site (production 4.1.0), two people | With self-approval off, the person who proposed a lesson could not confirm it and the assignee could not approve; the other person did both. *Who may approve* set to *Administer projects* disabled **Approve** and **Send back…** for anyone without it — on that site the administrator too, until added to the project's *Administrators* role, which was empty. An override let one transition through (`OVERRIDDEN`) and the next was refused; a second override was voided by a newly confirmed lesson; a send-back posted its reason |
+| AI access, on the installed build | 2026-12-11, the same site (production 4.1.0), an MCP client with no model | The main switch and one project's *External AI clients: Off* refused with their own reasons; at `SEALED` the client was denied by default, and given *Code only* got the code, the counts and the stamp without a name; each change of the default level reset the adjustments of the project that follows it; a daily limit of 7 refused the 8th request; a price and a $0.001 budget gave an estimate and an over-budget warning without refusing anything; *AI usage* counted each refusal by its reason. The signed gateway on production was set up on the demo site on 2026-12-09, not in this run |
+| The whole loop, on the installed build | 2026-12-15 and 2026-12-16, the demo site with Rovo (production 4.3.0), two people; read from the page on 2026-12-15/16, nothing re-run for the record | The proposer and the assignee rules with their sentences; the first **Confirm** *payments-db v1*, the second *v2*; an approval at v2, expired by a lesson confirmed at v3 (`KNOWLEDGE_CHANGED`, the old stamp in the comment), **Approve again**, Done. The Rovo agent named the code, the stamp and v2 → v3, and drafted two lessons that Rovo's *Please review* card asked a person to confirm; they were stored as proposed by the person who asked. *Who may approve* set to *Administer projects* disabled the second person's buttons at once. An override was granted (*Passes once*, `OVERRIDDEN`, *Block overridden* in the audit log); its use by a transition and its voiding by a new lesson were not observed in this run. At `SEALED` the Rovo agent gave the code, the stamp and the counts and said the names were withheld; an external MCP client was refused the incident text. A local model behind the signed gateway drafted five lessons, one *Found in the postmortem*, audited as *signed by gateway "…"*. After **Approve again** the panel showed only the new approval |
 
 ### What is covered by unit tests only
 
-The records name this per run; the main items are: the path where Jira refuses the app's own read of a work item (two
-configurations built, the app still read it both times); the final steps of linking a lesson from another project at
-the project scope; the override race, its 24-hour lapse, and the companion's words for `OVERRIDDEN`; a gateway
-signature replayed, expired or revoked, and a gateway registered as *Inside your organisation*; an AI answer drawing
-on two projects, and the AI access table in its current form; the daily cap under real concurrency (the parallel test
-uses a stub); the Rovo agent drafting from an incident's comments; the license-key pattern of the secret scan; and
-of what the review of the code on 2026-12-21 changed, **Retire** disabled for a person without *Administer Projects*,
-a proposer confirming another person's edit, the Forge LLM job refusing because the level changed after the press,
-and a send-back that proposes no lesson (the rest of it was seen on the development site the same day; see the
-design record).
+The table *What was checked live* names this per run; the main items are: the path where Jira refuses the app's own
+read of a work item (two configurations built, the app still read it both times); the final steps of linking a lesson
+from another project at the project scope; the override race, its 24-hour lapse, and the companion's words for
+`OVERRIDDEN`; a gateway signature replayed, expired or revoked, and a gateway registered as *Inside your
+organisation*; an AI answer drawing on two projects, and the AI access table in its current form; the daily cap under
+real concurrency (the parallel test uses a stub); the Rovo agent drafting from an incident's comments; the
+license-key pattern of the secret scan; and of what the review of the code on 2026-12-21 changed, a proposer
+confirming another person's edit, the Forge LLM job refusing because the level changed after the press, and a
+send-back that proposes no lesson. The rest of that review's changes was seen on the development site the same day,
+and **Retire** disabled for a person without *Administer Projects* on production 4.6.0 on a fresh site the same day,
+for the site's Jira administrator who led the project while its *Administrators* role was empty (the table *What was
+checked live* in [the design record](../design/core-loop.md#what-was-checked-live)).
 
 Update 2026-12-02, on the AI access table: it was exercised live on the development site on 2026-11-08, in two runs
 that afternoon, the second after the signed gateway was added, with a local model behind an MCP client — external

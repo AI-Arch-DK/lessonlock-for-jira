@@ -110,7 +110,7 @@ test('the comment quotes the stamp of the approval it is about', () => {
   assert.ok(body.includes('at payments-db v2'), body);
 });
 
-// --- The SEALED form ---------------------------------
+// --- The SEALED form (2026-12-21) ----------------------------------------
 // Lessonlock's privacy levels govern what its own agent and MCP tools tell an
 // AI client; a Jira comment is read by Atlassian's own AI like any other. So
 // where an answer about the work item is SEALED, the comment names no lesson
