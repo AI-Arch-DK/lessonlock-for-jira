@@ -71,7 +71,8 @@ request about a work item the person can see is in the audit log.
 
 | Act | Why it is theirs |
 |---|---|
-| Accepting the installation and its permission screen | It grants an app access to their Jira; a major version needs the consent of every administrator. |
+| Accepting the installation and the permissions it asks for | It grants an app access to their Jira; a major version needs the consent of every administrator. |
+| Accepting the Atlassian Customer Agreement, which a site with only Jira Service Management asks for before it adds Jira Software | It is an agreement between them and Atlassian. |
 | Adding the *Lessonlock gate* rule to a workflow | Jira offers no API for it; an app cannot do it either. |
 | Confirming a lesson | A proposal becomes a check only when a person confirms it — and not the person who proposed it. |
 | Attesting a check | An attestation is a statement by a person, with evidence they type. |
@@ -98,8 +99,12 @@ Check these with the person and stop if one is missing:
 
 The installation link is in `README.md` (and in the Devpost submission). You cannot click it for them.
 
-- **Say what the permission screen will ask**, so it is not a surprise: *View Jira issue data*, *Create and manage
-  issues* (the expiry comments and the sample work items) and *Personal data reporting API*.
+- **Say what the installation page will ask for**, so it is not a surprise: *View Jira issue data*, *Create and
+  manage issues* (the expiry comments and the sample work items) and *Personal data reporting API*. The page lists
+  them itself, before *Get app*.
+- **If their site is not in the site picker**, the page is open under another Atlassian account than the one that
+  administers the site (the picker lists only sites where the signed-in account is an administrator): they open the
+  link in a private window and sign in with that one.
 - **It worked when:** the admin page opens. The dialog normally says "Installation successful" first, but it may go
   on saying *Installing…* when the app is already there (seen on a demo site on 2026-12-09): after two minutes, try
   the admin page anyway. Before the install finishes, its short
@@ -122,7 +127,9 @@ rather than pressing on.
    the component picker.
 2. **The gate in the workflow** — the person does this, you can only read it back. `Space settings → Workflows →`
    edit the workflow `→ Text view →` the transition that ships a change `→ Rules → Validate details → + →
-   Lessonlock gate → Select → Add → Update workflow`. **Sign:** the rule is listed under that transition; later, the
+   Lessonlock gate → Select → Add → Update workflow`. The editor opens in *Diagram* view, and *Update workflow* is the
+   button itself, not the arrow beside it (*Save as new workflow*). **Sign:** the rule is listed under that
+   transition; later, the
    admin page's *Where the gate has been seen* moves the project from *Not observed yet* to *Gate seen* the first
    time the gate runs. There is no way for the app — or for you — to read which workflows carry the rule.
 3. **Settings worth deciding before anyone uses it** (admin page → `Settings`). Ask the person for each; do not
@@ -147,7 +154,8 @@ rather than pressing on.
    component → `Load sample data`. **Sign:** two work items appear, an incident with a short postmortem and a change,
    both labelled `lessonlock-sample`. No lessons are written; that is deliberate.
 5. **The panel on the work items.** Jira shows an app's panel only where someone put it. On a work item: the apps
-   icon under the title — the middle of three unlabelled icons, tooltip *View app actions* — → `Lessonlock`. The
+   icon under the title — the unlabelled one whose tooltip reads *View app actions*; two or three icons sit there
+   depending on the site, so go by the tooltip — → `Lessonlock`. The
    panel then appears at the **bottom** of the work item. A Jira administrator can give it to the whole project at
    once from the panel's `⋯` menu → `Show for all work items`. **Sign:** nothing is announced; the menu now offers
    `Hide from all work items`.

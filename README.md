@@ -243,8 +243,12 @@ assistant helping somebody through this has [its own guide](docs/guide-for-ai-as
 what it may do itself.
 
 1. **Install.** Open the [installation link][install] (the same link is in the Devpost submission) → **Get app** →
-   pick your site → **Install**. The permission screen lists *View Jira issue data*, *Create and manage issues* —
-   that is the comments and the sample work items — and *Personal data reporting API*. Installation takes about a
+   pick your site → **Install**. The installation page itself lists the permissions, in its *Permissions* section
+   before you press **Get app**: *View Jira issue data*, *Create and manage issues* — that is the comments and the
+   sample work items — and *Personal data reporting API*. The site picker lists only the sites where the account
+   signed in to that page is an administrator ("This only lists sites that you are an admin of"); if your site is
+   missing, the browser has the page open under another Atlassian account than the one that administers your site,
+   so open the link in a private window and sign in with that one (seen on 2026-12-21). Installation takes about a
    minute; after "Installation successful" wait one more minute while the app sets up its database. The dialog may
    still say *Installing…* when the app is already there (seen on a demo site on 2026-12-09): after two minutes, go
    on to step 2. Opened in that minute, the admin page says *Lessonlock could not load*; opened **before** the
@@ -271,14 +275,23 @@ what it may do itself.
    therefore cannot scope lessons by — the project picker on the admin page marks such a project *(KAN) —
    team-managed*, and the bottom of the **⋯** menu reads *Software space · Team-managed*. The project a new site
    creates for you by its first-run wizard is one of these, so make a company-managed one: in the sidebar,
-   **Spaces** → **+** (*Create space*) → *Software development* → *Kanban* → **Use template** → *How your space is
-   managed:* **Company-managed** → name it, for example `Payments` (any free name will do) → **Next**, and answer the
-   screens that follow: keep the suggested configuration, *I'll do this later* where it is offered, then **Done**
-   (the number of screens differs between sites: three on one, five on another, on 2026-12-09).
+   **Spaces** → **+** (*Create space*) → *Software development* → *Kanban* → **Use template** (**Try this
+   template** on some sites) → *How your space is managed:* **Company-managed** (a list beside the name and the key
+   on the first screen) → name it, for example `Payments` (any free name will do) → **Next**, and answer the
+   screens that follow: keep the suggested configuration and press *I'll do this later* where it is offered. Some
+   sites end on **Done**; on others *I'll do this later* on the last screen takes you straight to the new space's
+   board (the number of screens differs too: three on two sites, five on another, on 2026-12-09 and 2026-12-21).
+   **A site with only Jira Service Management** has no Jira Software yet: the first time you choose a software
+   template there, Jira asks you to accept the Atlassian Customer Agreement to add Jira Software, takes you through a
+   short wizard of its own and sets up a first project — team-managed, like every first-run project — in about two to
+   three minutes (*Setting up your project… About 2 minutes left*, then *Welcome to Jira*; seen on 2026-12-21). Wait
+   for it, then create the company-managed space as above.
 4. **Add the gate to the workflow.** Jira does not let an app do this. **Space settings** (*Project settings* on
    older sites) → **Workflows** → edit the
-   workflow → **Text** view → the transition to **Done** → **Rules** → **Validate details** → **+** →
-   **Lessonlock gate** → **Select** → **Add** → **Update workflow**, the same path as on the admin page's checklist.
+   workflow → **Text** view (the editor opens in *Diagram* view; switch it to **Text**) → the transition to **Done**
+   → **Rules** → **Validate details** → **+** → **Lessonlock gate** → **Select** → **Add** → **Update workflow**
+   (the button itself, not the arrow beside it, whose only entry is *Save as new workflow*), the same path as on the
+   admin page's checklist. *Workflow updated* is the sign it worked.
    The default *Software Simplified Workflow* works as it is. Jira does not let an app read which workflows carry the
    gate, so Lessonlock records where its gate actually ran: the admin page's **Get started** tab ends with *Where the
    gate has been seen*, one row per project with the transitions the gate ran on, a warning for a project where people
@@ -299,8 +312,9 @@ what it may do itself.
    labels `incident` and `postmortem`; nothing needs setting. A team that names incidents otherwise lists its work item
    types and labels under **Settings** → *What counts as an incident*.)
 7. **Propose and confirm lessons.** Open the sample incident. Jira shows an app's panel only where someone put it,
-   so put it there: under the title there are three unlabelled icons — the middle one, whose tooltip reads *View app
-   actions* — press it → **Lessonlock**. The panel appears at the **bottom** of the work item, below the fields and
+   so put it there: under the title, press the unlabelled icon whose tooltip reads *View app actions* → **Lessonlock**
+   (there are two or three icons there, depending on the site: the middle of three on 2026-12-09, the first of two on
+   2026-12-21; go by the tooltip). The panel appears at the **bottom** of the work item, below the fields and
    above *Activity*, not under the title where you pressed. Then open the panel's own menu (the ⋯ on its header) →
    **Show for all work items**: as a Jira administrator, which you are on your own site, that one click gives the
    panel to every work item of this project, the ones that already exist included — otherwise you would be adding it
@@ -321,11 +335,14 @@ what it may do itself.
    entry follows the panel at once (the lag was seen on a demo site on 2026-12-15). Try to move it to **Done**: Jira refuses with
    *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. On a transition without a screen, as in the default
    workflow, the refusal is a notice *Transition failed* at the bottom left of the page, and Jira may cut a long
-   message short there; the panel's banner has it whole (seen on a demo site on 2026-12-15). First add the label
-   `rollback-plan` to the work
-   item — click the empty part of the **Labels** field, since clicking a label already there opens a search for it
-   instead (that check reads the work item live; which of the three it is depends on the order you confirmed the
-   lessons in). Then, in the panel, **Attest…** the two attestation checks with a short note
+   message short there; the panel's banner has it whole (seen on a demo site on 2026-12-15). Before the notice the
+   status may show **Done** for two or three seconds and then jump back: that is Jira showing the move before its
+   validators have answered, not the gate letting it through, so read the status after the notice (seen on
+   2026-12-21). First add the label `rollback-plan` to the work
+   item — click the empty part of the **Labels** field, beside the label already there, so that its input opens
+   (clicking a label itself opens a search for it instead), and type only once the input is open: with nothing
+   focused, letters are Jira's keyboard shortcuts, and the *c* of `rollback-plan` opens *Create* (that check reads
+   the work item live; which of the three it is depends on the order you confirmed the lessons in). Then, in the panel, **Attest…** the two attestation checks with a short note
    of evidence: the panel reads the work item again after each of its own
    actions, so the label check turns **Done** too (if the panel still shows it open, reload the work item). Press
    **Approve**: the panel shows **CLEARED**, the column *Ready* (once expanded or reloaded, if it still says
@@ -431,7 +448,7 @@ what it may do itself.
   transition, which Lessonlock logs but does not count.
 
 No Lessonlock panel on a work item? Usually it has not been put there yet: the apps icon under the title — the
-middle of the three unlabelled icons, tooltip *View app actions* — →
+unlabelled one whose tooltip reads *View app actions* — →
 **Lessonlock** adds it to that one work item, and the panel's ⋯ menu → **Show for all work items** gives it to the
 whole project at once (Jira administrators only; **Hide from all work items** takes it back, and is also how you
 tell that the first click worked). The panel renders at the bottom of the work item, under its fields. Switching it on in one
@@ -459,17 +476,6 @@ change. Default schemes on a new site need nothing, and the
 two Jira-side causes are the ones we could not reproduce: in our own testing the app still read the work item both
 with a permission scheme that gave its project role no *Browse projects* and with an issue security level that left
 that role out.
-
-Cleaning up: delete the two sample work items in Jira like any others. If you uninstall the app (Atlassian
-Administration → **Connected apps** → *Lessonlock for Jira* → **View app details** → **Uninstall**), remove the
-*Lessonlock gate* from the workflow first — while the app is gone, the rule shows as *Unavailable rule* and blocks the
-transition. Uninstalling deletes Lessonlock's lessons, approvals, settings and audit log. If you reinstall by the same
-link, a gate left in the workflow works again by itself about a minute after the install (if the editor still shows
-*Unavailable rule*, delete it and add the gate again as in step 4). The data is gone, so redo step 5, and then step
-6 if you deleted the sample work items. **Load sample data** is always offered; pressing it for a project that still
-has its samples returns those rather than making more, and the page lists any sample work items it finds elsewhere
-on the site. If you kept the old ones, the sample change is already in Done with its label, so move it back first
-and expect two open checks rather than three.
 
 [install]: https://developer.atlassian.com/console/install/ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6?signature=AYABeE6CJPwVFcysVUeQJit78qgAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBYHEt8yEwPiRE3n6fWU%2BwGwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDLO54PmSIvbIJDR4bQIBEIA7A6lnklJ37U1EQ35VEvEGlBNdTUUJa6clha92oo0ThZwbIvGdzjki7HbT%2BK5at7dMRrchqienkxxD1DcAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEkc2qrf0KUd9ORteu7A8UOAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMsVpXgNF5TwxGeXCYAgEQgDt0ZYw00eilpspjsZh3P%2BqEdAu9g0oVlFtc3Rs%2Fakc%2F1i7g3Hy3UL9j2LfpflJKKbSxjBhR6WAY6xLbdwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAXwxj1MHR1L3k8oWij4l%2BS0AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwwd7Hr%2BKjBufP6wQUCARCAO%2FQIZlq3ZlOLR7r6BJ6MH3ysxPN7A1D%2FPCLELcwWT1HNNrolFwvyHtPkUUVOMFO9USIQurY1mfKt6mo3AgAAAAAMAAAQAAAAAAAAAAAAAAAAALhjoZmU0yii%2BcROPg7tpxL%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLOcy6P6jU5UhoNBQEEsE2h3rt%2BsqsB%2BXaEAGVNwde4smZalRU3m4F0GeQhgeRIt3C9d231YS1Bwgp5Laq3h80L6O4%3D&product=jira
 [install-bitbucket]: https://developer.atlassian.com/console/install/847fcc4d-4fce-4ad5-89c2-9905daa8b004?signature=AYABeEVjdosv%2FTkMWavMsD6G%2BscAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBVA10t8NVJBITUshS%2F44IVQAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDDdJ93kVH7Yw2aawqwIBEIA7dKsvtvS6Mr6HlfIVDUVqIrssPXvUMMO%2Bw4Jm4UyLth6gJdk1pjzcVUyDd6V63k8LlfJSfy%2FjBD43nHAAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF4YzZetwdSOi%2BzDD%2B2a%2F5UAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMUx4qy%2FeNRgu0e%2F5hAgEQgDuC1eVXT5BtIAXhMMgVNaKRy7ARuNrD%2BbggViKeqxaHB6BIC8fubfo39vzMSv4nRJvQQnqTYfaqwfzD3wAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAd2OwO1ENGIrbxfTh%2BvIf0gAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzuauAeeij2SqUNWhYCARCAO9%2FauAhwRuUxQx3qVu6OZGIN0hQMpkUEFfoh0xHubwz9zayNUL9sX9pN0x9mJS9GtnNPmHIIPsKzZY4oAgAAAAAMAAAQAAAAAAAAAAAAAAAAAJy6Ky3%2B4KQjLh2MaEOWo%2Bv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJG6k3f8ec%2FFNnaHVn%2FqagsBX8Hs5H1JolYItHGm1acTa7QUg%2FP5nt4tbbWS1ojgIsVM8VkYCKRmImF5rePqveCUSM%3D&product=bitbucket

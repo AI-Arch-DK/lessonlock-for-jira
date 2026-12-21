@@ -21,7 +21,10 @@ not reload the component list.
 **No Components section at all?** The project is team-managed, and team-managed projects have none — the picker
 marks such a project *(KAN) — team-managed*, and the foot of the **⋯** menu reads *Software space · Team-managed*.
 Make a company-managed project instead: sidebar **Spaces** → **+** (*Create space*) → *Software development* →
-*Kanban* → **Use template** → *How your space is managed:* **Company-managed**.
+*Kanban* → **Use template** (**Try this template** on some sites) → *How your space is managed:* **Company-managed**.
+On a site that has only Jira Service Management, the first software template asks you to accept the Atlassian
+Customer Agreement to add Jira Software and sets up a team-managed first project of its own, in about two to three
+minutes (seen on 2026-12-21); wait for it, then create the company-managed space.
 
 **Name components so that the same name means the same thing.** By default a lesson applies to every work item with
 that component name anywhere on the site, and the knowledge version of `backend` is one counter for the whole site.
@@ -33,8 +36,9 @@ silently, which is the one way checks stop applying without anyone deciding so.
 Jira gives an app no way to add a workflow rule, and no way to read where one is attached. So this is by hand, and
 afterwards the app can only report where it has *seen* its gate run.
 
-**Space settings** → **Workflows** → edit the workflow → **Text** view → the transition that ships a change →
-**Rules** → **Validate details** → **+** → **Lessonlock gate** → **Select** → **Add** → **Update workflow**.
+**Space settings** → **Workflows** → edit the workflow → **Text** view (the editor opens in *Diagram* view) → the
+transition that ships a change → **Rules** → **Validate details** → **+** → **Lessonlock gate** → **Select** → **Add**
+→ **Update workflow** (the button itself, not the arrow beside it, whose only entry is *Save as new workflow*).
 
 - In the default *Software Simplified Workflow* that transition is **Done**; in your own workflow pick the last
   transition before the change is live (*Ready for release*, *Deploy*, …).
@@ -151,8 +155,9 @@ being itself.
 
 Jira shows an app's panel only where somebody has put it.
 
-On a work item: the apps icon under the title — the middle of the three unlabelled icons, tooltip *View app
-actions* — → **Lessonlock**. The panel appears at the **bottom** of the work item, below the fields and above
+On a work item: the apps icon under the title — the unlabelled one whose tooltip reads *View app actions*; there are
+two or three icons there depending on the site, so go by the tooltip — → **Lessonlock**. The panel appears at the
+**bottom** of the work item, below the fields and above
 *Activity*.
 
 To give it to a whole project at once, open the panel's own **⋯** menu → **Show for all work items**. You can do

@@ -29,9 +29,16 @@ main reason this page exists.
 The link is `[install]` in the README (the same one is in the Devpost submission). It opens Atlassian's own
 installation page for the app: **Get app** → pick your site → **Install**.
 
-**What the permission screen asks**, so that it is not a surprise:
+The site picker lists only the sites where the account signed in to that page is an administrator ("This only lists
+sites that you are an admin of"). If your site is missing, the browser has the page open under another Atlassian
+account than the one that administers your site: open the link in a private window and sign in with that one (seen
+on 2026-12-21).
 
-| On the screen | What it is for |
+**What the installation page asks for**, so that it is not a surprise. The page lists it itself, in its
+*Permissions* section before **Get app**; the dialog after **Get app** holds the site picker and **Install** (seen on
+2026-12-21):
+
+| On the page | What it is for |
 |---|---|
 | *View Jira issue data* | reading work items: their description, components, labels, fields and status |
 | *Create and manage issues* | the comment Lessonlock posts when an approval expires, and the sample work items it can create for you |
@@ -115,8 +122,10 @@ setup guide works through that checklist.
 Remove the **Lessonlock gate** from any workflow **before** you uninstall the app (Atlassian Administration →
 **Connected apps** → *Lessonlock for Jira* → **View app details** → **Uninstall**). A rule left behind by an app
 that is gone shows as *Unavailable rule* and makes every transition through it fail, which looks like Jira breaking
-rather than a leftover. If that happens anyway, an administrator deletes the rule in the workflow editor —
-reinstalling the app by the same link also revives it by itself, about a minute after the install.
+rather than a leftover. Removing it is the way you added it, backwards: edit the workflow → the transition →
+**Rules** → under *Validate details*, the **⋯** beside *Lessonlock gate* → **Delete rule** → **Update workflow** (seen
+on 2026-12-21). If the rule is left behind anyway, an administrator deletes it the same way — reinstalling the app by
+the same link also revives it by itself, about a minute after the install.
 
 Uninstalling deletes Lessonlock's data: its lessons, approvals, settings and audit log. The sample work items stay,
 because they are ordinary Jira work items.

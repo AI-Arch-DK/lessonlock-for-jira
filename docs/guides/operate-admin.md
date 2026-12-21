@@ -526,7 +526,8 @@ no security level hid a work item from the app, so the warning has run only in u
 ## What the administrator cannot do from the admin page
 
 - Add or remove the gate in a workflow: that is the workflow editor's (*Rules → Validate details → Lessonlock gate*).
-  Remove the rule before uninstalling the app; a leftover rule shows as *Unavailable rule* and blocks every
+  Remove the rule before uninstalling the app (the transition → **Rules** → the **⋯** beside *Lessonlock gate* →
+  **Delete rule** → **Update workflow**); a leftover rule shows as *Unavailable rule* and blocks every
   transition through it until it is deleted or the app is reinstalled by the same link.
 - Confirm, retire, replace or edit a lesson, attest a check, approve, send back, revoke or override: all of it happens
   in the panel on the work item, as the person who may do it. The admin page has no button for any of them.

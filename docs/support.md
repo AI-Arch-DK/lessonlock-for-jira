@@ -13,7 +13,7 @@ them.
 ## Where to look first
 
 - [README](../README.md#try-it-in-ten-minutes): what the app does and a ten-minute walkthrough on sample data.
-- [Install, for an administrator](guides/install.md): the permission screen, what a major version means, and the two
+- [Install, for an administrator](guides/install.md): the permissions the installation page asks for, what a major version means, and the two
   signs that look like failures and are not.
 - [Set up, for an administrator](guides/setup-admin.md): the component, the gate in the workflow, every setting.
 - [Running it, for an administrator](guides/operate-admin.md): each tab of the admin page, and what to do when the
