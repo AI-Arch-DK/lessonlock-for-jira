@@ -4,7 +4,8 @@
 // Forge LLM" on an incident; the panel's resolver checks the switches, the
 // privacy level and the daily caps, reads the incident's description and
 // comments as that person (secrets replaced, as for the Rovo agent) and
-// enqueues a job; the queue consumer asks the model, and what it answers goes
+// enqueues a job; the queue consumer reads the switches and the privacy level
+// again (levelAtRun), then asks the model, and what it answers goes
 // through the same path as a draft of the Rovo agent or an MCP client
 // (core/draft.js): parsed one lesson per line, scanned for secrets and
 // personal data (decision J), checked against the incident's text (A7), and
@@ -27,6 +28,7 @@ import { DRAFTING_RULES, parseDraft, parseRationale } from './draft.js';
 import { truncate } from './extract.js';
 import { GROUNDING, groundLesson, sourceOf } from './grounding.js';
 import { screenProposals } from './input.js';
+import { responseLevel } from './privacy.js';
 
 export const PROVIDER = 'forge-llm';
 // The extractor and the source field of a lesson the model drafted.
@@ -71,6 +73,20 @@ export const PROVIDER_COST_BASIS = Object.freeze({ ADMIN: COST_BASIS.ADMIN, LIST
 // rules only). Anything that is not one of the two is refused.
 const ALLOWED_LEVELS = Object.freeze(['OPEN', 'FILTERED']);
 export const forgeLlmAllowedAt = (level) => typeof level === 'string' && ALLOWED_LEVELS.includes(level);
+
+// The privacy level that decides a queued job when it runs, read again then
+// (the button read it when it was pressed, and an admin may have changed it
+// since): the level of the project the incident is in now, and of the project
+// it was in when the button was pressed, the stricter of the two. projectId:
+// the incident's project as the app reads it when the job runs, null when the
+// app cannot read the incident; nobody can then tell where it is, so SEALED.
+export const levelAtRun = ({ projectId, queuedProjectId, levels, fallback }) =>
+  responseLevel({
+    itemProjectId: projectId ?? null,
+    sourceProjectIds: queuedProjectId && queuedProjectId !== projectId ? [queuedProjectId] : [],
+    levels,
+    fallback,
+  });
 
 // Why a request is refused: the site's AI switch or the Forge LLM switch is
 // off (DISABLED, scope 'site' or 'provider'), a daily cap is used up (CAP,
@@ -346,23 +362,49 @@ const fallbackNote = (primaryFailure) => ({
 // enqueued it. deps:
 //   settingsNow()  — { ai, provider } read again: the admin may have switched
 //                    it off since the job was queued;
+//   projectNow(job) — the incident's project ID as the app reads it now (it
+//                    may have moved), or null when the app cannot read it;
+//   levelsNow()    — { levels, fallback }: the privacy levels as they stand
+//                    now (store/settings.js privacyLevels, defaultPrivacyLevel);
+//                    with projectNow they decide the level (levelAtRun), so a
+//                    project set to SEALED after the button was pressed stops
+//                    the call. job.level is what the button saw, kept in the
+//                    audit entry when it differs;
 //   chat(request)  — @forge/llm chat. When the first call fails with an error
 //                    that says MODEL is not available (shouldFallBack), one
 //                    more call is made with FALLBACK_MODEL; no other retry;
 //   createProposal, audit, auditBlocked — the store;
 //   now()          — milliseconds, for the duration.
 // Never throws for the model's answer or an error of the call: every outcome
-// is audited and nothing is stored but lessons that passed the scan.
+// is audited and nothing is stored but lessons that passed the scan. A failure
+// to read the settings, the incident or the levels throws before any call.
 export const runDraftJob = async (job, deps) => {
   const now = deps.now ?? (() => Date.now());
   const actor = typeof job?.accountId === 'string' && job.accountId ? job.accountId : null;
-  const base = { key: job?.issueKey ?? null, provider: PROVIDER, model: MODEL, level: job?.level ?? null };
-  const { ai, provider } = await deps.settingsNow();
-  const verdict = providerVerdict({ ai, provider, level: job?.level });
+  const [{ ai, provider }, current, stored] = await Promise.all([deps.settingsNow(), deps.projectNow(job), deps.levelsNow()]);
+  const projectId = typeof current === 'string' && current ? current : null;
+  const queuedLevel = job?.level ?? null;
+  // No table of levels at all is not "every project at the default": SEALED.
+  const level = stored?.levels && typeof stored.levels === 'object'
+    ? levelAtRun({ projectId, queuedProjectId: job?.projectId ?? null, levels: stored.levels, fallback: stored.fallback })
+    : 'SEALED';
+  const base = { key: job?.issueKey ?? null, provider: PROVIDER, model: MODEL, level };
+  const verdict = providerVerdict({ ai, provider, level });
   if (!verdict.allowed) {
-    const detail = { ...base, stage: 'run', reason: verdict.reason, ...(verdict.scope ? { scope: verdict.scope } : {}), ...(verdict.settings ? { settings: verdict.settings } : {}) };
+    // Why the level is what it is, when the level is the reason.
+    const sealed = verdict.reason === PROVIDER_REASONS.SEALED;
+    const detail = {
+      ...base,
+      ...(queuedLevel !== level ? { queuedLevel } : {}),
+      ...(sealed && projectId === null ? { unreadable: true } : {}),
+      ...(sealed && projectId !== null && job?.projectId && projectId !== job.projectId ? { moved: true } : {}),
+      stage: 'run',
+      reason: verdict.reason,
+      ...(verdict.scope ? { scope: verdict.scope } : {}),
+      ...(verdict.settings ? { settings: verdict.settings } : {}),
+    };
     await deps.audit({ actor, action: 'PROVIDER_REFUSED', issueId: job?.issueId ?? null, detail });
-    return { outcome: 'REFUSED', reason: verdict.reason };
+    return { outcome: 'REFUSED', reason: verdict.reason, ...(verdict.scope ? { scope: verdict.scope } : {}), level };
   }
   const started = now();
   let response;

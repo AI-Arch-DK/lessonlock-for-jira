@@ -14,6 +14,7 @@ import {
   FORGE_LLM_DEFAULTS,
   forgeLlmAllowedAt,
   forgeLlmState,
+  levelAtRun,
   LIST_PRICE,
   MAX_ANSWER_LESSONS,
   MAX_COMPLETION_TOKENS,
@@ -228,12 +229,21 @@ const answer = (body, usage = { input_tokens: 900, output_tokens: 120 }) => ({
   usage,
 });
 
-const harness = ({ reply, settings = { ai: ai(), provider: provider(ON) }, failOn = null } = {}) => {
-  const calls = { chat: [], created: [], audits: [], blocked: [] };
+// The incident's project and the levels when the job runs: by default the
+// project it was queued from (JOB.projectId), at OPEN, as when it was queued.
+const LEVELS_NOW = Object.freeze({ levels: { 10001: 'OPEN' }, fallback: 'FILTERED' });
+
+const harness = ({ reply, settings = { ai: ai(), provider: provider(ON) }, failOn = null, projectNow = async (job) => job.projectId, levelsNow = async () => LEVELS_NOW } = {}) => {
+  const calls = { chat: [], created: [], audits: [], blocked: [], projectNow: [] };
   const seen = new Set();
   let clock = 1000;
   const deps = {
     settingsNow: async () => settings,
+    projectNow: async (job) => {
+      calls.projectNow.push(job.issueId);
+      return projectNow(job);
+    },
+    levelsNow,
     chat: async (request) => {
       calls.chat.push(request);
       const next = Array.isArray(reply) ? reply[calls.chat.length - 1] : reply;
@@ -457,13 +467,14 @@ test('a rate limit, a timeout or a moderation block does not fall back: one call
 });
 
 test('switched off or SEALED by the time the job runs: refused, audited, and the model is never called', async () => {
-  for (const [settings, job, reason] of [
-    [{ ai: ai(), provider: provider() }, JOB, 'DISABLED'],
-    [{ ai: ai({ aiEnabled: false }), provider: provider(ON) }, JOB, 'DISABLED'],
-    [{ ai: ai(), provider: provider(ON) }, { ...JOB, level: 'SEALED' }, 'SEALED'],
+  const sealedNow = async () => ({ levels: { 10001: 'SEALED' }, fallback: 'FILTERED' });
+  for (const [settings, levelsNow, reason] of [
+    [{ ai: ai(), provider: provider() }, undefined, 'DISABLED'],
+    [{ ai: ai({ aiEnabled: false }), provider: provider(ON) }, undefined, 'DISABLED'],
+    [{ ai: ai(), provider: provider(ON) }, sealedNow, 'SEALED'],
   ]) {
-    const { calls, run } = harness({ reply: answer({ lessons: ['A.'] }), settings });
-    const result = await run(job);
+    const { calls, run } = harness({ reply: answer({ lessons: ['A.'] }), settings, ...(levelsNow ? { levelsNow } : {}) });
+    const result = await run(JOB);
     assert.equal(result.outcome, 'REFUSED');
     assert.equal(calls.chat.length, 0);
     assert.equal(calls.created.length, 0);
@@ -472,6 +483,114 @@ test('switched off or SEALED by the time the job runs: refused, audited, and the
     assert.equal(calls.audits[0].detail.reason, reason);
     assert.equal(calls.audits[0].detail.stage, 'run');
   }
+});
+
+test('the level when the job runs: the project the incident is in now and the one it was queued from, the stricter wins', () => {
+  const levels = { 10001: 'OPEN', 10002: 'SEALED', 10003: 'FILTERED', 10004: ['OPEN'] };
+  assert.equal(levelAtRun({ projectId: '10001', queuedProjectId: '10001', levels, fallback: 'FILTERED' }), 'OPEN');
+  assert.equal(levelAtRun({ projectId: '10003', queuedProjectId: '10001', levels, fallback: 'FILTERED' }), 'FILTERED', 'moved to a FILTERED project');
+  assert.equal(levelAtRun({ projectId: '10002', queuedProjectId: '10001', levels, fallback: 'FILTERED' }), 'SEALED', 'moved to a SEALED project');
+  assert.equal(levelAtRun({ projectId: '10001', queuedProjectId: '10002', levels, fallback: 'FILTERED' }), 'SEALED', 'moved out of a project that is SEALED now');
+  assert.equal(levelAtRun({ projectId: null, queuedProjectId: '10001', levels, fallback: 'OPEN' }), 'SEALED', 'the app cannot read the incident');
+  assert.equal(levelAtRun({ projectId: '10004', queuedProjectId: '10004', levels, fallback: 'OPEN' }), 'SEALED', 'a stored value that is not a level');
+  assert.equal(levelAtRun({ projectId: '10009', queuedProjectId: '10009', levels, fallback: 'OPEN' }), 'OPEN', 'a project without a row is at the default');
+  assert.equal(levelAtRun({ projectId: '10009', queuedProjectId: '10009', levels, fallback: 'SEALED' }), 'SEALED');
+});
+
+test('a project set to SEALED after the button was pressed: refused when the job runs, nothing sent or stored, the entry names both levels', async () => {
+  const { calls, run } = harness({ reply: answer({ lessons: ['Every migration on payments-db sets lock_timeout.'] }), levelsNow: async () => ({ levels: { 10001: 'SEALED' }, fallback: 'FILTERED' }) });
+  const result = await run(JOB);
+  assert.deepEqual(result, { outcome: 'REFUSED', reason: 'SEALED', level: 'SEALED' });
+  assert.deepEqual(calls.projectNow, ['10012'], 'the incident is read again when the job runs');
+  assert.equal(calls.chat.length, 0, 'the model is never called');
+  assert.equal(calls.created.length, 0);
+  assert.equal(calls.blocked.length, 0);
+  assert.deepEqual(calls.audits, [{
+    actor: 'acct-requester',
+    action: 'PROVIDER_REFUSED',
+    issueId: '10012',
+    detail: { key: 'OPS-12', provider: 'forge-llm', model: MODEL, level: 'SEALED', queuedLevel: 'OPEN', stage: 'run', reason: 'SEALED' },
+  }]);
+  const line = describeAudit(calls.audits[0]);
+  assert.equal(line.label, 'Forge LLM call refused');
+  assert.equal(line.detail, `model ${MODEL}; SEALED; OPEN when the button was pressed; the project is SEALED: its text never goes to a model; refused when the queued job ran: nothing was sent`);
+});
+
+test('an incident moved to a SEALED project, or out of one that is SEALED now, is refused; moved to an OPEN one it is drafted', async () => {
+  const levelsNow = async () => ({ levels: { 10001: 'OPEN', 10002: 'SEALED', 10003: 'OPEN' }, fallback: 'FILTERED' });
+  const intoSealed = harness({ reply: answer({ lessons: ['A.'] }), projectNow: async () => '10002', levelsNow });
+  assert.equal((await intoSealed.run(JOB)).outcome, 'REFUSED');
+  assert.equal(intoSealed.calls.chat.length, 0);
+  assert.equal(intoSealed.calls.audits[0].detail.moved, true);
+  assert.equal(intoSealed.calls.audits[0].detail.queuedLevel, 'OPEN');
+  assert.match(describeAudit(intoSealed.calls.audits[0]).detail, /the incident moved to another project after the button was pressed; the project is SEALED/);
+
+  const outOfSealed = harness({ reply: answer({ lessons: ['A.'] }), projectNow: async () => '10003', levelsNow });
+  assert.equal((await outOfSealed.run({ ...JOB, projectId: '10002' })).outcome, 'REFUSED');
+  assert.equal(outOfSealed.calls.chat.length, 0);
+
+  const intoOpen = harness({ reply: answer({ lessons: ['Every migration on payments-db sets lock_timeout.'] }), projectNow: async () => '10003', levelsNow });
+  assert.equal((await intoOpen.run(JOB)).outcome, 'OK');
+  assert.equal(intoOpen.calls.chat.length, 1);
+});
+
+test('an incident the app cannot read when the job runs counts as SEALED; no table of levels at all is SEALED too', async () => {
+  const unreadable = harness({ reply: answer({ lessons: ['A.'] }), projectNow: async () => null });
+  assert.equal((await unreadable.run(JOB)).outcome, 'REFUSED');
+  assert.equal(unreadable.calls.chat.length, 0);
+  const entry = unreadable.calls.audits[0];
+  assert.equal(entry.detail.reason, 'SEALED');
+  assert.equal(entry.detail.level, 'SEALED');
+  assert.equal(entry.detail.unreadable, true);
+  assert.equal(entry.detail.moved, undefined);
+  assert.match(describeAudit(entry).detail, /the app could not read the incident when the job ran, so its project is unknown and counts as SEALED/);
+  assert.doesNotMatch(describeAudit(entry).detail, /the project is SEALED/);
+
+  for (const stored of [undefined, null, {}, { levels: null, fallback: 'OPEN' }]) {
+    const noTable = harness({ reply: answer({ lessons: ['A.'] }), levelsNow: async () => stored });
+    assert.equal((await noTable.run(JOB)).reason, 'SEALED', JSON.stringify(stored));
+    assert.equal(noTable.calls.chat.length, 0);
+  }
+});
+
+test('switched off when the job runs: the switch is the reason, whatever the incident\'s project is now', async () => {
+  const { calls, run } = harness({ reply: answer({ lessons: ['A.'] }), settings: { ai: ai(), provider: provider() }, projectNow: async () => null });
+  const result = await run(JOB);
+  assert.deepEqual(result, { outcome: 'REFUSED', reason: 'DISABLED', scope: 'provider', level: 'SEALED' });
+  assert.equal(calls.chat.length, 0);
+  assert.equal(calls.audits[0].detail.unreadable, undefined);
+  assert.match(describeAudit(calls.audits[0]).detail, /Forge LLM drafting switched off by an admin/);
+});
+
+test('a level that changed from OPEN to FILTERED still allows the call, and the entry names the level it ran at', async () => {
+  const { calls, run } = harness({ reply: answer({ lessons: ['Every migration on payments-db sets lock_timeout.'] }), levelsNow: async () => ({ levels: { 10001: 'FILTERED' }, fallback: 'FILTERED' }) });
+  const result = await run(JOB);
+  assert.equal(result.outcome, 'OK');
+  assert.equal(calls.chat.length, 1);
+  assert.equal(providerCalls(calls)[0].detail.level, 'FILTERED');
+});
+
+test('reading the incident or the levels fails when the job runs: the job throws before any call, and nothing is stored', async () => {
+  for (const failing of [
+    { projectNow: async () => { throw new Error('Jira answered 503 when reading a work item'); } },
+    { levelsNow: async () => { throw new Error('database unreachable'); } },
+  ]) {
+    const { calls, run } = harness({ reply: answer({ lessons: ['A.'] }), ...failing });
+    await assert.rejects(run(JOB));
+    assert.equal(calls.chat.length, 0);
+    assert.equal(calls.created.length, 0);
+  }
+});
+
+test('the queue consumer reads the incident again as the app and the levels as they stand, and logs a refusal\'s reason without an account ID', () => {
+  const job = readFileSync(new URL('../../src/forgellmjob.js', import.meta.url), 'utf8');
+  assert.match(job, /projectNow: forgeLlmProjectNow,/);
+  assert.match(job, /levelsNow: forgeLlmLevelsNow,/);
+  assert.match(job, /result\.reason \? \{ reason: result\.reason, scope: result\.scope \?\? null, level: result\.level \?\? null \}/);
+  assert.doesNotMatch(job, /accountId/);
+  const forgeSide = readFileSync(new URL('../../src/forgellm.js', import.meta.url), 'utf8');
+  assert.match(forgeSide, /export const forgeLlmProjectNow = async \(job\) => \(await readItem\(job\.issueId, \{ as: 'app' \}\)\)\?\.projectId \?\? null;/);
+  assert.match(forgeSide, /export const forgeLlmLevelsNow = async \(\) => \{\n {2}const \[levels, fallback\] = await Promise\.all\(\[privacyLevels\(\), defaultPrivacyLevel\(\)\]\);/);
 });
 
 test('repeats are counted, not stored twice; a partial source leaves lessons not checked; a store failure keeps what was stored', async () => {

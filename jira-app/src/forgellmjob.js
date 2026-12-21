@@ -1,6 +1,6 @@
 import { chat } from '@forge/llm';
 import { runDraftJob } from './core/forgellm.js';
-import { forgeLlmSettingsNow } from './forgellm';
+import { forgeLlmLevelsNow, forgeLlmProjectNow, forgeLlmSettingsNow } from './forgellm';
 import { logError, logEvent } from './log';
 import { audit, auditBlocked } from './store/audit';
 import { createProposal } from './store/lessons';
@@ -11,7 +11,10 @@ import { createProposal } from './store/lessons';
 // one second call, with the fallback model. It never asks the platform to
 // retry: a second delivery would be a second call, billed again, so every
 // outcome (an error of the call included) is audited once and the job ends.
-// The person can press the button again.
+// The person can press the button again. Before the call the job reads again
+// the switches and the privacy level of the incident's project (it may have
+// been set to SEALED, or the incident moved, since the button was pressed): a
+// refusal then is a PROVIDER_REFUSED entry, and nothing is sent or stored.
 export const runForgeLlmDraft = async (event) => {
   const started = Date.now();
   const job = event?.body;
@@ -22,6 +25,8 @@ export const runForgeLlmDraft = async (event) => {
   try {
     const result = await runDraftJob(job, {
       settingsNow: forgeLlmSettingsNow,
+      projectNow: forgeLlmProjectNow,
+      levelsNow: forgeLlmLevelsNow,
       chat,
       createProposal,
       audit,
@@ -32,6 +37,7 @@ export const runForgeLlmDraft = async (event) => {
     logEvent('forge-llm-job-done', {
       issue: job.issueKey,
       outcome: result.outcome,
+      ...(result.reason ? { reason: result.reason, scope: result.scope ?? null, level: result.level ?? null } : {}),
       model: detail.model ?? null,
       ...(detail.fallback ? { fallback: true } : {}),
       tokensIn: detail.tokensIn ?? 0,

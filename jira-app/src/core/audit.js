@@ -230,11 +230,19 @@ const PROVIDER_OUTCOMES = Object.freeze({
 });
 const FORGE_LLM_SETTING_WORDS = Object.freeze({ forgeLlmEnabled: 'Forge LLM switch', forgeLlmDailyCap: 'daily limit of Forge LLM calls' });
 
+// A queued job reads the level again when it runs (core/forgellm.js
+// runDraftJob): queuedLevel is what the button saw when it differs, moved
+// that the incident is in another project now, unreadable that the app could
+// not read the incident then, so its level counts as SEALED.
 const providerRefusal = (value) =>
   [
     value.model ? `model ${value.model}` : '',
     value.level ?? '',
-    PROVIDER_REFUSALS[value.scope ? `${value.reason}:${value.scope}` : value.reason] ?? PROVIDER_REFUSALS[value.reason] ?? value.reason ?? '',
+    typeof value.queuedLevel === 'string' ? `${value.queuedLevel} when the button was pressed` : '',
+    value.moved === true ? 'the incident moved to another project after the button was pressed' : '',
+    value.unreadable === true
+      ? 'the app could not read the incident when the job ran, so its project is unknown and counts as SEALED'
+      : PROVIDER_REFUSALS[value.scope ? `${value.reason}:${value.scope}` : value.reason] ?? PROVIDER_REFUSALS[value.reason] ?? value.reason ?? '',
     Array.isArray(value.settings) && value.settings.length
       ? `invalid: ${value.settings.map((key) => FORGE_LLM_SETTING_WORDS[key] ?? AI_SETTING_WORDS[key] ?? key).join(', ')}`
       : '',

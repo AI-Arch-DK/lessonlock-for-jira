@@ -7,7 +7,7 @@ import { looksLikeInjection } from './core/grounding.js';
 import { redactSecrets } from './core/input.js';
 import { pushWithRetry } from './core/notice.js';
 import { levelOf } from './core/privacy.js';
-import { readComments } from './jira';
+import { readComments, readItem } from './jira';
 import { logError, logEvent } from './log';
 import { aiUsedOn, providerCallsOn, releaseAiRequest, releaseProviderCall, reserveAiRequest, reserveProviderCall } from './store/aicap';
 import { audit } from './store/audit';
@@ -26,6 +26,18 @@ const queue = new Queue({ key: 'lessonlock-forge-llm' });
 export const forgeLlmSettingsNow = async () => {
   const [aiStored, providerStored] = await Promise.all([aiSettingsStored(), forgeLlmSettingsStored()]);
   return { ai: aiSettingsState(aiStored, {}), provider: forgeLlmState(providerStored) };
+};
+
+// For the queued job (forgellmjob.js, core/forgellm.js runDraftJob): the
+// incident's project as it is when the job runs, read as the app (a queue
+// consumer has no user to act as), null when Jira answers 401, 403 or 404;
+// and the privacy levels as they stand then. Any other failure throws, and
+// the job makes no call.
+export const forgeLlmProjectNow = async (job) => (await readItem(job.issueId, { as: 'app' }))?.projectId ?? null;
+
+export const forgeLlmLevelsNow = async () => {
+  const [levels, fallback] = await Promise.all([privacyLevels(), defaultPrivacyLevel()]);
+  return { levels, fallback };
 };
 
 const projectLevel = async (item) => {
