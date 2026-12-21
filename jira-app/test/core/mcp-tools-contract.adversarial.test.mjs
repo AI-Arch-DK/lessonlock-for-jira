@@ -42,6 +42,8 @@ const read = (...parts) => readFileSync(join(...parts), 'utf8');
 
 const manifest = parse(read(APP, 'manifest.yml'));
 const rovoSource = read(APP, 'src', 'rovo.js');
+// The privacy level of a status answer, decided for rovo.js and the expiry comment alike.
+const answerLevelSource = read(APP, 'src', 'answerlevel.js');
 const indexSource = read(APP, 'src', 'index.js');
 const skillSource = read(APP, 'skills', 'lessonlock', 'SKILL.md');
 const readme = read(REPO, 'README.md');
@@ -473,24 +475,34 @@ test('"at most five": the prompt, the skill and the answer ask for five, the app
 
 test('the agent cannot attest, approve or confirm, and its prompt says so: rovo.js reaches no store that could', () => {
   assert.match(agent.prompt, /You cannot attest, approve or\s+confirm anything yourself; only a person can, in the panel/);
-  // Everything rovo.js imports from a store, by name.
-  const imports = [...rovoSource.matchAll(/import \{([^}]*)\} from '(\.\/store\/[a-z]+|\.\/jira|\.\/service|\.\/lifecycle)';/g)]
-    .map(([, names, from]) => ({ from, names: names.split(',').map((name) => name.trim()).filter(Boolean) }));
-  const byModule = Object.fromEntries(imports.map(({ from, names }) => [from, names.sort()]));
-  assert.deepEqual(byModule, {
+  // Everything rovo.js imports from a store, by name, and from answerlevel.js, which decides the level of its status
+  // answers and reaches a store of its own.
+  const importsOf = (source) => Object.fromEntries(
+    [...source.matchAll(/import \{([^}]*)\} from '(\.\/store\/[a-z]+|\.\/jira|\.\/service|\.\/lifecycle|\.\/answerlevel)';/g)]
+      .map(([, names, from]) => [from, names.split(',').map((name) => name.trim()).filter(Boolean).sort()]),
+  );
+  assert.deepEqual(importsOf(rovoSource), {
+    './answerlevel': ['answerLevel'],
     './jira': ['readComments', 'readItem', 'userCanEdit'],
     './lifecycle': ['ensureSchema'],
     './service': ['evaluateItem'],
     './store/aicap': ['reserveAiRequest'],
     './store/audit': ['audit', 'auditBlocked'],
     './store/gateways': ['verifyAttestation'],
-    './store/lessons': ['createProposal', 'setSourceProject'],
+    './store/lessons': ['createProposal'],
     './store/settings': ['aiSettingsStored', 'defaultPrivacyLevel', 'incidentMarkersStored', 'privacyLevels', 'projectAccessStored'],
   });
-  // No store of clearances, attestations, overrides, send-backs or notices, and no write to Jira.
-  assert.doesNotMatch(rovoSource, /from '\.\/store\/(?!aicap|audit|gateways|lessons|settings)/);
-  const code = rovoSource.split('\n').filter((line) => !/^\s*\/\//.test(line)).join('\n').replaceAll('attestationDetail(', '');
-  assert.doesNotMatch(code, /\b(?:confirmLesson|approve|attest|retire|reject|override|sendBack|transitionIssue|addComment|writeComment|setClearance|createClearance)\w*\(/i);
+  assert.deepEqual(importsOf(answerLevelSource), {
+    './jira': ['readItem'],
+    './store/lessons': ['setSourceProject'],
+    './store/settings': ['defaultPrivacyLevel', 'privacyLevels'],
+  });
+  for (const source of [rovoSource, answerLevelSource]) {
+    // No store of clearances, attestations, overrides, send-backs or notices, and no write to Jira.
+    assert.doesNotMatch(source, /from '\.\/store\/(?!aicap|audit|gateways|lessons|settings)/);
+    const code = source.split('\n').filter((line) => !/^\s*\/\//.test(line)).join('\n').replaceAll('attestationDetail(', '');
+    assert.doesNotMatch(code, /\b(?:confirmLesson|approve|attest|retire|reject|override|sendBack|transitionIssue|addComment|writeComment|setClearance|createClearance)\w*\(/i);
+  }
   // The only lesson it creates is PROPOSED, and createProposal has no way to ask for another state.
   const lessons = read(APP, 'src', 'store', 'lessons.js');
   assert.match(lessons, /export const createProposal = async \(\{ proposal, source, rationale, extractor, components, accountId, supersedes = null, grounded = null, dedupeOn = null, declared = null, page = null \}\)/);
@@ -526,8 +538,9 @@ test('the README names the tools and the inputs the manifest declares', () => {
 });
 
 test('the three tools that read leave Jira as they found it: the writes of their handlers are the app\'s own audit, counter and project cache', () => {
-  // setSourceProject is a cache of a lesson's source project, written while a status answer is built; reserveAiRequest counts the daily cap.
-  const writers = [...rovoSource.matchAll(/\b(audit|auditBlocked|createProposal|setSourceProject|reserveAiRequest)\(/g)].map(([, name]) => name);
+  // setSourceProject is a cache of a lesson's source project, written while a status answer's level is decided
+  // (answerlevel.js); reserveAiRequest counts the daily cap.
+  const writers = [...`${rovoSource}\n${answerLevelSource}`.matchAll(/\b(audit|auditBlocked|createProposal|setSourceProject|reserveAiRequest)\(/g)].map(([, name]) => name);
   assert.deepEqual(sorted(new Set(writers)), ['audit', 'auditBlocked', 'createProposal', 'reserveAiRequest', 'setSourceProject']);
   // createProposal is reached from the draft worker only.
   const draftWorker = rovoSource.slice(rovoSource.indexOf('const draftFor = async'));

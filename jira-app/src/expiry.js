@@ -1,4 +1,5 @@
 import { InvocationError, InvocationErrorCode, Queue } from '@forge/events';
+import { answerLevel } from './answerlevel';
 import { noticeComment, noticeDecision, pushWithRetry } from './core/notice.js';
 import { addAppComment } from './jira';
 import { logError, logEvent } from './log';
@@ -32,10 +33,17 @@ const notifyOne = async (clearance, lesson) => {
   const { item, evaluation, clearance: current } = result;
   const decision = noticeDecision({ evaluation, clearanceId: clearance.id, lessonId: lesson.id, statusCategory: item.statusCategory });
   if (!decision.notify) return decision.reason;
+  // What the comment may name: the privacy level of an answer about this work
+  // item, decided as for the AI answers (answerlevel.js). When it cannot be
+  // read, null, which the comment treats as SEALED (fail closed).
+  const level = await answerLevel(result).then((decided) => decided.level, (error) => {
+    logError('expiry-level-unreadable', error);
+    return null;
+  });
   if (!(await claimNotice({ clearanceId: clearance.id, issueId: item.id, lessonId: lesson.id }))) return 'ALREADY_NOTIFIED';
   let commentId;
   try {
-    commentId = await addAppComment(item.id, noticeComment(evaluation));
+    commentId = await addAppComment(item.id, noticeComment(evaluation, level));
   } catch (error) {
     await releaseNotice(clearance.id);
     throw error;
@@ -57,7 +65,7 @@ const notifyOne = async (clearance, lesson) => {
   // fails the retry finds the claim and skips the work item. Marking first
   // would leave a comment with no audit entry, which no retry repairs.
   await markNoticeSent(clearance.id, commentId);
-  logEvent('expiry-notice-sent', { issue: item.key });
+  logEvent('expiry-notice-sent', { issue: item.key, level: level ?? 'UNREADABLE' });
   return 'SENT';
 };
 

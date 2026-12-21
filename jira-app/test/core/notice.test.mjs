@@ -87,7 +87,7 @@ test('a scope change is not a knowledge change: no notice', () => {
 
 test('the comment repeats the gate message and lists only what is new', () => {
   const { after } = expiredWorld();
-  const comment = noticeComment(after);
+  const comment = noticeComment(after, 'FILTERED');
   assert.equal(comment.type, 'doc');
   assert.equal(comment.version, 1);
   const all = text(comment);
@@ -105,9 +105,103 @@ test('the comment repeats the gate message and lists only what is new', () => {
 
 test('the comment quotes the stamp of the approval it is about', () => {
   const { clearance, after } = expiredWorld();
-  const body = text(noticeComment(after));
+  const body = text(noticeComment(after, 'FILTERED'));
   assert.ok(body.includes(`its stamp is ${stampHash(clearance.stamp)}`), body);
   assert.ok(body.includes('at payments-db v2'), body);
+});
+
+// --- The SEALED form ---------------------------------
+// Lessonlock's privacy levels govern what its own agent and MCP tools tell an
+// AI client; a Jira comment is read by Atlassian's own AI like any other. So
+// where an answer about the work item is SEALED, the comment names no lesson
+// and no check, and where the level is not known it does the same.
+
+const LESSON_WORDS = [
+  // Every lesson title and check title of the world, new or covered by the approval.
+  'Every migration on payments-db sets lock_timeout.', 'Migration sets lock_timeout', 'lock_timeout',
+  'Schema changes carry a rollback plan.', 'Label "rollback-plan" is present', 'rollback plan',
+  'Check replica lag before a backfill.', 'Replica lag checked before backfill', 'replica lag', 'Replica lag',
+];
+const namesNothing = (comment) => {
+  const raw = JSON.stringify(comment);
+  for (const words of LESSON_WORDS) assert.ok(!raw.includes(words), `"${words}" is named`);
+  assert.doesNotMatch(raw, /New since the approval|"strong"|"bulletList"|Open: |Done: /);
+};
+const flatText = (comment) => comment.content.map((node) => text(node)).join('\n');
+
+test('OPEN and FILTERED give the same comment, which names the new lessons and their checks', () => {
+  const { after } = expiredWorld();
+  assert.deepEqual(noticeComment(after, 'OPEN'), noticeComment(after, 'FILTERED'));
+  const all = text(noticeComment(after, 'FILTERED'));
+  assert.match(all, /the lesson "Check replica lag before a backfill\." was confirmed/);
+  assert.match(all, /Open: Replica lag checked before backfill/);
+});
+
+test('SEALED: the comment names no lesson and no check, and keeps the component, its version change, the stamp and what to do', () => {
+  const { clearance, after } = expiredWorld();
+  const comment = noticeComment(after, 'SEALED');
+  namesNothing(comment);
+  const hash = stampHash(clearance.stamp);
+  assert.equal(flatText(comment), [
+    `Lessonlock: KNOWLEDGE_CHANGED. The approval of PAY-48 expired: a new lesson was confirmed for payments-db after it (payments-db v2 → v3, stamp ${hash}). Complete its checks in the Lessonlock panel and ask for a new review.`,
+    `The approval this refers to was given on 2026-11-20T11:00:00Z at payments-db v2; its stamp is ${hash}. The Lessonlock panel and the audit log quote the same stamp.`,
+    "At the SEALED privacy level this comment names no lesson and no check; the Lessonlock panel on this work item shows them. The level is the strictest of this work item's project and the projects of the incidents its lessons came from.",
+    'Where the workflow has the Lessonlock gate, the release transition stays blocked until the new checks pass and someone approves the work item again: there, Lessonlock checks every transition live; this comment is only a notice.',
+  ].join('\n'));
+  // The gate's own message names the lesson; the SEALED form says the same without it.
+  assert.ok(after.gate.message.includes('Check replica lag before a backfill.'));
+  assert.equal(comment.content[0].content[0].text, after.gate.message.replace('the lesson "Check replica lag before a backfill."', 'a new lesson'));
+  assert.equal(comment.content.length, 4);
+  assert.deepEqual(comment.content.at(-1).content[0].marks, [{ type: 'em' }]);
+  const texts = [];
+  const walk = (node) => (node.type === 'text' ? texts.push(node.text) : (node.content ?? []).forEach(walk));
+  walk(comment);
+  assert.ok(texts.every((value) => typeof value === 'string' && value.length > 0), 'ADF rejects empty text nodes');
+});
+
+test('a level that is not known gives the SEALED form, and says the level could not be read', () => {
+  const { after } = expiredWorld();
+  const sealed = noticeComment(after, 'SEALED');
+  for (const level of [null, undefined, '', 'open', 'PUBLIC', ['OPEN'], { level: 'OPEN' }, 0]) {
+    const comment = noticeComment(after, level);
+    namesNothing(comment);
+    assert.deepEqual(comment.content[0], sealed.content[0], JSON.stringify(level));
+    assert.equal(text(comment.content[2]), 'Lessonlock could not read the privacy level for this work item, so this comment names no lesson and no check, as at SEALED; the Lessonlock panel on this work item shows them.');
+  }
+  assert.equal(text(noticeComment(after).content[2]), text(noticeComment(after, null).content[2]), 'no level given is no level known');
+});
+
+test('SEALED: several new lessons on several components are named neither, and the comment opens with the component the gate names', () => {
+  const item = pay48({ id: '10048', components: ['payments-db', 'checkout-cache'] });
+  const attestations = [{ id: 'A1', checkId: 'C1' }, { id: 'A4', checkId: 'C4' }];
+  const before = evaluate({ item, lessons: [lockTimeout, cacheLesson], attestations, versions: { 'payments-db': 1, 'checkout-cache': 1 } });
+  const clearance = { id: 'K', approvedAt: '2026-11-20T11:00:00Z', stamp: buildStamp(before) };
+  const evict = { ...cacheLesson, id: 'L8', title: 'Evict stale keys first.', checks: [{ id: 'C8', kind: 'ATTESTATION', title: 'Stale keys evicted', rule: null }] };
+  const later = evaluate({ item, lessons: [lockTimeout, cacheLesson, replicaLag, evict], attestations, clearance, versions: { 'payments-db': 2, 'checkout-cache': 2 } });
+  const comment = noticeComment(later, 'SEALED');
+  namesNothing(comment);
+  const raw = JSON.stringify(comment);
+  for (const words of ['Warm the cache', 'Cache warmed', 'Evict stale keys', 'Stale keys evicted']) assert.ok(!raw.includes(words), words);
+  const opening = text(comment.content[0]);
+  assert.match(opening, new RegExp(`^Lessonlock: KNOWLEDGE_CHANGED\\. The approval of PAY-48 expired: a new lesson was confirmed for ${later.gate.message.match(/ for ([\w-]+) after it/)[1]} after it`));
+  assert.match(text(comment.content[1]), /at payments-db v1, checkout-cache v1; its stamp is/);
+});
+
+test('SEALED: a version that is not known is left out, as in the gate message, and the stamp stays', () => {
+  const { clearance, after } = expiredWorld();
+  const unknown = { ...after, clearance: { ...after.clearance, approvedAt: null, stampedVersions: {} } };
+  const opening = text(noticeComment(unknown, 'SEALED').content[0]);
+  assert.ok(opening.includes(`for payments-db after it (stamp ${stampHash(clearance.stamp)}).`), opening);
+  assert.match(text(noticeComment(unknown, 'SEALED').content[1]), /given on an unknown date; its stamp is/);
+  assert.ok(!JSON.stringify(noticeComment(unknown, 'SEALED')).match(/undefined|null|NaN|\[object/));
+});
+
+test('SEALED: a lesson title that looks like a component or a version still never reaches the comment', () => {
+  const { after } = expiredWorld();
+  const title = 'payments-db v9 → v10 SECRET-PLAN-7f3a';
+  const loaded = { ...after, lessons: after.lessons.map((lesson) => (lesson.novelty ? { ...lesson, title, checks: lesson.checks.map((check) => ({ ...check, title: 'SECRET-CHECK-7f3a' })) } : lesson)) };
+  const raw = JSON.stringify(noticeComment(loaded, 'SEALED'));
+  assert.ok(!raw.includes('SECRET-PLAN-7f3a') && !raw.includes('SECRET-CHECK-7f3a') && !raw.includes('v9 → v10'));
 });
 
 test('the notice job is enqueued with one retry; a second failure is reported, not thrown', async () => {

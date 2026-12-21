@@ -24,7 +24,7 @@ const trigger = conditions.find((value) => value.first === '{{comment.body}}');
 
 const text = (node) => (node.type === 'text' ? node.text : (node.content ?? []).map(text).join(' '));
 
-const expiryComment = () => {
+const expiryComment = (level = 'FILTERED') => {
   const attested = [{ id: 'A1', checkId: 'C1' }];
   const before = evaluate({ item: pay48({ id: '10048' }), lessons: [lockTimeout, rollbackPlan], attestations: attested, versions: { 'payments-db': 2 } });
   const clearance = { id: 'K1', approvedAt: '2026-11-20T11:00:00Z', selfApproved: false, stamp: buildStamp(before) };
@@ -35,7 +35,7 @@ const expiryComment = () => {
     clearance,
     versions: { 'payments-db': 3 },
   });
-  return noticeComment(after);
+  return noticeComment(after, level);
 };
 
 test('the template is one rule on a new comment, with both conditions', () => {
@@ -51,9 +51,14 @@ test('the template is one rule on a new comment, with both conditions', () => {
   for (const field of ['id', 'created', 'updated']) assert.ok(Object.hasOwn(rule, field), field);
 });
 
-test('the expiry comment opens with the text the template looks for', () => {
-  const comment = expiryComment();
-  assert.ok(text(comment.content[0]).startsWith(`${trigger.second}.`));
+test('the expiry comment opens with the text the template looks for, in the form that names the lessons and in the SEALED one', () => {
+  // SEALED, and a level that could not be read, give the form that names no lesson (core/notice.js); the rule must
+  // match it as well as the form OPEN and FILTERED projects get.
+  for (const level of ['OPEN', 'FILTERED', 'SEALED', null]) {
+    const comment = expiryComment(level);
+    assert.ok(text(comment.content[0]).startsWith(`${trigger.second}.`), String(level));
+  }
+  assert.notDeepEqual(expiryComment('SEALED'), expiryComment('FILTERED'), 'the two forms differ');
 });
 
 test('neither the send-back comment nor the rule\'s own comment sets the rule off', () => {

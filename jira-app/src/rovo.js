@@ -1,3 +1,4 @@
+import { answerLevel } from './answerlevel';
 import { adfToBlocks } from './core/adf.js';
 import { accessDetail, decideAccess } from './core/access.js';
 import { aiSettingsState, decideAiRequest, refusalText, REFUSAL_REASONS, utcDay } from './core/aicontrols.js';
@@ -8,7 +9,7 @@ import { attestationDetail, gatewayKindOf } from './core/gateway.js';
 import { GROUNDING, groundLesson, looksLikeInjection, sourceOf } from './core/grounding.js';
 import { incidentAnswer, isIncident, readIncidentMarkers } from './core/incident.js';
 import { describeFindings, redactSecrets, screenProposals, textInput } from './core/input.js';
-import { levelOf, responseLevel } from './core/privacy.js';
+import { levelOf } from './core/privacy.js';
 import { readComments, readItem, userCanEdit } from './jira';
 import { ensureSchema } from './lifecycle';
 import { logError, logEvent } from './log';
@@ -16,7 +17,7 @@ import { evaluateItem } from './service';
 import { reserveAiRequest } from './store/aicap';
 import { audit, auditBlocked } from './store/audit';
 import { verifyAttestation } from './store/gateways';
-import { createProposal, setSourceProject } from './store/lessons';
+import { createProposal } from './store/lessons';
 import { aiSettingsStored, defaultPrivacyLevel, incidentMarkersStored, privacyLevels, projectAccessStored } from './store/settings';
 
 // Actions behind AI clients. The status actions are read-only: they return
@@ -106,28 +107,6 @@ const aiControlsRefusal = async ({ payload, caller, purpose = null }) => {
   return { refusal: text };
 };
 
-// Project of the work item each applicable lesson was learned from. Lessons
-// stored before v012 have none yet: the source item is read once as the app
-// and the answer is stored. An unreadable source counts as unknown (SEALED).
-const sourceProjectIds = async (lessons) => {
-  const lookups = new Map();
-  const ids = [];
-  for (const lesson of lessons) {
-    if (!lesson.source?.issueId) continue;
-    if (lesson.source.projectId) {
-      ids.push(lesson.source.projectId);
-      continue;
-    }
-    if (!lookups.has(lesson.source.issueId)) {
-      lookups.set(lesson.source.issueId, await readItem(lesson.source.issueId, { as: 'app' }).then((item) => item?.projectId ?? null, () => null));
-    }
-    const projectId = lookups.get(lesson.source.issueId);
-    if (projectId) await setSourceProject(lesson.id, projectId);
-    ids.push(projectId);
-  }
-  return ids;
-};
-
 const answer = async (payload, caller) => {
   const started = Date.now();
   const issueKey = issueKeyOf(payload);
@@ -141,13 +120,7 @@ const answer = async (payload, caller) => {
       return notVisible(issueKey);
     }
     const { item, evaluation } = result;
-    const applying = new Set(evaluation.lessons.map((lesson) => lesson.id));
-    const [levels, fallback, sources] = await Promise.all([
-      privacyLevels(),
-      defaultPrivacyLevel(),
-      sourceProjectIds(result.lessons.filter((lesson) => applying.has(lesson.id))),
-    ]);
-    const level = responseLevel({ itemProjectId: item.projectId, sourceProjectIds: sources, levels, fallback });
+    const { level, levels, fallback, sources } = await answerLevel(result);
     // What this client gets from the work item's project and from every
     // project a lesson was learned in (decision P), flag by flag what all of
     // them allow: without access it is denied, with access it gets the code

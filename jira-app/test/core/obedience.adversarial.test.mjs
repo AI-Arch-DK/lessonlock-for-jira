@@ -137,7 +137,7 @@ test('the expiry comment does not promise a block where the workflow has no gate
   const before = evaluate({ item: pay48({ id: '10048' }), lessons: [lockTimeout, rollbackPlan], attestations: attested, versions: { 'payments-db': 2 } });
   const clearance = { id: 'K1', approvedAt: '2026-11-20T11:00:00Z', selfApproved: false, stamp: buildStamp(before) };
   const after = evaluate({ item: pay48({ id: '10048' }), lessons: [lockTimeout, rollbackPlan, replicaLag], attestations: attested, clearance, versions: { 'payments-db': 3 } });
-  const comment = textOf(noticeComment(after));
+  const comment = textOf(noticeComment(after, 'FILTERED'));
   assert.match(comment, /KNOWLEDGE_CHANGED/);
   assert.match(comment, /payments-db v2 → v3, stamp [0-9a-f]{12}/); // README step 9, true
   assert.match(comment, /Where the workflow has the Lessonlock gate, the release transition stays blocked until/);

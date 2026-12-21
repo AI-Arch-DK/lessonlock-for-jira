@@ -761,6 +761,126 @@ test('expiry: the comment quotes the stamp hash, is posted by the app as an inte
   });
 });
 
+// The expiry comment at each privacy level. A comment is
+// read by Atlassian's own AI like any other, so where an answer about the work
+// item is SEALED it names no lesson and no check. The level is the one the AI
+// answers get (src/answerlevel.js), and SEALED when it cannot be read.
+const LESSON_NAMES = ['Every migration on payments-db sets lock_timeout.', 'Migration sets lock_timeout', 'lock_timeout'];
+const postedBody = (world) => JSON.stringify(JSON.parse(posts(world)[0].body).body);
+const postedText = (world) => {
+  const flat = (node) => (node.type === 'text' ? node.text : (node.content ?? []).map(flat).join(' '));
+  return flat(JSON.parse(posts(world)[0].body).body);
+};
+const sentLog = (world) => JSON.parse(world.logs.find((line) => line.includes('"expiry-notice-sent"')));
+const sealedOpening = `Lessonlock: KNOWLEDGE_CHANGED. The approval of PAY-48 expired: a new lesson was confirmed for payments-db after it (payments-db v0 → v1, stamp ${evaluateModule.stampHash(OLD_STAMP)}).`;
+const fromProject = (projectId, issueId = '20001') => lesson({ source: { issueId, issueKey: 'SEC-3', projectId, field: 'description', excerpt: 'lock_timeout' } });
+const learnedIn = (world, learned) => {
+  world.lessons = [learned];
+  world.storedLessons.set('L1', learned);
+};
+
+test('expiry: on an OPEN or FILTERED project the comment names the new lesson and its check, as before', async () => {
+  for (const level of [null, 'OPEN', 'FILTERED']) {
+    await inWorld((world) => {
+      expired(world);
+      if (level) setLevel(world, level);
+    }, async (world) => {
+      await expiry.runExpiryNotices(JOB);
+      const body = postedText(world);
+      assert.ok(body.includes('the lesson "Every migration on payments-db sets lock_timeout." was confirmed'), String(level));
+      assert.ok(body.includes('Open: Migration sets lock_timeout'), String(level));
+      assert.equal(sentLog(world).level, level ?? 'FILTERED', 'no level stored is the default, FILTERED');
+    });
+  }
+});
+
+test('expiry: on a SEALED project the comment names no lesson and no check, and keeps the code, the version change and the stamp', async () => {
+  await inWorld((world) => {
+    expired(world);
+    setLevel(world, 'SEALED');
+  }, async (world) => {
+    assert.equal(await expiry.runExpiryNotices(JOB), undefined);
+    assert.equal(posts(world).length, 1);
+    const [post] = posts(world);
+    assert.equal(post.as, 'app', 'posted by the app, so the Automation template\'s author condition still holds');
+    const body = postedBody(world);
+    for (const name of LESSON_NAMES) assert.ok(!body.includes(name), `${name} is named`);
+    assert.ok(body.includes(sealedOpening), body);
+    assert.ok(body.includes(`its stamp is ${evaluateModule.stampHash(OLD_STAMP)}`));
+    assert.ok(body.includes('At the SEALED privacy level this comment names no lesson and no check'));
+    assert.equal(sentLog(world).level, 'SEALED');
+    // The audit entry is the one of every level: the lesson by its ID, the stamp, the versions.
+    const [entry] = world.audit.filter((row) => row.action === 'CLEARANCE_EXPIRED');
+    assert.equal(entry.lessonId, 'L1');
+    assert.deepEqual(entry.detail.versions, { 'payments-db': { before: 0, after: 1 } });
+    assert.equal(world.notices.get('CL-10042').state, 'SENT');
+  });
+});
+
+test('expiry: a FILTERED work item whose lesson was learned in a SEALED project gets the SEALED form, the level its AI answer gets', async () => {
+  await inWorld((world) => {
+    expired(world);
+    learnedIn(world, fromProject('20002'));
+    setLevel(world, 'FILTERED');
+    setLevel(world, 'SEALED', '20002');
+  }, async (world) => {
+    await expiry.runExpiryNotices(JOB);
+    const body = postedBody(world);
+    for (const name of LESSON_NAMES) assert.ok(!body.includes(name), `${name} is named`);
+    assert.ok(body.includes(sealedOpening));
+    assert.equal(sentLog(world).level, 'SEALED');
+    await rovo.getChecks({ issueKey: 'PAY-48', context });
+    const answered = world.audit.find((row) => row.action === 'AI_ACCESS');
+    assert.equal(answered.detail.level, sentLog(world).level, 'the comment and the AI answer are at one level');
+  });
+});
+
+test('expiry: a lesson whose source project cannot be told gives the SEALED form; once it can, the project\'s own level', async () => {
+  // The source work item is gone or hidden from the app: nobody can tell where the lesson came from.
+  await inWorld((world) => {
+    expired(world);
+    learnedIn(world, fromProject(null));
+    setLevel(world, 'OPEN');
+  }, async (world) => {
+    await expiry.runExpiryNotices(JOB);
+    for (const name of LESSON_NAMES) assert.ok(!postedBody(world).includes(name), `${name} is named`);
+    assert.equal(sentLog(world).level, 'SEALED');
+  });
+  // The same lesson, its source readable in the OPEN project: the full form.
+  await inWorld((world) => {
+    expired(world);
+    learnedIn(world, fromProject(null));
+    world.issues['20001'] = { body: { ...issueBody(), id: '20001', key: 'OPS-3' } };
+    setLevel(world, 'OPEN');
+  }, async (world) => {
+    await expiry.runExpiryNotices(JOB);
+    assert.ok(postedText(world).includes('the lesson "Every migration on payments-db sets lock_timeout." was confirmed'));
+    assert.equal(sentLog(world).level, 'OPEN');
+  });
+});
+
+test('expiry: when the privacy levels cannot be read the comment is still posted, in the SEALED form, and says why', async () => {
+  await inWorld((world) => {
+    expired(world);
+    setLevel(world, 'OPEN');
+    const original = world.sql;
+    world.sql = (text, params) => {
+      if (text.includes("'privacy.project.%'")) throw new Error('database unavailable');
+      return original(text, params);
+    };
+  }, async (world) => {
+    assert.equal(await expiry.runExpiryNotices(JOB), undefined, 'not a failure: no retry');
+    assert.equal(posts(world).length, 1);
+    const body = postedBody(world);
+    for (const name of LESSON_NAMES) assert.ok(!body.includes(name), `${name} is named`);
+    assert.ok(body.includes(sealedOpening));
+    assert.ok(body.includes('Lessonlock could not read the privacy level for this work item, so this comment names no lesson and no check, as at SEALED'));
+    assert.ok(world.logs.some((line) => line.includes('"expiry-level-unreadable"')));
+    assert.equal(sentLog(world).level, 'UNREADABLE');
+    assert.equal(world.audit.filter((row) => row.action === 'CLEARANCE_EXPIRED').length, 1);
+  });
+});
+
 test('expiry: running the job twice for the same lesson, one after the other or at once, comments and audits once', async () => {
   await inWorld((world) => expired(world), async (world) => {
     await expiry.runExpiryNotices(JOB);

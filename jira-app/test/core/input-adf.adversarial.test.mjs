@@ -539,7 +539,7 @@ const assertValidAdf = (root) => {
 
 test('the expiry comment is valid ADF and reads back through adfToBlocks without losing its parts', () => {
   const { after } = lessonWorld();
-  const comment = noticeComment(after());
+  const comment = noticeComment(after(), 'FILTERED');
   assertValidAdf(comment);
   const blocks = adfToBlocks(comment);
   const texts = blocks.map((block) => block.text);
@@ -575,7 +575,7 @@ test('a mention is written only in the access request, only for project administ
   assert.deepEqual(mentions(accessRequestComment({ key: 'PAY-1', recipients: 'project' })), []);
   const joined = (node) => (node.type === 'text' ? node.text : (node.content ?? []).map(joined).join(''));
   assert.match(joined(accessRequestComment({ key: 'PAY-1', recipients: 'project' }).content[0]), /^Project administrators: Lessonlock cannot see this work item as an app, so the Lessonlock gate blocks the transitions of PAY-1/);
-  for (const comment of [sendBackComment('twelve chars or more'), overrideComment('twelve chars or more', 'x'), noticeComment(lessonWorld().after())]) {
+  for (const comment of [sendBackComment('twelve chars or more'), overrideComment('twelve chars or more', 'x'), noticeComment(lessonWorld().after(), 'FILTERED')]) {
     assert.deepEqual(mentions(comment), []);
   }
 });
@@ -828,7 +828,7 @@ test('with no usable work item type there is no sample, and rubbish in the list 
 test('the comment quotes the stamp hash of the expired approval, in the same form as the gate message', () => {
   const { clearance, after } = lessonWorld();
   const evaluation = after();
-  const body = flat(noticeComment(evaluation));
+  const body = flat(noticeComment(evaluation, 'FILTERED'));
   const hash = stampHash(clearance.stamp);
   assert.match(hash, /^[0-9a-f]{12}$/);
   assert.ok(body.includes(`its stamp is ${hash}.`), body);
@@ -840,20 +840,20 @@ test('the comment quotes the stamp hash of the expired approval, in the same for
 test('the comment names the date and the versions of the approval, and says so when it does not know them', () => {
   const { after } = lessonWorld();
   const evaluation = after();
-  assert.match(flat(noticeComment(evaluation)), /given on 2026-11-20T11:00:00Z at payments-db v2; its stamp/);
+  assert.match(flat(noticeComment(evaluation, 'FILTERED')), /given on 2026-11-20T11:00:00Z at payments-db v2; its stamp/);
   const unknown = { ...evaluation, clearance: { ...evaluation.clearance, approvedAt: null, stampedVersions: {} } };
-  assert.match(flat(noticeComment(unknown)), /given on an unknown date; its stamp is/);
+  assert.match(flat(noticeComment(unknown, 'FILTERED')), /given on an unknown date; its stamp is/);
   const missing = { ...evaluation, clearance: { ...evaluation.clearance, approvedAt: undefined, stampedVersions: undefined } };
-  assert.match(flat(noticeComment(missing)), /given on an unknown date; its stamp is/);
+  assert.match(flat(noticeComment(missing, 'FILTERED')), /given on an unknown date; its stamp is/);
 });
 
 test('one new lesson reads "New since the approval:", several read "(all of them apply)" and each is listed with its checks', () => {
   const { after } = lessonWorld();
-  const one = flat(noticeComment(after()));
+  const one = flat(noticeComment(after(), 'FILTERED'));
   assert.match(one, /New since the approval:\n/);
   assert.doesNotMatch(one, /all of them apply/);
   const second = { ...replicaLag, id: 'L9', title: 'Drain the queue before a backfill.', checks: [{ id: 'C9', kind: 'ATTESTATION', title: 'Queue drained', rule: null }] };
-  const several = flat(noticeComment(after([lockTimeout, rollbackPlan, replicaLag, second], { 'payments-db': 4 })));
+  const several = flat(noticeComment(after([lockTimeout, rollbackPlan, replicaLag, second], { 'payments-db': 4 }), 'FILTERED'));
   assert.match(several, /New since the approval \(all of them apply\):/);
   assert.ok(several.includes('Check replica lag before a backfill.') && several.includes('Drain the queue before a backfill.'));
   assert.ok(several.includes('Open: Replica lag checked before backfill') && several.includes('Open: Queue drained'));
@@ -864,12 +864,12 @@ test('one new lesson reads "New since the approval:", several read "(all of them
 test('a new lesson without checks is listed without a check list, and a passed check reads "Done"', () => {
   const { after } = lessonWorld();
   const bare = { ...replicaLag, checks: [] };
-  const body = noticeComment(after([lockTimeout, rollbackPlan, bare]));
+  const body = noticeComment(after([lockTimeout, rollbackPlan, bare]), 'FILTERED');
   assertValidAdf(body);
   const [list] = body.content.filter((node) => node.type === 'bulletList');
   assert.equal(list.content[0].content.length, 1, 'only the lesson, no nested list');
   const labelled = { ...replicaLag, id: 'L7', title: 'Label it', checks: [{ id: 'C7', kind: 'FIELD_RULE', title: 'Label "rollback-plan" is present', rule: { type: 'label', label: 'rollback-plan' } }] };
-  assert.match(flat(noticeComment(after([lockTimeout, rollbackPlan, labelled]))), /Done: Label "rollback-plan" is present/, 'pay48 carries the label');
+  assert.match(flat(noticeComment(after([lockTimeout, rollbackPlan, labelled]), 'FILTERED')), /Done: Label "rollback-plan" is present/, 'pay48 carries the label');
 });
 
 test('an item with several components names, per new lesson, the component it came in through', () => {
@@ -878,7 +878,7 @@ test('an item with several components names, per new lesson, the component it ca
   const before = evaluate({ item, lessons: [lockTimeout, cacheLesson], attestations: attested, versions: { 'payments-db': 1, 'checkout-cache': 1 } });
   const clearance = { id: 'K', approvedAt: '2026-11-20T11:00:00Z', stamp: buildStamp(before) };
   const later = evaluate({ item, lessons: [lockTimeout, cacheLesson, replicaLag, { ...cacheLesson, id: 'L8', title: 'Evict stale keys first.' }], attestations: attested, clearance, versions: { 'payments-db': 2, 'checkout-cache': 2 } });
-  const body = flat(noticeComment(later));
+  const body = flat(noticeComment(later, 'FILTERED'));
   assert.match(body, /at payments-db v1, checkout-cache v1; its stamp is/);
   assert.match(body, /Check replica lag before a backfill\.\n \(payments-db\)/);
   assert.match(body, /Evict stale keys first\.\n \(checkout-cache\)/);
@@ -894,14 +894,14 @@ test('the comment names no incident, no person and no account ID, whatever else 
     clearance: { ...evaluation.clearance, approvedBy: acct, reviewer: acct, accountId: acct },
     lessons: evaluation.lessons.map((lesson) => ({ ...lesson, proposedBy: acct, confirmedBy: acct, source: { issueKey: 'OPS-12', issueId: '9999', excerpt: 'quoted excerpt' } })),
   };
-  const body = JSON.stringify(noticeComment(loaded));
+  const body = JSON.stringify(noticeComment(loaded, 'FILTERED'));
   for (const leak of [acct, '557058', 'OPS-12', '9999', 'quoted excerpt']) assert.ok(!body.includes(leak), `${leak} leaked`);
   assert.doesNotMatch(body, /@|"mention"|accountid/i);
 });
 
 test('a lesson title is quoted whole to 120 characters and cut with an ellipsis beyond', () => {
   const { after } = lessonWorld();
-  const titled = (title) => flat(noticeComment({ ...after(), lessons: after().lessons.map((lesson) => (lesson.novelty ? { ...lesson, title } : lesson)) }));
+  const titled = (title) => flat(noticeComment({ ...after(), lessons: after().lessons.map((lesson) => (lesson.novelty ? { ...lesson, title } : lesson)) }, 'FILTERED'));
   assert.ok(titled('x'.repeat(120)).includes(`\n${'x'.repeat(120)}\n`));
   const cut = titled('x'.repeat(121)).split('\n').find((line) => line.startsWith('xxx'));
   assert.ok(cut.length <= 120 && cut.endsWith('…'), cut);
@@ -912,7 +912,7 @@ test('a lesson title cut for the comment stays valid text', () => {
   const { after } = lessonWorld();
   const evaluation = after();
   const emoji = { ...evaluation, lessons: evaluation.lessons.map((lesson) => (lesson.novelty ? { ...lesson, title: '😀'.repeat(100) } : lesson)) };
-  assertValidAdf(noticeComment(emoji));
+  assertValidAdf(noticeComment(emoji, 'FILTERED'));
 });
 
 test('a proposed lesson of a send-back, cut for its title, stays valid text', () => {
@@ -928,7 +928,7 @@ test('a lesson drafted from a postmortem item of emoji gets a title that stays v
 test('the comment always ends with the line that says it is only a notice, in italics, and starts with the gate message', () => {
   const { after } = lessonWorld();
   const evaluation = after();
-  const comment = noticeComment(evaluation);
+  const comment = noticeComment(evaluation, 'FILTERED');
   assert.equal(comment.content[0].content[0].text, evaluation.gate.message);
   const last = comment.content.at(-1).content[0];
   assert.deepEqual(last.marks, [{ type: 'em' }]);
@@ -939,7 +939,7 @@ test('with no lesson new since the approval the comment has no list and no empty
   const { after } = lessonWorld();
   const evaluation = after();
   const none = { ...evaluation, lessons: evaluation.lessons.map((lesson) => ({ ...lesson, novelty: null })) };
-  const comment = noticeComment(none);
+  const comment = noticeComment(none, 'FILTERED');
   assertValidAdf(comment);
   assert.equal(comment.content.length, 3);
   assert.doesNotMatch(flat(comment), /New since the approval/);
@@ -949,7 +949,7 @@ test('the comment is a pure function of the evaluation: the same input twice, th
   const { after } = lessonWorld();
   const evaluation = after();
   const snapshot = JSON.stringify(evaluation);
-  assert.deepEqual(noticeComment(evaluation), noticeComment(evaluation));
+  assert.deepEqual(noticeComment(evaluation, 'FILTERED'), noticeComment(evaluation, 'FILTERED'));
   assert.equal(JSON.stringify(evaluation), snapshot);
 });
 
@@ -1067,5 +1067,5 @@ test('a title made of a longer text by a send-back, a Confluence selection or an
   const proposal = pageProposal({ extension, payload: { statement: emoji }, item: { key: 'OPS-1', components: [] }, canEdit: true });
   assert.equal(proposal.ok, true);
   assert.ok(proposal.title.isWellFormed() && proposal.title.length <= 120);
-  assertValidAdf(noticeComment(lessonWorld().after([lockTimeout, rollbackPlan, { ...replicaLag, title: emoji }])));
+  assertValidAdf(noticeComment(lessonWorld().after([lockTimeout, rollbackPlan, { ...replicaLag, title: emoji }]), 'FILTERED'));
 });

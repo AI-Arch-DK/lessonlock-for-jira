@@ -54,11 +54,66 @@ const paragraph = (...content) => ({ type: 'paragraph', content });
 const short = (value) => truncate(String(value ?? ''), 120);
 const versionList = (versions) => Object.entries(versions ?? {}).map(([component, version]) => `${component} v${version}`).join(', ');
 
+// The approval the comment is about: when it was given, at which knowledge
+// versions, and its stamp. Nothing in it comes from a lesson.
+const approvalParagraph = (evaluation) => paragraph(text(
+  `The approval this refers to was given on ${evaluation.clearance.approvedAt ?? 'an unknown date'}` +
+  `${versionList(evaluation.clearance.stampedVersions) ? ` at ${versionList(evaluation.clearance.stampedVersions)}` : ''}; ` +
+  `its stamp is ${evaluation.clearance.stampHash}. The Lessonlock panel and the audit log quote the same stamp.`,
+));
+
+// The privacy levels at which the comment names the new lessons and their
+// checks (owner, 2026-12-21). Lessonlock's levels govern what its own agent
+// and MCP tools tell an AI client, but a comment is read by Atlassian's own AI
+// like any other (the general Rovo chat, Atlassian's Rovo MCP server). So at
+// SEALED, and at a level that is not known (fail closed: the job passes null
+// when it could not read it), the comment names no lesson and no check.
+const NAMING_LEVELS = new Set(['OPEN', 'FILTERED']);
+
+// The gate's message without the lesson's title: the component the knowledge
+// changed for and its version change (components are fields of the work item
+// itself), the stamp, and what to do. It opens with the same words as the
+// gate's message, which the Jira Automation template matches
+// (docs/automation/lessonlock-approval-expired.json).
+const sealedOpening = (evaluation) => {
+  const knowledge = evaluation.lessons.find((lesson) => lesson.novelty?.code === CODES.KNOWLEDGE_CHANGED);
+  const component = knowledge?.novelty.component ?? null;
+  const before = component === null ? undefined : evaluation.clearance.stampedVersions?.[component];
+  const now = component === null ? undefined : evaluation.versions?.[component];
+  const change = Number.isInteger(before) && Number.isInteger(now) ? `${component} v${before} → v${now}, ` : '';
+  return `Lessonlock: ${CODES.KNOWLEDGE_CHANGED}. The approval of ${evaluation.key} expired: a new lesson was confirmed` +
+    `${component === null ? '' : ` for ${component}`} after it (${change}stamp ${evaluation.clearance.stampHash}). ` +
+    'Complete its checks in the Lessonlock panel and ask for a new review.';
+};
+
+const sealedComment = (evaluation, level) => ({
+  type: 'doc',
+  version: 1,
+  content: [
+    paragraph(text(sealedOpening(evaluation))),
+    approvalParagraph(evaluation),
+    paragraph(text(level === 'SEALED'
+      ? 'At the SEALED privacy level this comment names no lesson and no check; the Lessonlock panel on this work item ' +
+        'shows them. The level is the strictest of this work item\'s project and the projects of the incidents its ' +
+        'lessons came from.'
+      : 'Lessonlock could not read the privacy level for this work item, so this comment names no lesson and no check, ' +
+        'as at SEALED; the Lessonlock panel on this work item shows them.')),
+    paragraph(text(
+      'Where the workflow has the Lessonlock gate, the release transition stays blocked until the new checks pass and ' +
+      'someone approves the work item again: there, Lessonlock checks every transition live; this comment is only a notice.',
+      [{ type: 'em' }],
+    )),
+  ],
+});
+
 // The comment, in Atlassian Document Format. It says what the validator would
 // say, then lists the lessons new since the approval with their checks. It
 // names no incident and no person: everyone who can see the work item already
-// sees the same lessons in the Lessonlock panel.
-export const noticeComment = (evaluation) => {
+// sees the same lessons in the Lessonlock panel. level: the privacy level of
+// an answer about the work item (answerlevel.js); at any level but OPEN and
+// FILTERED it names no lesson and no check either (sealedComment).
+export const noticeComment = (evaluation, level) => {
+  if (!NAMING_LEVELS.has(level)) return sealedComment(evaluation, level);
   const fresh = evaluation.lessons.filter((lesson) => lesson.novelty);
   const items = fresh.map((lesson) => ({
     type: 'listItem',
@@ -83,11 +138,7 @@ export const noticeComment = (evaluation) => {
     version: 1,
     content: [
       paragraph(text(evaluation.gate.message)),
-      paragraph(text(
-        `The approval this refers to was given on ${evaluation.clearance.approvedAt ?? 'an unknown date'}` +
-        `${versionList(evaluation.clearance.stampedVersions) ? ` at ${versionList(evaluation.clearance.stampedVersions)}` : ''}; ` +
-        `its stamp is ${evaluation.clearance.stampHash}. The Lessonlock panel and the audit log quote the same stamp.`,
-      )),
+      approvalParagraph(evaluation),
       ...(items.length
         ? [paragraph(text(fresh.length === 1 ? 'New since the approval:' : 'New since the approval (all of them apply):')), { type: 'bulletList', content: items }]
         : []),
