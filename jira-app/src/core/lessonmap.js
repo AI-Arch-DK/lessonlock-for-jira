@@ -54,9 +54,11 @@ export const sinceOf = (migrations = []) => {
 };
 
 // End reasons that mean "something changed": expiries, not endings. The code
-// writes only SUPERSEDED and REVOKED to `clearances` (the gate judges these
-// three live), so this is a guard for a writer added later.
-const EXPIRY_REASONS = new Set([CODES.KNOWLEDGE_CHANGED, CODES.SCOPE_CHANGED, CODES.EVIDENCE_CHANGED]);
+// writes SUPERSEDED, REVOKED and SENT_BACK to `clearances`. A send-back ends
+// only an approval that had already expired (core/review.js approvalToEnd),
+// so it stays counted as expired. The three codes are judged live by the gate
+// and never written; they are a guard for a writer added later.
+const EXPIRY_REASONS = new Set(['SENT_BACK', CODES.KNOWLEDGE_CHANGED, CODES.SCOPE_CHANGED, CODES.EVIDENCE_CHANGED]);
 
 // An approval classified against the knowledge versions of today: current
 // (every component still at the version the stamp names), expired (a

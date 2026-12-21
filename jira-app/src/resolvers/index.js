@@ -8,7 +8,7 @@ import { linkableElsewhere, readLessonScope, scopeProposals } from '../core/scop
 import { applicableLessons, approvalDecision, buildStamp, revokeDecision, stampHash } from '../core/evaluate.js';
 import { CONFIRM_STALE_MESSAGE, confirmDecision, confirmView, lastEditOf, parseConfirmRevision, retireDecision } from '../core/lessondecision.js';
 import { isIncident, readIncidentMarkers } from '../core/incident.js';
-import { parseReason, reviewDedupeText, reviewProposal, sendBackComment, sendBackDecision, standingSendBack } from '../core/review.js';
+import { approvalToEnd, parseReason, reviewDedupeText, reviewProposal, sendBackComment, sendBackDecision, standingSendBack } from '../core/review.js';
 import { overrideComment, overrideDecision, parseOverrideReason } from '../core/override.js';
 import { extractLessons, suggestChecks, truncate } from '../core/extract.js';
 import { describeFindings, parseEvidence, parseLessonEdit, parseQuote, parseRevision, parseStatement, scanFields, scanText, screenProposals } from '../core/input.js';
@@ -24,7 +24,7 @@ import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
 import { audit, auditBlocked, lessonEdits } from '../store/audit';
-import { approve, attest, endClearance, withdrawAttestation } from '../store/items';
+import { approve, attest, endClearance, endClearanceById, withdrawAttestation } from '../store/items';
 import {
   addLessonSource,
   createProposal,
@@ -791,7 +791,8 @@ define('approve', async ({ context, accountId }) => {
 // Sends the work item back from review (SCOPE stretch 7, core/review.js):
 // the reason is kept and shown in the panel until the next approval, posted
 // as the reviewer's own comment, and proposed as a lesson of this work item
-// unless the reviewer unticks it. The gate does not change.
+// unless the reviewer unticks it or may not edit the work item. An expired
+// approval ends with it. The gate does not change.
 define('sendBack', async ({ payload, context, accountId }) => {
   if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
   const { item, evaluation } = await reviewed(context);
@@ -800,8 +801,14 @@ define('sendBack', async ({ payload, context, accountId }) => {
   if (!decision.ok) throw new UserError(decision.code);
   const reason = parseReason(payload.reason);
   const personal = await refuseSecrets({ fields: { reason }, path: 'review', issueId: item.id, accountId });
+  // Who may approve may name a permission without Edit issues (S3); the
+  // lesson is proposed, as every other one, only by a person who may edit the
+  // work item, asked of Jira as the person. Without it the work item is still
+  // sent back, with no lesson.
+  const wanted = payload.propose !== false;
+  const mayPropose = wanted && (await userCanEdit(item.id));
   let lessonId = null;
-  if (payload.propose !== false) {
+  if (mayPropose) {
     const outcome = await createProposal({
       proposal: reviewProposal(reason, suggestChecks),
       source: { issueId: item.id, issueKey: item.key, projectId: item.projectId, field: 'review' },
@@ -817,6 +824,11 @@ define('sendBack', async ({ payload, context, accountId }) => {
     }
   }
   await addSendBack({ issueId: item.id, reviewer: accountId, reason, lessonId });
+  // An expired approval ends here, as Revoke ends one, so that retiring the
+  // lesson that expired it cannot make it current again. Only the approval
+  // judged above: one approved in the meantime is not touched.
+  const expired = approvalToEnd(evaluation);
+  const approvalEnded = expired ? await endClearanceById({ issueId: item.id, id: expired, reason: 'SENT_BACK', accountId }) : false;
   let commented = true;
   try {
     await addUserComment(item.id, sendBackComment(reason));
@@ -824,16 +836,24 @@ define('sendBack', async ({ payload, context, accountId }) => {
     commented = false;
     logError('send-back-comment', error, { issue: item.key });
   }
-  // The reason is kept word for word, as the evidence of an attestation is.
+  // The reason is kept word for word, as the evidence of an attestation is;
+  // the approval it ended is named as Revoke names one.
   await audit({
     actor: accountId,
     action: 'APPROVAL_SENT_BACK',
     issueId: item.id,
     lessonId,
-    detail: { reason, ...(lessonId ? { lessonId } : {}), comment: commented, ...personalDetail(personal) },
+    detail: {
+      reason,
+      ...(lessonId ? { lessonId } : {}),
+      ...(wanted && !mayPropose ? { notProposed: 'NOT_EDITOR' } : {}),
+      ...(approvalEnded ? { endedApproval: { stamp: evaluation.clearance.stampHash, versions: evaluation.clearance.stampedVersions ?? {} } } : {}),
+      comment: commented,
+      ...personalDetail(personal),
+    },
   });
-  logEvent('sent-back', { issue: item.key, proposed: Boolean(lessonId), commented });
-  return { lessonId, commented, personal: personalWords(personal) };
+  logEvent('sent-back', { issue: item.key, proposed: Boolean(lessonId), notEditor: wanted && !mayPropose, approvalEnded, commented });
+  return { lessonId, notProposed: wanted && !mayPropose, approvalEnded, commented, personal: personalWords(personal) };
 });
 
 // Overrides a block for one transition (SCOPE stretch 8, core/override.js): a

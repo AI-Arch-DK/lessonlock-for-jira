@@ -6,6 +6,7 @@ import { confirmationDecision } from '../../src/core/evaluate.js';
 import { suggestChecks } from '../../src/core/extract.js';
 import { InputError, scanFields } from '../../src/core/input.js';
 import {
+  approvalToEnd,
   MAX_REASON,
   parseReason,
   reviewDedupeText,
@@ -28,6 +29,15 @@ test('stretch 7: who may send a work item back — whoever may approve it', () =
   assert.equal(decide({ reviewer: 'dev' }).code, 'SELF_APPROVAL_NOT_ALLOWED', 'not the assignee');
   assert.deepEqual(decide({ reviewer: 'dev', allowSelfApproval: true }), { ok: true, code: null });
   assert.deepEqual(decide({ assignee: null }), { ok: true, code: null }, 'unassigned: anyone who may edit');
+});
+
+test('stretch 7: a send-back ends an expired approval, never a current one', () => {
+  const withClearance = (status, id = 'K1') => ({ lessons: [{ id: 'L0' }], openChecks: 0, clearance: { status, id } });
+  assert.equal(approvalToEnd(withClearance('EXPIRED')), 'K1', 'the expired approval it judged, by its ID');
+  assert.equal(approvalToEnd(withClearance('VALID')), null, 'a current approval is revoked first');
+  assert.equal(approvalToEnd({ lessons: [], clearance: { status: 'NONE', reason: null } }), null, 'no approval');
+  assert.equal(approvalToEnd(withClearance('EXPIRED', null)), null, 'without an ID nothing is ended');
+  assert.equal(approvalToEnd(undefined), null);
 });
 
 test('stretch 7: the reason is required, kept word for word', () => {
@@ -65,6 +75,11 @@ test('stretch 7: the reviewer\'s comment and the audit lines', () => {
   const line = (detail) => describeAudit({ action: 'APPROVAL_SENT_BACK', actor: 'rev', detail }).detail;
   assert.equal(line({ reason: REASON, lessonId: 'L9', comment: true }), `reason: ${REASON}; proposed as a lesson; comment posted`);
   assert.equal(line({ reason: REASON, comment: false, personal: ['email'] }), `reason: ${REASON}; the comment could not be posted; possible personal data: email`);
+  assert.equal(
+    line({ reason: REASON, notProposed: 'NOT_EDITOR', endedApproval: { stamp: 'abc123def456', versions: { 'payments-db': 2 } }, comment: true }),
+    `reason: ${REASON}; not proposed as a lesson: the reviewer may not edit the work item; expired approval ended (stamp abc123def456, approved at payments-db v2); comment posted`,
+  );
+  assert.equal(line({ reason: REASON, endedApproval: {}, comment: true }), `reason: ${REASON}; expired approval ended; comment posted`);
   assert.equal(describeAudit({ action: 'APPROVAL_SENT_BACK', actor: 'rev', detail: {} }).label, 'Sent back from review');
   assert.equal(describeAudit({ action: 'LESSON_PROPOSED', actor: 'rev', detail: { extractor: 'review' } }).detail, 'from a review');
   assert.match(describeAudit({ action: 'LESSON_BLOCKED', actor: 'rev', detail: { path: 'review', kinds: [], fields: ['reason'] } }).detail, /^reason for sending a work item back/);
@@ -88,6 +103,8 @@ test('stretch 7: the resolver scans before it stores; the gate never reads send-
   assert.ok(sendBack.indexOf('reviewed(context)') >= 0 && sendBack.indexOf('reviewed(context)') < sendBack.indexOf('sendBackDecision('), 'visible and a reviewer first');
   assert.ok(sendBack.indexOf("refuseSecrets({ fields: { reason }, path: 'review'") < sendBack.indexOf('createProposal('));
   assert.ok(sendBack.indexOf('refuseSecrets(') < sendBack.indexOf('addSendBack('));
+  // The lesson needs Edit issues, asked before it is proposed.
+  assert.ok(sendBack.indexOf('userCanEdit(item.id)') >= 0 && sendBack.indexOf('userCanEdit(item.id)') < sendBack.indexOf('createProposal('));
   assert.match(sendBack, /extractor: 'review'/);
   assert.match(sendBack, /addUserComment\(item\.id, sendBackComment\(reason\)\)/);
   for (const path of ['gate.js', 'service.js', 'core/evaluate.js', 'store/items.js', 'rovo.js']) {

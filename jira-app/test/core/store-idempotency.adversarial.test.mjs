@@ -597,10 +597,11 @@ const clearanceModel = (rows = []) => {
   const db = { rows };
   db.handler = ({ q, params }) => {
     if (q.startsWith('UPDATE clearances SET active = NULL')) {
-      const [reason, by, issueId] = params;
+      const [reason, by, issueId, id] = params;
+      const byId = /AND id = \?/.test(whereOf(q));
       let count = 0;
       for (const row of db.rows) {
-        if (row.issue_id === issueId && (!/active = 1/.test(whereOf(q)) || row.active === 1)) {
+        if (row.issue_id === issueId && (!/active = 1/.test(whereOf(q)) || row.active === 1) && (!byId || row.id === id)) {
           Object.assign(row, { active: null, ended_reason: reason, ended_by: by });
           count += 1;
         }
@@ -637,6 +638,24 @@ test('an approval whose insert fails leaves the work item with no active approva
   await assert.rejects(store.items.approve({ issueId: '1', reviewer: 'r', selfApproved: false, stamp: {} }));
   use(db.handler);
   assert.equal(await store.items.activeClearance('1'), null);
+});
+
+test('a send-back ends the expired approval it judged, and leaves alone one approved in the meantime', async () => {
+  const db = clearanceModel([
+    { id: 'old', issue_id: '1', active: null, ended_reason: 'SUPERSEDED', stamp_json: '{}' },
+    { id: 'new', issue_id: '1', active: 1, stamp_json: '{}' },
+  ]);
+  use(db.handler);
+  assert.equal(await store.items.endClearanceById({ issueId: '1', id: 'old', reason: 'SENT_BACK', accountId: 'r' }), false);
+  assert.equal(db.rows.find((row) => row.id === 'new').active, 1, 'the newer approval stays');
+  assert.equal(await store.items.endClearanceById({ issueId: '1', id: 'new', reason: 'SENT_BACK', accountId: 'r' }), true);
+  assert.equal(db.rows.find((row) => row.id === 'new').ended_reason, 'SENT_BACK');
+  assert.equal(db.rows.find((row) => row.id === 'old').ended_reason, 'SUPERSEDED', 'an ended row is not ended again');
+  assert.equal(await store.items.activeClearance('1'), null);
+  // Revoke names no ID and ends whichever approval is active, as before.
+  db.rows.push({ id: 'third', issue_id: '1', active: 1, stamp_json: '{}' });
+  assert.equal(await store.items.endClearance({ issueId: '1', reason: 'REVOKED', accountId: 'r' }), true);
+  assert.equal(db.rows.find((row) => row.id === 'third').ended_reason, 'REVOKED');
 });
 
 test('the stamp an approval stores is read back exactly, and a stamp that cannot be parsed reads as empty so every lesson looks new', async () => {

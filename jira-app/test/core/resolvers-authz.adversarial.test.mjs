@@ -324,6 +324,7 @@ const makeWorld = () => {
     withdrawAttestation: async (args) => record('withdrawAttestation', args) && true,
     approve: async (args) => record('approve', args) && { ok: true, id: 'K-new' },
     endClearance: async (args) => record('endClearance', args) && Boolean(world.clearance),
+    endClearanceById: async (args) => record('endClearanceById', args) && world.clearance?.id === args.id,
     // overrides
     latestOverride: async () => world.override,
     addOverride: async (args) => record('addOverride', args) && 'O-new',
@@ -1176,6 +1177,111 @@ test('a send-back needs the approver rule and a reason of 10 to 2000 characters;
   world.attestations = [];
   // CHECKS_OPEN with a current approval: the approval is VALID, so the send-back is refused.
   refused(await call('sendBack', { as: REV, payload: { reason: 'The rollback plan is missing a step.' } }), 'SEND_BACK_APPROVED');
+  assert.deepEqual([...world.called('endClearance'), ...world.called('endClearanceById')], [], 'no approval was ended: there was none, then a current one');
+});
+
+test('a reviewer who may approve but not edit sends the work item back without a lesson, and is told so', async () => {
+  fresh();
+  world.approverStored = 'RESOLVE_ISSUES';
+  const reason = 'The rollback plan is missing a step.';
+  const sent = await call('sendBack', { as: RELEASE_MANAGER, payload: { reason } });
+  assert.equal(sent.ok, true, JSON.stringify(sent));
+  assert.equal(sent.lessonId, null);
+  assert.equal(sent.notProposed, true);
+  assert.deepEqual(world.called('createProposal'), []);
+  assert.equal(world.audits.some((entry) => entry.action === 'LESSON_PROPOSED'), false);
+  // The send-back itself happens: the reason is kept, the comment posted as the person, the act audited.
+  assert.deepEqual(world.called('addSendBack'), [{ issueId: PAY48.id, reviewer: RELEASE_MANAGER, reason, lessonId: null }]);
+  assert.equal(world.comments.length, 1);
+  assert.equal(world.comments[0].as, 'user');
+  const entry = world.audits.at(-1);
+  assert.equal(entry.action, 'APPROVAL_SENT_BACK');
+  assert.equal(entry.actor, RELEASE_MANAGER);
+  assert.equal(entry.detail.notProposed, 'NOT_EDITOR');
+  assert.equal(entry.detail.reason, reason);
+  // Edit issues is asked of Jira as the person, on this work item.
+  const editAsked = world.requests.filter((request) => request.path.includes('/mypermissions') && request.path.includes('EDIT_ISSUES'));
+  assert.equal(editAsked.length, 1);
+  assert.equal(editAsked[0].as, 'user');
+  assert.match(editAsked[0].path, new RegExp(`issueId=${PAY48.id}`));
+  assert.deepEqual([...world.called('endClearance'), ...world.called('endClearanceById')], [], 'there was no approval to end');
+
+  // Unticked: no lesson was wanted, so nothing is asked and nothing is said.
+  world.requests = [];
+  const unticked = await call('sendBack', { as: RELEASE_MANAGER, payload: { reason, propose: false } });
+  assert.equal(unticked.ok, true, JSON.stringify(unticked));
+  assert.equal(unticked.notProposed, false);
+  assert.equal(world.audits.at(-1).detail.notProposed, undefined);
+  assert.equal(world.requests.some((request) => request.path.includes('EDIT_ISSUES')), false);
+
+  // A permission answer that fails is a no: still sent back, no lesson.
+  world.permissionResponse = ({ key }) => (key === 'EDIT_ISSUES' ? response(500, {}) : response(200, { permissions: { [key]: { key, havePermission: true } } }));
+  const failed = await call('sendBack', { as: REV, payload: { reason } });
+  assert.equal(failed.ok, true, JSON.stringify(failed));
+  assert.equal(failed.notProposed, true);
+  assert.deepEqual(world.called('createProposal'), []);
+  world.permissionResponse = null;
+
+  // A reviewer who may also edit proposes the lesson, as before.
+  world.grants[REV] = { '*': { EDIT_ISSUES: true, RESOLVE_ISSUES: true } };
+  const proposed = await call('sendBack', { as: REV, payload: { reason } });
+  assert.equal(proposed.lessonId, 'L-new');
+  assert.equal(proposed.notProposed, false);
+  assert.equal(world.called('createProposal').length, 1);
+});
+
+test('a send-back ends an expired approval, so retiring the lesson that expired it does not let the work item through as approved', async () => {
+  const event = { issue: { id: PAY48.id, key: PAY48.key }, transition: { from: { id: '1' }, to: { id: '2' } } };
+  const expiredApproval = () => ({ ...clearanceOf(REV), stamp: { components: { 'payments-db': 1 }, lessons: ['L1', 'L2'], attestations: ['A-C1'] } });
+  const retireLH = () => {
+    world.lessons = world.lessons.map((candidate) => (candidate.id === 'LH' ? { ...candidate, state: 'RETIRED', retiredAt: '2026-11-05T10:00:00.000Z' } : candidate));
+  };
+  // The store ends only the approval it is told to, while it is the active one.
+  const endingStore = () => {
+    world.store.endClearanceById = async (args) => {
+      world.calls.push({ name: 'endClearanceById', args });
+      const ends = world.clearance?.id === args.id;
+      if (ends) world.clearance = null;
+      return ends;
+    };
+  };
+
+  // The gap: approved before LH was confirmed, so the approval has expired; once
+  // LH is retired the same approval is current again and the gate lets it through.
+  fresh();
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  world.clearance = expiredApproval();
+  assert.equal((await gate(event)).result, false);
+  retireLH();
+  assert.deepEqual(await gate(event), { result: true }, 'without a send-back the expired approval comes back');
+
+  // With a send-back in between, it stays ended.
+  fresh();
+  endingStore();
+  world.attestations = [attestation(PAY48, 'C1'), attestation(PAY48, 'C7')];
+  world.clearance = expiredApproval();
+  const panel = await call('getPanel', { as: REV });
+  assert.equal(panel.evaluation.clearance.status, 'EXPIRED');
+  const sent = await call('sendBack', { as: REV, payload: { reason: 'The rollback plan is missing a step.' } });
+  assert.equal(sent.ok, true, JSON.stringify(sent));
+  assert.equal(sent.approvalEnded, true);
+  assert.deepEqual(world.called('endClearanceById'), [{ issueId: PAY48.id, id: 'K1', reason: 'SENT_BACK', accountId: REV }]);
+  const entry = world.audits.at(-1);
+  assert.equal(entry.action, 'APPROVAL_SENT_BACK');
+  assert.match(entry.detail.endedApproval.stamp, /^[0-9a-f]{12}$/);
+  assert.equal(entry.detail.endedApproval.stamp, panel.evaluation.clearance.stampHash, 'the stamp the panel showed');
+  assert.deepEqual(entry.detail.endedApproval.versions, { 'payments-db': 1 });
+  retireLH();
+  const blocked = await gate(event);
+  assert.equal(blocked.result, false);
+  assert.match(blocked.errorMessage, /^Lessonlock: APPROVAL_MISSING\./);
+  assert.equal((await call('getPanel', { as: REV })).evaluation.clearance.status, 'NONE');
+
+  // A send-back on a work item with no approval ends nothing and says nothing of one.
+  const again = await call('sendBack', { as: REV, payload: { reason: 'A second reason, long enough.' } });
+  assert.equal(again.approvalEnded, false);
+  assert.equal(world.audits.at(-1).detail.endedApproval, undefined);
+  assert.equal(world.called('endClearanceById').length, 1);
 });
 
 // --- Confluence and the companion ------------------------------------------------

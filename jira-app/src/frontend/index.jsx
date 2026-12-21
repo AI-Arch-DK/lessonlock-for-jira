@@ -363,7 +363,8 @@ const ChecksSection = ({ evaluation, provenance, busy, act }) => {
 
 // A reviewer may send the work item back instead of approving it (SCOPE
 // stretch 7): the reason stays in this block until the next approval, is
-// posted as their comment, and is proposed as a lesson unless they untick it.
+// posted as their comment, and is proposed as a lesson unless they untick it
+// or may not edit the work item; an expired approval ends with it.
 const SendBackForm = ({ busy, act, onDone }) => {
   const [reason, setReason] = useState('');
   const [propose, setPropose] = useState(true);
@@ -384,6 +385,8 @@ const SendBackForm = ({ busy, act, onDone }) => {
           isDisabled={Boolean(busy) || reason.trim().length < 10}
           onClick={() => act('sendBack', { reason, propose }, (result) =>
             `Sent back.${result.lessonId ? ' The reason is proposed as a lesson below.' : ''}` +
+            `${result.notProposed ? ' No lesson was proposed: you may not edit this work item.' : ''}` +
+            `${result.approvalEnded ? ' The expired approval has ended.' : ''}` +
             `${result.commented ? '' : ' The comment could not be posted on the work item.'}` +
             `${result.personal ? ` It looks like it contains ${result.personal}; the lesson is flagged.` : ''}`).then((result) => {
             if (result?.ok) onDone();

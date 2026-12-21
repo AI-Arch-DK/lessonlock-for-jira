@@ -71,6 +71,18 @@ export const endClearance = async ({ issueId, reason, accountId }) => {
   return affected(result) === 1;
 };
 
+// Ends one clearance, while it is still the active one, with a reason
+// (SENT_BACK): the expired approval a send-back judged ends, and one approved
+// in the meantime does not.
+export const endClearanceById = async ({ issueId, id, reason, accountId }) => {
+  const result = await run(
+    `UPDATE clearances SET active = NULL, ended_reason = ?, ended_by = ?, ended_at = NOW()
+     WHERE issue_id = ? AND active = 1 AND id = ?`,
+    reason, accountId ?? null, issueId, id,
+  );
+  return affected(result) === 1;
+};
+
 // A new approval first ends the active one, then inserts. If the insert fails
 // the item has no clearance and the gate stays closed. Two reviewers at once:
 // the UNIQUE key lets one insert win and the other gets CONCURRENT_APPROVAL.

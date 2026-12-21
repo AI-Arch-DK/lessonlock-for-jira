@@ -136,13 +136,15 @@ test('lesson map: every clearance end reason the code writes has a bucket', () =
   const written = new Set();
   for (const file of ['../../src/store/items.js', '../../src/resolvers/index.js']) {
     const source = readFileSync(new URL(file, import.meta.url), 'utf8');
-    for (const match of source.matchAll(/endClearance\(\{[^}]*reason:\s*'([A-Z_]+)'/g)) written.add(match[1]);
+    for (const match of source.matchAll(/endClearance(?:ById)?\(\{[^}]*reason:\s*'([A-Z_]+)'/g)) written.add(match[1]);
   }
-  assert.deepEqual([...written].sort(), ['REVOKED', 'SUPERSEDED']);
+  assert.deepEqual([...written].sort(), ['REVOKED', 'SENT_BACK', 'SUPERSEDED']);
   const bucketOf = (endedReason) => approvalState({ active: false, endedReason, stamp: { components: { a: 1 } } }, { a: 1 });
   const buckets = {
     SUPERSEDED: 'ended',
     REVOKED: 'ended',
+    // A send-back ends only an approval that had already expired.
+    SENT_BACK: 'expired',
     // Not written to clearances today (the gate judges these live); if a writer
     // is ever added they are expiries, not endings.
     KNOWLEDGE_CHANGED: 'expired',

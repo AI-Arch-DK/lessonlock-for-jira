@@ -1,11 +1,11 @@
 // Sending a work item back from review (SCOPE stretch 7, 2026-11-09). A
 // reviewer who would rather not approve a change says why; the reason is kept
 // with the work item, shown in its panel until it is approved again, posted
-// as the reviewer's own comment, and, unless the reviewer unticks it,
-// proposed as a lesson: the reason becomes a PROPOSED lesson of this work
-// item for its components, which another person confirms. The gate does not
-// change: the work item stays where it was (no approval). Pure: no Forge
-// imports.
+// as the reviewer's own comment, and, unless the reviewer unticks it or may
+// not edit the work item, proposed as a lesson: the reason becomes a PROPOSED
+// lesson of this work item for its components, which another person
+// confirms. The gate does not change: the work item stays where it was (no
+// approval; an expired one ends). Pure: no Forge imports.
 import { clip } from './extract.js';
 import { hostileCharacters, InputError, LIMITS, visibleLength } from './input.js';
 
@@ -14,15 +14,25 @@ export const MAX_REASON = LIMITS.statement;
 const MAX_TITLE = 120;
 
 // Who may send a work item back: whoever may approve it. Lessons must apply
-// (else there is no review); a current approval is revoked first; open checks
-// do not stop it (a reviewer may send back unfinished work); the assignee
-// does not review their own work item unless an admin allows it.
+// (else there is no review); a current approval is revoked first, an expired
+// one ends with the send-back (approvalToEnd); open checks do not stop it (a
+// reviewer may send back unfinished work); the assignee does not review their
+// own work item unless an admin allows it. The lesson it proposes needs Edit
+// issues as well (resolvers/index.js sendBack).
 export const sendBackDecision = ({ evaluation, reviewer, assignee, allowSelfApproval }) => {
   if (!evaluation.lessons.length) return { ok: false, code: 'NOTHING_TO_APPROVE' };
   if (evaluation.clearance.status === 'VALID') return { ok: false, code: 'SEND_BACK_APPROVED' };
   if (Boolean(assignee) && reviewer === assignee && !allowSelfApproval) return { ok: false, code: 'SELF_APPROVAL_NOT_ALLOWED' };
   return { ok: true, code: null };
 };
+
+// The approval a send-back ends: an expired one, as Revoke would end it.
+// Left standing, it would be current again as soon as the lesson that
+// expired it was retired, and the work item would pass the gate as approved
+// after a reviewer sent it back. A current approval is never ended here:
+// sendBackDecision refuses, and it is revoked first. Returns its ID or null.
+export const approvalToEnd = (evaluation) =>
+  (evaluation?.clearance?.status === 'EXPIRED' && evaluation.clearance.id ? evaluation.clearance.id : null);
 
 // The reason as the reviewer typed it, ends trimmed; it is kept word for
 // word (the lesson's quote, the comment, the audit entry).

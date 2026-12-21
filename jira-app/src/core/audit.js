@@ -307,6 +307,12 @@ const versionList = (versions) =>
       (version && typeof version === 'object' ? `${component} v${version.before} → v${version.after}` : `${component} v${version}`))
     .join(', ');
 
+// The expired approval a send-back ended, named as Revoke names one.
+const endedApprovalNote = (ended) => {
+  const parts = [ended.stamp ? `stamp ${ended.stamp}` : '', versionList(ended.versions) && `approved at ${versionList(ended.versions)}`].filter(Boolean);
+  return parts.length ? ` (${parts.join(', ')})` : '';
+};
+
 const detailOf = (action, detail) => {
   const value = detail ?? {};
   switch (action) {
@@ -372,6 +378,8 @@ const detailOf = (action, detail) => {
       return [
         value.reason ? `reason: ${value.reason}` : '',
         value.lessonId ? 'proposed as a lesson' : '',
+        value.notProposed === 'NOT_EDITOR' ? 'not proposed as a lesson: the reviewer may not edit the work item' : '',
+        value.endedApproval ? `expired approval ended${endedApprovalNote(value.endedApproval)}` : '',
         value.comment === false ? 'the comment could not be posted' : value.comment === true ? 'comment posted' : '',
         personalNote(value),
       ].filter(Boolean).join('; ');
