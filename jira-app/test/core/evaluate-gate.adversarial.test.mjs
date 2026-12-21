@@ -273,7 +273,7 @@ test('a replacement keeps the old check until it is confirmed; confirming it exp
   assert.equal(both.openChecks, 1);
   // The resolver confirms first and retires the replaced lesson after, in that order.
   const resolvers = read('../../src/resolvers/index.js');
-  const confirm = resolvers.indexOf("if (!(await transitionLesson(lesson.id, action, accountId))) throw new UserError('STATE_CHANGED')");
+  const confirm = resolvers.indexOf("const moved = await transitionLesson(lesson.id, action, accountId, revision);");
   const retire = resolvers.indexOf("const replaced = action === 'confirm' ? await retireReplaced(lesson, accountId) : null");
   assert.ok(confirm > 0 && retire > confirm);
 });

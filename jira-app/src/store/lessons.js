@@ -13,7 +13,8 @@ import { affected, isDuplicateEntry, isoTime, parseJson, placeholders, run } fro
 //   only the edit that claimed it writes components and checks, so two edits
 //   saved at once never leave a mix of both (updateProposal);
 // - confirming is a single UPDATE that also requires at least one component
-//   and one check, so a half-edited lesson cannot be confirmed empty.
+//   and one check, so a half-edited lesson cannot be confirmed empty, and the
+//   revision the confirmer was shown, so a later edit is not confirmed unseen.
 
 // The gate path (confirmedLessonsFor, knowledgeVersions) reads only columns
 // that exist since v012. Provenance and replacements (v013, v014) are read by
@@ -215,14 +216,17 @@ export const updateProposal = async (id, { title, statement, components, checks 
 };
 
 // State changes. Each is one UPDATE guarded by the expected current state, so
-// two people pressing buttons at once cannot both win.
+// two people pressing buttons at once cannot both win. A confirmation is also
+// guarded by the revision of the proposal the confirmer was shown (v030), so
+// an edit saved after the panel loaded is not confirmed with it.
 const TRANSITIONS = {
   confirm: {
     sql: `UPDATE lessons SET state = 'CONFIRMED', confirmed_by = ?, confirmed_at = NOW()
           WHERE id = ? AND state = 'PROPOSED'
             AND EXISTS (SELECT 1 FROM lesson_components WHERE lesson_id = ?)
-            AND EXISTS (SELECT 1 FROM checks WHERE lesson_id = ?)`,
-    params: (id, accountId) => [accountId, id, id, id],
+            AND EXISTS (SELECT 1 FROM checks WHERE lesson_id = ?)
+            AND revision = ?`,
+    params: (id, accountId, revision) => [accountId, id, id, id, revision],
   },
   reject: {
     sql: `UPDATE lessons SET state = 'REJECTED', rejected_by = ?, rejected_at = NOW() WHERE id = ? AND state = 'PROPOSED'`,
@@ -234,11 +238,19 @@ const TRANSITIONS = {
   },
 };
 
-export const transitionLesson = async (id, action, accountId) => {
+// Returns true when the state changed and false when it did not; a
+// confirmation refused because the proposal, still proposed, has another
+// revision than the one given answers STALE instead. A confirmation needs the
+// revision the confirmer was shown.
+export const transitionLesson = async (id, action, accountId, revision = null) => {
   const transition = TRANSITIONS[action];
   if (!transition) throw new Error(`Unknown lesson action: ${action}`);
-  const result = await run(transition.sql, ...transition.params(id, accountId ?? null));
-  return affected(result) === 1;
+  if (action === 'confirm' && (!Number.isSafeInteger(revision) || revision < 0)) {
+    throw new Error('Confirming a lesson needs the revision the confirmer was shown');
+  }
+  const result = await run(transition.sql, ...transition.params(id, accountId ?? null, revision));
+  if (affected(result) === 1) return true;
+  return action === 'confirm' ? refusal(id, revision) : false;
 };
 
 export const getLesson = async (id) => {

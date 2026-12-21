@@ -530,9 +530,13 @@ const ApprovalSection = ({ item, evaluation, reviewer, sentBack, override, viewe
 
 // readOnly: a lesson learned elsewhere that this work item confirms; it is
 // decided on in the panel of the work item it was learned from.
-const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = false, busy, act, onEdit, onReplace }) => {
-  // The proposer does not confirm their own lesson unless an admin allows it (D1).
+const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = false, mayRetire = false, busy, act, onEdit, onReplace }) => {
+  // Neither the proposer nor the person who edited the proposal last confirms
+  // it unless an admin allows it (D1, core/lessondecision.js); nobody does
+  // while its last edit is not on record. The server decides again.
   const ownProposal = lesson.mine === true && !allowSelfApproval;
+  const ownEdit = !ownProposal && lesson.editedLast === true && !allowSelfApproval;
+  const editUnrecorded = lesson.editUnrecorded === true;
   const state = LESSON_STATES[lesson.state] ?? { appearance: 'default', text: lesson.state };
   const replacementPending = provenance?.replacement?.state === 'PROPOSED';
   const sourceWords = provenance?.previously
@@ -596,9 +600,9 @@ const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = 
           <Button isDisabled={Boolean(busy)} onClick={() => onEdit(lesson)}>Edit</Button>
           <LoadingButton
             appearance="primary"
-            isDisabled={Boolean(busy) || ownProposal}
+            isDisabled={Boolean(busy) || ownProposal || ownEdit || editUnrecorded}
             isLoading={busy === `decideLesson${lesson.id}`}
-            onClick={() => act('decideLesson', { lessonId: lesson.id, action: 'confirm' }, (result) =>
+            onClick={() => act('decideLesson', { lessonId: lesson.id, action: 'confirm', revision: lesson.revision }, (result) =>
               `Lesson confirmed. Knowledge versions now: ${Object.entries(result.versions ?? {}).map(([name, version]) => `${name} v${version}`).join(', ')}.` +
               (result.replaced ? ` It replaces “${result.replaced}”, which is now retired.` : '') +
               (result.noticeQueued ? ' Open work items whose approval this expires get a Lessonlock comment.' : '') +
@@ -614,13 +618,22 @@ const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = 
       {!readOnly && lesson.state === 'PROPOSED' && ownProposal && (
         <Em>You proposed this lesson, so another person confirms it. You can still edit or reject it.</Em>
       )}
+      {!readOnly && lesson.state === 'PROPOSED' && ownEdit && (
+        <Em>You edited this proposal last, so another person confirms it. You can still edit or reject it.</Em>
+      )}
+      {!readOnly && lesson.state === 'PROPOSED' && editUnrecorded && (
+        <Em>The last edit of this proposal is not in the audit log, so nobody can confirm it yet. Reload the panel in a moment; if this stays, edit and save it again.</Em>
+      )}
       {!readOnly && lesson.state === 'CONFIRMED' && (
         <ButtonGroup>
           <Button isDisabled={Boolean(busy) || replacementPending} onClick={() => onReplace(lesson)}>Replace…</Button>
-          <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={() => act('decideLesson', { lessonId: lesson.id, action: 'retire' }, 'Lesson retired. Its checks no longer apply.')}>
+          <Button appearance="subtle" isDisabled={Boolean(busy) || !mayRetire} onClick={() => act('decideLesson', { lessonId: lesson.id, action: 'retire' }, 'Lesson retired. Its checks no longer apply.')}>
             Retire
           </Button>
         </ButtonGroup>
+      )}
+      {!readOnly && lesson.state === 'CONFIRMED' && !mayRetire && (
+        <Em>Only a person who administers this project (Administer Projects) can retire a lesson. You can still propose a replacement with Replace.</Em>
       )}
     </Stack>
   );
@@ -832,7 +845,7 @@ const LinkLessonForm = ({ candidates, busy, act, onClose }) => {
   );
 };
 
-const LessonsSection = ({ item, sourced, linked, candidates, provenance, allowSelfApproval, forgeLlm, busy, act }) => {
+const LessonsSection = ({ item, sourced, linked, candidates, provenance, allowSelfApproval, mayRetire, forgeLlm, busy, act }) => {
   const [editing, setEditing] = useState(null);
   const [replacing, setReplacing] = useState(null);
   const [writing, setWriting] = useState(false);
@@ -934,6 +947,7 @@ const LessonsSection = ({ item, sourced, linked, candidates, provenance, allowSe
           lesson={lesson}
           provenance={provenance[lesson.id]}
           allowSelfApproval={allowSelfApproval}
+          mayRetire={mayRetire}
           busy={busy}
           act={act}
           onEdit={setEditing}
@@ -1067,6 +1081,7 @@ const App = () => {
         candidates={candidates}
         provenance={provenance}
         allowSelfApproval={panel.settings?.allowSelfApproval === true}
+        mayRetire={panel.viewerMayRetire === true}
         forgeLlm={panel.forgeLlm}
         busy={busy}
         act={act}

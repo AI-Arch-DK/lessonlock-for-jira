@@ -193,6 +193,10 @@ const makeWorld = () => {
     // The revision of each proposal (v030), and what the store answers an edit.
     revisions: new Map(),
     updateResult: true,
+    // The recorded edits of each proposal (LESSON_EDITED), and what the store
+    // answers a confirmation (true, 'STALE' or false).
+    edits: new Map(),
+    transitionResult: true,
     schemaCurrent: true,
     bulkfetchStatus: 200,
     audits: [],
@@ -302,13 +306,13 @@ const makeWorld = () => {
     allKnowledgeVersions: async () => ({}),
     hasPendingReplacement: async () => false,
     replacedLessonId: async () => null,
-    transitionLesson: async (id, action, accountId) => {
+    transitionLesson: async (id, action, accountId, revision) => {
       // The real store looks the action up as a property of a plain object
       // (so an array ['confirm'] reads as 'confirm') and then calls
       // transition.params: an action it does not know is a TypeError there.
       if (!known.has(String(action))) throw new TypeError('transition.params is not a function');
-      record('transitionLesson', { id, action, accountId });
-      return true;
+      record('transitionLesson', { id, action, accountId, ...(revision === null || revision === undefined ? {} : { revision }) });
+      return world.transitionResult;
     },
     createProposal: async (args) => record('createProposal', args) && { created: true, id: 'L-new' },
     updateProposal: async (id, edit, revision) => record('updateProposal', { id, edit, revision }) && world.updateResult,
@@ -336,6 +340,7 @@ const makeWorld = () => {
     listActivity: async () => [],
     // audit
     audit: async (entry) => { world.audits.push(entry); },
+    lessonEdits: async (ids) => record('lessonEdits', ids) && new Map(ids.filter((id) => world.edits.has(id)).map((id) => [id, world.edits.get(id)])),
     auditBlocked: async ({ actor, issueId = null, lessonId = null, path, secrets, fields = [], count = 1, rationale = false }) => {
       world.audits.push({ actor, action: 'LESSON_BLOCKED', issueId, lessonId, detail: { path, kinds: secrets.map((hit) => hit.kind), fields, count, ...(rationale ? { rationale: true } : {}) } });
     },
@@ -638,7 +643,7 @@ test('an unassigned work item is approved by anyone the rule allows, and the app
 test('the proposer cannot confirm their own lesson, may reject it, and with the switch on the confirmation is marked', async () => {
   fresh();
   world.lessons.push(LP());
-  refused(await call('decideLesson', { as: PROPOSER, item: OPS12, payload: { lessonId: 'LP', action: 'confirm' } }), 'SELF_CONFIRMATION_NOT_ALLOWED');
+  refused(await call('decideLesson', { as: PROPOSER, item: OPS12, payload: { lessonId: 'LP', action: 'confirm', revision: 0 } }), 'SELF_CONFIRMATION_NOT_ALLOWED');
   assert.deepEqual(world.called('transitionLesson'), []);
   const rejected = await call('decideLesson', { as: PROPOSER, item: OPS12, payload: { lessonId: 'LP', action: 'reject' } });
   assert.equal(rejected.ok, true, JSON.stringify(rejected));
@@ -646,13 +651,13 @@ test('the proposer cannot confirm their own lesson, may reject it, and with the 
   assert.equal(world.audits.at(-1).action, 'LESSON_REJECTED');
   assert.equal('selfConfirmed' in world.audits.at(-1).detail, false);
   world.settings.allowSelfApproval = true;
-  const confirmed = await call('decideLesson', { as: PROPOSER, item: OPS12, payload: { lessonId: 'LP', action: 'confirm' } });
+  const confirmed = await call('decideLesson', { as: PROPOSER, item: OPS12, payload: { lessonId: 'LP', action: 'confirm', revision: 0 } });
   assert.equal(confirmed.ok, true, JSON.stringify(confirmed));
   assert.equal(world.audits.at(-1).action, 'LESSON_CONFIRMED');
   assert.equal(world.audits.at(-1).detail.selfConfirmed, true);
   // Another person confirms without the switch, and the entry carries no mark.
   world.settings.allowSelfApproval = false;
-  const byAnother = await call('decideLesson', { as: DEV, item: OPS12, payload: { lessonId: 'LP', action: 'confirm' } });
+  const byAnother = await call('decideLesson', { as: DEV, item: OPS12, payload: { lessonId: 'LP', action: 'confirm', revision: 0 } });
   assert.equal(byAnother.ok, true, JSON.stringify(byAnother));
   assert.equal('selfConfirmed' in world.audits.at(-1).detail, false);
 });
@@ -661,7 +666,7 @@ test('a proposal with no known proposer is confirmed by anyone who may edit the 
   fresh();
   world.lessons.push({ ...LP(), proposedBy: null });
   // Confirmed from the panel of another work item: the permission is on the incident.
-  const confirmed = await call('decideLesson', { as: DEV, item: PAY48, payload: { lessonId: 'LP', action: 'confirm' } });
+  const confirmed = await call('decideLesson', { as: DEV, item: PAY48, payload: { lessonId: 'LP', action: 'confirm', revision: 0 } });
   assert.equal(confirmed.ok, true, JSON.stringify(confirmed));
   const edits = world.requests.filter((request) => request.path.includes('/mypermissions')).map((request) => new URL(request.path, 'https://example.invalid').searchParams.get('issueId'));
   assert.deepEqual(edits, [OPS12.id]);
@@ -1398,5 +1403,211 @@ test('the collapsed lozenge is what the gate would answer, read as the app: one 
   assert.deepEqual(await contextStatus(payload(PAY48)), {});
   assert.deepEqual(world.writes, []);
   assert.deepEqual(world.audits, []);
+  assert.equal(world.logs.join('\n').match(ACCOUNT_MARK), null);
+});
+
+// --- Two people for a lesson decision (code review 2026-12-21) ---------------
+
+const editEntry = (actor, revision, at = '2026-12-21T10:00:00.000Z', id = 1) => ({ id, at, actor, detail: revision === undefined ? null : { revision } });
+const confirmLP = (as, revision, item = OPS12) => call('decideLesson', { as, item, payload: { lessonId: 'LP', action: 'confirm', revision } });
+const askedAdmin = () => world.requests
+  .filter((request) => request.path.includes('/mypermissions') && request.path.includes('ADMINISTER_PROJECTS'))
+  .map((request) => [request.as, new URL(request.path, 'https://example.invalid').searchParams.get('issueId')]);
+
+test('a confirmation names the revision of the proposal the panel showed: missing or malformed is refused before anything is written, and a proposal edited since is EDITED_MEANWHILE', async () => {
+  fresh();
+  world.lessons.push(LP());
+  // Fail closed: no revision is not "skip the check".
+  for (const revision of [undefined, null, -1, 1.5, '0', '', [0], { value: 0 }, true, Number.NaN, Infinity, 2 ** 53]) {
+    const payload = { lessonId: 'LP', action: 'confirm', ...(revision === undefined ? {} : { revision }) };
+    refused(await call('decideLesson', { item: OPS12, payload }), 'INVALID_INPUT', JSON.stringify(revision) ?? 'undefined');
+  }
+  assert.deepEqual(world.called('transitionLesson'), []);
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+  // The revision reaches the store as sent, and the store's guard decides.
+  world.transitionResult = 'STALE';
+  const stale = await confirmLP(DEV, 0);
+  refused(stale, 'EDITED_MEANWHILE');
+  assert.match(stale.message, /after the panel showed it to you, so it was not confirmed/);
+  assert.deepEqual(world.called('transitionLesson'), [{ id: 'LP', action: 'confirm', accountId: DEV, revision: 0 }]);
+  assert.deepEqual(world.audits, [], 'a refused confirmation is not audited');
+  world.transitionResult = false;
+  refused(await confirmLP(DEV, 0), 'STATE_CHANGED');
+  // While v030 is pending the confirmation waits for it.
+  world.transitionResult = true;
+  world.schemaCurrent = false;
+  refused(await confirmLP(DEV, 0), 'SCHEMA_PENDING');
+  assert.equal(world.called('transitionLesson').length, 2);
+  world.schemaCurrent = true;
+  const confirmed = await confirmLP(DEV, 0);
+  assert.equal(confirmed.ok, true, JSON.stringify(confirmed));
+  assert.equal(world.audits.at(-1).action, 'LESSON_CONFIRMED');
+  // An edit on record that saved a later version: refused before the store is asked.
+  world.edits.set('LP', [editEntry(REV, 3)]);
+  const before = world.called('transitionLesson').length;
+  refused(await confirmLP(DEV, 2), 'EDITED_MEANWHILE');
+  assert.equal(world.called('transitionLesson').length, before);
+  // Reject and retire name no revision.
+  const rejected = await call('decideLesson', { item: OPS12, payload: { lessonId: 'LP', action: 'reject' } });
+  assert.equal(rejected.ok, true, JSON.stringify(rejected));
+  assert.deepEqual(world.called('transitionLesson').at(-1), { id: 'LP', action: 'reject', accountId: DEV });
+});
+
+test('the person who edited a proposal last does not confirm it, may still reject it, and with the switch on the confirmation is marked as theirs', async () => {
+  fresh();
+  world.lessons.push(LP());
+  // Out of order on purpose: the entry with the highest revision is the last edit.
+  world.edits.set('LP', [editEntry(DEV, 2, '2026-12-21T10:00:00.000Z', 9), editEntry(REV, 1, '2026-12-21T10:00:00.000Z', 20)]);
+  const refusal = await confirmLP(DEV, 2);
+  refused(refusal, 'EDITOR_CONFIRMATION_NOT_ALLOWED');
+  assert.match(refusal.message, /You edited this proposal last, so another person confirms it/);
+  assert.deepEqual(world.called('transitionLesson'), []);
+  assert.deepEqual(world.called('lessonEdits'), [['LP']]);
+  const rejected = await call('decideLesson', { as: DEV, item: OPS12, payload: { lessonId: 'LP', action: 'reject' } });
+  assert.equal(rejected.ok, true, JSON.stringify(rejected));
+  // The proposer rule still comes first, for the proposer who did not edit.
+  refused(await confirmLP(PROPOSER, 2), 'SELF_CONFIRMATION_NOT_ALLOWED');
+  // An earlier editor is free once someone else edited after them.
+  const byEarlier = await confirmLP(REV, 2);
+  assert.equal(byEarlier.ok, true, JSON.stringify(byEarlier));
+  assert.equal('selfConfirmed' in world.audits.at(-1).detail, false);
+  assert.equal('editedLast' in world.audits.at(-1).detail, false);
+  // A single-user site: the switch lets the last editor confirm, and says so.
+  world.settings.allowSelfApproval = true;
+  const own = await confirmLP(DEV, 2);
+  assert.equal(own.ok, true, JSON.stringify(own));
+  assert.equal(world.audits.at(-1).action, 'LESSON_CONFIRMED');
+  assert.equal(world.audits.at(-1).detail.selfConfirmed, true);
+  assert.equal(world.audits.at(-1).detail.editedLast, true);
+  // Stored as anything but true, the switch is off.
+  world.settings.allowSelfApproval = 'true';
+  refused(await confirmLP(DEV, 2), 'EDITOR_CONFIRMATION_NOT_ALLOWED');
+});
+
+test('a draft with no proposer (an MCP or Forge LLM draft) edited by one person is confirmed by another, not by them', async () => {
+  fresh();
+  world.lessons.push({ ...LP(), proposedBy: null, extractor: 'mcp' });
+  world.edits.set('LP', [editEntry(DEV, 1)]);
+  refused(await confirmLP(DEV, 1), 'EDITOR_CONFIRMATION_NOT_ALLOWED');
+  const byAnother = await confirmLP(REV, 1);
+  assert.equal(byAnother.ok, true, JSON.stringify(byAnother));
+  assert.deepEqual(world.called('transitionLesson'), [{ id: 'LP', action: 'confirm', accountId: REV, revision: 1 }]);
+});
+
+test('a proposal whose revision moved past every recorded edit is confirmed by nobody until it is edited again; an edit recorded before 4.6.0 counts by its time', async () => {
+  fresh();
+  world.lessons.push(LP());
+  // Edited (revision 1) with no edit on record: who made it is not known.
+  const unknown = await confirmLP(REV, 1);
+  refused(unknown, 'EDIT_NOT_RECORDED');
+  assert.match(unknown.message, /edit and save the proposal again, and another person confirms it/);
+  world.edits.set('LP', [editEntry(DEV, 1)]);
+  refused(await confirmLP(REV, 2), 'EDIT_NOT_RECORDED');
+  world.settings.allowSelfApproval = true;
+  refused(await confirmLP(REV, 2), 'EDIT_NOT_RECORDED', 'the switch does not open it');
+  world.settings.allowSelfApproval = false;
+  assert.deepEqual(world.called('transitionLesson'), []);
+  // Entries written before this release carry no revision: the newest names the editor.
+  world.edits.set('LP', [editEntry(REV, undefined, '2026-12-01T10:00:00.000Z', 1), editEntry(DEV, undefined, '2026-12-02T10:00:00.000Z', 2)]);
+  refused(await confirmLP(DEV, 3), 'EDITOR_CONFIRMATION_NOT_ALLOWED');
+  const byOlder = await confirmLP(REV, 3);
+  assert.equal(byOlder.ok, true, JSON.stringify(byOlder));
+  // Never edited: revision 0 needs no entry.
+  fresh();
+  world.lessons.push(LP());
+  const fresh0 = await confirmLP(DEV, 0);
+  assert.equal(fresh0.ok, true, JSON.stringify(fresh0));
+});
+
+test('an edit of a proposal records the revision it saved, so the next confirmation knows who edited it last', async () => {
+  fresh();
+  world.lessons.push(LP());
+  const edit = { lessonId: 'LP', title: 'Title', statement: 'Statement', components: ['payments-db'], checks: [{ kind: 'ATTESTATION', title: 'Check' }], revision: 4 };
+  const saved = await call('updateLesson', { as: REV, item: OPS12, payload: edit });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.deepEqual(world.audits.map(({ actor, action, detail }) => [actor, action, detail.revision]), [[REV, 'LESSON_EDITED', 5]]);
+  // What the audit store would hand back for it.
+  world.edits.set('LP', world.audits.map((entry, index) => ({ id: index + 1, at: '2026-12-21T10:00:00.000Z', actor: entry.actor, detail: entry.detail })));
+  refused(await confirmLP(REV, 5), 'EDITOR_CONFIRMATION_NOT_ALLOWED');
+  const byAnother = await confirmLP(DEV, 5);
+  assert.equal(byAnother.ok, true, JSON.stringify(byAnother));
+});
+
+test('retiring a lesson needs Administer Projects on the project of its incident, asked of Jira as the person; the assignee of a change it blocks cannot retire it, and the single-user switch does not open it', async () => {
+  fresh();
+  // DEV may edit OPS-12 and is the assignee of PAY-48, which L1 blocks.
+  const asDev = await call('decideLesson', { as: DEV, item: PAY48, payload: { lessonId: 'L1', action: 'retire' } });
+  refused(asDev, 'RETIRE_NOT_PROJECT_ADMIN');
+  assert.match(asDev.message, /propose a replacement with Replace/);
+  assert.deepEqual(askedAdmin(), [['user', OPS12.id]], 'asked on the incident, not on the work item the panel stands in');
+  assert.deepEqual(world.called('transitionLesson'), []);
+  assert.deepEqual(world.writes, []);
+  assert.deepEqual(world.audits, []);
+  world.settings.allowSelfApproval = true;
+  refused(await call('decideLesson', { as: DEV, item: OPS12, payload: { lessonId: 'L1', action: 'retire' } }), 'RETIRE_NOT_PROJECT_ADMIN');
+  world.settings.allowSelfApproval = false;
+  // A failed answer from Jira is no.
+  world.permissionResponse = ({ key }) => (key === 'ADMINISTER_PROJECTS' ? response(500, {}) : response(200, { permissions: { [key]: { key, havePermission: true } } }));
+  refused(await call('decideLesson', { as: PROJECT_ADMIN, item: OPS12, payload: { lessonId: 'L1', action: 'retire' } }), 'RETIRE_NOT_PROJECT_ADMIN');
+  world.permissionResponse = null;
+  assert.deepEqual(world.called('transitionLesson'), []);
+  // A project admin who may edit the incident retires it.
+  const retired = await call('decideLesson', { as: PROJECT_ADMIN, item: OPS12, payload: { lessonId: 'L1', action: 'retire' } });
+  assert.equal(retired.ok, true, JSON.stringify(retired));
+  assert.deepEqual(world.called('transitionLesson'), [{ id: 'L1', action: 'retire', accountId: PROJECT_ADMIN }]);
+  assert.equal(world.audits.at(-1).action, 'LESSON_RETIRED');
+  assert.equal(world.audits.at(-1).actor, PROJECT_ADMIN);
+  // Administer Projects alone is not enough: the edit permission on the incident still applies.
+  world.grants[PROJECT_ADMIN] = { '*': { EDIT_ISSUES: false, ADMINISTER_PROJECTS: true } };
+  refused(await call('decideLesson', { as: PROJECT_ADMIN, item: OPS12, payload: { lessonId: 'L1', action: 'retire' } }), 'NOT_ALLOWED');
+});
+
+test('confirming a replacement still retires the lesson it replaces without asking for Administer Projects: the second person is the confirmer', async () => {
+  fresh();
+  world.lessons.push(LP());
+  world.store.replacedLessonId = async () => 'L1';
+  const confirmed = await confirmLP(DEV, 0);
+  assert.equal(confirmed.ok, true, JSON.stringify(confirmed));
+  assert.equal(confirmed.replaced, lockTimeout.title);
+  assert.deepEqual(world.called('transitionLesson'), [
+    { id: 'LP', action: 'confirm', accountId: DEV, revision: 0 },
+    { id: 'L1', action: 'retire', accountId: DEV },
+  ]);
+  assert.deepEqual(askedAdmin(), []);
+});
+
+test('the panel says who may retire and closes Confirm for the last editor and for a proposal whose last edit is not on record', async () => {
+  fresh();
+  world.lessons.push(LP());
+  world.revisions.set('LP', 2);
+  world.edits.set('LP', [editEntry(DEV, 2)]);
+  let panel = await call('getPanel', { as: DEV, item: OPS12 });
+  assert.equal(panel.ok, true, JSON.stringify(panel));
+  assert.equal(panel.viewerMayRetire, false);
+  assert.deepEqual(askedAdmin(), [['user', OPS12.id]], 'asked once, because the incident has a confirmed lesson');
+  const lp = (answer) => answer.sourced.find((lesson) => lesson.id === 'LP');
+  assert.deepEqual([lp(panel).editedLast, lp(panel).editUnrecorded, lp(panel).revision], [true, false, 2]);
+  assert.deepEqual(world.called('lessonEdits').at(-1), ['LP'], 'read for proposals only');
+  // Confirmed lessons carry neither flag.
+  assert.deepEqual(panel.sourced.filter((lesson) => lesson.state !== 'PROPOSED').map((lesson) => [lesson.editedLast, lesson.editUnrecorded]).flat().filter(Boolean), []);
+  panel = await call('getPanel', { as: REV, item: OPS12 });
+  assert.deepEqual([lp(panel).editedLast, lp(panel).editUnrecorded], [false, false]);
+  panel = await call('getPanel', { as: PROJECT_ADMIN, item: OPS12 });
+  assert.equal(panel.viewerMayRetire, true);
+  // Revision 3 with the last recorded edit at 2.
+  world.revisions.set('LP', 3);
+  panel = await call('getPanel', { as: REV, item: OPS12 });
+  assert.deepEqual([lp(panel).editedLast, lp(panel).editUnrecorded], [false, true]);
+  // The edits cannot be read: the panel still loads, and the server decides on the press.
+  world.store.lessonEdits = async () => { throw new Error('audit log unreachable'); };
+  panel = await call('getPanel', { as: DEV, item: OPS12 });
+  assert.equal(panel.ok, true, JSON.stringify(panel));
+  assert.deepEqual([lp(panel).editedLast, lp(panel).editUnrecorded], [false, false]);
+  // The work item without lessons from it asks nothing about retiring.
+  world.requests = [];
+  panel = await call('getPanel', { as: PROJECT_ADMIN, item: PAY48 });
+  assert.equal(panel.viewerMayRetire, false);
+  assert.deepEqual(askedAdmin(), []);
   assert.equal(world.logs.join('\n').match(ACCOUNT_MARK), null);
 });

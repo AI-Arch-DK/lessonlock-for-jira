@@ -44,7 +44,7 @@ All of these are on the **Settings** tab, in this order. Every change is a *Sett
 
 | Setting (its label on screen) | Default | What it changes |
 |---|---|---|
-| **Allow one person to confirm their own proposals and approve their own work items (single-user sites)** | off | On: the proposer may confirm their own lesson and the assignee may approve their own work item; each such act is marked in the audit log. For trial sites with one person. |
+| **Allow one person to confirm their own proposals and approve their own work items (single-user sites)** | off | On: the proposer, or the person who edited a proposal last, may confirm it, and the assignee may approve their own work item; each such act is marked in the audit log. For trial sites with one person. |
 | **Allow project admins to override a block** | off | On: a person with *Administer Projects* on the project may let a blocked work item through one transition with a written reason, for 24 hours at most; void when a lesson is confirmed for one of its components; reason code `OVERRIDDEN`; the checks and the approval do not change; the pull request stays blocked in Bitbucket. |
 | **Who may approve and send back** | *Anyone who may edit the work item* | Or only people with one Jira permission on the work item: *Resolve issues*, *Close issues*, *Transition issues*, *Administer projects*. The same rule covers sending back and revoking an approval. Attesting and deciding lessons still need *Edit issues*. |
 | **Lessons apply** | *Across the site* | Or *Only in the project of the incident they came from*, plus projects of incidents linked to the lesson with **Link an existing lesson**. |

@@ -325,7 +325,7 @@ const detailOf = (action, detail) => {
     case 'LESSON_CONFIRMED':
       return [
         value.versions ? `Knowledge version now ${versionList(value.versions)}` : (value.components ?? []).join(', '),
-        value.selfConfirmed ? 'self-confirmed by the proposer' : '',
+        value.selfConfirmed ? (value.editedLast ? 'self-confirmed by the person who edited it last' : 'self-confirmed by the proposer') : '',
       ].filter(Boolean).join('; ');
     case 'LESSON_REJECTED':
       return (value.components ?? []).join(', ');

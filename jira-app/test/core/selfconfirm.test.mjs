@@ -31,10 +31,12 @@ test('D1: a proposal with no known proposer may be confirmed by anyone who may e
   assert.deepEqual(confirmationDecision({ proposer: undefined, confirmer: undefined, allowSelfApproval: false }), { ok: true, code: null, selfConfirmed: false });
 });
 
-test('D1: only confirm is checked; reject and retire of one\'s own lesson stay allowed', () => {
+test('D1: only confirm is checked for the proposer; reject of one\'s own lesson stays allowed, and retire has a rule of its own', () => {
   const source = readFileSync(new URL('../../src/resolvers/index.js', import.meta.url), 'utf8');
   const start = source.indexOf("define('decideLesson'");
   const body = source.slice(start, source.indexOf('\n});\n', start));
-  assert.match(body, /if \(action === 'confirm'\) \{\s+const settings = await getSettings\(\);\s+const decision = confirmationDecision\(/);
-  assert.ok(body.indexOf('confirmationDecision(') < body.indexOf('transitionLesson('), 'checked before the state changes');
+  assert.match(body, /if \(action === 'confirm'\) \{[^}]*const decision = confirmDecision\(\{\s+proposer: lesson\.proposedBy,/);
+  assert.match(body, /if \(action === 'retire'\) \{\s+const decision = retireDecision\(/);
+  assert.ok(body.indexOf('confirmDecision(') < body.indexOf('transitionLesson('), 'checked before the state changes');
+  assert.ok(body.indexOf('retireDecision(') < body.indexOf('transitionLesson('), 'checked before the state changes');
 });

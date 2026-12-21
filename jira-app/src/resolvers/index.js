@@ -5,7 +5,8 @@ import { pageView } from '../core/confluence.js';
 import { contextStatus } from '../core/gatestatus.js';
 import { approverWords, notApproverMessage, readApproverPermission, reviewPermission } from '../core/approver.js';
 import { linkableElsewhere, readLessonScope, scopeProposals } from '../core/scope.js';
-import { applicableLessons, approvalDecision, buildStamp, confirmationDecision, revokeDecision, stampHash } from '../core/evaluate.js';
+import { applicableLessons, approvalDecision, buildStamp, revokeDecision, stampHash } from '../core/evaluate.js';
+import { CONFIRM_STALE_MESSAGE, confirmDecision, confirmView, lastEditOf, parseConfirmRevision, retireDecision } from '../core/lessondecision.js';
 import { isIncident, readIncidentMarkers } from '../core/incident.js';
 import { parseReason, reviewDedupeText, reviewProposal, sendBackComment, sendBackDecision, standingSendBack } from '../core/review.js';
 import { overrideComment, overrideDecision, parseOverrideReason } from '../core/override.js';
@@ -22,7 +23,7 @@ import { lastSightingIn, recordActivity } from '../store/sightings';
 import { ensureSchema } from '../lifecycle';
 import { logError, logEvent } from '../log';
 import { evaluateItem } from '../service';
-import { audit, auditBlocked } from '../store/audit';
+import { audit, auditBlocked, lessonEdits } from '../store/audit';
 import { approve, attest, endClearance, withdrawAttestation } from '../store/items';
 import {
   addLessonSource,
@@ -187,7 +188,8 @@ define('getPanel', async ({ context, accountId }) => {
     : [];
   // Who may approve and send back (decision S3), asked only when lessons apply.
   const review = result.evaluation.lessons.length ? await reviewRule(result.item.id) : null;
-  const [{ provenance, visible }, grounding, declared, pages, revisions] = await Promise.all([
+  const proposals = sourced.filter((lesson) => lesson.state === 'PROPOSED').map((lesson) => lesson.id);
+  const [{ provenance, visible }, grounding, declared, pages, revisions, edits] = await Promise.all([
     provenanceOf([...result.lessons, ...sourced, ...linked], { itemId: result.item.id, proposed, others: elsewhere }),
     // Whether the lessons an AI client drafted on this incident were found in
     // its text (A7): the person sees it before confirming.
@@ -196,14 +198,27 @@ define('getPanel', async ({ context, accountId }) => {
     declaredOf(sourced.map((lesson) => lesson.id)),
     // The Confluence pages lessons were quoted from (decision R).
     pagesOf([...sourced, ...linked].map((lesson) => lesson.id)),
-    // The revision of each proposal, which an edit sends back (v030).
-    revisionsOf(sourced.filter((lesson) => lesson.state === 'PROPOSED').map((lesson) => lesson.id)),
+    // The revision of each proposal, which an edit and a confirmation send
+    // back (v030).
+    revisionsOf(proposals),
+    // Who edited each proposal last, so that the panel closes Confirm for
+    // them (core/lessondecision.js). Only a hint: the confirmation reads it
+    // again, so a failed read leaves Confirm open rather than the panel empty.
+    lessonEdits(proposals).catch((error) => {
+      logError('lesson-edits-unread', error);
+      return null;
+    }),
   ]);
   // The standing override, and whether this person may override the block
-  // (asked of Jira only when overrides are on and there is a block).
+  // (asked of Jira only when overrides are on and there is a block). The same
+  // permission retires a confirmed lesson of this incident (asked only when
+  // the panel shows one).
   const overrideAllowed = settings.allowProjectAdminOverride === true;
   const blocked = !result.evaluation.gate.pass && result.evaluation.gate.code !== 'CHECKS_UNVERIFIABLE';
-  const viewerIsProjectAdmin = overrideAllowed && (blocked || Boolean(result.override)) ? await userIsProjectAdmin(result.item.id) : false;
+  const askOverride = overrideAllowed && (blocked || Boolean(result.override));
+  const retirable = sourced.some((lesson) => lesson.state === 'CONFIRMED');
+  const isProjectAdmin = askOverride || retirable ? await userIsProjectAdmin(result.item.id) : false;
+  const viewerIsProjectAdmin = askOverride ? isProjectAdmin : false;
   // Lessons learned from this very item never apply to it (core-loop rule 4).
   // The panel explains that instead of saying that no lesson names its components.
   const ownLessons = sourced.filter((lesson) => lesson.state === 'CONFIRMED' && intersects(lesson.components, result.item.components)).length;
@@ -240,12 +255,17 @@ define('getPanel', async ({ context, accountId }) => {
       }
       : null,
     viewerIsProjectAdmin,
+    // Whether this person may retire this incident's confirmed lessons.
+    viewerMayRetire: retirable ? isProjectAdmin : false,
     review: review ? { allowed: review.allowed, restricted: review.permission !== null, rule: approverWords(review.permission) } : null,
     sourced: sourced.map((lesson) => ({
       ...withPage(withMine(lessonView(lesson), accountId), pages, context?.siteUrl),
       grounding: grounding.get(lesson.id) ?? null,
       declared: declared.get(lesson.id) ?? null,
       revision: revisions.get(lesson.id) ?? null,
+      ...(lesson.state === 'PROPOSED' && edits
+        ? confirmView({ lastEdit: lastEditOf(edits.get(lesson.id)), revision: revisions.get(lesson.id), viewer: accountId })
+        : { editedLast: false, editUnrecorded: false }),
     })),
     linked: linked.map((lesson) => withPage(lessonView(redactSource(lesson, visible)), pages, context?.siteUrl)),
     pending: pendingByComponent(proposed, result.item.components, visible),
@@ -407,7 +427,8 @@ define('addLesson', async ({ payload, context, accountId }) => {
 });
 
 // Loads a lesson and checks that the user may edit its source work item:
-// whoever may edit the incident may decide about its lessons.
+// whoever may edit the incident may propose, edit and reject its lessons;
+// confirming and retiring add rules of their own (decideLesson).
 const lessonForEdit = async (lessonId, context) => {
   const lesson = typeof lessonId === 'string' ? await getLesson(lessonId) : null;
   if (!lesson) throw new UserError('LESSON_NOT_FOUND');
@@ -470,7 +491,15 @@ define('updateLesson', async ({ payload, context, accountId }) => {
   const saved = await updateProposal(lesson.id, edit, revision);
   if (saved === 'STALE') throw new UserError('EDITED_MEANWHILE');
   if (saved !== true) throw new UserError('NOT_EDITABLE');
-  await audit({ actor: accountId, action: 'LESSON_EDITED', issueId: lesson.source?.issueId, lessonId: lesson.id, detail: personalDetail(personal) });
+  // The entry names the revision this edit saved: the person who made the
+  // last edit does not confirm the proposal (core/lessondecision.js).
+  await audit({
+    actor: accountId,
+    action: 'LESSON_EDITED',
+    issueId: lesson.source?.issueId,
+    lessonId: lesson.id,
+    detail: { revision: revision + 1, ...personalDetail(personal) },
+  });
   return { id: lesson.id, personal: personalWords(personal) };
 });
 
@@ -548,16 +577,41 @@ define('decideLesson', async ({ payload, context, accountId }) => {
   const lesson = await lessonForEdit(payload.lessonId, context);
   if (action === 'confirm' && !lesson.components.length) throw new UserError('NO_COMPONENTS');
   if (action === 'confirm' && !lesson.checks.length) throw new UserError('NO_CHECKS');
-  // The proposer does not confirm their own lesson (D1), unless an admin
-  // allows it; a replacement is confirmed through here too.
+  // A confirmation is for the proposal as the panel showed it (its revision,
+  // v030), and neither the proposer (D1) nor the person who edited it last
+  // confirms it, unless an admin allows it (core/lessondecision.js); a
+  // replacement is confirmed through here too.
+  let revision = null;
   let selfConfirmed = false;
+  let editedLast = false;
   if (action === 'confirm') {
-    const settings = await getSettings();
-    const decision = confirmationDecision({ proposer: lesson.proposedBy, confirmer: accountId, allowSelfApproval: settings.allowSelfApproval === true });
-    if (!decision.ok) throw new UserError(decision.code);
+    revision = parseConfirmRevision(payload.revision);
+    if (!(await ensureSchema())) throw new UserError('SCHEMA_PENDING');
+    const [settings, edits] = await Promise.all([getSettings(), lessonEdits([lesson.id])]);
+    const decision = confirmDecision({
+      proposer: lesson.proposedBy,
+      lastEdit: lastEditOf(edits.get(lesson.id)),
+      revision,
+      confirmer: accountId,
+      allowSelfApproval: settings.allowSelfApproval === true,
+    });
+    if (!decision.ok) throw new UserError(decision.code, decision.code === 'EDITED_MEANWHILE' ? CONFIRM_STALE_MESSAGE : undefined);
     selfConfirmed = decision.selfConfirmed;
+    editedLast = decision.editedLast;
   }
-  if (!(await transitionLesson(lesson.id, action, accountId))) throw new UserError('STATE_CHANGED');
+  // Retiring takes the lesson's checks away everywhere, so it is a project
+  // admin's act: Administer Projects on the incident it came from, asked of
+  // Jira as the person (as for an override). Anyone else replaces it, and
+  // another person confirms the replacement (retireReplaced).
+  if (action === 'retire') {
+    const decision = retireDecision({ isProjectAdmin: await userIsProjectAdmin(lesson.source?.issueId ?? issueOf(context).id) });
+    if (!decision.ok) throw new UserError(decision.code);
+  }
+  // true changed, 'STALE' (store/lessons.js STALE) edited since it was shown,
+  // false not (or no longer) in the state this decision needs.
+  const moved = await transitionLesson(lesson.id, action, accountId, revision);
+  if (moved === 'STALE') throw new UserError('EDITED_MEANWHILE', CONFIRM_STALE_MESSAGE);
+  if (moved !== true) throw new UserError('STATE_CHANGED');
   // After a confirmation the knowledge version of each component has grown;
   // the audit entry records the new numbers, and the expiry notice job
   // comments on open work items whose approval this lesson expired.
@@ -567,7 +621,7 @@ define('decideLesson', async ({ payload, context, accountId }) => {
     action: DECISIONS[action],
     issueId: lesson.source?.issueId,
     lessonId: lesson.id,
-    detail: { components: lesson.components, versions, ...(selfConfirmed ? { selfConfirmed: true } : {}) },
+    detail: { components: lesson.components, versions, ...(selfConfirmed ? { selfConfirmed: true } : {}), ...(editedLast ? { editedLast: true } : {}) },
   });
   const noticeQueued = action === 'confirm' ? await queueExpiryNotices(lesson.id) : undefined;
   const replaced = action === 'confirm' ? await retireReplaced(lesson, accountId) : null;

@@ -1,5 +1,5 @@
 import { logError } from '../log';
-import { isoTime, parseJson, run } from './sql';
+import { isoTime, parseJson, placeholders, run } from './sql';
 
 // Append-only audit log of lesson decisions, attestations and clearances.
 // Writing it never fails the action it records: the action already happened,
@@ -69,6 +69,26 @@ export const auditSince = async (since, limit) => {
     lessonId: row.lesson_id ?? null,
     detail: parseJson(row.detail_json, null),
   }));
+};
+
+// The recorded edits of some proposals (LESSON_EDITED), for the rule that the
+// person who edited a proposal last does not confirm it (core/lessondecision.js
+// lastEditOf picks the last one): Map(lessonId → [{ id, at, actor, detail }]),
+// lessons without an edit missing from it. The panel and the confirmation
+// read it; the gate never does.
+export const lessonEdits = async (lessonIds) => {
+  const edits = new Map();
+  if (!lessonIds.length) return edits;
+  const rows = await run(
+    `SELECT id, logged_at, actor, lesson_id, detail_json FROM audit_log
+     WHERE action = 'LESSON_EDITED' AND lesson_id IN (${placeholders(lessonIds.length)})`,
+    ...lessonIds,
+  );
+  for (const row of rows) {
+    if (!edits.has(row.lesson_id)) edits.set(row.lesson_id, []);
+    edits.get(row.lesson_id).push({ id: Number(row.id), at: isoTime(row.logged_at), actor: row.actor ?? null, detail: parseJson(row.detail_json, null) });
+  }
+  return edits;
 };
 
 // The AI client requests since a moment, newest first, for the AI usage

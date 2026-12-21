@@ -348,7 +348,7 @@ const lessonModel = ({ lessons = {}, components = [], checks = [], sources = [],
       const lesson = db.lessons.get(id);
       const needsParts = /EXISTS \(SELECT 1 FROM lesson_components/.test(q) && /EXISTS \(SELECT 1 FROM checks/.test(q);
       const hasParts = [...db.components].some((key) => key.startsWith(`${id}|`)) && db.checks.some((check) => check.lessonId === id);
-      if (!lesson || (from && lesson.state !== from) || (needsParts && !hasParts)) out = changed(0);
+      if (!lesson || (from && lesson.state !== from) || (needsParts && !hasParts) || !revisionHolds(q, lesson, params)) out = changed(0);
       else {
         lesson.state = target;
         out = changed(1);
@@ -378,20 +378,48 @@ const checkTitlesOf = (db, id) => db.checks.filter((check) => check.lessonId ===
 test('a lesson is confirmed only while proposed and only with at least one component and one check, so a proposal cut short cannot be confirmed empty', async () => {
   const db = lessonModel({ lessons: { bare: { state: 'PROPOSED' }, halfway: { state: 'PROPOSED' }, whole: { state: 'PROPOSED' } }, components: ['halfway|payments-db', 'whole|payments-db'], checks: [{ id: 'c1', lessonId: 'whole', title: 'x' }] });
   use(db.handler);
-  assert.equal(await store.lessons.transitionLesson('bare', 'confirm', 'a'), false);
-  assert.equal(await store.lessons.transitionLesson('halfway', 'confirm', 'a'), false, 'components without checks: not confirmable');
-  assert.equal(await store.lessons.transitionLesson('whole', 'confirm', 'a'), true);
-  assert.equal(await store.lessons.transitionLesson('whole', 'confirm', 'a'), false, 'a second confirmation changes nothing');
+  assert.equal(await store.lessons.transitionLesson('bare', 'confirm', 'a', 0), false);
+  assert.equal(await store.lessons.transitionLesson('halfway', 'confirm', 'a', 0), false, 'components without checks: not confirmable');
+  assert.equal(await store.lessons.transitionLesson('whole', 'confirm', 'a', 0), true);
+  assert.equal(await store.lessons.transitionLesson('whole', 'confirm', 'a', 0), false, 'a second confirmation changes nothing');
   await assert.rejects(store.lessons.transitionLesson('whole', 'delete', 'a'), /Unknown lesson action/);
 });
 
 test('of a confirm and a reject pressed at once on one proposal exactly one wins, and of two retirements of one lesson exactly one', async () => {
   const db = lessonModel({ lessons: { l1: { state: 'PROPOSED' }, l2: { state: 'CONFIRMED' } }, components: ['l1|db'], checks: [{ id: 'c', lessonId: 'l1', title: 't' }] });
   use(db.handler);
-  const [confirmed, rejected] = await Promise.all([store.lessons.transitionLesson('l1', 'confirm', 'a'), store.lessons.transitionLesson('l1', 'reject', 'b')]);
+  const [confirmed, rejected] = await Promise.all([store.lessons.transitionLesson('l1', 'confirm', 'a', 0), store.lessons.transitionLesson('l1', 'reject', 'b')]);
   assert.equal(Number(confirmed) + Number(rejected), 1);
   const retired = await Promise.all([store.lessons.transitionLesson('l2', 'retire', 'a'), store.lessons.transitionLesson('l2', 'retire', 'b')]);
   assert.equal(retired.filter(Boolean).length, 1, 'two replacements confirmed at once retire the lesson they replace once');
+});
+
+test('a confirmation is for the revision the confirmer was shown: an edit saved since makes it STALE and confirms nothing, and without a whole revision the store refuses before it writes', async () => {
+  const db = lessonModel({ lessons: { l1: { state: 'PROPOSED', revision: 2 } }, components: ['l1|db'], checks: [{ id: 'c', lessonId: 'l1', title: 't' }] });
+  const calls = use(db.handler);
+  // Shown revision 1, an edit saved revision 2 meanwhile.
+  assert.equal(await store.lessons.transitionLesson('l1', 'confirm', 'a', 1), store.lessons.STALE);
+  assert.equal(db.lessons.get('l1').state, 'PROPOSED');
+  const [confirm] = calls;
+  assert.match(confirm.q, /^UPDATE lessons SET state = 'CONFIRMED'.* AND revision = \?$/);
+  assert.equal(confirm.params.at(-1), 1);
+  // A newer revision than stored is no more a match than an older one.
+  assert.equal(await store.lessons.transitionLesson('l1', 'confirm', 'a', 3), store.lessons.STALE);
+  assert.equal(await store.lessons.transitionLesson('l1', 'confirm', 'a', 2), true);
+  assert.equal(db.lessons.get('l1').state, 'CONFIRMED');
+  // Confirmed meanwhile is not STALE: the state changed, not the wording.
+  assert.equal(await store.lessons.transitionLesson('l1', 'confirm', 'a', 2), false);
+  use(db.handler);
+  for (const revision of [undefined, null, -1, 1.5, '2', Number.NaN, Infinity, 2 ** 53]) {
+    await assert.rejects(store.lessons.transitionLesson('l1', 'confirm', 'a', revision), /revision/, String(revision));
+  }
+  assert.equal(state.calls.length, 0);
+  // Reject and retire do not name a revision.
+  const db2 = lessonModel({ lessons: { p: { state: 'PROPOSED', revision: 5 }, c: { state: 'CONFIRMED', revision: 5 } } });
+  const plain = use(db2.handler);
+  assert.equal(await store.lessons.transitionLesson('p', 'reject', 'a'), true);
+  assert.equal(await store.lessons.transitionLesson('c', 'retire', 'a'), true);
+  assert.ok(plain.every(({ q }) => !/revision/.test(q)), 'reject and retire are not guarded by the revision');
 });
 
 test('the same incident linked twice at once as a further source of a lesson is stored once; a lesson not confirmed, or its own incident, gets nothing', async () => {
@@ -966,7 +994,7 @@ test('the accounts in use are read from every listed column in one statement', a
 // input). A new interpolation fails here until someone has looked at it.
 const REVIEWED_INTERPOLATIONS = {
   // providerAuditSince's limit is clamped like the others (Forge LLM calls).
-  'audit.js': ['count', 'count', 'count', 'count'],
+  'audit.js': ['count', 'count', 'count', 'count', 'placeholders(lessonIds.length)'],
   'companionKeys.js': ['COLUMNS', 'COLUMNS', 'NONCE_TTL_MINUTES'],
   'detector.js': ['month'],
   'gateways.js': ['NONCE_TTL_MINUTES'],
