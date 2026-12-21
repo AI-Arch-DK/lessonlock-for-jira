@@ -137,16 +137,20 @@ An approval expires on its own for three reasons, and the panel says which under
 - *It expired because a new lesson was confirmed for a component of this work item.* (`KNOWLEDGE_CHANGED`). This is
   the one Lessonlock is built around. Lessonlock also posts a comment on each open work item whose approval it expired,
   naming the expired approval by its stamp and listing what is new since it (*New since the approval:* with each
-  lesson and its checks).
+  lesson and its checks). Where the work item's privacy level is SEALED (the strictest of its project and the
+  projects of the incidents its lessons came from), the comment names no lesson and no check: it says a new lesson
+  was confirmed for the component, with its version change (`payments-db v2 → v3`) and the stamp, and sends you to
+  this panel.
 - *It expired because a component with lessons was added to this work item.* (`SCOPE_CHANGED`).
 - *It expired because a check was attested again after the approval.* (`EVIDENCE_CHANGED`).
 
-An expired approval is not deleted. Until someone approves again its line stays in the panel, marked **Expired** with
-the reason; after **Approve again** the panel shows the new approval only, and the earlier one remains in the expiry
-comment, which quotes its stamp, in the audit log and in the admin page's counts (seen on a demo site on 2026-12-15).
-It is the record of what the team knew then. Do the new checks (they carry **New since approval**) and press
-**Approve again**; the new approval gets a new stamp. Every reason is evaluated live, so taking the cause away (the
-component removed again) makes the same approval count again.
+An expired approval is not deleted. Until someone approves again or sends the work item back its line stays in the
+panel, marked **Expired** with the reason; after **Approve again** the panel shows the new approval only, and the
+earlier one remains in the expiry comment, which quotes its stamp, in the audit log and in the admin page's counts
+(seen on a demo site on 2026-12-15). It is the record of what the team knew then. Do the new checks (they carry **New
+since approval**) and press **Approve again**; the new approval gets a new stamp. Every reason is evaluated live, so
+taking the cause away (the component removed again) makes the same approval count again, unless the work item was
+sent back in the meantime.
 
 **Revoke approval** ends the approval now; the banner goes back to `APPROVAL_MISSING` and the line reads *Not approved
 yet.* Whoever may approve may revoke, and the assignee does not revoke the approval of their own work item either. An
@@ -156,9 +160,13 @@ approval given again with nothing changed carries the same stamp, since nothing 
 checks or not. It opens *Why it goes back (at least 10 characters; posted as your comment on the work item)* and a
 box *Propose this as a lesson for the work item's components (another person confirms it)*, ticked by default. Press
 **Send back**. The reason is posted as your comment (*Sent back in Lessonlock: …*), the approval section shows
-**Sent back** *by* you with the reason until the next approval, and, if the box was ticked, the reason appears under
-**Lessons from this work item** as a proposed lesson for another person to confirm. The gate does not change: the
-work item stays where it was.
+**Sent back** *by* you with the reason until the next approval, and, if the box was ticked and you may edit the work
+item, the reason appears under **Lessons from this work item** as a proposed lesson for another person to confirm. If
+you may approve but not edit (an admin chose a Jira permission for *Who may approve*), the work item is still sent
+back and the panel says *No lesson was proposed: you may not edit this work item.* An approval that has already
+expired ends with the send-back (*The expired approval has ended.*), and the line then reads *Not approved yet.*:
+retiring the lesson that expired it no longer brings that approval back. The gate does not change: the work item
+stays where it was.
 
 ## Lessons from an incident
 
@@ -201,7 +209,9 @@ When the Jira administrator switched it on, an incident's panel shows **Draft wi
 lessons from description**. It is shown but disabled, with the reason, when the project's privacy level is SEALED, a
 daily limit is used up, or the administrator switched AI off for the site. Press it: the panel answers at once that the proposals appear within a minute, and you reload
 the work item to see them. They have no proposer (*by Lessonlock, on a person's request*), so anyone who may edit the
-incident confirms them. Every AI-drafted lesson carries one of three marks: **Found in the postmortem** with the
+incident confirms them, except the person who edited one last. If the project was set to SEALED, or the incident was
+moved into a SEALED project, after you pressed, no call is made, no proposals appear, and the audit log has the
+refusal. Every AI-drafted lesson carries one of three marks: **Found in the postmortem** with the
 sentence it came from, **Not in the postmortem** (the model wrote it; check it against the incident before
 confirming), or **Not checked against the postmortem** (there was no text to check against). The Lessonlock agent in
 Rovo drafts from the same text and its lessons carry the same three marks, with one difference: a lesson the agent
@@ -221,16 +231,25 @@ review*, *drafted through an MCP client*, …) and by whom. Nothing on it is a c
   lesson's own words; while it still is, it follows the **Lesson** as you rewrite it (*Follows the Lesson text until
   you edit this field.*), and once you edit the check it stays as you wrote it.
 - **Confirm** turns the proposal into checks on every work item that shares a component with it. It needs at least
-  one component and at least one check. The person who proposed a lesson does not confirm it; their card says *You
-  proposed this lesson, so another person confirms it. You can still edit or reject it.* (a single-user site turns
-  this off in the admin's settings). A proposal with no proposer, drafted through MCP or Forge LLM, is confirmed by
-  anyone who may edit the incident; one the Rovo agent saved has the person who asked as its proposer. The panel answers *Lesson confirmed. Knowledge versions now: payments-db v3.*
+  one component and at least one check. The person who wrote the proposal as it stands does not confirm it: the one
+  who edited it last, or, if nobody else edited it, the one who proposed it. Their card says *You edited this
+  proposal last, so another person confirms it. You can still edit or reject it.* or *You proposed this lesson, so
+  another person confirms it. You can still edit or reject it.* (a single-user site turns this off in the admin's
+  settings). When someone else made the last edit of your proposal, you may confirm it. **Confirm** confirms the
+  version on your screen: if someone saved an edit after your panel loaded, it is refused (*Someone edited this
+  proposal after the panel showed it to you, so it was not confirmed. The panel now shows their version: read it, and
+  confirm it if it is right.*) and the panel shows their version. A card that says *The last edit of this proposal is
+  not in the audit log, so nobody can confirm it yet. Reload the panel in a moment; if this stays, edit and save it
+  again.* needs a reload, or one more edit. A proposal with no proposer, drafted through MCP or Forge LLM, is
+  confirmed by anyone who may edit the incident except the person who edited it last; one the Rovo agent saved has
+  the person who asked as its proposer. The panel answers *Lesson confirmed. Knowledge versions now: payments-db v3.*
   and, when the lesson expires approvals of open work items, that those work items get a Lessonlock comment.
 - **Reject** withdraws it; rejecting your own proposal is always allowed. A rejected card is not deleted: it stays on the
   incident marked *Rejected*, and the same sentence is not proposed again from that incident (the same words written by hand are
   refused as *This lesson was already written on this work item.*; other words, or another incident, are accepted).
 
-Whoever may edit the incident may decide about its lessons.
+Whoever may edit the incident may propose, edit and reject its lessons; confirming takes a person other than the one
+who wrote the proposal as it stands, and retiring takes a project administrator.
 
 ### Replace or retire a confirmed lesson
 
@@ -240,9 +259,11 @@ wording as in the edit form; a check someone wrote carries over as it is, and th
 new wording changes what has to be confirmed. The current lesson keeps applying until
 someone confirms the replacement; its card says so (*Replaces "…" once confirmed; until then that lesson keeps
 applying.*). Confirming the replacement retires the old lesson in the same step, raises the knowledge version, and
-the new card shows *Previously: …* with the retired wording. **Retire** removes a lesson's checks from every work item;
-it does not expire approvals, since an approval given under the stricter rule still holds. Only one replacement can
-be proposed at a time.
+the new card shows *Previously: …* with the retired wording. **Retire**, for a person who administers the incident's
+project (*Administer Projects*), removes a lesson's checks from every work item; it does not expire approvals, since
+an approval given under the stricter rule still holds. For anyone else it is disabled with *Only a person who
+administers this project (Administer Projects) can retire a lesson. You can still propose a replacement with
+Replace.* Only one replacement can be proposed at a time.
 
 ### Link an existing lesson
 
@@ -298,7 +319,12 @@ and the records in `docs/design/core-loop.md` say so:
   panel's buttons, while the collapsed word keeps its old value until the entry is expanded or the page is reloaded.
 - **Revoke approval** and **Send back…** under an admin-chosen Jira permission by a person without *Edit issues*.
   An editor without the chosen permission was seen on 2026-12-15: the buttons are disabled with the sentence above;
-  the server's own refusal behind them is covered by unit tests only.
+  the server's own refusal behind them is covered by unit tests only, and so is the send-back of such a person, which
+  proposes no lesson.
+- What this version changed: **Confirm** refused after an edit saved since the panel loaded, the last editor's note,
+  the card of a proposal whose last edit is not in the audit log, **Retire** disabled for a person without
+  *Administer Projects*, a send-back ending an expired approval, and the expiry comment at SEALED (covered by unit
+  tests).
 - An override lapsing after 24 hours (its revocation and its use by a transition were seen).
 - The Rovo agent drafting from an incident's comments (drafting from the description was seen; the comments are
   covered by unit tests).

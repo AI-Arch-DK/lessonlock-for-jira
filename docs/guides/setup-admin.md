@@ -73,14 +73,18 @@ at its cautious value, and each act it allows or refuses is in the audit log; th
 ### Who may do what
 
 - **Allow one person to confirm their own proposals and approve their own work items (single-user sites)** [off].
-  Normally the person who proposed a lesson does not confirm it, and the assignee does not approve their own change.
+  Normally the person who wrote a proposal as it stands (its last editor, or its proposer if nobody else edited it)
+  does not confirm it, and the assignee does not approve their own change.
   Alone on a site you need the first half; the second only matters for a work item assigned to you. A lesson the
   Rovo agent saved counts as proposed by the person who asked it; a draft through an MCP client names no proposer.
+  The switch does not open **Retire**: only a person with *Administer Projects* on the incident's project retires a
+  lesson.
 - **Who may approve and send back** [*Anyone who may edit the work item*]. The same people may revoke an approval.
   The choice applies as soon as it is selected; there is no Save button.
   The alternative is the holders of one Jira permission on it — *Resolve issues*, *Close issues*, *Transition issues*
   or *Administer projects* — so your permission scheme decides who the reviewers are. Attesting checks and proposing
-  or confirming lessons still need permission to edit.
+  or confirming lessons still need permission to edit, and so does the lesson a send-back proposes: a reviewer
+  without it sends the work item back with no lesson.
 - **Allow project admins to override a block** [off]. On, a project administrator can let one work item through one
   gated transition with a written reason: 24 hours, used up by the first transition it lets through, and void as soon
   as a lesson is confirmed for one of that work item's components. A project administrator who is the assignee does
@@ -169,10 +173,10 @@ Switching it on in one project does not switch it on in another.
 ## 6. Then hand it over
 
 What is left belongs to the team, not to you: propose lessons from an incident's postmortem, confirm them (somebody
-other than the proposer), attest the checks with evidence, approve, and watch an approval expire when the next
-lesson is confirmed. Their guide is [operate-user.md](operate-user.md), the README's *Try it in ten minutes* walks it
-through on the sample data, and [guide-for-ai-assistants.md](../guide-for-ai-assistants.md) is the same ground for an
-AI assistant helping someone. Your own work from here on — what each tab shows, what to watch, and what to do when
+other than the person who wrote the proposal as it stands), attest the checks with evidence, approve, and watch an
+approval expire when the next lesson is confirmed. Their guide is [operate-user.md](operate-user.md), the README's
+*Try it in ten minutes* walks it through on the sample data, and [guide-for-ai-assistants.md](../guide-for-ai-assistants.md)
+is the same ground for an AI assistant helping someone. Your own work from here on — what each tab shows, what to watch, and what to do when
 the gate blocks for a reason that is not a check — is [operate-admin.md](operate-admin.md).
 
 Two things to tell the team:

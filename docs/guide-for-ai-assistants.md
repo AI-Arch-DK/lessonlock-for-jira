@@ -74,7 +74,7 @@ request about a work item the person can see is in the audit log.
 | Accepting the installation and the permissions it asks for | It grants an app access to their Jira; a major version needs the consent of every administrator. |
 | Accepting the Atlassian Customer Agreement, which a site with only Jira Service Management asks for before it adds Jira Software | It is an agreement between them and Atlassian. |
 | Adding the *Lessonlock gate* rule to a workflow | Jira offers no API for it; an app cannot do it either. |
-| Confirming a lesson | A proposal becomes a check only when a person confirms it — and not the person who proposed it. |
+| Confirming a lesson | A proposal becomes a check only when a person confirms it — and not the person who wrote it as it stands (the one who edited it last or, if nobody else edited it, the one who proposed it). |
 | Attesting a check | An attestation is a statement by a person, with evidence they type. |
 | Approving, sending back, revoking, overriding | A judgement about a change, recorded against their account. |
 | Every admin setting | Privacy level, AI access, who may approve, limits, switches. |
@@ -162,11 +162,11 @@ rather than pressing on.
 6. **The first lesson** — the person's act, from end to end. On the incident they can press `Propose lessons from
    description` (rules, no AI), type one themselves with `Write a lesson`, or ask you to draft through
    `read-incident-postmortem` and `propose-lessons`; then somebody presses `Confirm`: for a lesson the person proposed
-   in the panel, or asked the Lessonlock agent in Rovo to save, not that person, unless an administrator allowed it in
-   step 3; a lesson you stored through `propose-lessons` names no proposer (an MCP call carries no user), so anyone
-   who may edit the incident confirms it. **Sign:** each `Confirm` answers *Lesson confirmed. Knowledge versions now:
-   payments-db v1.* — the number counts the lessons confirmed for a component of that name on the site, so the first
-   is `v1` and the sample's second `v2`.
+   in the panel, or asked the Lessonlock agent in Rovo to save, not that person, unless someone else edited it last or
+   an administrator allowed it in step 3; a lesson you stored through `propose-lessons` names no proposer (an MCP call
+   carries no user), so anyone who may edit the incident confirms it, except the person who edited it last.
+   **Sign:** each `Confirm` answers *Lesson confirmed. Knowledge versions now: payments-db v1.* — the number counts
+   the lessons confirmed for a component of that name on the site, so the first is `v1` and the sample's second `v2`.
 
 ## What you can usefully do after that
 
@@ -196,7 +196,10 @@ rather than pressing on.
 | `get-lessonlock-status` answers *Lessonlock does not share anything about PAY-5 with this AI assistant: …* and names a privacy level | The AI access of that project, or of a project one of its lessons came from, gives your kind of client nothing: the default for an external client at `SEALED`, or *Off* in that project | Send the person to the Lessonlock panel; only an administrator can widen the project |
 | Your tool call is refused with the daily limit | The site's cap is used up for this UTC day | It resets at 00:00 UTC |
 | `read-incident-postmortem` refuses, status still works | The project's AI access does not grant your kind of client the incident text | The person can propose with rules in the panel instead, or an admin can widen that project |
-| **Confirm** is disabled on a proposal, with *You proposed this lesson, so another person confirms it.* | The person proposed it in the panel, or asked the Lessonlock agent in Rovo to save it: the proposer does not confirm their own lesson. A lesson you stored through `propose-lessons` names no proposer, so anyone who may edit the incident confirms it, the person who asked you included | Another person confirms it, or an admin allows self-confirmation on a single-user site |
+| **Confirm** is disabled on a proposal, with *You proposed this lesson, so another person confirms it.* | The person proposed it in the panel, or asked the Lessonlock agent in Rovo to save it, and nobody else made its last edit: the proposer does not confirm their own lesson. A lesson you stored through `propose-lessons` names no proposer, so anyone who may edit the incident confirms it, the person who asked you included, unless they edited it last | Another person confirms it, or an admin allows self-confirmation on a single-user site |
+| **Confirm** is disabled with *You edited this proposal last, so another person confirms it.* | The person made the last edit of the proposal, so they wrote the version shown; its proposer, or anyone else who may edit the incident, may confirm it | Another person confirms it, or an admin allows self-confirmation on a single-user site |
+| **Confirm** is refused with *Someone edited this proposal after the panel showed it to you, so it was not confirmed.* | Another person saved an edit after the person's panel loaded; a confirmation is for the version on screen | Read the version the panel now shows, and confirm it if it is right |
+| **Retire** is disabled with *Only a person who administers this project (Administer Projects) can retire a lesson.* | Retiring takes *Administer Projects* on the project of the lesson's incident, whatever the single-user switch says | A project administrator retires it, or the person proposes a replacement with **Replace…**, which another person confirms |
 | The MCP endpoint answers *… is not allowed to expose its tools over the external MCP endpoint on this site* | Confluence is connected to the app; an issue Atlassian acknowledged on 2026-11-05 | The site admin switches *Expose tools to MCP-compatible apps* off and on again (README, *From a Confluence postmortem*) |
 | The panel still says `CLEARED` after a Jira field changed | The panel reads the work item when it opens and after its own buttons | Reload the work item; the gate evaluates live either way |
 

@@ -19,9 +19,15 @@ the Rovo agent's actions (SCOPE item 8) build on the same tables.
 1. Only a person confirms a lesson. Nothing becomes a check while a lesson is `PROPOSED`, whatever proposed it
    pressed **Propose**, **Write a lesson** or **Propose replacement**, or asked the Rovo agent to draft it — just as an
    assignee does not approve their own work item (`confirmationDecision`, checked in `decideLesson` before the state
-   changes; the panel greys **Confirm** out with the reason). The self-approval switch allows both on single-user
-   sites, and a self-confirmation is marked in its `LESSON_CONFIRMED` entry. A proposal with no known proposer (an MCP
-   draft, whose call names no user, or an erased account) may be confirmed by anyone who may edit the incident.
+   code):* the person who does not confirm is the one who wrote the proposal as it stands — the one who edited it last
+   or, if nobody else edited it, the one who proposed it (`confirmDecision`, `core/lessondecision.js`). After B edits
+   A's proposal, A may confirm it and B may not, so two people have read the text that is confirmed. Who edited last
+   is the actor of the `LESSON_EDITED` entry with the highest revision (the entry records the revision it saved since
+   this change), so there is no new column; a proposal whose revision moved past every recorded edit is confirmed by
+   nobody until it is edited again (`EDIT_NOT_RECORDED`, fail closed). The self-approval switch allows both on
+   single-user sites, and a self-confirmation is marked in its `LESSON_CONFIRMED` entry (with `editedLast` when it was
+   the last editor's, not the proposer's). A proposal with no known proposer (an MCP draft, whose call names no user,
+   or an erased account) may be confirmed by anyone who may edit the incident except the person who edited it last.
    Rejecting one's own proposal is always allowed: it is a withdrawal.
 2. A confirmed lesson is immutable: title, statement, components and checks are frozen at confirmation. To change it,
    **Replace** it: the new wording is proposed and linked to it, and confirming the replacement retires it. This is
@@ -35,6 +41,10 @@ the Rovo agent's actions (SCOPE item 8) build on the same tables.
    statement guarded by the claimed revision, so two people saving at once never leave a mix of both edits. A failure
    between the claim and the last part leaves the new wording with the old parts, none or some of the new ones; the
    editor is told it failed, and the next edit rewrites all of it.
+   *Added 2026-12-21:* a confirmation names the revision of the proposal the panel showed. A missing or malformed one
+   is refused (`INVALID_INPUT`), and the confirming UPDATE also requires `revision = ?`, so an edit saved after the
+   panel loaded is refused as `EDITED_MEANWHILE` (*Someone edited this proposal after the panel showed it to you, so it
+   was not confirmed. …*) and the panel shows the new version.
 4. Checks that apply to a work item = checks of `CONFIRMED` lessons that share a component with the item, except
    lessons learned from that very item (the incident is not a change to be checked against its own lessons).
    No applicable checks → the gate passes (`NO_LESSONS`): unrelated work is never blocked.
@@ -49,6 +59,10 @@ the Rovo agent's actions (SCOPE item 8) build on the same tables.
    the stored approval and recompute it from `stamp_json`. It is not a column of its own: it is computed when needed,
    and it exists outside that computation only in the texts that quote it.
 7. Retiring a lesson does **not** expire clearances: it removes a check, so an approval given under the stricter
+   *Added 2026-12-21:* retiring is a project administrator's act: *Administer Projects* on the project of the
+   lesson's incident, asked of Jira as the person, as for an override (`retireDecision`, `RETIRE_NOT_PROJECT_ADMIN`;
+   the panel disables **Retire** with the reason). The self-approval switch does not open it. Anyone else who may
+   edit the incident proposes a replacement, and confirming it retires the old lesson, as before.
 
 ## The gate decision
 
@@ -129,6 +143,11 @@ Confirming a lesson pushes `{ lessonId }` to the queue `lessonlock-expiry`; the 
 One comment per approval: a second lesson confirmed before the re-review does not comment again, because the panel
 and the first comment already point to the re-review, and the panel lists every new lesson. The comment repeats the
 validator's message, then lists the new lessons with their checks; it names no incident and no person.
+*Changed 2026-12-21:* where the level of the answer about the work item (`answerLevel`, `src/answerlevel.js`: the
+strictest of the work item's project and the projects of the incidents its lessons came from) is `SEALED`, or cannot
+be read, the comment names no lesson and no check: its first paragraph says that a new lesson was confirmed for the
+component, with its version change and the stamp, and another paragraph sends the reader to the panel. `OPEN` and
+`FILTERED` comments are unchanged word for word; comments posted earlier keep their text.
 
 The notice is for people. The validator never reads `expiry_notices`; a lost or late comment changes nothing at the
 gate.
@@ -681,16 +700,22 @@ reviewer who would rather not approve presses **Send back…** next to **Approve
 - **Who and when** (`sendBackDecision`): whoever may approve — the work item visible to them, `EDIT_ISSUES` or the
   permission an admin chose for approving (decision S3), not its assignee unless an admin allows self-approval;
   lessons must apply (no approval block on `NO_LESSONS`); a current approval is revoked first (`SEND_BACK_APPROVED`);
-  open checks do not stop it.
+  open checks do not stop it. *Added 2026-12-21:* an approval that has already expired ends with the send-back
+  (`approvalToEnd`, `ended_reason = 'SENT_BACK'`, by its ID and only while it is still the active one, so one approved
+  in the meantime is not touched), as **Revoke** ends one; left standing, it became current again once the lesson that
+  expired it was retired. The lesson map keeps counting it as expired.
 - **The reason**: 10 to 2000 characters, kept word for word, scanned as in decision J (a secret refuses it with
   `LESSON_BLOCKED` path `review`, shown in the audit log as *Reason not stored*, and the refusal says why: the reason
   is posted as a comment, shown in the panel, kept in the audit log and may become a lesson; the same for the reason
   of an override, path `override`; personal data is flagged).
-- **The lesson** (unless the reviewer unticks *Propose this as a lesson*): `PROPOSED`, extractor and field `review`,
+- **The lesson** (unless the reviewer unticks *Propose this as a lesson*, or, since 2026-12-21, may not edit the work
+  item: `EDIT_ISSUES` asked as the person; the work item is then still sent back, and the panel says *No lesson was
+  proposed: you may not edit this work item.*): `PROPOSED`, extractor and field `review`,
   this work item as its source, the reason as its statement and its excerpt, the work item's components, the checks
   suggested from the text; not marked as found in a postmortem — the panel says *(from a review)*. Rule 4 keeps it
   from applying to this very work item; it applies to the next changes with those components once another person
-  confirms it (rule O: not its proposer, the reviewer). The same reason on the same work item is one proposal.
+  confirms it (rule 1: not the person who wrote it as it stands — the reviewer, unless someone else edited it last).
+  The same reason on the same work item is one proposal.
 - **Stored**: v024 `review_sendbacks` (work item, reviewer, reason, lesson, time); `reviewer` is in the personal data
   job. The panel shows the latest one — *Sent back by … on …: "…"* — until an approval newer than it exists
   (`standingSendBack`, any approval since, current or not). The gate, the reason codes, the stamp and the answers to
@@ -698,8 +723,9 @@ reviewer who would rather not approve presses **Send back…** next to **Approve
 - **The comment**: the reason is posted as the reviewer's own comment (`asUser`, `write:jira-work`), so Jira names
   them and they can edit or delete it; a refused comment keeps the send-back and the panel says so.
 - **Audit**: `APPROVAL_SENT_BACK` with the reason word for word (as the evidence of an attestation), the lesson if one
-  was proposed, whether the comment was posted, and personal data found; *Lesson proposed — from a review* for the
-  lesson.
+  was proposed (or `notProposed: NOT_EDITOR`, *not proposed as a lesson: the reviewer may not edit the work item*),
+  the expired approval it ended by its stamp hash and versions, whether the comment was posted, and personal data
+  found; *Lesson proposed — from a review* for the lesson.
 
 ## Overriding a block (SCOPE stretch 8)
 

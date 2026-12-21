@@ -55,7 +55,8 @@ Further paths can propose a lesson, and all of them land in the same `PROPOSED` 
   call, of at most 2000 characters each);
 - an **MCP client** — ChatGPT, Claude, or a model on the user's own machine — through the same two steps and the same
   limits;
-- a reviewer's **Send back…** reason, offered as a proposal for the work item's components, and **Replace…**,
+- a reviewer's **Send back…** reason, offered as a proposal for the work item's components when the reviewer may edit
+  the work item, and **Replace…**,
   which proposes new wording for a confirmed lesson;
 - a sentence **selected on a Confluence page** (optional app connection): the selection becomes the lesson's quote
   and the page its source. No AI is involved on this path, and the page body is never read — only the selection, the
@@ -79,10 +80,17 @@ against the common accident — a key pasted into a postmortem — not a data-lo
 ### 2. A person confirms — and only then is there a check
 
 Nothing becomes a check while a lesson is `PROPOSED`, whatever proposed it. Confirmation needs at least one component
-and at least one check, and the person who proposed the lesson cannot confirm it — as an assignee does not approve
-their own work item. A single admin switch (off by default) allows both on a single-user site, and every
-self-confirmation is marked in the audit log. A proposal with no known proposer (an MCP call names no user) may be
-confirmed by anyone who may edit the incident.
+and at least one check, and the person who wrote the proposal as it stands cannot confirm it — the one who edited it
+last or, if nobody else edited it, the one who proposed it — as an assignee does not approve their own work item.
+After B edits A's proposal, A may confirm it and B may not, so two people have read the text that is confirmed. Who
+edited last is read from the audit log; an edit whose audit entry could not be written leaves the proposal
+unconfirmable until it is edited again. A confirmation names the revision of the proposal the panel showed, and an
+edit saved since is refused rather than confirmed with it. A single admin switch (off by default) lets one person
+confirm their own proposal and approve their own work item on a single-user site, and every self-confirmation is
+marked in the audit log. A proposal with no known proposer (an MCP call names no user) may be confirmed by anyone who
+may edit the incident except the person who edited it last. Retiring a lesson takes *Administer Projects* on the
+project of its incident, asked of Jira as the person; anyone else proposes a replacement, which another person
+confirms.
 
 Confirming raises the component's knowledge version and makes the lesson immutable. To change it, **Replace…**
 proposes new wording linked to the old lesson; the old one keeps applying until the replacement is confirmed, and
@@ -161,8 +169,10 @@ live: an approval revoked and given again at 21:00:57 UTC on 2026-11-08 carried 
 
 A reviewer who would rather not approve presses **Send back…** with a reason of 10–2000 characters. The reason stays
 in the panel until the next approval, is posted as that reviewer's own comment (internal in a service project), and —
-unless they untick it — becomes a proposed lesson for the work item's components, which another person confirms. The
-gate does not read send-backs.
+unless they untick it, or may not edit the work item — becomes a proposed lesson for the work item's components,
+which another person confirms. A send-back on a work item whose approval has expired ends that approval, so retiring
+the lesson that expired it cannot make it current again; a current approval is revoked first. The gate does not read
+send-backs.
 
 ### 6. The approval expires because the team learned something
 
@@ -177,7 +187,9 @@ Confirming a lesson pushes a job onto a queue; the panel answers at once. The jo
    `CLEARANCE_EXPIRED` to the audit log with no actor.
 
 The comment repeats the gate's message, names the expired approval by its stamp hash and lists the new lessons with
-their checks; it names no incident and no person. A second lesson confirmed before the re-review does not comment
+their checks; it names no incident and no person. Where the privacy level of the answer about the work item is
+`SEALED`, or cannot be read, it names no lesson and no check either: only the component with its version change and
+the stamp, and the panel to look in. A second lesson confirmed before the re-review does not comment
 again — the panel already lists every new lesson.
 
 The notice is for people. The gate never reads it: a lost or late comment changes nothing at the gate, and an
@@ -504,7 +516,10 @@ configurations built, the app still read it both times); the final steps of link
 the project scope; the override race, its 24-hour lapse, and the companion's words for `OVERRIDDEN`; a gateway
 signature replayed, expired or revoked, and a gateway registered as *Inside your organisation*; an AI answer drawing
 on two projects, and the AI access table in its current form; the daily cap under real concurrency (the parallel test
-uses a stub); the Rovo agent drafting from an incident's comments; and the license-key pattern of the secret scan.
+uses a stub); the Rovo agent drafting from an incident's comments; the license-key pattern of the secret scan; and
+what the review of the code on 2026-12-21 changed: a confirmation refused for an edit saved after the panel loaded,
+the last editor's refusal, **Retire** for project administrators only, the expiry comment at `SEALED`, the Forge LLM
+job reading the level again, and a send-back that proposes no lesson or ends an expired approval.
 
 Update 2026-12-02, on the AI access table: it was exercised live on the development site on 2026-11-08, in two runs
 that afternoon, the second after the signed gateway was added, with a local model behind an MCP client — external

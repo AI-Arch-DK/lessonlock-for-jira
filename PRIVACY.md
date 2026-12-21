@@ -343,8 +343,8 @@ transition. The audit log exists so that a team can see who decided what.
 
 ## Your choices and rights
 
-The data lives on your Jira site, and your site admins control it: they can retire lessons, revoke approvals, remove the
-Lessonlock gate from a workflow, turn off log sharing, or uninstall the app. For any question or request about your
+The data lives on your Jira site, and your site admins control it: they can retire lessons (with *Administer Projects* on
+the incident's project), revoke approvals, remove the Lessonlock gate from a workflow, turn off log sharing, or uninstall the app. For any question or request about your
 data — access, correction or erasure — write to the support contact shown on the app's installation page. As we keep
 no copy outside your site, we will tell you how to do it on the site, or change the app if that is needed.
 

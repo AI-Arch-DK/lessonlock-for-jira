@@ -78,10 +78,11 @@ importer accepted without complaint, and the disabled state every import gives a
 
 ### Why these conditions
 
-- The first paragraph of Lessonlock's expiry comment is the gate's own message, and it begins with
-  `Lessonlock: KNOWLEDGE_CHANGED.` (`jira-app/src/core/evaluate.js`, `jira-app/src/core/notice.js`; a unit test keeps the
-  message and this file in step). Lessonlock posts that comment **as the app**, whose display name is *Lessonlock for
-  Jira*.
+- The first paragraph of Lessonlock's expiry comment is the gate's own message — at the `SEALED` privacy level, or
+  when Lessonlock cannot read the level, without the lesson's title — and in both forms it begins with
+  `Lessonlock: KNOWLEDGE_CHANGED.` (`jira-app/src/core/evaluate.js`, `jira-app/src/core/notice.js`; a unit test keeps
+  both forms and this file in step). Lessonlock posts that comment **as the app**, whose display name is *Lessonlock
+  for Jira*.
 - The second condition looks at that name. The more natural `{{comment.author.accountType}}` equals `app` does not
   work: in a rule that smart value is empty, so the condition never passes (the rule's audit log on 2026-11-09). A
   person who quotes the text in a comment of their own passes the second condition only if their display name

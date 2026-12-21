@@ -120,7 +120,9 @@ No migration: the counter reuses `trigger_usage` (v028) under its own key, the l
    pushed (one retry, as for the expiry notices); a failed push hands both slots back. The answer is immediate:
    *"Drafting with Forge LLM… the proposals appear in this panel within a minute"*.
 3. **Job.** The consumer re-reads the settings (the admin may have switched it off meanwhile → `PROVIDER_REFUSED`,
-   stage `run`, the model is not called), then calls the model once (the call below). It never asks the platform to
+   stage `run`, the model is not called) and, since 2026-12-21, the privacy level of the project the incident is in
+   then and of the one it was queued from, as the app: the stricter decides, and `SEALED` or an incident the app
+   cannot read → `PROVIDER_REFUSED` with reason `SEALED`, stage `run`, the model is not called. Then it calls the model once (the call below). It never asks the platform to
    retry: a redelivery would be a second billed call.
 4. **Answer.** The text of the first choice (string or text parts) must hold one JSON object `{"lessons": [...],
    "rootCause": "..."}`; anything else is `MALFORMED`, an empty list `EMPTY`, and nothing is stored. The lessons are
@@ -129,7 +131,7 @@ No migration: the counter reuses `trigger_usage` (v028) under its own key, the l
    root cause with one is stored as none; personal data is flagged), and `groundLesson` against the same redacted text
    the model read (found / not found / not checked when the comments could not be read). Each kept lesson is stored
    with `createProposal`: `PROPOSED`, extractor `forge-llm`, **no proposer** (decision O: anyone who may edit the
-   incident confirms it), the incident's components, suggested checks, and a `LESSON_PROPOSED` entry with no actor.
+   incident confirms it, except the person who edited it last, since 2026-12-21), the incident's components, suggested checks, and a `LESSON_PROPOSED` entry with no actor.
 5. **Audit.** One `PROVIDER_CALL` entry per call (actor: the person who pressed): `model`, `level`, `tokensIn`,
    `tokensOut` (from `usage`), `ms`, `finishReason`, `outcome` (`OK`, `EMPTY`, `MALFORMED`, `ERROR`, `STORE_FAILED`),
    the counts (given, created, duplicates, found, not found, not checked, blocked) and for an error its HTTP `status`

@@ -25,9 +25,10 @@ team learns something new, and you decide who may approve and what each AI may b
 Those knowledge-versioned approvals are the first thing that sets the app apart. The second is **control over who may
 do what, and over what AI may be told**, set by a Jira administrator and recorded in the audit log:
 
-- **People.** The person who proposed a lesson does not confirm it and the assignee does not approve their own work
-  item (one switch allows both on a single-user site, and marks each case in the audit log); who may approve, send
-  back and revoke is anyone who may edit the work item or the holders of one Jira permission; a project
+- **People.** The person who wrote a proposal as it stands (its last editor, or its proposer if nobody else edited
+  it) does not confirm it and the assignee does not approve their own work item (one switch allows both on a
+  single-user site, and marks each case in the audit log); retiring a lesson takes a project administrator; who may
+  approve, send back and revoke is anyone who may edit the work item or the holders of one Jira permission; a project
   administrator's override of a block is off by default, needs a written reason and lasts one transition.
 - **AI.** Every project has a **privacy level** (OPEN, FILTERED, SEALED), and an *AI access* table, adjustable per
   project, decides what each kind of AI client may be told at each level; a main switch and a daily limit sit above
@@ -144,7 +145,7 @@ letter means. Dates are 2026.
 | L | A stamp hash on every approval; a spike on team-managed projects ([spike 07](spikes/07-team-managed.md)); a Rovo skill; the README section on what the gate checks and what it does not; drafting from incident comments for OPEN and FILTERED projects. |
 | M | AI controls: drafting through MCP for OPEN projects, a site-wide AI switch, a daily cap on AI requests, the *AI usage* view, grounding of drafted lessons in the postmortem, exports of the audit log and lessons, a default privacy level. The separate switches for the Rovo agent and for MCP clients that this decision first had were replaced by the AI access table of decision P. |
 | N | An MCP call may declare its model and route; Lessonlock cannot verify them, so they are shown as *declared, not verified*, and a declaration widens nothing by itself. |
-| O | The person who proposed a lesson cannot confirm it, and an assignee cannot approve their own work item, unless an admin switch allows it (for a single-person site). |
+| O | The person who proposed a lesson cannot confirm it, and an assignee cannot approve their own work item, unless an admin switch allows it (for a single-person site). Since 2026-12-21: the person who wrote a proposal as it stands — its last editor, or its proposer if nobody else edited it — does not confirm it, and only a project administrator retires a lesson. |
 | P | AI access by privacy level, adjustable per project: what the Rovo agent, external clients, models inside the organisation and models on the user's machine may each receive. |
 | Q | A signed local gateway: only a call signed by a gateway the admin registered (by its Ed25519 public key) counts as a local or internal model. It proves the call passed through that gateway, not where the hardware is. |
 | R | *Propose as Lessonlock lesson* from selected text on a Confluence page; the page body is never read. [Spike 09](spikes/09-confluence.md). |

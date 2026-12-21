@@ -31,7 +31,8 @@ each rule is in this guide.
 
 | What each person may do | Section |
 |---|---|
-| The proposer of a lesson does not confirm it; the assignee does not approve their own work item, send it back or revoke its approval — unless you allow both on a single-user site | [Self-confirmation and self-approval](#self-confirmation-and-self-approval) |
+| The person who wrote a proposal as it stands (its last editor, or its proposer if nobody else edited it) does not confirm it; the assignee does not approve their own work item, send it back or revoke its approval — unless you allow both on a single-user site | [Self-confirmation and self-approval](#self-confirmation-and-self-approval) |
+| Only a project administrator (*Administer Projects* on the incident's project) retires a lesson; anyone else replaces it | [Self-confirmation and self-approval](#self-confirmation-and-self-approval) |
 | Who may approve, send back and revoke: anyone who may edit, or the holders of one Jira permission | [Who may approve and send back](#who-may-approve-and-send-back) |
 | A project administrator lets one work item through one gated transition, with a written reason — not their own work item, unless self-approval is allowed | [Overrides by project admins](#overrides-by-project-admins), [Overrides, per project](#overrides-per-project) |
 | This page and every setting on it | Jira administrators only (above) |
@@ -108,12 +109,20 @@ person who made it.
 ### Self-confirmation and self-approval
 
 Toggle **Allow one person to confirm their own proposals and approve their own work items (single-user sites)**. Off
-by default. Off: the person who proposed a lesson cannot confirm it, and the assignee cannot approve their own work
-item or revoke its approval. On: both are allowed; every self-confirmation and self-approval is marked in the audit
-log, and a self-approval in the approval itself. Needed on a single-user trial site; keep it off for team work.
-A lesson the Rovo agent saved counts as proposed by the person who asked the agent, so that person does not confirm
-it while this is off; a draft through an MCP client or by Atlassian-hosted Claude names no proposer, and anyone who
-may edit the incident confirms it.
+by default. Off: the person who wrote a proposal as it stands cannot confirm it — the one who edited it last or, if
+nobody else edited it, the one who proposed it — and the assignee cannot approve their own work item or revoke its
+approval. After B edits A's proposal, A may confirm it and B may not. On: both are allowed; every self-confirmation
+and self-approval is marked in the audit log (*self-confirmed by the proposer* or *self-confirmed by the person who
+edited it last*), and a self-approval in the approval itself. Needed on a single-user trial site; keep it off for team
+work. A lesson the Rovo agent saved counts as proposed by the person who asked the agent, so that person does not
+confirm it while this is off, unless someone else edited it last; a draft through an MCP client or by
+Atlassian-hosted Claude names no proposer, and anyone who may edit the incident, except the person who edited it
+last, confirms it. Who edited last is read from the audit log (*Lesson edited*). The last editor's rule is **not
+verified live**.
+
+The switch does not let anyone retire a lesson: **Retire** needs *Administer Projects* on the project of the lesson's
+incident, asked of Jira as the person, whatever this says (**not verified live**). Anyone else who may edit the
+incident proposes a replacement with **Replace…**; another person confirms it, and that retires the old lesson.
 
 ### Overrides by project admins
 
@@ -148,8 +157,9 @@ selected (*Now … may approve and send back.*); there is no Save button. With a
 hold it on the work item (asked of Jira as that person, so each project's permission scheme decides) may approve,
 send back from review and revoke an approval, whether or not they may edit. The assignee still does not approve
 their own work item unless self-approval is allowed. Attesting checks and proposing or deciding lessons still need
-*Edit issues*. The panel tells a person which rule applies to them and disables **Approve** and **Send back…**
-when it does not.
+*Edit issues*: a send-back by a person without it proposes no lesson, and the panel says so. A send-back on a work
+item whose approval has expired ends that approval (both **not verified live**). The panel tells a person which rule
+applies to them and disables **Approve** and **Send back…** when it does not.
 
 A stored choice that cannot be read falls back to the strictest option, *Administer projects*, and the section shows
 a warning until you choose again (**not verified live**).
@@ -248,7 +258,11 @@ does the app make that one call with Claude Sonnet 4.6 instead ($3 / $15), never
 call (the fallback is **not verified live**). Every call also counts against **AI requests per day** above, and the
 main AI switch off stops it too. The line *Forge LLM calls today: N of M* is this section's own counter; above the
 limit the panel's button is disabled with the reason and no request is made, so no refusal is audited either. A
-switch-off while a job is queued makes the job refuse before calling the model (*refused when the queued job ran*).
+switch-off, or a project set to **SEALED**, while a job is queued makes the job refuse before calling the model
+(*refused when the queued job ran*): the job reads the switches and the level of the incident's project again, as the
+app, and the stricter of the project it is in then and the one it was queued from decides. An incident the app cannot
+read then counts as SEALED (the level read again is **not verified live**). The places the press took in the daily
+limits are not given back.
 
 Switching it on is a *Setting changed* entry that says *billed to the app developer*. Adding this feature to an
 installed app is a major version (4.0.0, 2026-12-03). The sites that already had the app were moved to it by the
@@ -324,8 +338,9 @@ only warns; to refuse requests, use the daily limit above. A price for `claude-h
 ### Privacy level per project
 
 The level is a setting of this app, not Jira's issue security level or data classification. It decides what
-Lessonlock tells AI assistants about a project's work items, through the AI access table above; the rules, the panel
-and the gate work the same at every level, and secrets are cut out at every level.
+Lessonlock tells AI assistants about a project's work items, through the AI access table above, and at **SEALED** it
+keeps lesson and check names out of the expiry comment, which Atlassian's own AI reads like any Jira comment; the
+rules, the panel and the gate work the same at every level, and secrets are cut out at every level.
 
 - Select **Projects without a level**: *OPEN*, *FILTERED* or *SEALED*; FILTERED on a fresh installation. A project
   without a level of its own follows it and is marked *Follows the default* in the table.
@@ -460,10 +475,16 @@ then evaluates each affected work item as the app and, where the gate would now 
 item is not done, posts **one comment as *Lessonlock for Jira***: the gate's message (*Lessonlock: KNOWLEDGE_CHANGED.
 …*), the date and stamp hash of the approval it refers to, the lessons new since the approval with their checks, and a
 note that where the workflow has the gate the release transition stays blocked until the checks pass and someone
-approves again. It names no incident and no person. One comment per approval: a second lesson confirmed before the
-re-review does not comment again. The comment goes to at most the 500 most recently approved work items on those
-components; the gate blocks every expired approval either way. The expired approval is not deleted. The panel shows
-it, marked *Expired*, until someone approves again; after that the panel shows the new approval, and the earlier one
+approves again. It names no incident and no person. Where the answer about the work item is **SEALED** — its project's
+level, or that of a project one of its lessons was learned in — it names no lesson and no check either: its first
+paragraph still begins *Lessonlock: KNOWLEDGE_CHANGED.* but says *a new lesson was confirmed for payments-db after it
+(payments-db v2 → v3, stamp …)* instead of the lesson's title, the list is left out, and a line sends readers to the
+panel (**not verified live**). Lessonlock does the same when it cannot read the levels. The level changes only how
+the comment is worded, never whether it is posted; a comment posted before this version keeps its words. One comment
+per approval: a second lesson confirmed before the re-review does not comment again. The comment goes to at most the
+500 most recently approved work items on those components; the gate blocks every expired approval either way. The
+expired approval is not deleted. The panel shows it, marked *Expired*, until someone approves again or sends the work
+item back (a send-back ends an expired approval); after a new approval the panel shows that one, and the earlier one
 stays in the expiry comment, in the audit log (the *Approval expired* entry quotes its stamp) and in the Lesson map's
 counts.
 
