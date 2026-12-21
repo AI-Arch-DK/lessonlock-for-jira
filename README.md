@@ -16,6 +16,11 @@ block the sample change, clear it and approve, then confirm one more lesson and 
 Jira administrator and a company-managed project; it does not need Rovo. Testing alone, do step 5. The flow is drawn
 under [What it does](#what-it-does).
 
+**A checklist, if it helps:** [Checking that Lessonlock works](docs/judge-checklist.md) lists every part you may test —
+the ten steps, the administrator's views, who may do what, Rovo, MCP, Bitbucket and Confluence — with the minutes each
+takes, what it needs and the sign that it worked, as seen on 2026-12-21. You, or an AI assistant helping you, may use
+it while you test; this README stays the reference.
+
 **Control, the second difference:** [Who may do what, and what AI may be
 told](#who-may-do-what-and-what-ai-may-be-told) is the map — who may confirm, attest, approve, send back, revoke and
 override, and what each AI client may be told about a project, each with its setting, its default and its audit log
