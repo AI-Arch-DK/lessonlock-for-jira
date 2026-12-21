@@ -103,9 +103,10 @@ settings allow it, and store drafted lessons as proposals. Nothing an AI client 
 - **An AI client is refused:** *AI assistants are disabled by the Jira administrator* (the main switch or that kind
   of client, off), the daily cap used up until 00:00 UTC, or the project's AI access not granting that client what it
   asked for. Only an administrator can change any of these.
-- **A person cannot confirm a lesson:** neither the person who proposed it nor the person who edited it last
-  confirms it. Another person confirms it, or an administrator allows self-confirmation on a single-user site. If the
-  panel says the last edit is not in the audit log, edit and save the proposal again.
+- **A person cannot confirm a lesson:** the person who wrote the proposal as it stands does not confirm it — the one
+  who edited it last or, if nobody else edited it, the one who proposed it. Another person confirms it (after B edits
+  A's proposal, A may), or an administrator allows self-confirmation on a single-user site. If the panel says the
+  last edit is not in the audit log, edit and save the proposal again.
 - **A person cannot retire a lesson:** only a person who administers the incident's project (*Administer Projects*)
   retires one. Anyone who may edit the incident can propose a replacement with *Replace…*; another person confirms
   it, and that retires the old lesson.

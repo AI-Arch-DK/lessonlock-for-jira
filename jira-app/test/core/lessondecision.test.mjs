@@ -55,11 +55,17 @@ test('the version confirmed stands against the last recorded edit: current, newe
   assert.equal(editStanding({ lastEdit: null, revision: 1 }), 'UNRECORDED');
 });
 
-test('the proposer and the person who edited a proposal last do not confirm it; anyone else does, and nothing is marked', () => {
+test('the person who wrote the version shown does not confirm it; anyone else does, the proposer of an edited proposal included, and nothing is marked', () => {
+  // Never edited: the proposer wrote it.
+  assert.deepEqual(confirmDecision({ proposer: P, lastEdit: null, revision: 0, confirmer: P, allowSelfApproval: false }), { ok: false, code: 'SELF_CONFIRMATION_NOT_ALLOWED', editedLast: false });
+  assert.equal(confirmDecision({ proposer: P, lastEdit: null, revision: 0, confirmer: A, allowSelfApproval: false }).ok, true);
+  // A edited P's proposal: A wrote the version shown, so P may confirm it.
   const lastEdit = { editor: A, revision: 1 };
-  assert.deepEqual(confirmDecision({ proposer: P, lastEdit, revision: 1, confirmer: P, allowSelfApproval: false }), { ok: false, code: 'SELF_CONFIRMATION_NOT_ALLOWED' });
   assert.deepEqual(confirmDecision({ proposer: P, lastEdit, revision: 1, confirmer: A, allowSelfApproval: false }), { ok: false, code: 'EDITOR_CONFIRMATION_NOT_ALLOWED' });
+  assert.deepEqual(confirmDecision({ proposer: P, lastEdit, revision: 1, confirmer: P, allowSelfApproval: false }), { ok: true, code: null, selfConfirmed: false, editedLast: false });
   assert.deepEqual(confirmDecision({ proposer: P, lastEdit, revision: 1, confirmer: B, allowSelfApproval: false }), { ok: true, code: null, selfConfirmed: false, editedLast: false });
+  // The proposer who edited last wrote it again: the proposer's refusal.
+  assert.deepEqual(confirmDecision({ proposer: P, lastEdit: { editor: P, revision: 2 }, revision: 2, confirmer: P, allowSelfApproval: false }), { ok: false, code: 'SELF_CONFIRMATION_NOT_ALLOWED' });
   // A later edit by another person frees the earlier editor.
   assert.equal(confirmDecision({ proposer: P, lastEdit: { editor: B, revision: 2 }, revision: 2, confirmer: A, allowSelfApproval: false }).ok, true);
 });
@@ -93,11 +99,11 @@ test('a version other than the last recorded edit is not confirmed, the switch n
   }
 });
 
-test('the panel closes Confirm for the last editor and for a proposal whose last edit is not on record', () => {
-  assert.deepEqual(confirmView({ lastEdit: { editor: A, revision: 1 }, revision: 1, viewer: A }), { editedLast: true, editUnrecorded: false });
-  assert.deepEqual(confirmView({ lastEdit: { editor: A, revision: 1 }, revision: 1, viewer: B }), { editedLast: false, editUnrecorded: false });
-  assert.deepEqual(confirmView({ lastEdit: { editor: A, revision: 1 }, revision: 2, viewer: B }), { editedLast: false, editUnrecorded: true });
-  assert.deepEqual(confirmView({ lastEdit: null, revision: null, viewer: B }), { editedLast: false, editUnrecorded: false }, 'no revision read: the server decides');
+test('the panel closes Confirm for the last editor and for a proposal whose last edit is not on record, and opens it for a proposer someone else edited after', () => {
+  assert.deepEqual(confirmView({ lastEdit: { editor: A, revision: 1 }, revision: 1, viewer: A }), { editedLast: true, editedByOther: false, editUnrecorded: false });
+  assert.deepEqual(confirmView({ lastEdit: { editor: A, revision: 1 }, revision: 1, viewer: B }), { editedLast: false, editedByOther: true, editUnrecorded: false });
+  assert.deepEqual(confirmView({ lastEdit: { editor: A, revision: 1 }, revision: 2, viewer: B }), { editedLast: false, editedByOther: true, editUnrecorded: true });
+  assert.deepEqual(confirmView({ lastEdit: null, revision: null, viewer: B }), { editedLast: false, editedByOther: false, editUnrecorded: false }, 'no revision read: the server decides');
 });
 
 test('retiring a lesson needs Administer Projects; anything but a plain yes is no', () => {

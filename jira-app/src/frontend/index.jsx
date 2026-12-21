@@ -534,10 +534,11 @@ const ApprovalSection = ({ item, evaluation, reviewer, sentBack, override, viewe
 // readOnly: a lesson learned elsewhere that this work item confirms; it is
 // decided on in the panel of the work item it was learned from.
 const LessonCard = ({ lesson, provenance, readOnly = false, allowSelfApproval = false, mayRetire = false, busy, act, onEdit, onReplace }) => {
-  // Neither the proposer nor the person who edited the proposal last confirms
-  // it unless an admin allows it (D1, core/lessondecision.js); nobody does
-  // while its last edit is not on record. The server decides again.
-  const ownProposal = lesson.mine === true && !allowSelfApproval;
+  // The person who wrote the version shown — the last editor, or the
+  // proposer if nobody else edited it — does not confirm it unless an admin
+  // allows it (D1, core/lessondecision.js); nobody does while its last edit
+  // is not on record. The server decides again.
+  const ownProposal = lesson.mine === true && lesson.editedByOther !== true && !allowSelfApproval;
   const ownEdit = !ownProposal && lesson.editedLast === true && !allowSelfApproval;
   const editUnrecorded = lesson.editUnrecorded === true;
   const state = LESSON_STATES[lesson.state] ?? { appearance: 'default', text: lesson.state };

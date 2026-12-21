@@ -1560,7 +1560,7 @@ test('a confirmation names the revision of the proposal the panel showed: missin
   assert.deepEqual(world.called('transitionLesson').at(-1), { id: 'LP', action: 'reject', accountId: DEV });
 });
 
-test('the person who edited a proposal last does not confirm it, may still reject it, and with the switch on the confirmation is marked as theirs', async () => {
+test('the person who edited a proposal last does not confirm it, may still reject it, the proposer may, and with the switch on the confirmation is marked as theirs', async () => {
   fresh();
   world.lessons.push(LP());
   // Out of order on purpose: the entry with the highest revision is the last edit.
@@ -1572,8 +1572,11 @@ test('the person who edited a proposal last does not confirm it, may still rejec
   assert.deepEqual(world.called('lessonEdits'), [['LP']]);
   const rejected = await call('decideLesson', { as: DEV, item: OPS12, payload: { lessonId: 'LP', action: 'reject' } });
   assert.equal(rejected.ok, true, JSON.stringify(rejected));
-  // The proposer rule still comes first, for the proposer who did not edit.
-  refused(await confirmLP(PROPOSER, 2), 'SELF_CONFIRMATION_NOT_ALLOWED');
+  // The proposer did not write the version shown (DEV did), so the proposer
+  // may confirm it, and nothing is marked.
+  const byProposer = await confirmLP(PROPOSER, 2);
+  assert.equal(byProposer.ok, true, JSON.stringify(byProposer));
+  assert.equal('selfConfirmed' in world.audits.at(-1).detail, false);
   // An earlier editor is free once someone else edited after them.
   const byEarlier = await confirmLP(REV, 2);
   assert.equal(byEarlier.ok, true, JSON.stringify(byEarlier));

@@ -2,10 +2,13 @@
 // (code review of 2026-12-21; owner, the same day). Pure: no Forge imports.
 //
 // Confirm: the proposal is confirmed as the panel showed it (its revision,
-// v030), and neither the person who proposed it nor the person who made its
-// last edit confirms it, unless an admin allows one person to confirm their
-// own proposals (decision O). Who edited last comes from the audit log
-// (LESSON_EDITED, with the revision it saved since 4.6.0): no new column.
+// v030), by a person who did not write that version, unless an admin allows
+// one person to confirm their own proposals (decision O). The person who
+// wrote it is the one who edited it last or, if nobody edited it, the one who
+// proposed it: after B edits A's proposal, A may confirm it and B may not
+// (owner, 2026-12-21), so two people have read the text that is confirmed.
+// Who edited last comes from the audit log (LESSON_EDITED, with the revision
+// it saved since 4.6.0): no new column.
 //
 // Retire: only a person who administers the project of the incident the
 // lesson came from (Administer Projects, asked of Jira as the person), since
@@ -72,25 +75,31 @@ export const editStanding = ({ lastEdit, revision }) => {
 };
 
 // Whether this person may confirm the proposal as shown (revision): the
-// proposer rule of decision O first, then the version, then the last editor
-// under the same rule and the same switch. selfConfirmed marks a confirmation
-// the switch let through, as before; editedLast says it was the last editor's
-// rather than the proposer's.
+// version first, then the rule of decision O applied to whoever wrote the
+// version shown — the last editor on record or, with no edit on record (or
+// one whose editor's account was erased), the proposer. selfConfirmed marks a
+// confirmation the switch let through, as before; editedLast says it was the
+// last editor's rather than the proposer's.
 export const confirmDecision = ({ proposer, lastEdit, revision, confirmer, allowSelfApproval }) => {
-  const own = confirmationDecision({ proposer, confirmer, allowSelfApproval });
-  if (!own.ok) return own;
   const standing = editStanding({ lastEdit, revision });
   if (standing === 'NEWER') return { ok: false, code: 'EDITED_MEANWHILE' };
   if (standing === 'UNRECORDED') return { ok: false, code: 'EDIT_NOT_RECORDED' };
-  const editedLast = Boolean(lastEdit?.editor) && lastEdit.editor === confirmer;
-  if (editedLast && !allowSelfApproval) return { ok: false, code: 'EDITOR_CONFIRMATION_NOT_ALLOWED' };
-  return { ok: true, code: null, selfConfirmed: own.selfConfirmed || editedLast, editedLast: editedLast && !own.selfConfirmed };
+  const editor = lastEdit?.editor ?? null;
+  if (!editor) return { ...confirmationDecision({ proposer, confirmer, allowSelfApproval }), editedLast: false };
+  if (editor !== confirmer) return { ok: true, code: null, selfConfirmed: false, editedLast: false };
+  // The confirmer wrote the version shown: as its proposer, or as the person
+  // who edited someone else's proposal.
+  const asProposer = editor === proposer;
+  if (!allowSelfApproval) return { ok: false, code: asProposer ? 'SELF_CONFIRMATION_NOT_ALLOWED' : 'EDITOR_CONFIRMATION_NOT_ALLOWED' };
+  return { ok: true, code: null, selfConfirmed: true, editedLast: !asProposer };
 };
 
 // What the panel needs to close Confirm for this viewer before they press it;
-// the server decides again on the press (confirmDecision).
+// the server decides again on the press (confirmDecision). editedByOther
+// opens Confirm for a proposer whose proposal someone else edited last.
 export const confirmView = ({ lastEdit, revision, viewer }) => ({
   editedLast: Boolean(lastEdit?.editor) && lastEdit.editor === viewer,
+  editedByOther: Boolean(lastEdit?.editor) && lastEdit.editor !== viewer,
   editUnrecorded: Number.isSafeInteger(revision) && editStanding({ lastEdit, revision }) === 'UNRECORDED',
 });
 

@@ -265,7 +265,7 @@ define('getPanel', async ({ context, accountId }) => {
       revision: revisions.get(lesson.id) ?? null,
       ...(lesson.state === 'PROPOSED' && edits
         ? confirmView({ lastEdit: lastEditOf(edits.get(lesson.id)), revision: revisions.get(lesson.id), viewer: accountId })
-        : { editedLast: false, editUnrecorded: false }),
+        : { editedLast: false, editedByOther: false, editUnrecorded: false }),
     })),
     linked: linked.map((lesson) => withPage(lessonView(redactSource(lesson, visible)), pages, context?.siteUrl)),
     pending: pendingByComponent(proposed, result.item.components, visible),
@@ -578,9 +578,9 @@ define('decideLesson', async ({ payload, context, accountId }) => {
   if (action === 'confirm' && !lesson.components.length) throw new UserError('NO_COMPONENTS');
   if (action === 'confirm' && !lesson.checks.length) throw new UserError('NO_CHECKS');
   // A confirmation is for the proposal as the panel showed it (its revision,
-  // v030), and neither the proposer (D1) nor the person who edited it last
-  // confirms it, unless an admin allows it (core/lessondecision.js); a
-  // replacement is confirmed through here too.
+  // v030), by a person who did not write that version — the last editor, or
+  // the proposer if nobody else edited it (D1) — unless an admin allows it
+  // (core/lessondecision.js); a replacement is confirmed through here too.
   let revision = null;
   let selfConfirmed = false;
   let editedLast = false;

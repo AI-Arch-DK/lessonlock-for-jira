@@ -274,7 +274,7 @@ const GetStarted = ({ admin, act, busy, reload }) => {
         </ListItem>
         <ListItem>
           <Inline space="space.100" alignBlock="center">
-            <Text><Strong>Testing alone?</Strong> On the Settings tab, switch on <Em>Allow one person to confirm their own proposals and approve their own work items</Em>: normally the person who proposed a lesson or edited it last cannot confirm it, and the assignee cannot approve their own work item.</Text>
+            <Text><Strong>Testing alone?</Strong> On the Settings tab, switch on <Em>Allow one person to confirm their own proposals and approve their own work items</Em>: normally the person who proposed a lesson cannot confirm it, and the assignee cannot approve their own work item.</Text>
             <Done done={settings.allowSelfApproval} todo="Not allowed" label="Allowed" />
           </Inline>
         </ListItem>
