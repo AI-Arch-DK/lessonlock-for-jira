@@ -33,9 +33,10 @@ runs at the transition:
 | **Passes once: a project admin overrode the block** | `OVERRIDDEN` | The next gated transition goes through once; nothing is approved. |
 
 Under the banner the lozenge carries the code and the text is the gate's message without its leading *Lessonlock:
-CODE.* When a transition is refused Jira shows the same message; on a transition without a screen it is a notice
-*Transition failed* at the bottom left of the page, where a long message may be cut short, and the panel has it whole
-(seen on a demo site on 2026-12-15).
+CODE.* When a transition is refused Jira shows the same message; on a transition without a screen it is a notice at
+the bottom left of the page, titled *Transition failed* or *We couldn't move your work item* depending on the site
+(both seen on 2026-12-21), where a long message may be cut short, and the panel has it whole (seen on a demo site on
+2026-12-15).
 
 The same decision stands in the right-hand column of every work item, under *Apps* (in a Jira Service Management project at the
 bottom of the column, under *Automation*), whether or not the panel was

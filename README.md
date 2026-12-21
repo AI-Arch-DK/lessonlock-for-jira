@@ -334,8 +334,9 @@ what it may do itself.
    of the panel it keeps the earlier word until you expand the entry or reload the work item, while the expanded
    entry follows the panel at once (the lag was seen on a demo site on 2026-12-15). Try to move it to **Done**: Jira refuses with
    *"Lessonlock: CHECKS_OPEN …"* naming the check and the lesson. On a transition without a screen, as in the default
-   workflow, the refusal is a notice *Transition failed* at the bottom left of the page, and Jira may cut a long
-   message short there; the panel's banner has it whole (seen on a demo site on 2026-12-15). Before the notice the
+   workflow, the refusal is a notice at the bottom left of the page — titled *Transition failed* on one site and *We
+   couldn't move your work item* on another (both seen on 2026-12-21) — and Jira may cut a long message short there;
+   the panel's banner has it whole (seen on a demo site on 2026-12-15). Before the notice the
    status may show **Done** for two or three seconds and then jump back: that is Jira showing the move before its
    validators have answered, not the gate letting it through, so read the status after the notice (seen on
    2026-12-21). First add the label `rollback-plan` to the work
@@ -483,9 +484,9 @@ that role out.
 ## With Rovo (optional)
 
 If your site has Rovo: **Ask Rovo** opens the general *Rovo* agent, so choose the app's own: press the agent's name
-at the top of the chat and, under *Switch to another agent*, type *Lessonlock* and pick it (seen on a demo site on
-2026-12-15; a chat opened again came back on the general agent with the earlier conversation, so the agent was chosen
-each time). Then ask *"Why is PAY-5 blocked, and what is left to do?"* (use your change's key). On a work item with lessons the panel also shows
+at the top of the chat and, under *Switch to another agent*, type *Lessonlock* and pick it. A chat opened again may
+come back on either agent — on the general one on a demo site on 2026-12-15, on the Lessonlock agent with the earlier
+conversation on 2026-12-21 — so look at the name at the top before you ask. Then ask *"Why is PAY-5 blocked, and what is left to do?"* (use your change's key). On a work item with lessons the panel also shows
 **Analyze in Rovo**. The agent calls the same evaluation the gate enforces, so it explains instead of guessing. How
 much it is told depends on the project's privacy level (below). Ask the **Lessonlock** agent, not the general Rovo
 chat: the general chat cannot call Lessonlock's evaluation, so it does not see the state of the gate and describes the
@@ -569,25 +570,21 @@ lessons your assistant drafts from them, stored as proposals for a person to con
   Without the header the endpoint refuses `mcp-remote` 0.16.8 and later with HTTP 400, *Protocol or method header
   mismatch* (seen since 2026-12-11): they send the `Mcp-Method` header without `MCP-Protocol-Version`. A client that
   connects to remote servers itself is not affected (Claude Code's `--transport http`, checked on 2026-12-11).
-- **Seen on 2026-12-16, not re-checked since: the sign-in through `mcp-remote` did not complete on one demo site.**
-  Both `npx -y mcp-remote` (0.18.3 at that moment) and the pinned command above, with the header, asked for every scope
-  the endpoint's metadata lists (about twenty: Jira, Confluence, Compass, Teamwork Graph). Atlassian's consent screen
-  then did not name Lessonlock, six times in a row between 07:41 and 07:52 UTC: it read *MCP CLI Proxy is requesting
-  access to your Atlassian account*, with a site picker, and after **Accept** the client had stored no token and asked again; a refresh token kept from 2026-12-10
-  was answered *Token was globally revoked*. The refresh grant in the client's log carried scopes ending in
-  `:agent-interface`, which belong to Atlassian's own Rovo MCP server rather than to this app. A client that asked only
-  for `read:me read:account offline_access email read:jira-work write:jira-work` with the resource
-  `https://mcp.atlassian.com/forge/<app ID>` got a consent screen that read *… is requesting access to Lessonlock for
-  Jira*, and its `initialize`, `tools/list` and tool calls were answered (HTTP 200). Passing those scopes to
-  `mcp-remote` with `--static-oauth-client-metadata` did not help: it stopped with *Request timed out* before printing
-  a sign-in link, twice. What is known is narrow: one demo site, one Atlassian account, repeated attempts between 07:33 and
-  07:58 UTC, nothing in the app changed (production was the same code as on 2026-12-11), and the cause is not
-  established; it is not the missing header of the 2026-12-11 note, which the command above already carries. **What to
-  do:** the gate, the panel, the admin page and the Lessonlock agent in Rovo do not use MCP, so the ten steps of *Try it in
-  ten minutes* do not wait for it (only the optional MCP items under *More to try* do). If your MCP client's sign-in does not complete, a client that connects to remote servers
-  itself and asks only for the app's scopes is the route that worked; Claude Code's own HTTP transport answered with
-  an existing token on 2026-12-11, its own sign-in was not run. Do not read this as "fixed" or as "broken for
-  everyone": it was not tried again after 2026-12-16.
+- **Re-checked on 2026-12-21: the sign-in through `mcp-remote` completes.** The pinned command above, with the header,
+  opened a consent screen that read *MCP CLI Proxy is requesting access to Lessonlock for Jira*, with *Read, Write, and
+  Search* and a site picker; after **Accept**, `tools/list` returned the four tools and `get-lessonlock-status`
+  answered, on production 4.5.0 on a demo site. `mcp-remote` still asks for every scope the endpoint's metadata lists
+  (about twenty: Jira, Confluence, Compass, Teamwork Graph); that no longer stood in the way. If it stops with *Another
+  instance is running the sign-in for this server*, an earlier `mcp-remote` still holds its callback port: stop it, or
+  give a free port after the URL (`… ab5f4b17-f016-4e94-b4ac-e2f8bb5fc8a6 21499 --header …`). On 2026-12-16 the same
+  command had not completed on one demo site: the consent screen named the Atlassian account rather than Lessonlock,
+  six times in a row, and no token was stored, while a client that asked only for
+  `read:me read:account offline_access email read:jira-work write:jira-work` with the resource
+  `https://mcp.atlassian.com/forge/<app ID>` signed in; the cause was not established and nothing in the app changed
+  between the two days. **What to do if your client's sign-in does not complete:** the gate, the panel, the admin page
+  and the Lessonlock agent in Rovo do not use MCP, so the ten steps of *Try it in ten minutes* do not wait for it (only
+  the optional MCP items under *More to try* do); a client that connects to remote servers itself and asks only for
+  the app's scopes is the route that worked on 2026-12-16.
 - **For Jira administrators:** `get-lessonlock-setup-status` takes no input and only reads: the same setup view the
   Lessonlock agent gives (*With Rovo* above), for a Jira administrator only (anyone else gets `NOT_ADMIN`). It is
   allowed only while both the Lessonlock agent and external AI clients are switched on, because Lessonlock cannot tell
@@ -671,7 +668,7 @@ signature is answered as an external client's, never refused.
    gateway prints, sign in once by running the upstream command alone, with the same arguments (`npx -y
    mcp-remote@0.18.1 … --header MCP-Protocol-Version:2025-03-26`): it prints the consent URL and keeps the tokens for
    the gateway's later runs. `mcp-remote` keeps tokens per server URL and headers, so a sign-in made without the header
-   is not reused with it. The gateway warns when `mcp-remote` is started without the header (see above). If that sign-in does not complete, see the note of 2026-12-16 above.
+   is not reused with it. The gateway warns when `mcp-remote` is started without the header (see above). If that sign-in does not complete, see the note of 2026-12-21 above.
 
 Registering a gateway proves who signed; it grants nothing by itself. Out of the box the rows *Models on the user's
 machine* and *Models inside your organisation* are set to follow external clients, so a signed request is answered
@@ -1224,9 +1221,10 @@ License: [Apache License 2.0](LICENSE).
   gate, which then reads the value stored before the transition. The gate checks the transition only: clearing a
   field after the work item has moved on is not prevented.
 - Signing in to the MCP endpoint through `mcp-remote` did not complete on one demo site on 2026-12-16 (a consent screen
-  that did not name Lessonlock, then no token); it was not tried again afterwards. The cause lies in the sign-in, which
-  is Atlassian's, and is not established; the details and what is known are in *From ChatGPT, Claude or another MCP
-  client*. The gate, the panel, the admin page and the Lessonlock agent in Rovo do not depend on it.
+  that did not name Lessonlock, then no token); on 2026-12-21 the same command signed in and the tools answered. The
+  sign-in is Atlassian's and the cause of the earlier failure is not established; the details are in *From ChatGPT,
+  Claude or another MCP client*. The gate, the panel, the admin page and the Lessonlock agent in Rovo do not depend on
+  it.
 - Lessons are proposed by rules from postmortem headings, by a person from a sentence selected on a Confluence page, or
   drafted by the Rovo agent on a site with Rovo or by an MCP client where the AI access settings allow it (by default
   OPEN projects); a whole Confluence page is not imported. Lessonlock calls no external AI provider, and that is a
